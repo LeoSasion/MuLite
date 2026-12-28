@@ -53,7 +53,12 @@ class PackageTest(unittest.TestCase):
                 if name in latest:
                     self.assertEqual(latest[name], before, f"{patch.name} {name}")
                 latest[name] = after
-        self.assertEqual(len(latest), 615)
+        retired = json.loads((ROOT / "MuLite-V7.3/upgrade.json").read_text("utf8"))["retired"]
+        for name, (_, oid) in retired.items():
+            if name in latest:
+                self.assertEqual(latest[name].decode(), oid, name)
+            latest[name] = b"0" * 40
+        self.assertEqual(len(latest), 623)
 
     def test_upgrade_input(self):
         base = json.loads((BASE / "client.json").read_text("utf-8"))

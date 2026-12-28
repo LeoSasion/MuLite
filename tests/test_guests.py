@@ -31,9 +31,14 @@ class GuestsTest(unittest.TestCase):
         for name, pair in zip(names, hashes, strict=True):
             rows = self.meta["changes"][name]
             self.assertEqual([h.decode() for h in pair], [r[1] if r else "0"*40 for r in rows], name)
+        retired = self.meta["retired"]
+        self.assertEqual(len(retired), 26)
+        self.assertTrue(retired.keys().isdisjoint(names))
+        for filename in ("JSProtocol.cpp", "JSProtocol.h", "AccountSecurity.cpp", "AccountSecurity.h"):
+            self.assertIn("server/Source/MuServer/GameServer/" + filename, retired)
         for name in ("scenes/v097/Scene_Login.cpp", "scenes/v097/Scene_CharSelect.cpp",
                      "net/Reconnect.cpp", "ui/AccountWindow.cpp", "game/core/Game_EnterWorldTick.cpp"):
-            self.assertIsNone(self.meta["changes"]["client/src/" + name][1])
+            self.assertIn("client/src/" + name, retired)
         self.assertNotIn(b"GIT binary patch", raw)
         self.assertNotIn(b"Binary files ", raw)
 

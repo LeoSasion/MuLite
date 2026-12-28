@@ -1,10 +1,12 @@
 # MuLite V7.1 经典 PK 精简补丁
 
+> 以下内容仅记录 V7.1 迁移阶段。当前版本的安装、地图和资源体积见 [MuLite 首页](../README.md)。手动执行时请保留仓库根目录下的 `tools/`。
+
 适用于由 [Mu-Linux 2465ad0](https://github.com/EmanuelCatania/Mu-Linux/tree/2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06) 生成的 MuLite V7 或该提交的原始完整 Git 工作树。本目录提供源码差异、升级工具、资源清单和路径测试。请使用自己的原始资源和构建环境。
 
 ## 从 V7 升级
 
-在 Linux 或 WSL 的 Linux 文件系统中使用 Python 3.11+、Git 和 C++17 编译器。关闭客户端、启动器、网站和服务端，备份工作树、配置和数据库。保留原始换行符，将补丁目录与 Mu-Linux 工作树放在同一级。如果从零开始，先按[根目录说明](../README.md)获取上游文件。进入 Mu-Linux 仓库根目录执行。
+在 Linux 或 WSL 的 Linux 文件系统中使用 Python 3.11+、Git 和 C++17 编译器。关闭客户端、启动器、网站和服务端，备份工作树、配置和数据库。保留原始换行符，保留仓库目录结构。如果从零开始，先按[根目录说明](../README.md)获取上游文件。进入 Mu-Linux 仓库根目录执行。
 
 ```sh
 python3 ../MuLite-V7.1/install.py
@@ -39,10 +41,9 @@ V7.1 清单保留 2,023 个文件，按转换前基础模型计算共 40,549,912
 python3 ../MuLite-V7.1/stage.py ../MuLite-V7.1-client
 ```
 
-按上游准备 Linux x64 的构建环境，包括 CMake、Ninja、vcpkg、VCPKG_ROOT 和 MariaDB Connector/C。网站重新按配套锁文件安装依赖。
 ## 测试与构建
 
-在仓库根目录执行。离线测试不会连接数据库。
+在 Mu-Linux 工作树根目录执行。离线测试不会连接数据库。若要运行网站，请按配套锁文件安装依赖。
 
 ```sh
 bash server/tests/test-lite-pvp.sh

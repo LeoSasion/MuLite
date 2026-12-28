@@ -1,5 +1,7 @@
 # MuLite V7.2 · 四职业武器精简
 
+> 以下内容仅记录 V7.2 迁移阶段。当前版本的安装、地图和资源体积见 [MuLite 首页](../README.md)。手动执行时请保留仓库根目录下的 `tools/`。
+
 这是从 MuLite V7.1 升级的双端增量补丁，需要已应用 V7.1 的完整 Mu-Linux 工作树。基线是 EmanuelCatania/Mu-Linux 的 2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06 经 V7.1 处理后的版本。包内包含代码差异、升级和验证工具、物品及贴图清单。游戏可执行文件与原始资源需要从自己的 V7.1 环境构建和取用。
 
 ## 升级前
@@ -10,7 +12,7 @@
 
 ## 应用
 
-在 Linux 或 WSL 的 Linux 文件系统中解压到仓库旁边。在项目根目录使用 Python 3.11 以上版本和 Git 执行以下命令。
+在 Linux 或 WSL 的 Linux 文件系统中，进入 Mu-Linux 工作树根目录，使用 Python 3.11+ 和 Git 执行以下命令。
 
 ```bash
 python3 ../MuLite-V7.2/install.py
