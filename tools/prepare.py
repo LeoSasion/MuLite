@@ -66,13 +66,13 @@ def prepare(target: Path):
 
 
 def install(target):
-    for version in ("7.1", "7.2"):
+    for version in ("7.1", "7.2", "7.3"):
         package = ROOT / f"MuLite-V{version}"
         print(f"正在安装 MuLite V{version}", flush=True)
         for args in (("install.py",), ("install.py", "--apply"), ("verify.py",)):
             program, *options = args
             subprocess.run([sys.executable, package / program, *options], cwd=target, check=True)
-    print("MuLite V7.2 已通过文件校验。请按 README 构建客户端和服务端。")
+    print("MuLite V7.3 已通过文件校验。请按 README 构建客户端和服务端。")
 
 
 def main():
@@ -80,7 +80,7 @@ def main():
     parser.add_argument("--dest", type=Path, default=ROOT / "Mu-Linux",
                         help="新建的工作目录，默认 Mu-Linux")
     parser.add_argument("--apply", action="store_true",
-                        help="在刚下载的工作树内安装 V7.1 和 V7.2，实际删除多余文件并执行校验")
+                        help="在刚下载的工作树内安装 V7.1、V7.2 和 V7.3，实际删除多余文件并执行校验")
     args = parser.parse_args()
     target = args.dest.absolute()
     try:

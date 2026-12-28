@@ -65,7 +65,7 @@ class PrepareTest(unittest.TestCase):
         calls = [(cmd[1].parent.name, cmd[1].name, cmd[2:]) for cmd, in
                  [call.args for call in run.call_args_list]]
         expected = [(f"MuLite-V{version}", program, args)
-                    for version in ("7.1", "7.2")
+                    for version in ("7.1", "7.2", "7.3")
                     for program, args in (("install.py", []), ("install.py", ["--apply"]),
                                           ("verify.py", []))]
         self.assertEqual(calls, expected)

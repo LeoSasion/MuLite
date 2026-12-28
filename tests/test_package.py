@@ -42,7 +42,7 @@ class PackageTest(unittest.TestCase):
         v4 = BASE / "base/base/base/base"
         versions = [v4 / "maps/client/from-upstream.patch", v4 / "maps/server.patch",
                     v4 / "npc.patch", v4.parent / "pk.patch", BASE / "base/base/lite.patch",
-                    BASE / "base/classic.patch", BASE / "cleanup.patch", DELTA / "update.patch"]
+                    BASE / "base/classic.patch", BASE / "cleanup.patch", DELTA / "update.patch", ROOT / "MuLite-V7.3/update.patch"]
         latest = {}
         for patch in versions:
             stats = subprocess.check_output(["git", "apply", "--numstat", "-z", patch], cwd=ROOT)
@@ -53,7 +53,7 @@ class PackageTest(unittest.TestCase):
                 if name in latest:
                     self.assertEqual(latest[name], before, f"{patch.name} {name}")
                 latest[name] = after
-        self.assertEqual(len(latest), 582)
+        self.assertEqual(len(latest), 615)
 
     def test_upgrade_input(self):
         base = json.loads((BASE / "client.json").read_text("utf-8"))
