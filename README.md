@@ -2,27 +2,27 @@
 
 基于 [Mu-Linux](https://github.com/EmanuelCatania/Mu-Linux/tree/2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06) 的双地图 PK 版。保留勇者大陆和失落之塔一层，角色登录满级并学习职业技能。V7.2 保留 234 项物品，其中有 28 件武器。剑士和魔剑士登录学习突刺、上挑，持有能用的近战武器时可施放。
 
-**当前提供 [V7.2 双端增量源码](MuLite-V7.2/update.patch)，需要已安装 V7.1 的工作树。** 仓库没有收录 V7.1 基础补丁，也没有发布可直接运行的 MuLite 客户端。仅下载上游文件无法完成 V7.2 安装。
+仓库包含 [V7.1 基础补丁](MuLite-V7.1/README.md)、[V7.2 双端增量](MuLite-V7.2/README.md) 和本地安装工具。客户端资源从上游取得，在本地裁剪。当前没有发布可直接运行的 MuLite 客户端。
 
 ## 客户端下载
 
-- [上游客户端源码和基础文件](https://github.com/EmanuelCatania/Mu-Linux/tree/2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06/client) 随 Mu-Linux 一起提供。下面的命令固定到本项目所用的提交 `2465ad0`。
-- [上游预编译包](https://github.com/EmanuelCatania/Mu-Linux/releases) 可用于体验原版。MuLite 修改了双端代码、地图与物品配置，请配套构建和更新双端。
-- 已有 V7.1 工作树可直接跳到[升级](#升级到-v72)，无需重新下载上游。
-
-在 Linux x86-64 或 WSL 的 Linux 文件系统中，安装 Git 2.35+、Python 3.11+ 后执行下列命令。
+首次安装请使用 Linux x86-64 或 WSL 的 Linux 文件系统，准备 Git 2.35+、Python 3.11+ 和支持 C++17 的 GCC/G++。已有 V7.1 工作树可直接[升级到 V7.2](#升级到-v72)。
 
 ```bash
 git clone https://github.com/LeoSasion/MuLite.git
 cd MuLite
-python3 tools/prepare.py
+python3 tools/prepare.py --apply
 ```
 
-下载工具在 `Mu-Linux/` 新建独立的 Git 工作树。它只取指定版本，跳过音乐目录和 MP3 文件，在新工作树里暂存相应删除项。已有目录不会被覆盖。基础资源位于 `Mu-Linux/client/bin/Client/`。首次下载量包含尚未裁剪的上游文件，会大于最终资源目录。
+脚本从 [Mu-Linux 上游仓库](https://github.com/EmanuelCatania/Mu-Linux/tree/2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06) 取得双端源码及资源，固定到提交 `2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06`。它在 `Mu-Linux/` 新建独立的 Git 工作树，跳过音乐目录和 MP3，依次安装并校验 V7.1 和 V7.2。完成后直接进入[构建和导出客户端](#构建和导出客户端)。
+
+- `--apply` 会在新建的工作树里删除多余资源，部分变动会自动暂存。已有目录不会被覆盖。脚本不提交、不推送，也不操作数据库。
+- 只想下载基础文件时，用 `python3 tools/prepare.py` 代替上面的最后一行。之后可在 `Mu-Linux/` 依次按 [V7.1 安装说明](MuLite-V7.1/README.md) 和 [V7.2 安装说明](MuLite-V7.2/README.md) 操作。安装中断时，已经完成的阶段会保留。
+- [上游预编译包](https://github.com/EmanuelCatania/Mu-Linux/releases) 适合体验原版。MuLite 修改了双端代码、地图和物品配置，需要配套构建。首次下载包含尚未裁剪的上游文件，体积会大于最终资源目录。
 
 ## 升级到 V7.2
 
-以下命令从本仓库根目录执行。把已应用 V7.1 的工作树放在 `Mu-Linux/`，或将 `GAME` 改为其绝对路径。请保留 V7 生成的角色动作记录。体积测试工具无法生成该记录。
+仅供已安装 V7.1 的工作树使用。以下命令从本仓库根目录执行。把 `GAME` 改为已有工作树的绝对路径，并保留 V7 生成的角色动作记录。
 
 **已有服务器先备份数据库与工作树。** 暂停写入，在数据库副本上执行[只读库存检查](MuLite-V7.2/audit_inventory.sql)，处理旧物品后再开放登录。新版存档可能清空已移除物品的槽位。请勿对旧库重跑建库脚本。
 
@@ -81,7 +81,7 @@ MU_ASSET_ROOT="$OUT" ./client/build/linux-x64-release/bin/main
 python3 -m unittest discover -s tests -v
 ```
 
-离线测试使用临时 Git 仓库检查下载范围和已有目录保护，并核对 V7.2 补丁、资源清单、退役物品与库存查询。双端运行测试见[版本说明](MuLite-V7.2/README.md)。
+离线测试使用临时 Git 仓库检查下载范围和已有目录保护，并核对补丁衔接、安装顺序、资源清单、退役物品与库存查询。双端运行测试见[版本说明](MuLite-V7.2/README.md)。
 
 ## 来源
 

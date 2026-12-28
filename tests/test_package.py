@@ -7,6 +7,7 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+BASE = ROOT / "MuLite-V7.1"
 DELTA = ROOT / "MuLite-V7.2"
 
 
@@ -36,6 +37,35 @@ class PackageTest(unittest.TestCase):
             if name.startswith("client/bin/Client/"):
                 manifest_name = name.removeprefix("client/bin/Client/")
                 self.assertEqual(self.client[manifest_name], self.data["changes"][name][1])
+
+    def test_patch_chain(self):
+        v4 = BASE / "base/base/base/base"
+        versions = [v4 / "maps/client/from-upstream.patch", v4 / "maps/server.patch",
+                    v4 / "npc.patch", v4.parent / "pk.patch", BASE / "base/base/lite.patch",
+                    BASE / "base/classic.patch", BASE / "cleanup.patch", DELTA / "update.patch"]
+        latest = {}
+        for patch in versions:
+            stats = subprocess.check_output(["git", "apply", "--numstat", "-z", patch], cwd=ROOT)
+            names = [row.split(b"\t", 2)[2].decode() for row in stats.split(b"\0") if row]
+            hashes = re.findall(rb"^index ([0-9a-f]{40})\.\.([0-9a-f]{40})", patch.read_bytes(), re.M)
+            self.assertTrue(names, patch)
+            for name, (before, after) in zip(names, hashes, strict=True):
+                if name in latest:
+                    self.assertEqual(latest[name], before, f"{patch.name} {name}")
+                latest[name] = after
+        self.assertEqual(len(latest), 582)
+
+    def test_upgrade_input(self):
+        base = json.loads((BASE / "client.json").read_text("utf-8"))
+        self.assertEqual(len(base), 2023)
+        self.assertEqual(base.keys() - self.client.keys(), self.data["assets"].keys())
+        self.assertEqual(self.client.keys() - base.keys(), set(self.data["move"].values()))
+        for name, record in base.items():
+            if name in self.data["assets"]:
+                self.assertEqual(record, self.data["assets"][name], name)
+            elif record != self.client[name]:
+                key = f"client/bin/Client/{name}"
+                self.assertEqual(self.data["changes"][key], [record, self.client[name]], name)
 
     def test_assets(self):
         before, moved = self.data["assets"], self.data["move"]

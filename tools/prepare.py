@@ -2,6 +2,7 @@
 """在全新的目录中取得 MuLite 所用的 Mu-Linux 双端源码和客户端基础文件。"""
 import argparse
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -61,17 +62,37 @@ def prepare(target: Path):
         if target.exists() or target.is_symlink():
             raise ValueError(f"目标已存在，未修改 {target}")
         checkout.rename(target)
-    print(f"已就绪 {target} ({PIN[:7]})。跳过 {len(excluded)} 个音频文件。")
-    print("尚未应用 MuLite 补丁，请按 README 继续。")
+    print(f"已就绪 {target} ({PIN[:7]})。跳过 {len(excluded)} 个音频文件。", flush=True)
+
+
+def install(target):
+    for version in ("7.1", "7.2"):
+        package = ROOT / f"MuLite-V{version}"
+        print(f"正在安装 MuLite V{version}", flush=True)
+        for args in (("install.py",), ("install.py", "--apply"), ("verify.py",)):
+            program, *options = args
+            subprocess.run([sys.executable, package / program, *options], cwd=target, check=True)
+    print("MuLite V7.2 已通过文件校验。请按 README 构建客户端和服务端。")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dest", type=Path, default=ROOT / "Mu-Linux",
                         help="新建的工作目录，默认 Mu-Linux")
+    parser.add_argument("--apply", action="store_true",
+                        help="在刚下载的工作树内安装 V7.1 和 V7.2，实际删除多余文件并执行校验")
     args = parser.parse_args()
+    target = args.dest.absolute()
     try:
-        prepare(args.dest.absolute())
+        if sys.version_info < (3, 11):
+            raise ValueError("需要 Python 3.11 或更新版本")
+        if args.apply and not shutil.which("g++"):
+            raise ValueError("需要安装 g++，用于生成塔一地形和角色模型")
+        prepare(target)
+        if args.apply:
+            install(target)
+        else:
+            print("只下载了上游文件，手动安装步骤见 README。")
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         sys.exit(f"准备失败，{exc}")
 
