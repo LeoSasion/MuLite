@@ -14,3 +14,6 @@ mapfile -d '' -t server < <(find "$objects/CMakeFiles/GameServer.dir" -name '*.o
     -DMU_GUARD -DUTF8PROC_STATIC -I"$src" -I"$src/../Common" -I"$game/client/src" \
     tests/paladin.cpp "${server[@]}" "$objects/libMuData.a" -lpthread -o "$tmp/paladin"
 "$tmp/paladin" "$game/server/MuServer/Data/Item/Item.txt"
+
+"${CXX:-c++}" -std=c++17 -O2 -I"$game/client/src" tests/paladin_visuals.cpp -o "$tmp/visuals"
+"$tmp/visuals"

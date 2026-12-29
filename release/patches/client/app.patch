@@ -1084,7 +1084,7 @@ index ad413c34b69f21b403734f1c672ae09a8c966add..d9fb11027e9d5e1cf3e5c6824caaea13
  // IDA: sub_405240 (0x00405240); Ghidra: FUN_00405240
  int __cdecl Xor_ConvertStream(void *lpBuffer, int iSize, int iKey)
 diff --git a/client/src/app/core/Window.cpp b/client/src/app/core/Window.cpp
-index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..93246f6f105c85050b4ec6de8101b03acfbc03dc 100644
+index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..4d46210ad9e45f307877819fc5d274a7b52e2710 100644
 --- a/client/src/app/core/Window.cpp
 +++ b/client/src/app/core/Window.cpp
 @@ -3,7 +3,7 @@
@@ -1096,7 +1096,7 @@ index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..93246f6f105c85050b4ec6de8101b03a
  #include "platform/Text.h"
  #include "platform/ITimer.h"
  #include "app/core/Font.h"
-@@ -17,10 +17,9 @@
+@@ -17,10 +17,10 @@
  #include "app/config/UserSettings.h"
  #include "game/core/FrameLimiter.h"
  #include "render/BufferedDraw.h"
@@ -1104,12 +1104,13 @@ index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..93246f6f105c85050b4ec6de8101b03a
 -#include "render/GlyphAtlas.h"
 +#include "render/model/MeshDraw.h"
 +#include "render/text/GlyphAtlas.h"
++#include "render/entity/PaladinVisuals.h"
  #include "render/Gfx.h"
 -#include "render/Texture/Texture.h"
  #include "render/RenderBackend.h"
  #ifdef MU_RENDER_WEBGPU
  #include "rhi/WebGPU/Device.h"
-@@ -37,14 +36,16 @@ void CWindow::UpdateTitle()
+@@ -37,14 +37,16 @@ void CWindow::UpdateTitle()
      if (m_TitleScene == SceneFlag && now - m_LastTitleUpdate < 1000) return;
      m_TitleScene = SceneFlag;
      m_LastTitleUpdate = now;
@@ -1128,7 +1129,7 @@ index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..93246f6f105c85050b4ec6de8101b03a
                    (Hero ? EntityName::Get(Hero) : attributes.Name()), GlobalText[161], (unsigned int)attributes.Level(), ping, FPS);
      }
      Platform::GetWindow().SetTitle(title);
-@@ -139,17 +140,15 @@ bool CWindow::Create(HINSTANCE hInst, WNDPROC wndProc)
+@@ -139,17 +141,15 @@ bool CWindow::Create(HINSTANCE hInst, WNDPROC wndProc)
      // DESVIACION: calidad de texturas elegida por el jugador, antes de subir ninguna.
      Gfx::SetTextureQuality(gUserSettings.GetTextureQuality() >= 1, gUserSettings.GetTextureQuality() >= 2);
      Gfx::SetMultisample(gUserSettings.Multisample());
@@ -1149,7 +1150,15 @@ index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..93246f6f105c85050b4ec6de8101b03a
  #endif
  #endif
      if (!Platform::GetWindow().Create({m_Width, m_Height, m_WindowMode, m_Borderless, !RenderBackend::IsWebGPU(), Gfx::Multisample()}))
-@@ -259,7 +258,6 @@ void CWindow::ReleaseOpenGL()
+@@ -248,6 +248,7 @@ void CWindow::ReleaseOpenGL()
+     TerrainDraw::Release();
+     MeshDraw::Release();
+     GlyphAtlas::Release();
++    ReleasePaladinVisuals();
+     BufferedDraw::Release();
+ #ifdef MU_RENDER_WEBGPU
+     if (RenderBackend::IsWebGPU()) WebGPU::Release();
+@@ -259,7 +260,6 @@ void CWindow::ReleaseOpenGL()
  
  void CWindow::Present()
  {

@@ -7401,12 +7401,278 @@ index 421c9f9468ba3e9e73d1add675247f1e8fb17821..b13e3e34dc6ffa2f923cb7f3565306cc
          publishedModels!=Models || !Models) return;
      std::vector<bool> consumed(expected.size(),false);
      for (std::size_t index=0;index<published.size();++index) {
+diff --git a/client/src/render/entity/PaladinBrocade.h b/client/src/render/entity/PaladinBrocade.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..dae4b693964bec14de8cf1f7d90324a3f664d073
+--- /dev/null
++++ b/client/src/render/entity/PaladinBrocade.h
+@@ -0,0 +1,99 @@
++#pragma once
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <vector>
++
++namespace PaladinBrocade {
++constexpr int Size = 256;
++
++// Mirrored half-pattern, drawn in loom coordinates (128 across by 192 down).
++// A tiny palette and straight stitches keep the crest legible when minified.
++struct Knot { float x, y; };
++inline bool triangle(Knot p, Knot a, Knot b, Knot c)
++{
++    auto side = [&](Knot u, Knot v) {
++        return (v.x-u.x)*(p.y-u.y)-(v.y-u.y)*(p.x-u.x);
++    };
++    float u=side(a,b),v=side(b,c),w=side(c,a);
++    return (u>=0 && v>=0 && w>=0) || (u<=0 && v<=0 && w<=0);
++}
++
++inline unsigned stitch(float x, float y)
++{
++    constexpr unsigned ink=0x4c0616, wine=0x820c24, red=0xc41129,
++                       bronze=0x9a4c1e, gold=0xe8a247, light=0xffdb7d, silk=0xfff2ae;
++    Knot p{x,y};
++    auto tri=[&](Knot a,Knot b,Knot c) { return triangle(p,a,b,c); };
++    auto kite=[&](float cx,float cy,float rx,float ry) {
++        return std::abs(x-cx)*ry+std::abs(y-cy)*rx<rx*ry;
++    };
++    // Rolled double edge, dark braid and repeating lozenges around the hem.
++    const float edge=(std::min)(64-x,(std::min)(y,192-y));
++    if (edge<1) return bronze;
++    if (edge<3.3f) return light;
++    if (edge<7) {
++        float d=std::remainder(x>57 ? y-96 : x,12.f);
++        return std::abs(d)+1.7f*std::abs(edge-5)<2.8f ? gold : ink;
++    }
++    if (edge<8.5f) return gold;
++    if (edge<10) return ink;
++    // The spine and shoulders of the clasp are stitched over the feathers.
++    if (kite(0,68,6,9)) return y<68 ? 0x9effef : 0x15989d;
++    if (kite(0,68,10,14)) return light;
++    if (kite(0,68,13,17)) return ink;
++    if (kite(0,40,5,14)) return y<40 ? silk : gold;
++    if (kite(0,41,8,19)) return ink;
++    if (tri({0,82},{4,85},{0,139})) return light;
++    if (tri({0,79},{8,72},{0,147})) return gold;
++    if (tri({0,76},{11,73},{0,155})) return ink;
++    if (kite(0,158,3.5f,8)) return light;
++    if (tri({7,65},{29,78},{8,73})) return silk;
++    if (tri({6,71},{29,78},{16,79})) return bronze;
++    for (int k=0;k<3;++k) {
++        float a=14.f*k, b=5.f*k;
++        Knot root{8+b*.6f,57+a}, tip{48-b,29+a*1.35f}, bend{39-b,53+a};
++        if (tri(root,tip,bend) || tri(root,bend,{12+b,65+a})) {
++            if (tri(root,tip,{37-b,46+a})) return silk;
++            return tri(root,bend,{12+b,65+a}) ? gold : light;
++        }
++    }
++    // Small laurel leaves converge into the large lower chevron.
++    if (y>95 && y<164) {
++        float d=x-.57f*(163-y)-9;
++        if (std::abs(d)<.9f) return gold;
++        if (d>1 && d<8 && std::abs(std::remainder(y+.7f*d,12.f))<3.4f-.4f*d) return light;
++    }
++    if (tri({54,126},{54,155},{12,180})) return gold;
++    if (tri({54,154},{54,163},{12,180})) return bronze;
++    if (kite(0,181,13,10)) return gold;
++    if (x>51) return wine;
++    const float lattice=std::abs(std::remainder(x+.6f*y,18.f))+
++                        std::abs(std::remainder(x-.6f*y,18.f));
++    if (lattice<2.5f) return 0x900d21;
++    return red;
++}
++
++inline std::vector<std::uint8_t> weave()
++{
++    std::vector<std::uint8_t> pixels(Size*Size*4);
++    for (int row=0; row<Size; ++row) {
++        for (int col=0; col<Size; ++col) {
++            float x=std::abs((col+.5f)*128/Size-64);
++            float y=(row+.5f)*192/Size;
++            unsigned dye=stitch(x,y);
++            // Satin warp, darker at the collar and between the box pleats.
++            float wave=std::cos(.286f*x+.45f*std::sin(y*.033f));
++            float sheen=.89f+.070f*wave+.035f*((row^col)&1);
++            if (dye==0xc41129 || dye==0x900d21)
++                sheen*=.76f+.13f*wave+.11f*std::sin(y*.01636f);
++            else if (dye!=0x4c0616)
++                sheen+=.065f*std::sin(.13f*x+.22f*y);
++            auto* out=pixels.data()+4*(row*Size+col);
++            for (int j=0;j<3;++j) out[j]=std::uint8_t((std::min)(255.f,((dye>>(16-8*j))&255)*sheen));
++            out[3]=255;
++        }
++    }
++    return pixels;
++}
++}
+diff --git a/client/src/render/entity/PaladinShield.h b/client/src/render/entity/PaladinShield.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..7cfbeb9d54609d6ef353602c3bee6b581c56873d
+--- /dev/null
++++ b/client/src/render/entity/PaladinShield.h
+@@ -0,0 +1,155 @@
++#pragma once
++#include <vector>
++
++namespace PaladinShield {
++struct Point { float x, y, z; };
++struct Corner { Point p; float r, g, b; };
++
++// Shared rigid mesh. Only the forearm transform and the cast roll vary per draw.
++inline const std::vector<Corner>& geometry()
++{
++    static const auto mesh = [] {
++        std::vector<Corner> out;
++        out.reserve(600*3);
++        auto emit = [&](Point p, unsigned rgb, float light = 1.f) {
++            const float k = light / 255.f;
++            out.push_back({p, k*(rgb>>16), k*((rgb>>8)&255), k*(rgb&255)});
++        };
++        auto tri = [&](Point a, Point b, Point c, unsigned color) {
++            emit(a,color); emit(b,color); emit(c,color);
++        };
++        auto quad = [&](Point a, Point b, Point c, Point d, unsigned color) {
++            tri(a,b,c,color); tri(c,d,a,color);
++        };
++        constexpr unsigned ivory=0xfff2b4, pale=0xffd16b, gold=0xe6942f,
++                           amber=0x99501f, bronze=0x542117, shadow=0x280e19;
++
++        // One half of the crown, upturned quillon, stepped shoulder and keel.
++        // The third component controls the light break along each chased edge.
++        constexpr Point edge[] = {
++            {0,39,.92f}, {9,30,.73f}, {18,27,.91f}, {29,34,1.f}, {28,22,.72f},
++            {32,16,.95f}, {29,-2,.78f}, {23,-16,.68f}, {14,-27,.86f},
++            {6,-34,.73f}, {0,-45,1.f}
++        };
++        struct Ring { float scale, z; };
++        auto at = [](Point p, Ring r) -> Point { return {p.x*r.scale,p.y*r.scale,r.z}; };
++        constexpr Ring back{.82f,-2.8f}, lip{.93f,-3.9f}, heel{1,-2},
++                       face{1,1}, ridge{.95f,3.6f}, bevel{.875f,4.3f},
++                       recess{.814f,1.65f}, line{.76f,2}, field{.735f,2.2f};
++        for (float sign : {-1.f, 1.f}) {
++            for (int i=0; i<10; ++i) {
++                Point a=edge[i], b=edge[i+1];
++                a.x*=sign; b.x*=sign;
++                const float l=a.z+(sign<0 ? .09f : -.04f);
++                auto strip = [&](Ring outer, Ring inner, unsigned dark, unsigned bright) {
++                    Point p=at(a,outer), q=at(b,outer), r=at(b,inner), t=at(a,inner);
++                    emit(p,dark,l); emit(q,dark,l); emit(r,bright,l);
++                    emit(r,bright,l); emit(t,bright,l); emit(p,dark,l);
++                };
++                strip(back,lip,bronze,gold);
++                strip(lip,heel,pale,amber);
++                strip(heel,face,shadow,amber);
++                strip(face,ridge,amber,ivory);
++                strip(ridge,bevel,ivory,gold);
++                strip(bevel,recess,amber,shadow);
++                strip(recess,line,0x420718,0x8e1022);
++                strip(line,field,amber,pale);
++                emit(at(a,field),0x610419,l); emit(at(b,field),0x81091b,l);
++                emit({0,0,6.5f},0xec1830,l);
++                emit(at(a,back),0x340e19,l); emit(at(b,back),0x54101a,l);
++                emit({0,0,-2},0xad2630,l);
++            }
++        }
++
++        // A folded feather has a bright leading edge and a dark return. Sink
++        // the perimeter into the enamel so it also reads in profile.
++        auto facet = [&](Point a, Point b, Point c, Point d, Point peak,
++                         unsigned ab, unsigned bc, unsigned cd, unsigned da) {
++            tri(a,b,peak,ab); tri(b,c,peak,bc);
++            tri(c,d,peak,cd); tri(d,a,peak,da);
++        };
++        for (float side : {-1.f, 1.f}) {
++            auto feather = [&](Point a, Point b, Point c, Point d, Point peak) {
++                a.x*=side; b.x*=side; c.x*=side; d.x*=side; peak.x*=side;
++                facet(a,b,c,d,peak,ivory,pale,amber,gold);
++                Point lowA=a, lowB=b, lowC=c, lowD=d;
++                lowA.z-=2; lowB.z-=2; lowC.z-=2; lowD.z-=2;
++                quad(a,lowA,lowB,b,amber);
++                quad(b,lowB,lowC,c,bronze); quad(c,lowC,lowD,d,shadow);
++            };
++            feather({3,9,6.8f},{21,22,3.8f},{17,12,4.7f},{5,4,7},{11,12,8.5f});
++            feather({4,3,7},{22,12,3.8f},{18,4,4.6f},{6,-1,7},{13,5,8});
++            feather({4,-2,7},{19,1,4.4f},{14,-5,5},{5,-8,6.5f},{10,-3,8});
++
++            // Four through-rivets on each side and the rear reinforcing ribs.
++            for (int index : {1,5,7,9}) {
++                const float x=side*edge[index].x*.91f, y=edge[index].y*.91f;
++                for (float z : {4.05f,-3.7f}) {
++                    const float r=1.6f;
++                    facet({x,y+r,z},{x+r,y,z},{x,y-r,z},{x-r,y,z},
++                          {x,y,z*1.42f},pale,amber,bronze,ivory);
++                }
++            }
++            for (float end : {-1.f,1.f}) {
++                facet({0,6*end,-2.7f},{17*side,21*end,-3},{14*side,12*end,-3},
++                      {0,0,-2.7f},{8*side,10*end,-4.4f},gold,amber,bronze,pale);
++            }
++        }
++
++        // A long two-tone blade and a split pommel form the vertical axis.
++        for (float side : {-1.f,1.f}) {
++            const Point top{0,27,4}, hilt{4*side,17,5}, centre{0,2,7},
++                        guard{5*side,-9,6}, tip{0,-32,3.6f};
++            tri(top,hilt,{0,17,9},side>0 ? pale : ivory);
++            tri(hilt,centre,{0,17,9},side>0 ? amber : gold);
++            tri(centre,guard,{0,-10,10},side>0 ? pale : gold);
++            tri(guard,tip,{0,-10,10},side>0 ? amber : ivory);
++            auto wall = [&](Point a,Point b) {
++                quad(a,b,{b.x,b.y,b.z-2},{a.x,a.y,a.z-2},bronze);
++            };
++            wall(top,hilt); wall(hilt,centre); wall(centre,guard); wall(guard,tip);
++        }
++
++        // Claw setting and cut turquoise. Separate facets keep the white
++        // reflection and deep teal edge visible even at inventory scale.
++        constexpr Point setting[] = {{10,13,4},{10,13,7},{9,12,9.5f},
++                                     {6.8f,9.2f,11},{5.7f,8,11.5f}};
++        constexpr unsigned metal[][4] = {
++            {bronze,shadow,shadow,amber}, {gold,amber,bronze,pale},
++            {pale,amber,gold,ivory}, {0x007f89,0x062f4c,0x005063,0x16898f}
++        };
++        auto stone = [](Point r,int i) -> Point {
++            constexpr float x[]={0,1,0,-1,0}, y[]={1,0,-1,0,1};
++            return {r.x*x[i],2+r.y*y[i],r.z};
++        };
++        for (int j=0; j<4; ++j) {
++            const auto a=setting[j], b=setting[j+1];
++            for (int i=0; i<4; ++i)
++                quad(stone(a,i),stone(a,i+1),stone(b,i+1),stone(b,i),metal[j][i]);
++        }
++        const auto jewel=setting[4];
++        facet(stone(jewel,0),stone(jewel,1),stone(jewel,2),stone(jewel,3),
++              {0,3,15.7f},0x42faff,0x0099ad,0x08d9cc,0xe0ffff);
++
++        // Padded grip and two mounting feet. The grip runs across the
++        // forearm in its resting pose and follows the boss during a bash.
++        auto grip = [&](float lo, float hi, float front, float rear, float radius,
++                        unsigned top, unsigned wall) {
++            auto p = [](float x,float y,float z) -> Point {
++                return {-.6f*x+.8f*y,-.8f*x-.6f*y,z};
++            };
++            Point a=p(-radius,lo,front), b=p(radius,lo,front),
++                  c=p(radius,hi,front), d=p(-radius,hi,front);
++            Point e=p(-radius,lo,rear), f=p(radius,lo,rear),
++                  g=p(radius,hi,rear), h=p(-radius,hi,rear);
++            quad(a,b,c,d,wall); quad(e,f,g,h,top);
++            quad(a,b,f,e,bronze); quad(b,c,g,f,wall);
++            quad(c,d,h,g,amber); quad(d,a,e,h,wall);
++        };
++        for (float y : {-11.f,11.f}) grip(y-2,y+2,-2,-13,3.2f,gold,amber);
++        grip(-9,9,-9,-13,2.2f,0x752f20,0x371923);
++        return out;
++    }();
++    return mesh;
++}
++}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c9f60948a2dee417d045094fdd082849751ad90
+index 0000000000000000000000000000000000000000..aa2662c1bae547a0f6a672c05696a2aad88b5b8f
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,209 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
@@ -7415,12 +7681,34 @@ index 0000000000000000000000000000000000000000..8c9f60948a2dee417d045094fdd08284
 +#include "game/entity/PaladinMotion.h"
 +#include "game/physics/ClothTypes.h"
 +#include "render/BufferedDraw.h"
++#include "render/Gfx.h"
++#include "render/RenderState.h"
++#include "render/entity/PaladinBrocade.h"
++#include "render/entity/PaladinShield.h"
 +#include <cmath>
 +#include "app/config/UserSettings.h"
 +
 +namespace {
 +struct Point { float x, y, z; };
 +using namespace BufferedDraw;
++
++Gfx::Texture capeAtlas=0;
++void BindBrocade()
++{
++    if (capeAtlas) {
++        Gfx::BindTexture(capeAtlas);
++        return;
++    }
++    const auto rgba=PaladinBrocade::weave();
++    capeAtlas=Gfx::CreateTexture();
++    Gfx::BindTexture(capeAtlas);
++    constexpr int extent=PaladinBrocade::Size;
++    Gfx::TexImage2D(4,extent,extent,Gfx::Format::RGBA,rgba.data());
++    Gfx::TexParameter(Gfx::TexParam::MinFilter,Gfx::TexValue::Linear);
++    Gfx::TexParameter(Gfx::TexParam::MagFilter,Gfx::TexValue::Linear);
++    Gfx::TexParameter(Gfx::TexParam::WrapS,Gfx::TexValue::ClampToEdge);
++    Gfx::TexParameter(Gfx::TexParam::WrapT,Gfx::TexValue::ClampToEdge);
++}
 +
 +void DrawCape(const ClothWidget& cape)
 +{
@@ -7434,105 +7722,81 @@ index 0000000000000000000000000000000000000000..8c9f60948a2dee417d045094fdd08284
 +            auto& p = points[r][c];
 +            memcpy(p, cape.Nodes[i].Position, sizeof(p));
 +            ClothPresentation_Vertex(&cape, i, p);
-+            const float v = float(r) / (h-1);
-+            const float side = std::abs(2.f*c / (w-1) - 1.f);
-+            // Cut a tapered hem along the solved weave, even in a gust.
-+            if (r > h-4) {
-+                const float fraction = .54f*side*side;
-+                for (int axis=0; axis<3; ++axis)
-+                    p[axis] += fraction*(points[r-1][c][axis] - p[axis]);
-+            }
-+            const float pleat = .69f + .19f*std::cos(2.3f*c + .85f*v);
-+            shade[r][c] = pleat*(1.f - .42f*v) + .08f*(1.f-side);
 +        }
 +    }
-+    // Two-sided, pleated crimson cloth with a woven border. Interpolate the
-+    // pinned simulation vertices, never write presentation data to the solver.
++    // A broad key light catches the folds; the lower edge receives less fill.
++    auto delta=[](const float* a,const float* b) -> Point {
++        return {a[0]-b[0],a[1]-b[1],a[2]-b[2]};
++    };
++    for (int r=0; r<h; ++r) {
++        for (int c=0; c<w; ++c) {
++            Point a=delta(points[r][c+(c<w-1)],points[r][c-(c>0)]);
++            Point b=delta(points[r+(r<h-1)][c],points[r-(r>0)][c]);
++            Point n{a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};
++            float inv=1.f/std::sqrt(.0001f+n.x*n.x+n.y*n.y+n.z*n.z);
++            float key=std::abs((.64f*n.x+.37f*n.y+.67f*n.z)*inv);
++            float pleat=.17f*std::cos(1.5707963f*c+.074f*r);
++            shade[r][c]=.64f+.48f*key+pleat-.14f*r/(h-1);
++        }
++    }
 +    auto emit = [&](int r, int c) {
-+        const float light = shade[r][c];
-+        const bool selvedge = !c || c == w-1 || r == h-1;
-+        const bool insignia = (c == w/2 && r >= 2 && r <= 6) ||
-+                              (r == 3 && std::abs(c-w/2) == 1);
-+        if (selvedge || insignia)
-+            Color3f(.34f+.6f*light, .58f*light, .17f*light);
-+        else
-+            Color3f(.86f*light, .022f + .012f*light, .052f + .038f*light);
++        const float light=shade[r][c];
++        Color3f(light,light,light);
++        TexCoord2f(float(c)/(w-1),float(r)/(h-1));
 +        Vertex3fv(points[r][c]);
 +    };
++    const auto saved=RenderState::Get().texture;
++    Gfx::PushAttrib(Gfx::AttribCurrent|Gfx::AttribTexture|Gfx::AttribEnable);
++    Gfx::Enable(Gfx::Cap::Texture2D);
++    BindBrocade();
++    Gfx::TexEnvMode(Gfx::TexEnv::Modulate);
 +    Begin(Primitive::Quads);
-+    for (int r = 1; r < h; ++r) {
-+        for (int c = 1; c < w; ++c) {
++    for (int r=1; r<h; ++r) {
++        for (int c=1; c<w; ++c) {
 +            emit(r-1,c-1); emit(r-1,c); emit(r,c); emit(r,c-1);
 +        }
 +    }
 +    End();
++    Gfx::BindTexture(saved); // also restore the previous wrapping mode
++    Gfx::PopAttrib();
 +}
 +
 +void DrawShield(const CHARACTER& character)
 +{
-+    // Player bone 36 is the left forearm. X follows the elbow to the wrist,
-+    // Z points out of the arm. The grip is 18 units down the forearm.
-+    const auto& owner = character.Object;
-+    const auto& bone = owner.BoneMatrices[36];
-+    // The arm supplies both the grip and the surface normal. Turn the grip
-+    // in its own plane as the elbow folds to keep the crown over the hand.
-+    const auto cast = PaladinCast::Get(&character);
-+    const auto pose = PaladinMotion::Skill(cast.op,cast.t);
-+    const float roll = pose.roll*pose.weight*.01745329252f;
-+    const float c = std::cos(roll), s = std::sin(roll);
-+    const float ux = -.6f*c-.8f*s, uy = .8f*c-.6f*s;
-+    const auto vertex = [&](float u, float v, float depth) {
-+        const float x = 18.f + ux*u - uy*v;
-+        const float y = uy*u + ux*v;
-+        const float z = 14.f + depth;
-+        float p[3];
-+        for (int axis=0; axis<3; ++axis) {
-+            const auto& a = bone[axis];
-+            p[axis] = owner.Position[axis] + owner.Scale*(x*a[0] + y*a[1] + z*a[2] + a[3]);
-+        }
-+        Vertex3fv(p);
-+    };
-+    // Crown, swept shoulders and a pointed lower edge. Each bevel has its own
-+    // light value so the silhouette reads even at the default overhead camera.
-+    constexpr Point outline[] = {
-+        {0,34,1}, {18,28,.94f}, {27,19,.79f}, {25,-5,.65f}, {17,-22,.57f},
-+        {0,-42,.66f}, {-17,-22,.75f}, {-25,-5,.82f}, {-27,19,.94f}, {-18,28,1}
-+    };
-+    auto rim = [&](const Point& p, float scale, float depth) {
-+        vertex(p.x*scale, p.y*scale, depth);
-+    };
-+    Begin(Primitive::Triangles);
-+    for (int i=0; i<10; ++i) {
-+        const auto& a = outline[i];
-+        const auto& b = outline[(i+1)%10];
-+        const float l = a.z;
-+        Color3f(.28f*l,.10f*l,.065f*l);
-+        vertex(0,0,-4); rim(a,1,-3); rim(b,1,-3);
-+        Color3f(.43f*l,.22f*l,.10f*l);
-+        rim(a,1,-3); rim(a,1,1); rim(b,1,1);
-+        rim(b,1,1); rim(b,1,-3); rim(a,1,-3);
-+        Color3f(l,.72f*l,.30f*l);
-+        rim(a,1,1); rim(b,1,1); rim(b,.86f,3);
-+        rim(b,.86f,3); rim(a,.86f,3); rim(a,1,1);
-+        Color3f(.86f*l,.024f,.06f);
-+        rim(a,.86f,3); rim(b,.86f,3);
-+        Color3f(1,.13f,.08f);
-+        vertex(0,0,9);
++    const auto& owner=character.Object;
++    const auto& bone=owner.BoneMatrices[36];
++    const auto cast=PaladinCast::Get(&character);
++    const auto pose=PaladinMotion::Skill(cast.op,cast.t);
++    const float roll=pose.roll*pose.weight*.01745329252f;
++    const float c=std::cos(roll), s=std::sin(roll);
++    const float ux=-.6f*c-.8f*s, uy=.8f*c-.6f*s;
++    // The boss sits 18 units along the left forearm, 14 units out on +Z.
++    float transform[3][4];
++    for (int i=0; i<3; ++i) {
++        const auto& a=bone[i];
++        transform[i][0]=owner.Scale*(ux*a[0]+uy*a[1]);
++        transform[i][1]=owner.Scale*(-uy*a[0]+ux*a[1]);
++        transform[i][2]=owner.Scale*a[2];
++        transform[i][3]=owner.Position[i]+owner.Scale*(18*a[0]+14*a[2]+a[3]);
 +    }
-+    // Raised four-point compass and a central garnet.
-+    constexpr Point star[] = {{0,23,5},{4,5,9},{17,0,6},{4,-4,9},
-+                              {0,-29,5},{-4,-4,9},{-17,0,6},{-4,5,9}};
-+    for (int i=0; i<8; ++i) {
-+        const auto& a = star[i];
-+        const auto& b = star[(i+1)%8];
-+        const float l = i%2 ? .74f : 1.f;
-+        Color3f(l,.78f*l,.36f*l);
-+        vertex(a.x,a.y,a.z); vertex(b.x,b.y,b.z); vertex(0,0,12);
-+        Color3f(.8f*l,.04f,.1f);
-+        vertex(a.x*.16f,a.y*.16f,12); vertex(b.x*.16f,b.y*.16f,12); vertex(0,0,14);
++    // The rim catches a travelling highlight as the arm rotates.
++    const float facing=.57f*bone[0][2]+.48f*bone[1][2]+.67f*bone[2][2];
++    const float glint=std::sin(facing*3.14159265f);
++    Begin(Primitive::Triangles);
++    for (const auto& v : PaladinShield::geometry()) {
++        float p[3];
++        for (int i=0; i<3; ++i) {
++            const auto& a=transform[i];
++            p[i]=a[0]*v.p.x+a[1]*v.p.y+a[2]*v.p.z+a[3];
++        }
++        const float band=.045f*(v.p.x+.58f*v.p.y)-glint;
++        const float light=.78f+.11f*v.p.y/40.f+.35f/(1+band*band*4);
++        Color3f(v.r*light,v.g*light,v.b*light);
++        Vertex3fv(p);
 +    }
 +    End();
 +}
++
 +// Untextured light ribbons. All distances are in player space, +y forward.
 +void DrawShieldCast(const CHARACTER& c)
 +{
@@ -7612,17 +7876,24 @@ index 0000000000000000000000000000000000000000..8c9f60948a2dee417d045094fdd08284
 +    BufferedDraw::Color3f(1,1,1);
 +    GL_ResetState();
 +}
++
++void ReleasePaladinVisuals()
++{
++    if (capeAtlas) Gfx::DeleteTexture(capeAtlas);
++    capeAtlas=0;
++}
 diff --git a/client/src/render/entity/PaladinVisuals.h b/client/src/render/entity/PaladinVisuals.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3003bb77b2baebba7f9decd641192ec33129c380
+index 0000000000000000000000000000000000000000..f94b17a389162b351145b1dffd2ed80db33f9362
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.h
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,6 @@
 +#pragma once
 +struct CHARACTER;
 +
 +// Decorative equipment only. The actual off-hand stays in the inventory.
 +void DrawPaladinVisuals(const CHARACTER& character);
++void ReleasePaladinVisuals();
 diff --git a/client/src/render/entity/Player_Render.cpp b/client/src/render/entity/Player_Render.cpp
 index 1218989cbe3d2f4d505040e1f90af2bc8c9eafd2..adc2435775ed72f46305da8e8987b61418fcc250 100644
 --- a/client/src/render/entity/Player_Render.cpp

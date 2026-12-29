@@ -1,4 +1,4 @@
-# MuLite V8.7 工程维护
+# MuLite V8.7.2 工程维护
 
 ## 圣骑士维护与验收
 
@@ -6,7 +6,12 @@
 - 协议 21 在 E6 中传递角色卡编号，F3:03 和 0x12 用原有空位传递外观。封包长度未变。客户端仅接受职业字节 9 且外观为 4 的圣骑士。核对切换、重连、远端进出视野和角色卡转移。
 - 客户端 `Item_EquipSlots.cpp` 与右键装备路径、服务端 `ItemManager.cpp` 分别检查左右手，服务端同时检查直接装入和背包移动。测试先装备重剑再装盾、先盾后剑、空手、右键、拖动、卸装、属性不足、剑士双持。
 - `PaladinMotion.h` 和 `ObjectPose.cpp` 在姿态插值前局部调整动作。重武器动作的左臂 34–42 号骨骼按帧比例采用护盾轨迹，右臂、步伐和攻击时序沿用原动作。安全区持械由 `Character_Motion.cpp` 与 `Render_PlayerEquipment.cpp` 协同处理。
-- `CharacterCloth.cpp` 为圣骑士创建 11 × 13 布料网格。`render/entity/PaladinVisuals.cpp` 绘制披风、滚边及绑定在 36 号骨骼的红盾。若后续替换身体模型，需核对颈部 19、脊柱 17 和左前臂 36 的绑定。原剑士不启用这套逻辑。
+### 红盾与披风
+
+- `game/entity/CharacterCloth.cpp` 只为圣骑士调用 `PaladinDrape.h`。布料有 13 列、16 行，共 208 个节点和 360 个三角面。模拟按 25 Hz 更新，每步分成两次 20 ms 积分，做拉伸、剪切和弯曲约束。渲染帧通过 `ClothPresentation` 插值。
+- 肩线随颈部骨骼 19 移动，腰背和双腿用骨骼 17、4、11、5、12 近似碰撞，地面用脚下高度近似。领口单步位移超过 145 个模型单位时重置布料与插值，避免传送拖尾。没有计算布料自碰撞或逐件装备碰撞。
+- `render/entity/PaladinShield.h` 构造 596 个三角面的盾牌。`PaladinVisuals.cpp` 将它绑定到左前臂骨骼 36。`PaladinBrocade.h` 在首次绘制时生成一张共享的 256 × 256 RGBA 纹样，像素数据占 256 KiB。销毁图形上下文前调用 `ReleasePaladinVisuals()`。
+- `tests/check_paladin.sh` 包含 `tests/paladin_visuals.cpp`。它检查网格边界、纹样尺寸，以及三种角色缩放下的肩线、下摆惯性、转身、地面限制和传送重置。实机检查时先从默认镜头观察，再按 F10 旋转到背面，连续变向并停步，确认下摆回落。用 F11 复位镜头。
 
 ### 盾技与动作
 
