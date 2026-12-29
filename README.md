@@ -29,7 +29,7 @@
 需要 Git 2.35+、Python 3.11+ 和支持 C++17 的编译器（当前验证平台为 Linux x86-64）。在全新目录执行：
 
 ```bash
-git clone --branch cleanup/guest-only-7.5.0 https://github.com/LeoSasion/MuLite.git
+git clone --branch main https://github.com/LeoSasion/MuLite.git
 cd MuLite
 python3 -B tools/prepare.py --apply
 ```
