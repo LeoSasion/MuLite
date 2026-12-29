@@ -2396,7 +2396,7 @@ index 0000000000000000000000000000000000000000..4de13f21fa30e61e9a54e65e22d4db7a
 +    return 0;
 +}
 diff --git a/client/src/net/Protocol/GameServerProtocol.h b/client/src/net/Protocol/GameServerProtocol.h
-index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496ffe7f9ff 100644
+index d99e63cf0115ec69314526f3335cb40475998fec..421e184efb4075a170ba155f6140a0c023b5f70c 100644
 --- a/client/src/net/Protocol/GameServerProtocol.h
 +++ b/client/src/net/Protocol/GameServerProtocol.h
 @@ -45,207 +45,7 @@ static_assert(sizeof(PMSG_ITEM_CHANGE_SEND) == 12, "C1:25");
@@ -2689,13 +2689,14 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  // ── C3:F3:03 ─ datos del personaje al entrar al mapa ── Protocol.h:399 ────────
  // Net_Process.cpp Recv_JoinMapServer.
  struct PMSG_CHARACTER_INFO_SEND
-@@ -353,13 +80,11 @@ struct PMSG_CHARACTER_INFO_SEND
+@@ -353,13 +80,12 @@ struct PMSG_CHARACTER_INFO_SEND
      std::uint16_t MaxMana;
      std::uint16_t BP;
      std::uint16_t MaxBP;
 -    std::uint32_t Money;
      std::uint8_t PKLevel;
 -    std::uint8_t CtlCode;
++    std::uint8_t Appearance;
      std::uint16_t FruitAddPoint;
      std::uint16_t MaxFruitAddPoint;
  };
@@ -2704,7 +2705,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, X) == 4, "F3:03 X");
  static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, Y) == 5, "F3:03 Y");
  static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, Map) == 6, "F3:03 Map");
-@@ -377,11 +102,9 @@ static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, Mana) == 30, "F3:03 Mana");
+@@ -377,11 +103,10 @@ static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, Mana) == 30, "F3:03 Mana");
  static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, MaxMana) == 32, "F3:03 MaxMana");
  static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, BP) == 34, "F3:03 BP");
  static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, MaxBP) == 36, "F3:03 MaxBP");
@@ -2714,12 +2715,13 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
 -static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, FruitAddPoint) == 46, "F3:03 FruitAddPoint");
 -static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, MaxFruitAddPoint) == 48, "F3:03 MaxFruitAddPoint");
 +static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, PKLevel) == 38, "F3:03 PKLevel");
++static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, Appearance) == 39, "F3:03 appearance");
 +static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, FruitAddPoint) == 40, "F3:03 FruitAddPoint");
 +static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, MaxFruitAddPoint) == 42, "F3:03 MaxFruitAddPoint");
  
  // ── C3:F3:04 ─ respawn ── Protocol.h:426 ──────────────────────────────────────
  // Net_Process.cpp Recv_Revival.
-@@ -396,12 +119,11 @@ struct PMSG_CHARACTER_REGEN_SEND
+@@ -396,12 +121,11 @@ struct PMSG_CHARACTER_REGEN_SEND
      std::uint16_t Mana;
      std::uint16_t BP;
      std::uint32_t Experience;
@@ -2733,7 +2735,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  static_assert(offsetof(PMSG_CHARACTER_REGEN_SEND, X) == 4, "F3:04 X");
  static_assert(offsetof(PMSG_CHARACTER_REGEN_SEND, Y) == 5, "F3:04 Y");
  static_assert(offsetof(PMSG_CHARACTER_REGEN_SEND, Map) == 6, "F3:04 Map");
-@@ -410,44 +132,7 @@ static_assert(offsetof(PMSG_CHARACTER_REGEN_SEND, Life) == 8, "F3:04 Life");
+@@ -410,44 +134,7 @@ static_assert(offsetof(PMSG_CHARACTER_REGEN_SEND, Life) == 8, "F3:04 Life");
  static_assert(offsetof(PMSG_CHARACTER_REGEN_SEND, Mana) == 10, "F3:04 Mana");
  static_assert(offsetof(PMSG_CHARACTER_REGEN_SEND, BP) == 12, "F3:04 BP");
  static_assert(offsetof(PMSG_CHARACTER_REGEN_SEND, Experience) == 16, "F3:04 Experience");     // padding en +14
@@ -2779,7 +2781,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  
  // ── C1:F3:06 ─ punto de nivel asignado ── Protocol.h:467 ──────────────────────
  // Net_Process.cpp case 0xF3 / 0x06.
-@@ -561,14 +246,6 @@ static_assert(offsetof(PMSG_NEW_CHARACTER_CALC_SEND, ViewDefenseSuccessRate) ==
+@@ -561,14 +248,6 @@ static_assert(offsetof(PMSG_NEW_CHARACTER_CALC_SEND, ViewDefenseSuccessRate) ==
  
  // ── C2:F3:E2 ─ barras de vida ── Protocol.h:588 / Protocol.h:594 ──────────────
  // UI/HealthBar.cpp valida y consume la lista completa.
@@ -2794,7 +2796,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  struct PMSG_HEALTH_BAR
  {
      std::uint16_t index;
-@@ -581,7 +258,7 @@ static_assert(offsetof(PMSG_HEALTH_BAR, type) == 2, "F3:E2 type");
+@@ -581,7 +260,7 @@ static_assert(offsetof(PMSG_HEALTH_BAR, type) == 2, "F3:E2 type");
  static_assert(offsetof(PMSG_HEALTH_BAR, rateHP) == 3, "F3:E2 rateHP");
  
  // ── Catálogo F3:F8 ─ máximo de apilado ── ItemStack.h (ITEM_STACK) ───────────
@@ -2803,7 +2805,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  struct ITEM_STACK
  {
      std::int32_t ItemIndex;
-@@ -593,152 +270,6 @@ static_assert(offsetof(ITEM_STACK, ItemIndex) == 0, "F3:F8 ItemIndex");
+@@ -593,152 +272,6 @@ static_assert(offsetof(ITEM_STACK, ItemIndex) == 0, "F3:F8 ItemIndex");
  static_assert(offsetof(ITEM_STACK, Level) == 4, "F3:F8 Level");
  static_assert(offsetof(ITEM_STACK, MaxStack) == 8, "F3:F8 MaxStack");
  
@@ -2956,7 +2958,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  // Protocol.h del server: PMSG_LIVE_CLIENT_RECV (C3:0E).
  struct PMSG_LIVE_CLIENT_RECV
  {
-@@ -814,8 +345,6 @@ struct CATALOG_ITEM
+@@ -814,8 +347,6 @@ struct CATALOG_ITEM
      std::uint16_t RequireVitality;
      std::uint8_t RequireClass[4];
      std::uint8_t Resistance[4];
@@ -2965,7 +2967,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
      std::uint32_t GlowColor;
      float PositionX;
      float PositionY;
-@@ -837,18 +366,17 @@ struct CATALOG_ITEM
+@@ -837,18 +368,17 @@ struct CATALOG_ITEM
      char EntityFolder[40];
      char EntityName[28];
  };
@@ -2992,7 +2994,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  
  struct CATALOG_MONSTER
  {
-@@ -924,7 +452,6 @@ static_assert(sizeof(CATALOG_TOOLTIP) == 64, "F3:EF entrada");
+@@ -924,7 +454,6 @@ static_assert(sizeof(CATALOG_TOOLTIP) == 64, "F3:EF entrada");
  // F3:EE — pets custom (Data/Custom/Pets/*.json del server).
  const std::uint8_t CATALOG_PET_MOVE_FOLLOW = 1;    // vuela detrás del dueño
  const std::uint8_t CATALOG_PET_MOVE_ORBIT = 2;     // da vueltas alrededor del dueño
@@ -3000,7 +3002,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  
  struct CATALOG_PET
  {
-@@ -936,14 +463,11 @@ struct CATALOG_PET
+@@ -936,14 +465,11 @@ struct CATALOG_PET
      float Height;
      float Scale;
      std::uint8_t Action;        // animación del modelo
@@ -3017,7 +3019,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  struct CATALOG_GATE
  {
      std::uint16_t Index;
-@@ -976,34 +500,6 @@ struct CATALOG_SKILL
+@@ -976,34 +502,6 @@ struct CATALOG_SKILL
  };
  static_assert(sizeof(CATALOG_SKILL) == 12, "F3:F4 entrada");
  
@@ -3052,7 +3054,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  // F3:FD — opciones de los items (Fase 5, ItemOption.txt del server).  Index:
  // 0 skill, 1 suerte, 2 adicional, 3..8 excelente 1..6.  0xFF / 0xFFFF en las
  // condiciones = "cualquiera" (el "*" del txt).  ItemMin/ItemMax comparan contra
-@@ -1096,7 +592,7 @@ const std::uint8_t CATALOG_TEXT_MONSTER = 2;
+@@ -1096,7 +594,7 @@ const std::uint8_t CATALOG_TEXT_MONSTER = 2;
  const std::uint8_t CATALOG_TEXT_SKILL = 3;
  const std::uint8_t CATALOG_TEXT_CLIENT = 4;   // textos propios del cliente (ClientTextId)
  const std::uint8_t CATALOG_TEXT_TOOLTIP = 5;  // línea de tooltip de un item: Index = item, Reserved = línea (0 a 5)
@@ -3061,7 +3063,7 @@ index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496
  // Textos de un nivel del item (+N): Reserved = nivel | línea << 4 (0 = nombre, 1.. = tooltip)
  const std::uint8_t CATALOG_TEXT_ITEM_LEVEL = 7;
  // Texto partido en varios registros seguidos: cada uno lleva 64 bytes y el que
-@@ -1138,113 +634,4 @@ struct PMSG_CATALOG_END_SEND
+@@ -1138,113 +636,4 @@ struct PMSG_CATALOG_END_SEND
  static_assert(sizeof(PMSG_CATALOG_END_SEND) == 12, "F3:EA");
  static_assert(offsetof(PMSG_CATALOG_END_SEND, hash) == 8, "F3:EA hash");
  
@@ -3188,10 +3190,10 @@ index 7e8d3dcc0b07343d495a30f4ead1edf493c0bab7..88f864445fd9dab831fec220696b045c
  
  // ProtocolDefines.h:18 — C1/C3 con head.
 diff --git a/client/src/net/Protocol/ProtocolVersion.h b/client/src/net/Protocol/ProtocolVersion.h
-index fcd91eacd5fd33e3a7d43d22a11dc5e20661baed..448089de7bd9db8d5e8d7d97f0e80877313948ed 100644
+index fcd91eacd5fd33e3a7d43d22a11dc5e20661baed..55d8b6ad007273baff4d189fcf4018b1af28b673 100644
 --- a/client/src/net/Protocol/ProtocolVersion.h
 +++ b/client/src/net/Protocol/ProtocolVersion.h
-@@ -29,4 +29,8 @@
+@@ -29,4 +29,9 @@
  //     dentro del canal; se quitan Enc2.dat/Dec1.dat y Enc1.dat/Dec2.dat.
  // 16: cuenta y contraseña secundaria desde el cliente (F1:10, F3:C0), duelos
  //     (F3:C1) y textos por nivel de item en el catálogo (tabla 7).
@@ -3200,7 +3202,8 @@ index fcd91eacd5fd33e3a7d43d22a11dc5e20661baed..448089de7bd9db8d5e8d7d97f0e80877
 +// 18: C1:E6 guest cards + forge, E7 virtual supplies. Retire trade, guild and storage.
 +// 19: tower services replace shops, recipes and destination lists.
 +// 20: guest wallet only. Compact character, respawn, reject and item records.
-+constexpr unsigned short MU_PROTOCOL_VERSION = 20;
++// 21: paladin card ID in E6 and appearance in F3:03 and 0x12. Packet sizes unchanged.
++constexpr unsigned short MU_PROTOCOL_VERSION = 21;
 diff --git a/client/src/net/Protocol/Protocol_Check.cpp b/client/src/net/Protocol/Protocol_Check.cpp
 index e7a38ba9a66bec144661da172f5974392697ff25..b0166432745dc8721b8daa37f52ed5b7773eb770 100644
 --- a/client/src/net/Protocol/Protocol_Check.cpp
@@ -4030,7 +4033,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..76c2711bdd479294a01bd5dc4c01d58c
 -    ReceiveGGAuth97k(Msg, Size, bEncrypted);
 -}
 diff --git a/client/src/net/Recv/Recv_Character.cpp b/client/src/net/Recv/Recv_Character.cpp
-index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d5629ac22b9 100644
+index 0ac0b863c505f93a2f863316ec24d10ba454aac4..ad8190b6311399fa3fae89d3cf3b7176e2ba6e7b 100644
 --- a/client/src/net/Recv/Recv_Character.cpp
 +++ b/client/src/net/Recv/Recv_Character.cpp
 @@ -3,14 +3,14 @@
@@ -4327,7 +4330,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
  //
  // La rama bEncrypted=false es un re-handshake GameGuard (build/firma de packet
  // 5 bytes XOR); sin GG real basta con el state advance.
-@@ -375,12 +148,6 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -375,18 +148,12 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      // así que ejecutamos siempre el world-load path (no hacer early-return).
      (void)bEncrypted;
  
@@ -4340,7 +4343,27 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
      const BYTE PosX      = Msg[4];
      const BYTE PosY      = Msg[5];
      const BYTE world     = Msg[6];
-@@ -440,26 +207,14 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+     const BYTE direction = Msg[7];
+ 
+-    // (1-2) Stat parse — populate CharacterAttribute from packet bytes 8..50.
++    // (1-2) Stat parse — populate CharacterAttribute from packet bytes 8..43.
+     // Sin esto el panel C aparece con todo en 0 (stat points, HP cur, mana,
+     // damage, etc.).  Layout per IDA ReceiveJoinMapServer (lines 166-200):
+     //
+@@ -405,8 +172,10 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+     //   +32  (word)   → CA+34  (MP max)
+     //   +34  (word)   → CA+36
+     //   +36  (word)   → CA+38
+-    //   +46  (word)   → CA+46  (LevelUpPoint = available stat points)
+-    //   +48  (word)   → CA+48  (max LevelUpPoint)
++    //   +38  (byte)   → PK level
++    //   +39  (byte)   → appearance
++    //   +40  (word)   → CA+46  (FruitAddPoint)
++    //   +42  (word)   → CA+48  (MaxFruitAddPoint)
+     //
+     //   CA+40, CA+42, CA+44 cleared to 0.
+     if (CharacterAttribute) {
+@@ -440,26 +209,14 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
          *(WORD*)(CA + 44) = 0;
  
          // ** LevelUpPoint (stat points to allocate) **
@@ -4371,7 +4394,17 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
              if (pk > 6) pk = 0;                   // valor fuera de rango → normal
              AsCharacter((BYTE*)(uintptr_t)Hero)->PK = pk;
              NetLog("NET:    F3/03 PKLevel=%u -> hero+0x2EA", (unsigned)pk);
-@@ -485,17 +240,9 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -477,30 +234,23 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+         // Volcado hex de la región del paquete con los stats, para verificación
+         char hexBuf[256];
+         int hexN = 0;
+-        hexN = Platform::TextFormat(hexBuf, "NET:    F3/03 RB[8..50] hex:");
+-        for (int i = 8; i <= 50 && hexN < (int)sizeof(hexBuf) - 4; ++i) {
++        hexN = Platform::TextFormat(hexBuf, "NET:    F3/03 RB[8..43] hex:");
++        for (int i = 8; i < int(sizeof(Proto::PMSG_CHARACTER_INFO_SEND)) && hexN < (int)sizeof(hexBuf) - 4; ++i) {
+             hexN += Platform::TextFormat(hexBuf + hexN, " %02X", RB[i]);
+         }
+         NetLog("%s", hexBuf);
      }
  
      // (3) World setup: mapa, terreno, tiles.
@@ -4389,15 +4422,35 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
 -    // viewport packets llegan DESPUÉS del OpenWorld y populan el pool limpio.
 +    // The first viewport after entry or a card switch must not inherit old names.
      if (CharactersClient) {
-         // Full memset del pool para garantizar todos los bytes limpios.
-         // 400 slots × 0x394 = ~366 KB. CreateCharacterPointer + viewport spawn
-@@ -564,20 +311,11 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+-        // Full memset del pool para garantizar todos los bytes limpios.
+-        // 400 slots × 0x394 = ~366 KB. CreateCharacterPointer + viewport spawn
+-        // packets repopulan los campos relevantes después.
+-        memset((void*)(uintptr_t)CharactersClient, 0, 400 * CHARACTER_STRIDE);
++        // A card switch can arrive with a live cape and skeleton in any slot.
++        // Release them before resetting the pool, including inactive slots.
++        auto* pool = reinterpret_cast<CHARACTER*>(CharactersClient);
++        for (int i = 0; i < 400; ++i) ReleaseCharacterVisuals(pool + i);
++        memset(pool, 0, 400 * CHARACTER_STRIDE);
+         // Reset hero pointer too — el siguiente CreateCharacterPointer setea uno nuevo.
+         Hero = nullptr;
+     }
+@@ -555,6 +305,8 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+     AsCharacter(heroPtr)->Key = g_HeroKey;
+     BYTE* charAttr = (BYTE*)CharacterAttribute;
+     AsCharacter(heroPtr)->Class = charAttr[11];
++    AsCharacter(heroPtr)->Appearance = GuestRole::Appearance(
++        charAttr[11], Msg[offsetof(Proto::PMSG_CHARACTER_INFO_SEND, Appearance)]);
+ 
+     // El ReceiveJoinMapServer de IDA NO espeja el cuerpo/equipo desde
+     // las entidades del char-select. Asocia al Hero, copia clase/flags, y después reconstruye
+@@ -564,20 +316,11 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      AsCharacter(heroPtr)->Object.Light[1] = 0.3f;
      AsCharacter(heroPtr)->Object.Light[2] = 0.3f;
      AsCharacter(heroPtr)->Skin = 0;
 -    AsCharacter(heroPtr)->PK = Msg[44];      // skill bonus / curse-of-equipment slot
+-    AsCharacter(heroPtr)->CtlCode = Msg[45];   // 0x1C0
 +    AsCharacter(heroPtr)->PK = Msg[offsetof(Proto::PMSG_CHARACTER_INFO_SEND, PKLevel)];
-     AsCharacter(heroPtr)->CtlCode = Msg[45];   // 0x1C0
++    AsCharacter(heroPtr)->CtlCode = 0; // Guest roles have no GM level.
      AsCharacter(heroPtr)->Object.Kind = 1;            // alive flag
      Hero = (char*)heroPtr;   // bind global Hero pointer
  
@@ -4413,7 +4466,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
      HeroEquipWatchdog(AsCharacter(heroPtr));
      // IDA copia los 10 bytes de nombre de CharacterAttribute; desde 0.97.40 el
      // nombre completo viene de EntityName::Selected().
-@@ -597,7 +335,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -597,7 +340,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      // (9) entity+459 = 0 (status flag) + teleport-in effect 1265.
      FieldAs(heroPtr, AsCharacter(heroPtr)->ID[10]) = 0;
      // CreateEffect(1265, Hero.Position, Hero.Angle, Hero+232, 0, Hero, -1, 0, 0)
@@ -4422,7 +4475,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
      // Wire-up TODO: nuestro Effect_Spawn aún no está parameterizado igual; la
      // entrada al mundo funciona sin el efecto visual.
  
-@@ -620,15 +358,8 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -620,15 +363,8 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      // RegenOk (=2 normalmente seteado por F3/12) a 0 (OBJECT_PLAYING) sin
      // necesidad del F3/12 desde cliente.
  
@@ -4438,7 +4491,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
  }
  
  // ---------------------------------------------------------------------------
-@@ -654,10 +385,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -654,10 +390,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
  //    +12     WORD  BP
  //    +14,15  padding (Experience DWORD se alinea a 4)
  //    +16     DWORD Experience
@@ -4450,7 +4503,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
  // Los offsets +8/+10/+12/+16/+20 coinciden exactamente con los que lee IDA
  // (`*((_WORD *)ReceiveBuffer + 4/5/6)`, `*((_DWORD *)ReceiveBuffer + 4/5)`).
  //
-@@ -666,8 +394,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -666,8 +399,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
  // ---------------------------------------------------------------------------
  void Recv_Revival(const BYTE* Msg, int Size)
  {
@@ -4460,7 +4513,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
          NetLog("NET:    F3/04 Revival paquete corto (Size=%d) - descartado", Size);
          return;
      }
-@@ -677,6 +404,7 @@ void Recv_Revival(const BYTE* Msg, int Size)
+@@ -677,6 +409,7 @@ void Recv_Revival(const BYTE* Msg, int Size)
      const BYTE map       = Msg[6];
      const BYTE direction = Msg[7];
  
@@ -4468,7 +4521,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
      NetLog("NET:  → F3/04 Revival map=%d pos=(%d,%d) dir=%d HP=%u MP=%u",
             map, PosX, PosY, direction,
             (unsigned)*(const WORD*)(Msg + 8), (unsigned)*(const WORD*)(Msg + 10));
-@@ -693,15 +421,9 @@ void Recv_Revival(const BYTE* Msg, int Size)
+@@ -693,15 +426,9 @@ void Recv_Revival(const BYTE* Msg, int Size)
          *(WORD*)(CA + 30) = *(const WORD*)(Msg + 10);  // Mana  → MP actual
          *(WORD*)(CA + 36) = *(const WORD*)(Msg + 12);  // BP
          *(DWORD*)(CA + 16) = *(const DWORD*)(Msg + 16);// Experience
@@ -4487,26 +4540,37 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
      }
  
      if (!CharactersClient) return;
-@@ -712,10 +434,8 @@ void Recv_Revival(const BYTE* Msg, int Size)
+@@ -710,14 +437,9 @@ void Recv_Revival(const BYTE* Msg, int Size)
+     for (int i = 0; i < 400; ++i)
+         *((BYTE*)(uintptr_t)CharactersClient + i * CHARACTER_STRIDE) = 0;
  
-     // (4) Se preservan dos campos del héroe viejo antes de re-crearlo:
-     //     +474 (WORD) y +746 (BYTE, skill/curse slot que llega en el F3/03).
+-    // (4) Se preservan dos campos del héroe viejo antes de re-crearlo:
+-    //     +474 (WORD) y +746 (BYTE, skill/curse slot que llega en el F3/03).
 -    WORD savedW474 = 0;
-     BYTE saved746  = 0;
-     if (Hero) {
+-    BYTE saved746  = 0;
+-    if (Hero) {
 -        savedW474 = *(const WORD*)&AsCharacter((BYTE*)Hero)->GuildMarkIndex;
-         saved746  = AsCharacter(Hero)->PK;
-     }
+-        saved746  = AsCharacter(Hero)->PK;
+-    }
++    // F3/04 revives the same role. Only F3/03 can change it.
++    const BYTE savedPK = Hero ? AsCharacter(Hero)->PK : 0;
++    const BYTE appearance = Hero ? AsCharacter(Hero)->Appearance : 0;
  
-@@ -733,7 +453,6 @@ void Recv_Revival(const BYTE* Msg, int Size)
+     // (5) Re-crea al héroe EN EL MISMO SLOT (HeroIndex no cambia).
+     unsigned char* heroPtr =
+@@ -731,9 +453,9 @@ void Recv_Revival(const BYTE* Msg, int Size)
+     AsCharacter(heroPtr)->Skin = 0;
+     if (CharacterAttribute)
          AsCharacter(heroPtr)->Class = *((const BYTE*)CharacterAttribute + 11);
-     AsCharacter(heroPtr)->PK = saved746;
+-    AsCharacter(heroPtr)->PK = saved746;
++    AsCharacter(heroPtr)->Appearance = GuestRole::Appearance(AsCharacter(heroPtr)->Class, appearance);
++    AsCharacter(heroPtr)->PK = savedPK;
      AsCharacter(heroPtr)->Object.Kind = 1;                                  // vivo
 -    *(WORD *)&AsCharacter(heroPtr)->GuildMarkIndex = savedW474;
      AsCharacter(heroPtr)->SafeZone = 1;                                  // SafeZone (ver +0x34E)
  
      Hero = (char*)heroPtr;                     // re-bind del puntero Hero
-@@ -746,202 +465,29 @@ void Recv_Revival(const BYTE* Msg, int Size)
+@@ -746,202 +468,29 @@ void Recv_Revival(const BYTE* Msg, int Size)
                   (float*)(heroPtr + 232), nullptr, (float*)heroPtr,
                   (float*)-1, nullptr, 0);              // CreateEffect(1265)
  
@@ -4715,7 +4779,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
          case 0x06: {
              // ── F3/06 PMSG_LEVEL_UP_POINT_SEND ───────────────────
              // El struct real del server (Protocol.h:467, GAMESERVER_EXTRA=1 en
-@@ -974,7 +520,8 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -974,7 +523,8 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              // Protocolo 8: result 0xFE = sólo el recálculo (equipo, buffs,
              // comandos): lo que antes eran F3:E0 / F3:E1.
              if (result == 0xFE) {
@@ -4725,7 +4789,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
                  break;
              }
              if (result == 0) {
-@@ -1027,33 +574,8 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1027,33 +577,8 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              CalculateAll(static_cast<BYTE*>(CharacterMachine), 0, 0);
              // Protocolo 8: el bloque de stats en +44 (los valores del server
              // mandan sobre el recálculo local, como antes con el F3:E1).
@@ -4761,7 +4825,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
              break;
          }
  
-@@ -1094,28 +616,6 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1094,28 +619,6 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              break;
          }
  
@@ -4790,7 +4854,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
          case 0x14: {
              // PMSG_ITEM_MODIFY_SEND (ItemManager.h:169) - el server
              // reescribe una celda del inventario.
-@@ -1125,101 +625,21 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1125,101 +628,21 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              pPickedItemKey = 0;            // suelta el item agarrado
              InsertInventoryItem(OffsetInventoryItems, 8, 8, Msg[4],
                           (BYTE*)Msg + 5, 0);
@@ -4906,7 +4970,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
              break;
          }
  
-@@ -1263,30 +683,30 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1263,30 +686,30 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
                  if (Size < 8) break;
                  BYTE slot = Msg[5];
                  BYTE skill = Msg[6];
@@ -4942,7 +5006,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
  
              int written = 0;
              for (int n = 0; n < count; ++n) {
-@@ -1295,30 +715,22 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1295,30 +718,22 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
                  BYTE slot   = Msg[off];
                  BYTE skill  = Msg[off + 1];
                  // BYTE level  = Msg[off + 2];  // packed level — TODO: store separately
@@ -4976,7 +5040,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
          // DESVIACION (0.97.20): catálogo de contenido del server.
          case 0xE7: gContentCatalog.ReceiveItems((const BYTE*)Msg, Size); break;
          case 0xE8: gContentCatalog.ReceiveMonsters((const BYTE*)Msg, Size); break;
-@@ -1330,131 +742,22 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1330,131 +745,22 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          case 0xF0: gContentCatalog.ReceiveTexts((const BYTE*)Msg, Size); break;
          // DESVIACION (Fase 5): gates del server en lugar de Gate.bmd.
          case 0xF3: gContentCatalog.ReceiveGates((const BYTE*)Msg, Size); break;
@@ -5111,7 +5175,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
      }
  }
  
-@@ -1544,6 +847,8 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1544,6 +850,8 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  
      const BYTE gate = Msg[3], map = Msg[4], gridX = Msg[5];
      const BYTE gridY = Msg[6], direction = Msg[7];
@@ -5120,7 +5184,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
      NetLog("NET: 0x1C Teleport gate=%u map=%u xy=(%u,%u) dir=%u",
             (unsigned)gate, (unsigned)map, (unsigned)gridX,
             (unsigned)gridY, (unsigned)direction);
-@@ -1563,8 +868,8 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1563,8 +871,8 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      // preserva el offset vertical original antes de terminar el
      // teleport animation.
      float worldZ = RequestTerrainHeight(worldX, worldY);
@@ -5131,7 +5195,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
      AsCharacter(hero)->Object.Position[2] = worldZ;
      // IDA L141-160: solo +904/+908 (la grilla).  El camino viejo no se
      // retoma porque el final del handler hace c+748 = 0 y SetPlayerStop.
-@@ -1573,69 +878,10 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1573,69 +881,10 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      AsCharacter(hero)->Object.Angle[2] = ((float)direction - 1.0f) * 45.0f;
  
      if (gate != 0) {
@@ -5203,7 +5267,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
          {
              BYTE ackPkt[4] = { 0xC1, 0x04, 0xF3, 0x12 };
              gNetwork.Send(ackPkt, 4);
-@@ -1658,27 +904,15 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1658,27 +907,15 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          MouseUpdateTime = 0;                 // MouseUpdateTime
          MouseUpdateTimeMax = 6;                 // MouseUpdateTimeMax
          InventoryOpened = 0;
@@ -5231,7 +5295,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
      } else {
          // El server usa gate=0 para el teleport de skill. IDA
          // completa ese efecto visual y limpia Teleport acá.
-@@ -1707,6 +941,12 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1707,6 +944,12 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      if (CharacterAttribute == 0) return;
      BYTE* charAttr = (BYTE*)(uintptr_t)CharacterAttribute;
      if (sub == 0xFD) {
@@ -5244,7 +5308,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..24bc4418adad316c035aecf278216d56
          EnableUse = 0;
      } else if (sub == 0xFE) {
          *(WORD*)(charAttr + 32) = (WORD)((Msg[4] << 8) | Msg[5]);
-@@ -1772,80 +1012,20 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1772,80 +1015,20 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      }
  }
  
@@ -6568,7 +6632,7 @@ index e700639d6b4cbfb13cd57b3175d913068feefecb..a4dc4537657576e518b27a61c73e92ef
 -    Party_Keepalive();
 -}
 diff --git a/client/src/net/Recv/Recv_Viewport.cpp b/client/src/net/Recv/Recv_Viewport.cpp
-index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..dbf9f39e015e99ec96e93b47a3f225b646892d62 100644
+index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7ad3d04c9 100644
 --- a/client/src/net/Recv/Recv_Viewport.cpp
 +++ b/client/src/net/Recv/Recv_Viewport.cpp
 @@ -3,59 +3,24 @@
@@ -6668,11 +6732,19 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..dbf9f39e015e99ec96e93b47a3f225b6
      // Protocolo 3 (Fase 5, A5): + PhysiSpeed, MagicSpeed (WORD) = 66 bytes.
      // Protocolo 7 (Fase 5, C2): + ExtItem[9] (WORD) = 84 bytes.
 -    // Protocolo 13: + GmLevel, reservado = 86 bytes.
-+    // Protocolo 13: + 2 bytes reservados = 86 bytes.
++    // Protocol 21 uses the first of the two trailing reserved bytes for appearance.
      const int NAME = (int)NetText::CharacterNameSize;
      int entryStart = 4 + hdrOff;
      const int entryStride = 46 + NAME;
-@@ -387,7 +354,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -372,6 +339,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+     BYTE* basePtr = (BYTE*)(uintptr_t)CharactersClient;
+     for (int i = 0; i < count && (entryStart + (i + 1) * entryStride) <= Size; ++i) {
+         const BYTE* e = Msg + entryStart + i*entryStride;
++        const BYTE appearance = e[entryStride - 2];
+         // Layout decompilado del binario MuEmu
+         // server (CViewport::GCViewportPlayerSend, asm a1590).
+         // Stride 62 bytes (0.97.40):
+@@ -387,7 +355,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          BYTE dirpk = e[0x14 + NAME];
          BYTE dir = (dirpk >> 4) & 0x0F;
          const WORD viewSkillState = (WORD)(e[0x10] | (e[0x11] << 8));
@@ -6680,7 +6752,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..dbf9f39e015e99ec96e93b47a3f225b6
          // Un refresco de viewport por gate de mapa de MuEmu puede devolver
          // como eco al personaje local. El original mantiene al Hero como único objeto
          // para HeroKey; pasarlo por CreateCharacter crea
-@@ -399,9 +365,12 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -399,43 +366,20 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          BYTE* heroEnt = (BYTE*)(uintptr_t)Hero;
          const WORD heroKeyReal = heroEnt ? AsCharacter(heroEnt)->Key : g_HeroKey;
          if (entityId == g_HeroKey || entityId == heroKeyReal) {
@@ -6695,8 +6767,9 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..dbf9f39e015e99ec96e93b47a3f225b6
 +            }
              BYTE* hero = (BYTE*)(uintptr_t)Hero;
              if (hero) {
++                AsCharacter(hero)->Appearance = GuestRole::Appearance(AsCharacter(hero)->Class, appearance);
                  AsCharacter(hero)->PositionX = x;
-@@ -409,33 +378,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+                 AsCharacter(hero)->PositionY = y;
                  AsCharacter(hero)->TargetX = tx;
                  AsCharacter(hero)->TargetY = ty;
  
@@ -6730,7 +6803,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..dbf9f39e015e99ec96e93b47a3f225b6
                  // Combat_PacketDispatch (IDA 00429690) no excluye
                  // la fila del jugador local: CreateCharacterPointer
                  // reinicia Character+120, ChangeCharacterExt aplica
-@@ -463,7 +405,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -463,7 +407,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
                     (unsigned)entityId);
              continue;
          }
@@ -6739,7 +6812,15 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..dbf9f39e015e99ec96e93b47a3f225b6
          // slot por Key sin excluir a nadie —IDA `Combat_PacketDispatch` L86 llama
          // `CreateCharacter(key, 390, x, y, 0.0)` para TODAS las entradas— y si no
          // lo encuentra reusa uno inactivo llamando antes a `DeleteCloth`.  No
-@@ -536,7 +478,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -487,6 +431,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+             // has no faithful class/equipment visual setup.
+             const BYTE charSet0 = e[4];
+             AsCharacter(slot)->Class = (BYTE)(((charSet0 >> 4) | (charSet0 & 0x10)) >> 1);
++            AsCharacter(slot)->Appearance = GuestRole::Appearance(AsCharacter(slot)->Class, appearance);
+             AsCharacter(slot)->Skin = 0;
+             AsCharacter(slot)->PK = dirpk & 0x0F;
+             switch (charSet0 & 0x0F) {
+@@ -536,7 +481,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              // para que Mana Shield y el resto de los buffs persistentes
              // appear without waiting for another 0x07 transition.
              ApplyPersistentSkillEffect97k(slot, viewSkillState, 1);
@@ -6747,7 +6828,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..dbf9f39e015e99ec96e93b47a3f225b6
              NetLog("NET:    0x12 spawn player slot=%d id=%d name=%s pos=(%d,%d)",
                     spawnSlot, entityId, name, x, y);
          }
-@@ -547,173 +488,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -547,173 +491,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      Party_RefreshViewportLinks();
  }
  
@@ -6949,7 +7030,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..dbf9f39e015e99ec96e93b47a3f225b6
          }
      }
  }
-@@ -732,99 +538,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -732,99 +541,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      for (int i = 0; i < entries; ++i) {
          const int offset = 4 + i * 2;
          const int entityId = ((Msg[offset] << 8) | Msg[offset + 1]) & 0x7FFF;
@@ -7049,7 +7130,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..dbf9f39e015e99ec96e93b47a3f225b6
  // 0x25
  void NetRecv_25(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  {
-@@ -868,31 +587,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -868,31 +590,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          OBJECT* o = &gi->Object;
  
          *(WORD *)&gi->Item.Type = (WORD)itemType;   // sin el +400 del modelo

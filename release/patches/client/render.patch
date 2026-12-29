@@ -6646,10 +6646,10 @@ index d6d6c1a0281208fa116bb294e57e3ab0bda804a9..98b5c0c1990e2ad46bb285687515816b
 -void MoltSilhouette_Invalidate(const void *entity);
 -void MoltSilhouette_Tick(OBJECT* entity, void *model, float *bones, char translate);
 diff --git a/client/src/render/entity/Entity_UpdateRender.cpp b/client/src/render/entity/Entity_UpdateRender.cpp
-index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2cd84afb8e 100644
+index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8e1fffa3d427fb53aa55b7c452b2610ba78e5887 100644
 --- a/client/src/render/entity/Entity_UpdateRender.cpp
 +++ b/client/src/render/entity/Entity_UpdateRender.cpp
-@@ -3,22 +3,18 @@
+@@ -3,22 +3,19 @@
  #include "platform/ITimer.h"
  #include "assets/data/ContentCatalog.h"
  #include "app/config/UserSettings.h"
@@ -6658,6 +6658,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
 -#include "render/GmSign.h"
 +#include "game/terrain/Tower.h"
 +#include "render/entity/EquipmentVisuals.h"
++#include "render/entity/PaladinVisuals.h"
  #include "game/entity/CharacterEffects.h"
  
 -extern "C" const char* Guild_GetMarkName(int row);
@@ -6674,7 +6675,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
  //
  // param_1  — player / local entity  (int*, stride 0x394, base DAT_07abf5d0[0])
  // param_2  — entity being rendered  (undefined4* / puVar13 in Ghidra)
-@@ -29,7 +25,6 @@ extern "C" const char* Guild_GetMarkName(int row);
+@@ -29,7 +26,6 @@ extern "C" const char* Guild_GetMarkName(int row);
  
  // All FUN_* prototypes and DAT_* globals come from stdafx.h → functions.h / globals.h
  
@@ -6682,7 +6683,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
  // ── RenderCharacter  Entity_UpdateRender ──────────────────────────────────────
  extern "C" {
      // From Render_PlayerEquipment.cpp
-@@ -40,40 +35,6 @@ extern "C" {
+@@ -40,40 +36,6 @@ extern "C" {
      int  RenderCharacterBackItem(intptr_t c, intptr_t o);
  }
  
@@ -6723,7 +6724,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
  namespace {
  
  // Luz base del cuerpo: la del terreno más el ColorOffset del objeto (o+232..240).
-@@ -102,43 +63,6 @@ void SetHeroDrinkLight(int* c)
+@@ -102,43 +64,6 @@ void SetHeroDrinkLight(int* c)
      light[0] = L0; light[1] = L1; light[2] = L2;
  }
  
@@ -6767,7 +6768,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
  // Ala del jugador (c + 0x2A0) en el hueso 47.  Se mueve más rápido al volar
  // (acciones 30/31).
  void RenderWing(int* c, int* o)
-@@ -152,19 +76,11 @@ void RenderWing(int* c, int* o)
+@@ -152,19 +77,11 @@ void RenderWing(int* c, int* o)
                   *(BYTE *)&((CHARACTER*)(uintptr_t)(c))->Wing.Option1, '\0', '\x01', 0);
  }
  
@@ -6788,7 +6789,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
  static void RenderAttackBuffSparkles(BYTE* entity)
  {
      OBJECT& object = *AsObject(entity);
-@@ -197,168 +113,20 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -197,168 +114,20 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
      intptr_t  entity_type = (int)sVar2;
      void *model = (void *)(Models + entity_type * BMD_STRIDE);
  
@@ -6965,7 +6966,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
      // ── 5-bis. Sombra del jugador (RenderPartObject con el modelo 391) ───────
      // IDA RenderCharacter L750-772.  Faltaba entera: los jugadores se dibujaban
      // sin sombra.  El gate salteando la sombra cuando se va montado en Uniria
-@@ -366,19 +134,11 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -366,19 +135,11 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
      // simplificacion nuestra.
      {
          char *o = (char *)puVar13;
@@ -6986,7 +6987,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
                  const float shadowAlpha = *(float *)&((OBJECT*)(uintptr_t)(o))->Alpha;
                  *(BYTE *)(o + 140) = 1;              // EnableShadow
                  RenderPartObject((intptr_t)param_1, 391, 0,
-@@ -389,19 +149,8 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -389,19 +150,8 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
          }
      }
  
@@ -7008,7 +7009,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
  
      // Luz base del cuerpo, desde el terreno + el ColorOffset del objeto.
      // IDA RenderCharacter L775-779.
-@@ -418,15 +167,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -418,15 +168,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
      // el original solo alcanza a lo que se dibuja despues: las alas.  Por eso
      // aca va solo la luz base; la segunda escritura (PK) vive mas abajo, justo
      // antes del bloque de armas y alas.
@@ -7025,7 +7026,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
  
      // ── BodyLight del heroe + tinte de las bebidas (IDA RenderCharacter
      //    L786-L1009, `if (c == Hero)`) ──────────────────────────────────────
-@@ -452,7 +193,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -452,7 +194,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
      // Se vuelve a poner la luz base justo antes del loop de partes.  El efecto
      // final es el del binario (alas rojas, cuerpo con su luz normal) sin tener
      // que reordenar los dos bloques de render, que estan muy anidados.
@@ -7034,7 +7035,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
      if ((void *)param_1 == Hero) SetHeroDrinkLight(param_1);   // ver el bloque de mas arriba
  
      // ── 7b. Body-part render loop (Ghidra RenderCharacter lines 1622-1700) ──────
-@@ -473,38 +214,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -473,38 +215,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
      //   +0x02 byte   level
      //   +0x03 byte   option
      // Gate: *(param_1 + 0x34f) == 0 (not hide-equipment state).
@@ -7074,7 +7075,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
          PART_t *piVar16 = AsCharacter(param_1)->BodyPart;   // int*-index: byte offset +0x1f4
          for (int nSlot = 6; nSlot > 0; nSlot--) {
              short sSlot = piVar16->Type;   // slot model_idx at -20 bytes
-@@ -549,142 +259,32 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -549,142 +260,33 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
              }
              ++piVar16;   // advance to next slot (+0x18 bytes)
          }
@@ -7146,6 +7147,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
 -                ClothWidget_Render((void *)AsObject(param_1)->Cloth);
 -        }
 -    }
++    if (IsPaladin(AsCharacter(param_1))) DrawPaladinVisuals(*AsCharacter(param_1));
 +    // Magic Gladiator cape. Grand Soul cloth is attached to its equipment part.
 +    if (sVar2 == 390 && (AsCharacter(param_1)->Class & 7) == 3 && AsObject(param_1)->Cloth)
 +        ClothWidget_Render((void *)AsObject(param_1)->Cloth);
@@ -7221,7 +7223,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
      // ── Tinte de PK / de zona (IDA RenderCharacter L2310-2317) ──────────────
      //
      // SEGUNDA escritura de la luz del cuerpo.  Va aca a proposito: el cuerpo y
-@@ -707,14 +307,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -707,14 +309,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
              // el CUERPO (L1020, antes) lo tiene y las ALAS (L1239, despues) no.
              // Sacarlo hace que el Ale tina tambien las alas.
              SetBodyLight(param_1, puVar13, light);
@@ -7236,7 +7238,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
          } else {
              *(float *)((int*)&AsCharacter((char *)param_1)->Light[0]) = 1.0f;   // PKLVL_KILLER: rojo
              bTint = true;
-@@ -728,36 +320,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -728,36 +322,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
      bool bSkipWeaponLoop = false;
      if (sVar2 == 0x186) {
          // Equipped back items are rendered once by RenderCharacterBackItem below.
@@ -7273,7 +7275,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2c
  
          // Alas (c + 0x2A0).  DESVIACION (DLL WeaponView.cpp): se pueden ocultar.
          // DESVIACION (0.97.20): un ala con modelo del catálogo se dibuja después
-@@ -782,17 +344,12 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -782,17 +346,12 @@ void Equipment_Tick(intptr_t entity, int highlighted)
          bSkipWeaponLoop = bBindBack != 0;
      }
  
@@ -7399,6 +7401,152 @@ index 421c9f9468ba3e9e73d1add675247f1e8fb17821..b13e3e34dc6ffa2f923cb7f3565306cc
          publishedModels!=Models || !Models) return;
      std::vector<bool> consumed(expected.size(),false);
      for (std::size_t index=0;index<published.size();++index) {
+diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..23f1187f1331c5009af5c4616cd5d29b0e983e44
+--- /dev/null
++++ b/client/src/render/entity/PaladinVisuals.cpp
+@@ -0,0 +1,129 @@
++#include "stdafx.h"
++#include "render/entity/PaladinVisuals.h"
++#include "game/entity/CharacterCloth.h"
++#include "game/entity/ClothPresentation.h"
++#include "game/physics/ClothTypes.h"
++#include "render/BufferedDraw.h"
++#include <cmath>
++
++namespace {
++struct Point { float x, y, z; };
++using namespace BufferedDraw;
++
++void DrawCape(const ClothWidget& cape)
++{
++    constexpr int w = PaladinCape::Columns, h = PaladinCape::Rows;
++    if (!cape.Nodes || cape.Columns != w || cape.Rows != h || cape.NodeCount != w*h) return;
++    float points[h][w][3];
++    float shade[h][w];
++    for (int r = 0; r < h; ++r) {
++        for (int c = 0; c < w; ++c) {
++            const int i = r*w + c;
++            auto& p = points[r][c];
++            memcpy(p, cape.Nodes[i].Position, sizeof(p));
++            ClothPresentation_Vertex(&cape, i, p);
++            const float v = float(r) / (h-1);
++            const float side = std::abs(2.f*c / (w-1) - 1.f);
++            // Cut a tapered hem along the solved weave, even in a gust.
++            if (r > h-4) {
++                const float fraction = .54f*side*side;
++                for (int axis=0; axis<3; ++axis)
++                    p[axis] += fraction*(points[r-1][c][axis] - p[axis]);
++            }
++            const float pleat = .69f + .19f*std::cos(2.3f*c + .85f*v);
++            shade[r][c] = pleat*(1.f - .42f*v) + .08f*(1.f-side);
++        }
++    }
++    // Two-sided, pleated crimson cloth with a woven border. Interpolate the
++    // pinned simulation vertices, never write presentation data to the solver.
++    auto emit = [&](int r, int c) {
++        const float light = shade[r][c];
++        const bool selvedge = !c || c == w-1 || r == h-1;
++        const bool insignia = (c == w/2 && r >= 2 && r <= 6) ||
++                              (r == 3 && std::abs(c-w/2) == 1);
++        if (selvedge || insignia)
++            Color3f(.34f+.6f*light, .58f*light, .17f*light);
++        else
++            Color3f(.86f*light, .022f + .012f*light, .052f + .038f*light);
++        Vertex3fv(points[r][c]);
++    };
++    Begin(Primitive::Quads);
++    for (int r = 1; r < h; ++r) {
++        for (int c = 1; c < w; ++c) {
++            emit(r-1,c-1); emit(r-1,c); emit(r,c); emit(r,c-1);
++        }
++    }
++    End();
++}
++
++void DrawShield(const OBJECT& owner)
++{
++    // Player bone 36 is the left forearm. X follows the elbow to the wrist,
++    // Z points out of the arm. The grip is 18 units down the forearm.
++    const auto& bone = owner.BoneMatrices[36];
++    const auto vertex = [&](float u, float v, float depth) {
++        const float x = 18.f - .6f*u - .8f*v;
++        const float y = .8f*u - .6f*v;
++        const float z = 14.f + depth;
++        float p[3];
++        for (int axis=0; axis<3; ++axis) {
++            const auto& a = bone[axis];
++            p[axis] = owner.Position[axis] + owner.Scale*(x*a[0] + y*a[1] + z*a[2] + a[3]);
++        }
++        Vertex3fv(p);
++    };
++    // Crown, swept shoulders and a pointed lower edge. Each bevel has its own
++    // light value so the silhouette reads even at the default overhead camera.
++    constexpr Point outline[] = {
++        {0,34,1}, {18,28,.94f}, {27,19,.79f}, {25,-5,.65f}, {17,-22,.57f},
++        {0,-42,.66f}, {-17,-22,.75f}, {-25,-5,.82f}, {-27,19,.94f}, {-18,28,1}
++    };
++    auto rim = [&](const Point& p, float scale, float depth) {
++        vertex(p.x*scale, p.y*scale, depth);
++    };
++    Begin(Primitive::Triangles);
++    for (int i=0; i<10; ++i) {
++        const auto& a = outline[i];
++        const auto& b = outline[(i+1)%10];
++        const float l = a.z;
++        Color3f(.28f*l,.10f*l,.065f*l);
++        vertex(0,0,-4); rim(a,1,-3); rim(b,1,-3);
++        Color3f(.43f*l,.22f*l,.10f*l);
++        rim(a,1,-3); rim(a,1,1); rim(b,1,1);
++        rim(b,1,1); rim(b,1,-3); rim(a,1,-3);
++        Color3f(l,.72f*l,.30f*l);
++        rim(a,1,1); rim(b,1,1); rim(b,.86f,3);
++        rim(b,.86f,3); rim(a,.86f,3); rim(a,1,1);
++        Color3f(.86f*l,.024f,.06f);
++        rim(a,.86f,3); rim(b,.86f,3);
++        Color3f(1,.13f,.08f);
++        vertex(0,0,9);
++    }
++    // Raised four-point compass and a central garnet.
++    constexpr Point star[] = {{0,23,5},{4,5,9},{17,0,6},{4,-4,9},
++                              {0,-29,5},{-4,-4,9},{-17,0,6},{-4,5,9}};
++    for (int i=0; i<8; ++i) {
++        const auto& a = star[i];
++        const auto& b = star[(i+1)%8];
++        const float l = i%2 ? .74f : 1.f;
++        Color3f(l,.78f*l,.36f*l);
++        vertex(a.x,a.y,a.z); vertex(b.x,b.y,b.z); vertex(0,0,12);
++        Color3f(.8f*l,.04f,.1f);
++        vertex(a.x*.16f,a.y*.16f,12); vertex(b.x*.16f,b.y*.16f,12); vertex(0,0,14);
++    }
++    End();
++}
++}
++
++void DrawPaladinVisuals(const CHARACTER& character)
++{
++    const OBJECT& owner = character.Object;
++    if (character.Change || !owner.BoneMatrices || owner.Alpha <= .01f) return;
++    GL_ResetState();
++    GL_SetAlphaTest(0); // untextured
++    GL_DisableCullFace();
++    if (owner.Cloth) DrawCape(ClothSystem(owner.Cloth));
++    DrawShield(owner);
++    BufferedDraw::Color3f(1,1,1);
++    GL_ResetState();
++}
+diff --git a/client/src/render/entity/PaladinVisuals.h b/client/src/render/entity/PaladinVisuals.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..3003bb77b2baebba7f9decd641192ec33129c380
+--- /dev/null
++++ b/client/src/render/entity/PaladinVisuals.h
+@@ -0,0 +1,5 @@
++#pragma once
++struct CHARACTER;
++
++// Decorative equipment only. The actual off-hand stays in the inventory.
++void DrawPaladinVisuals(const CHARACTER& character);
 diff --git a/client/src/render/entity/Player_Render.cpp b/client/src/render/entity/Player_Render.cpp
 index 1218989cbe3d2f4d505040e1f90af2bc8c9eafd2..adc2435775ed72f46305da8e8987b61418fcc250 100644
 --- a/client/src/render/entity/Player_Render.cpp
@@ -7733,7 +7881,7 @@ index b896cafd9729ce67913d75bd2e9ecaff8c49432c..45f7a14b095cf22a93d488180c92d8b4
              unsigned int uv = (unsigned int)rand() & 0x80000001u;
              bool bEven = (uv == 0);
 diff --git a/client/src/render/entity/Render_PlayerEquipment.cpp b/client/src/render/entity/Render_PlayerEquipment.cpp
-index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbba8cb8902 100644
+index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e94896f55b6c 100644
 --- a/client/src/render/entity/Render_PlayerEquipment.cpp
 +++ b/client/src/render/entity/Render_PlayerEquipment.cpp
 @@ -12,8 +12,6 @@
@@ -7890,7 +8038,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
  
  extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
  {
-@@ -581,29 +503,17 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -581,29 +503,18 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
      int Bind = 0;
  
      // DESVIACION DEL PORT: gate por state=5 (in-game).
@@ -7904,7 +8052,9 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
      const unsigned char anim = *(unsigned char*)&((OBJECT*)(uintptr_t)(o))->CurrentAction;
  
 -    // Bind = SafeZone || saludo (93..124) || (Atlans && nadando (21|29)).
-     if (AsCharacter(c)->SafeZone != 0)          // c->SafeZone
+-    if (AsCharacter(c)->SafeZone != 0)          // c->SafeZone
++    // Keep the right weapon clear of the cape in town. Gestures still bind it.
++    if (AsCharacter(c)->SafeZone != 0 && !IsPaladin(AsCharacter(c)))
          Bind = 1;
      else if (anim >= 93 && anim <= 124)             // PLAYER_GREETING1..SALUTE1
          Bind = 1;
@@ -7920,7 +8070,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
  
      // IDA LABEL_275: los no-jugadores saltan a LABEL_330 (loop de manos), que
      // el caller resuelve con el valor de retorno.
-@@ -632,31 +542,25 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -632,31 +543,26 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
      bool bBack = false;
  
      for (int i = 0; i < 2; ++i) {
@@ -7928,6 +8078,8 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
 -        int iType    = AsCharacter(partBase)->Weapon[0].Type;
 -        int iLevel   = AsCharacter(partBase)->Weapon[0].Level;
 -        int iOption1 = AsCharacter(partBase)->Weapon[0].Option1;
+-
+-        if (iType < 0)
 +        // Derive the quiver from the other hand every frame, including for
 +        // remote players. Never install a synthetic item into the character.
 +        const auto& hand = AsCharacter(c)->Weapon[i];
@@ -7938,8 +8090,9 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
 +        int iLevel = source.Level;
 +        int iOption1 = source.Option1;
 +        const ArenaSupplies::WeaponTint tint(ammo >= 0 ? source.Type : -1);
- 
-         if (iType < 0)
++
++        // The paladin's shield is attached to the forearm even in safe zones.
++        if (iType < 0 || (i == 1 && IsPaladin(AsCharacter(c))))
              continue;
  
 -        // Esqueleto NPC de Lorencia (Kind 4, World 0, SubType 206..208): baculo
@@ -7963,7 +8116,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
          if (iType == 535 || iType == 543)
              bBack = true;
          else if (!Bind)
-@@ -695,7 +599,7 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -695,7 +601,7 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
          g_BackItemHand = i;      // lo lee la tabla de poses de RenderLinkObject
          // El PART del ala hace de scratch: lleva el color del arma mientras tanto.
          const BYTE wingGlow = AsCharacter(c)->Wing.Glow;
@@ -7972,7 +8125,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
          RenderLinkObject(0.0f, 0.0f, 15.0f, c, FieldAddress(c, &AsCharacter(c)->Wing.Type),
                       iType, (char)iLevel, (unsigned int)iOption1,
                       Link, '\x01', 0);
-@@ -709,7 +613,6 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -709,7 +615,6 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
      return Bind;
  }
  
@@ -7980,7 +8133,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
  // ── Render del Helper (IDA líneas 1267-1288) ─────────────────────────────────
  // Llamado después del Wing render. Helper.Type == 817 dispara la creación de
  // un sprite-glow rojo en la mano del char (LinkBone=34).
-@@ -738,7 +641,6 @@ extern "C" void Render_PlayerHelper(intptr_t c, intptr_t o)
+@@ -738,7 +643,6 @@ extern "C" void Render_PlayerHelper(intptr_t c, intptr_t o)
      Equipment_AddSprite(1150, WorldPos, 1.5f, Light, o, 0.0f, 0);
  }
  
@@ -7988,7 +8141,13 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
  // ── Loop principal de armas (IDA `if (!Bind) { do { ... } while (v234 < 2) }`)
  //   Recorre Weapon[0] (v234=0) y Weapon[1] (v234=1). Por cada arma:
  //   - Skip si action 62 + frame<=4 (ataque-animación-mid sin hand swap)
-@@ -778,12 +680,11 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+@@ -773,17 +677,16 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+         intptr_t v121  = (intptr_t)&AsCharacter(c)->Weapon[v234];   // v119 = 3*v234 + 78: c+624 o c+648
+         short v120 = *(short*)v121;          // weapon Type
+ 
+-        if (v120 == -1 || v120 == 535 || v120 == 543) {
++        if (v120 == -1 || v120 == 535 || v120 == 543 || (v234 == 1 && IsPaladin(AsCharacter(c)))) {
+             goto label_419;  // skip empty/bolts/arrows (rendered separately)
          }
  
          // ── Bone+anim setup ─────────────────────────────────────────────────
@@ -8002,7 +8161,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
              if (v120 == 469) {
                  // Special weapon 469: bone 0, 2x action[1].PlaySpeed
                  *(unsigned char*)(v121 + 5) = 0;
-@@ -804,35 +705,6 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+@@ -804,35 +707,6 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
                  *(unsigned char*)(v121 + 5) = 0;
                  *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + 20);
              }
@@ -8038,7 +8197,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbb
          }
  
          // ── Main weapon render ──────────────────────────────────────────────
-@@ -872,9 +744,7 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+@@ -872,9 +746,7 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
  
          // ── Weapon-specific FX (sólo en world bajo 6 y level != 4) ──────────
          unsigned char v126 = AsCharacter(c)->PK;

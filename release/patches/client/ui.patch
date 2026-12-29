@@ -1846,10 +1846,10 @@ index 03762454b304852f2670baee410e9097f653dc7c..dd22d736db171e39c2db667e25780340
  }
 diff --git a/client/src/ui/arena/ArenaPanel.cpp b/client/src/ui/arena/ArenaPanel.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e9289fcba
+index 0000000000000000000000000000000000000000..0c75d9afc37fbe2bcf52ecb7c30748856b2eca2b
 --- /dev/null
 +++ b/client/src/ui/arena/ArenaPanel.cpp
-@@ -0,0 +1,748 @@
+@@ -0,0 +1,760 @@
 +#include "stdafx.h"
 +#include "ui/arena/ArenaPanel.h"
 +#include "ui/arena/ArenaProtocol.h"
@@ -1861,6 +1861,7 @@ index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e
 +#include "game/item/ItemDefines.h"
 +#include "game/item/ItemTypes.h"
 +#include "game/item/ItemGlow.h"
++#include "game/item/RightClickMove.h"
 +#include "structs.h"
 +#include "net/NetChannel.h"
 +#include "net/Network.h"
@@ -1913,6 +1914,7 @@ index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e
 +    case 1: return tr("剑士", "Knight");
 +    case 2: return tr("弓箭手", "Elf");
 +    case 3: return tr("魔剑士", "Gladiator");
++    case GuestRole::Paladin: return tr("圣骑士", "Paladin");
 +    default: return tr("空栏位", "Empty");
 +    }
 +}
@@ -1995,7 +1997,12 @@ index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e
 +Box line(int y, int h = 18) { return {left()+13,y,164,h}; }
 +Box face(int n) { return {left()+14,48+60*n,102,54}; }
 +Box switchButton(int n) { return {left()+119,62+60*n,56,26}; }
-+Box jobButton(int n) { return {left()+15+81*(n%2),246+28*(n/2),79,25}; }
++Box jobButton(int n)
++{
++    if (n == GuestRole::Paladin) return {left()+15,288,160,20};
++    return {left()+15+81*(n%2),244+22*(n/2),79,20};
++}
++Box buyButton() { return line(311,24); }
 +Box tab(int n) { return {left()+15+54*n,45,52,24}; }
 +Box station() { return {left()+55,79,80,80}; }
 +Box closeButton() { return {left()+25,395,24,24}; }
@@ -2110,11 +2117,11 @@ index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e
 +        return;
 +    }
 +    if (holding() || !choosing()) return;
-+    for (int i = 0; i < 4; ++i) if (hover(jobButton(i))) {
++    for (int i = 0; i < GuestRole::Count; ++i) if (hover(jobButton(i))) {
 +        menu.job = i;
 +        menu.reply.status = P::Open;
 +    }
-+    if (hover(submit()) && allowed(P::Buy)) sendAction(P::Buy, menu.slot, menu.job);
++    if (hover(buyButton()) && allowed(P::Buy)) sendAction(P::Buy, menu.slot, menu.job);
 +}
 +void smithClick(int slot)
 +{
@@ -2132,6 +2139,11 @@ index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e
 +                if (menu.hand == Hand::Work) { menu.work = -1; menu.forged = false; }
 +                release();
 +            } else if (menu.hand == Hand::Work && !item(slot)) {
++                if (slot <= EQUIPMENT_WEAPON_LEFT && IsPaladin(AsCharacter(Hero)) &&
++                    !Equip_CanPlace(item(menu.work), slot, &menu.hint)) {
++                    if (!menu.hint) menu.hint = tr("不满足装备条件", "Cannot equip this item");
++                    return;
++                }
 +                sendAction(P::Move, menu.work, slot);
 +            } else menu.hint = tr("请选择可用位置", "Choose a free place");
 +            return;
@@ -2225,9 +2237,9 @@ index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e
 +    }
 +    if (choosing() && !holding()) {
 +        label(line(226),tr("选择职业","Select class"),Gold);
-+        for (int i=0;i<4;++i) button(jobButton(i),jobName(i),i==menu.job);
++        for (int i=0;i<GuestRole::Count;++i) button(jobButton(i),jobName(i),i==menu.job);
 +        if (menu.job >= 0) std::snprintf(text,sizeof(text),tr("购买角色卡   %u 点","Buy card   %u pts"),fee());
-+        button(submit(),menu.job >= 0 ? text : tr("购买角色卡","Buy card"),false,allowed(P::Buy));
++        button(buyButton(),menu.job >= 0 ? text : tr("购买角色卡","Buy card"),false,allowed(P::Buy));
 +    } else {
 +        label(line(236),tr("点击未出战角色取卡","Click a reserve card"),Gold);
 +        label(line(256),tr("点击背包空格放下","Place it in your bag"),Pale);
@@ -2402,7 +2414,7 @@ index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e
 +}
 +void ConfirmDrop(BYTE slot, BYTE x, BYTE y, int job)
 +{
-+    if (Active() || slot < 12 || slot >= 76 || job < 0 || job > 3) {
++    if (Active() || slot < 12 || slot >= 76 || !GuestRole::Valid(job)) {
 +        Item_ReturnPickedItem();
 +        return;
 +    }
@@ -2428,7 +2440,7 @@ index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e
 +        // F3/03 rebuilds the hero, then F3/10 repopulates the inventory.
 +        if (CharacterAttribute && CharacterMachine) {
 +            const BYTE job = next.classes[next.active];
-+            ((BYTE*)CharacterAttribute)[11] = job == 3 ? 3 : job | 8;
++            ((BYTE*)CharacterAttribute)[11] = GuestRole::ClassByte(job);
 +            ClearInventory();
 +            CheckInventory = 0;
 +            SelectedItem = SelectedCharacter = SelectedNpc = -1;
@@ -2620,11 +2632,12 @@ index 0000000000000000000000000000000000000000..ae8c556367692f820ab8c0f87ec9b531
 +}
 diff --git a/client/src/ui/arena/ArenaProtocol.h b/client/src/ui/arena/ArenaProtocol.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..8f39db3cf41cfc26ecb98adc2c15da7df18872f8
+index 0000000000000000000000000000000000000000..931c8d04fcfe6578a83612d07747e16dada0ef52
 --- /dev/null
 +++ b/client/src/ui/arena/ArenaProtocol.h
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,85 @@
 +#pragma once
++#include "game/entity/GuestRole.h"
 +#include <array>
 +#include <cstddef>
 +#include <cstdint>
@@ -2680,7 +2693,7 @@ index 0000000000000000000000000000000000000000..8f39db3cf41cfc26ecb98adc2c15da7d
 +        if ((msg[3] != 0 && msg[3] != Emissary && msg[3] != Hans) ||
 +            msg[4] > Failed || msg[5] >= 3) return false;
 +        for (int i = 6; i < 9; ++i)
-+            if (msg[i] > 3 && msg[i] != Empty) return false;
++            if (!GuestRole::Valid(msg[i]) && msg[i] != Empty) return false;
 +        if ((msg[3] || msg[4] == Switched) && msg[6 + msg[5]] == Empty) return false;
 +        if (msg[31] != Empty && msg[31] >= 76) return false;
 +        if ((msg[32] & 0x7f) > 76) return false;
@@ -6796,7 +6809,7 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
      GL_End2D();   // EndBitmap
  }
 diff --git a/client/src/ui/hud/HUD_Pass6.cpp b/client/src/ui/hud/HUD_Pass6.cpp
-index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..0942ecf40a593d58e75c70bef7090913329dc305 100644
+index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..189396d652ec524323082306cb4cc1b4b6f0cb55 100644
 --- a/client/src/ui/hud/HUD_Pass6.cpp
 +++ b/client/src/ui/hud/HUD_Pass6.cpp
 @@ -2,12 +2,9 @@
@@ -7244,7 +7257,19 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..0942ecf40a593d58e75c70bef7090913
  extern void SetPlayerColor(BYTE PK);
  
  // =============================================================================
-@@ -780,28 +542,8 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -770,7 +532,10 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+     // which (for 300-byte rows) collapses to row index 4*(upper)+20+(lower).
+     sprintf(Buffer, "%s", (const char*)CA);
+     int classRow = 4 * (CA[11] >> 3) + 20 + (CA[11] & 7);
+-    if (classRow >= 0 && classRow < 1000) {
++    if (IsPaladin(AsCharacter(Hero))) {
++        std::snprintf(String, sizeof(String), "(%s)",
++                      gUserSettings.GetLanguage() == USER_LANG_CHINESE ? "圣骑士" : "Paladin");
++    } else if (classRow >= 0 && classRow < 1000) {
+         sprintf(String, "(%s)", GlobalText[classRow]);
+     } else {
+         String[0] = 0;
+@@ -780,28 +545,8 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      SetPlayerColor(AsCharacter((char*)Hero)->PK);
      RenderText(iPosX + 35, iPosY + 12, Buffer, 120 * (int)gWindow.GetWidth() / 0x280, 1, (SIZE*)3);
  
@@ -7275,7 +7300,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..0942ecf40a593d58e75c70bef7090913
  
      // Class banner — cross-fade IDA-faithful entre clase y server-name.
      // Fórmula original (IDA + 4 DLL sources): pulse=sin(t)+1, α_class=2-pulse,
-@@ -828,32 +570,14 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -828,32 +573,14 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
  
      // ── Level (label) ───────────────────────────────────────────────────────
@@ -7311,7 +7336,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..0942ecf40a593d58e75c70bef7090913
  
      // ── Experience (cur / max) ──────────────────────────────────────────────
      gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
-@@ -1082,7 +806,7 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -1082,7 +809,7 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
          // dorado y antes de los buffs, en la misma línea.
          int x = iPosX + 24;
          int setRate = 0, setDefense = 0;
@@ -7320,7 +7345,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..0942ecf40a593d58e75c70bef7090913
              char set[96];
              Platform::TextFormatSecure(set, gClientText.Get(ClientTextId::ArmorSetBonusRate), setRate);
              if (setDefense) {
-@@ -1193,909 +917,3 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -1193,909 +920,3 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      // this function (the C panel close is handled via the bottom-HUD
      // "C" button toggle in Player_InputTick, NOT via an X overlay).
  }
@@ -8672,7 +8697,7 @@ index 0000000000000000000000000000000000000000..088198973672b61f488549d3beace1f6
 +}
 +
 diff --git a/client/src/ui/inventory/Item_ClickHandler.cpp b/client/src/ui/inventory/Item_ClickHandler.cpp
-index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7a1c9f0f3 100644
+index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b6896a1c51fd 100644
 --- a/client/src/ui/inventory/Item_ClickHandler.cpp
 +++ b/client/src/ui/inventory/Item_ClickHandler.cpp
 @@ -9,8 +9,6 @@
@@ -9207,7 +9232,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
                      if ((int)EnableUse > 0) continue;
                      EnableUse = 10;
  
-@@ -968,38 +626,11 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -968,41 +626,15 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      return;
                  }
  
@@ -9246,8 +9271,17 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
 +                    if (EquipmentItem == 0) {
                          // DESVIACION (DLL RightClickMove.cpp CheckEquipItem):
                          // sin ventana abierta, el item va a su casillero.
-                         const int target = RightClickMove_FindEquipSlot((const ITEM*)pPickedItem);
-@@ -1019,59 +650,12 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+-                        const int target = RightClickMove_FindEquipSlot((const ITEM*)pPickedItem);
++                        const char* hint = nullptr;
++                        const int target = RightClickMove_FindEquipSlot((const ITEM*)pPickedItem, &hint);
+                         if (target >= 0) {
+                             const int abs = grid_w * ((BYTE*)rowSlot)[63] + ((BYTE*)rowSlot)[62] + 12;
+                             DAT_07ea5b18 = (DWORD)abs;
+@@ -1016,62 +648,16 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+                             PlayBuffer(29, 0, 0);
+                             return;
+                         }
++                        if (hint) UIChatLogWindow_AddText("", hint, 2);
                      }
                      // DESVIACION (DLL ItemStack.cpp CheckItemStackClicked): si no
                      // se movió ni se equipó, un apilable separa una unidad (C1:2B:00).
@@ -9307,7 +9341,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
                  }
                  memset(pPickedItem, 0, 0x44);
                  return;
-@@ -1083,36 +667,19 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -1083,36 +669,19 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
              SHORT ctrl = Platform::GetInput().KeyState(0x11);   // VK_CONTROL
  #ifdef __EMSCRIPTEN__
              // DESVIACION (versión web): fuera de pantalla completa Ctrl+W cierra
@@ -9348,7 +9382,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
  // ─────────────────────────────────────────────────────────────────────────────
  // Inventory_DropDispatch — port FIEL desde IDA `004DF410_sub_4DF410.c` (8067 bytes).
  //
-@@ -1120,10 +687,8 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
+@@ -1120,10 +689,8 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
  // PacketUpdate de la escena (Net_PacketSession.cpp). Cuando el jugador tiene
  // un item levantado (dword_7E91388 > 0), esta función llama a
  // `Inventory_DropItem` (FUN_004D6470 = sub_4D6470) up to four times — once
@@ -9359,7 +9393,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
  // guards antes de mandar el paquete de venta al NPC. Si no: soltar al piso
  // (item-drop packet 0x23).
  //
-@@ -1142,7 +707,6 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
+@@ -1142,7 +709,6 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
  extern unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
                                                      BYTE* invBase, int gridW,
                                                      int gridH, int slotType);
@@ -9367,7 +9401,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
  
  static unsigned int CallDropItem(int origin_x, int origin_y,
                                    void* invBase, int gridW, int gridH,
-@@ -1156,83 +720,9 @@ static unsigned int CallDropItem(int origin_x, int origin_y,
+@@ -1156,83 +722,9 @@ static unsigned int CallDropItem(int origin_x, int origin_y,
  // los mostraba como `extraout_ECX/EDX`, valores sin inicializar): se sacaron.
  void __cdecl Inventory_DropDispatch(void)
  {
@@ -9451,7 +9485,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
  
      // ── Dispatcher principal de drop: sólo cuando se está cargando un item ──────
      if (dword_7E91388 == 0) return;
-@@ -1242,64 +732,13 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1242,64 +734,13 @@ void __cdecl Inventory_DropDispatch(void)
          (int)(InventoryStartX + 15),
          (int)(InventoryStartY + 200),
          &OffsetInventoryItems[0], 8, 8, 0);
@@ -9517,7 +9551,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
  
          // Soltar sobre una casilla de equipo no es tirar al suelo: `sub_4D6470` no
          // maneja las casillas de equipo (cubre las 4 grillas) y devuelve 0 apenas la
-@@ -1307,7 +746,7 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1307,7 +748,7 @@ void __cdecl Inventory_DropDispatch(void)
          // (mouseY < InventoryStartY+200). Esa región la maneja sub_4CDC70
          // (Equipment_SlotHitTest, desde sub_4E6550), así que acá se sale SIN consumir el click
          // para que le llegue.
@@ -9526,7 +9560,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
              InventoryOpened != 0 &&
              (int)MouseX >= (int)InventoryStartX &&
              (int)MouseY <  (int)(InventoryStartY + 200))
-@@ -1321,117 +760,14 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1321,117 +762,14 @@ void __cdecl Inventory_DropDispatch(void)
          MouseUpdateTime = 0;
          MouseUpdateTimeMax = 6;
  
@@ -9645,7 +9679,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7
              // del inventario que tuviera ese número.  El item vuelve a su
              // casilla, como cuando se suelta sobre un panel.
              if (dword_7EA9800 != &OffsetInventoryItems[0]) {
-@@ -1442,6 +778,10 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1442,6 +780,10 @@ void __cdecl Inventory_DropDispatch(void)
              // Plain ground drop — [C1][05][23][tileX][tileY][slot], C3.
              BYTE dx, dy;
              if (!GetHeroDropTile(&dx, &dy)) return;   // sin terreno: sigue en la mano

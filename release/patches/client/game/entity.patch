@@ -442,7 +442,7 @@ index 0000000000000000000000000000000000000000..851280fe5ff5e74e3e4a177893168d8b
 +    SetCharacterScale(AsCharacter(c));
 +}
 diff --git a/client/src/game/entity/CharacterCloth.cpp b/client/src/game/entity/CharacterCloth.cpp
-index cbf640027b569be91df76ddbc5a226cf3cb86a72..9272efa61e73c55801dd0d4bb8fdf1f62600ac37 100644
+index cbf640027b569be91df76ddbc5a226cf3cb86a72..713d10b20ce2742046af3ca235a2d2fd106ad66a 100644
 --- a/client/src/game/entity/CharacterCloth.cpp
 +++ b/client/src/game/entity/CharacterCloth.cpp
 @@ -1,11 +1,8 @@
@@ -585,7 +585,7 @@ index cbf640027b569be91df76ddbc5a226cf3cb86a72..9272efa61e73c55801dd0d4bb8fdf1f6
          PART_t *piVar16 = character->BodyPart;
          for (int slot = 0; slot < 6; ++slot, ++piVar16) {
              const short raw = piVar16->Type;
-@@ -168,63 +52,22 @@ void CharacterCloth_Tick(CHARACTER* entity)
+@@ -168,63 +52,27 @@ void CharacterCloth_Tick(CHARACTER* entity)
  
          }
      }
@@ -618,7 +618,8 @@ index cbf640027b569be91df76ddbc5a226cf3cb86a72..9272efa61e73c55801dd0d4bb8fdf1f6
 -                bCape = true;
 -            }
 -        }
-+    if (character->Object.Type != 390 || (character->Class & 7) != 3) return;
++    const bool paladin = IsPaladin(character);
++    if (character->Object.Type != 390 || (!paladin && (character->Class & 7) != 3)) return;
  
 -        if (bCape) {
 -            if (character->Object.Cloth == 0) {
@@ -648,12 +649,16 @@ index cbf640027b569be91df76ddbc5a226cf3cb86a72..9272efa61e73c55801dd0d4bb8fdf1f6
 -                }
 -            }
 -        }
-+    // Magic Gladiator cape.
++    // Both capes follow the neck and use the same four spine colliders.
 +    if (!character->Object.Cloth) {
 +        void* cloth = ClothNew();
 +        if (!cloth) return;
-+        GridSpring_Create(cloth, &character->Object, 19, 10.0f, 0.0f,
-+                          10, 10, 75.0f, 120.0f, 490, 491, 1029);
++        if (paladin)
++            GridSpring_Create(cloth, &character->Object, 19, 16.f, 0.f,
++                              PaladinCape::Columns, PaladinCape::Rows, 84.f, 126.f, -1, -1, 1029);
++        else
++            GridSpring_Create(cloth, &character->Object, 19, 10.f, 0.f,
++                              10, 10, 75.f, 120.f, 490, 491, 1029);
 +        VerletNode_AddToSystem(cloth, -10.0f, -10.0f, -10.0f, 25.0f, 17);
 +        VerletNode_AddToSystem(cloth,  10.0f, -10.0f, -10.0f, 25.0f, 17);
 +        VerletNode_AddToSystem(cloth, -10.0f, -10.0f,  20.0f, 27.0f, 17);
@@ -665,6 +670,18 @@ index cbf640027b569be91df76ddbc5a226cf3cb86a72..9272efa61e73c55801dd0d4bb8fdf1f6
 +    if (!Widget_CheckState(cape, 0x3ba3d70a, 5))
 +        DeleteCloth(character, &character->Object, nullptr);
  }
+diff --git a/client/src/game/entity/CharacterCloth.h b/client/src/game/entity/CharacterCloth.h
+index 1ed91f43e11c133b70c6a9f5f1b56455b33f868a..63d8a00e577508d24757e1a4f34cbdc33e6d1303 100644
+--- a/client/src/game/entity/CharacterCloth.h
++++ b/client/src/game/entity/CharacterCloth.h
+@@ -3,3 +3,7 @@
+ // Se invoca una vez por paso, después de preparar la pose autoritativa.
+ struct CHARACTER;
+ void CharacterCloth_Tick(CHARACTER* entity);
++
++namespace PaladinCape {
++constexpr int Columns = 11, Rows = 13;
++}
 diff --git a/client/src/game/entity/CharacterEffects.cpp b/client/src/game/entity/CharacterEffects.cpp
 index 1bea14204107def9b51c516d4e51c4b6e4e3c17b..5c4ab5cc924be5d9ba2d3329ed9f554377cb6ed4 100644
 --- a/client/src/game/entity/CharacterEffects.cpp
@@ -1710,7 +1727,7 @@ index d11bdcfeb2ea3388d2ba7823e33f670776e83279..539e5ae4208ae570618c6d8908c2e1d7
 +// Model-specific effects produced by MoveCharacterVisual on each simulation tick.
 +void CharacterVisual_ModelEffects(OBJECT& object, BMD& model);
 diff --git a/client/src/game/entity/Character_Motion.cpp b/client/src/game/entity/Character_Motion.cpp
-index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..aabfa0fd47fb50b71c9a1976f8b6bc71cf9c4c5b 100644
+index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..23a9d7899229b2f43d8ffb645bc9fbe3dbf567c6 100644
 --- a/client/src/game/entity/Character_Motion.cpp
 +++ b/client/src/game/entity/Character_Motion.cpp
 @@ -4,19 +4,15 @@
@@ -1805,7 +1822,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..aabfa0fd47fb50b71c9a1976f8b6bc71
          if ((v5 == -1 && *(unsigned short *)&AsCharacter(c)->Weapon[1].Type == 0xFFFF)
 -            || (AsCharacter(c)->SafeZone
 -                && (!IsBloodCastleMap(gMapManager.GetCurrentMap())))) {
-+            || AsCharacter(c)->SafeZone) {
++            || (AsCharacter(c)->SafeZone && !IsPaladin(AsCharacter(c)))) {
              bool isElf = ((AsCharacter(c)->Class & 7) == 2);
              SetAction_local(isElf ? 2 : 1);
 -            goto LABEL_129;
@@ -1976,7 +1993,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..aabfa0fd47fb50b71c9a1976f8b6bc71
 -        bool bSafeZoneNonEvent = bSafeZone && (!IsBloodCastleMap(gMapManager.GetCurrentMap()));
 -        if (noWeapons || bSafeZoneNonEvent) {
 +
-+        if (noWeapons || bSafeZone) {
++        if (noWeapons || (bSafeZone && !IsPaladin(AsCharacter(param_1)))) {
              if (stamina >= 0x28) {
                  // Exhausted: action 22.
                  SetAction(AsObject(param_1), 22);
@@ -3043,12 +3060,11 @@ index 745b5fb34b6c60fdaaaa4c7ae182e44398eec929..8841233b14d68962d6d5afe5deaacc79
          !RenderInterpolation_OwnerContinuous(sample.owner)) return;
 diff --git a/client/src/game/entity/CreateCharacter.cpp b/client/src/game/entity/CreateCharacter.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..b0a0a07f854fbea6a0ccac18b519087243075eae
+index 0000000000000000000000000000000000000000..546c168f4735f7049247fea92050f16cca042607
 --- /dev/null
 +++ b/client/src/game/entity/CreateCharacter.cpp
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,32 @@
 +#include "stdafx.h"
-+#include "game/physics/ClothTypes.h"
 +
 +// IDA: CreateCharacter (0x0045BFA0)
 +// CreateCharacter — finds/allocates an entity slot for Key, returns pointer.
@@ -3076,8 +3092,6 @@ index 0000000000000000000000000000000000000000..b0a0a07f854fbea6a0ccac18b5190872
 +        }
 +        i += CHARACTER_STRIDE;
 +    }
-+    // La limpieza recibe la identidad nativa; los pools se migran por separado.
-+    DeleteCloth(AsCharacter(i), AsObject(i), nullptr);  // DeleteCloth
 +    CreateCharacterPointer((unsigned char*)i, Type, PosX, PosY, Rotation);
 +    *(short*)&((CHARACTER*)(uintptr_t)(i))->Key = (short)Key;
 +    return AsCharacter(i);
@@ -3116,10 +3130,17 @@ index 289c3f599872fcd569f1b1cfa6784cf27fd0c920..687d5a910edca829a6bdee139d642c38
  // completo vive en una tabla aparte, una entrada por slot del pool; ID guarda
  // una copia cortada en un borde de cluster para el código que todavía lo lee.
 diff --git a/client/src/game/entity/EntityTypes.h b/client/src/game/entity/EntityTypes.h
-index 1f1d6de20508f49cf65acbc14e7aa59123414c66..c5ed8cf2c41c0405261ab0f61f3cdd3c50fe4ea7 100644
+index 1f1d6de20508f49cf65acbc14e7aa59123414c66..9b0c9eb42003f48ec0755d1a7f96a4c443ceaf30 100644
 --- a/client/src/game/entity/EntityTypes.h
 +++ b/client/src/game/entity/EntityTypes.h
-@@ -62,7 +62,7 @@ struct OBJECT {
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include <type_traits>
++#include "game/entity/GuestRole.h"
+ #include "platform/PlatformHeaders.h"
+ #include "types.h"
+ #include <cstddef>
+@@ -62,7 +63,7 @@ struct OBJECT {
      BYTE     _unk0F8[4];
      OBJECT*  Owner;                 // 0x0FC  IDA: CreateEffect (0x00460DC0)
      BYTE     _unk100[4];
@@ -3128,7 +3149,7 @@ index 1f1d6de20508f49cf65acbc14e7aa59123414c66..c5ed8cf2c41c0405261ab0f61f3cdd3c
      BYTE     CurrentAction;         // 0x105
      BYTE     PriorAction;           // 0x106
      BYTE     _unk107;
-@@ -123,7 +123,7 @@ struct CHARACTER {
+@@ -123,7 +124,7 @@ struct CHARACTER {
      BYTE     CtlCode;               // 0x1C0  5.2: CtlCode, el nivel de GM que manda el server
      char     ID[11];                // 0x1C1  nombre
      BYTE     _unk1CC[0x0E];
@@ -3137,12 +3158,12 @@ index 1f1d6de20508f49cf65acbc14e7aa59123414c66..c5ed8cf2c41c0405261ab0f61f3cdd3c
      WORD     Key;                   // 0x1DC  índice de red
      BYTE     _unk1DE[2];
      PART_t   BodyPart[6];           // 0x1E0  casco, armadura, pantalón, guantes, botas, ...
-@@ -132,11 +132,11 @@ struct CHARACTER {
+@@ -132,11 +133,11 @@ struct CHARACTER {
      PART_t   Helper;                // 0x2B8  816..819 = pet equipado
      PART_t   Flag;                  // 0x2D0
      BYTE     EtcPart;               // 0x2E8  arma del evento colgada en la espalda
 -    BYTE     GuildTeam;             // 0x2E9
-+    BYTE     Reserved2E9;             // 0x2E9
++    BYTE     Appearance;            // 0x2E9  0 = default, 4 = paladin
      BYTE     PK;                    // 0x2EA  3 = neutral
      BYTE     MonsterIndex;          // 0x2EB  tipo de Monster.txt; 0xFF = jugador
      BYTE     Movement;              // 0x2EC
@@ -3151,7 +3172,30 @@ index 1f1d6de20508f49cf65acbc14e7aa59123414c66..c5ed8cf2c41c0405261ab0f61f3cdd3c
      BYTE     _unk2EE[6];
      BYTE     AttackFlag;            // 0x2F4  2 = murió por el héroe (esferas de EXP)
      BYTE     SkillStage;            // 0x2F5  IDA: AttackStage (0x00448930): 0/1/8/15
-@@ -263,7 +263,7 @@ MU_ASSERT_FIELD(PART_t, Cloth, 0x14);
+@@ -191,6 +192,14 @@ struct CHARACTER {
+ 
+ #pragma pack(pop)
+ 
++void ReleaseCharacterVisuals(CHARACTER* c);
++
++inline bool IsPaladin(const CHARACTER* c)
++{
++    return c && c->Object.Type == 390 && c->Class == GuestRole::ClassByte(GuestRole::Paladin) &&
++           c->Appearance == GuestRole::Paladin;
++}
++
+ #define MU_ASSERT_FIELD(T, f, off) static_assert(offsetof(T, f) == off, #T "::" #f)
+ constexpr int OBJECT_STRIDE = sizeof(OBJECT);  // paso de los pools de OBJECT
+ // Traduce un offset x86 de OBJECT/CHARACTER al layout nativo: cada puntero
+@@ -201,6 +210,7 @@ constexpr std::size_t EntityOffset(std::size_t x86) {
+     return x86 + pointers * (sizeof(void*) - 4);
+ }
+ static_assert(EntityOffset(0x160) == offsetof(OBJECT, Visible));
++static_assert(EntityOffset(0x2E9) == offsetof(CHARACTER, Appearance));
+ static_assert(EntityOffset(0x2FD) == offsetof(CHARACTER, Dead));
+ static_assert(EntityOffset(0x388) == offsetof(CHARACTER, PositionX));
+ static_assert(EntityOffset(0x195) == offsetof(OBJECT, ActionStart));
+@@ -263,7 +273,7 @@ MU_ASSERT_FIELD(PART_t, Cloth, 0x14);
  MU_ASSERT_FIELD(CHARACTER, Class, 0x1BC);
  MU_ASSERT_FIELD(CHARACTER, Level, 0x1BE);
  MU_ASSERT_FIELD(CHARACTER, ID, 0x1C1);
@@ -3308,7 +3352,7 @@ index 5c283a32c1c9237bc3b87262ace1032c8fc5bfdd..d1b3c507657b9d8f3b7d7c27601e518e
  
  // IDA: ItemObjectAttribute (0x00502BA0)
 diff --git a/client/src/game/entity/Entity_Spawn.cpp b/client/src/game/entity/Entity_Spawn.cpp
-index 625bcc39c4f191681e0091e9a83a088811710dd1..59b4b7389e4ff1c717c4d9b7813c110a73bc50f4 100644
+index 625bcc39c4f191681e0091e9a83a088811710dd1..ca502bc9218f65bb0022cf6db18c408636d21881 100644
 --- a/client/src/game/entity/Entity_Spawn.cpp
 +++ b/client/src/game/entity/Entity_Spawn.cpp
 @@ -6,9 +6,9 @@
@@ -3323,8 +3367,33 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..59b4b7389e4ff1c717c4d9b7813c110a
  #include "scenes/ObjectRegistry.h"
  #include "assets/data/ContentCatalog.h"
  #include "game/entity/EntityName.h"
-@@ -26,14 +26,12 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -16,6 +16,19 @@
+ #include "functions.h"
+ #include "platform/PlatformHeaders.h"
  
++// Release per-instance allocations before a viewport slot or a whole role is reset.
++void ReleaseCharacterVisuals(CHARACTER* c)
++{
++    OBJECT& o = c->Object;
++    DeleteCloth(c, &o, nullptr);
++    if (o.BoneMatrices) {
++        SceneObjects::UnregisterBones(c);
++        operator_delete(o.BoneMatrices);
++        o.BoneMatrices = nullptr;
++    }
++    c->Appearance = 0;
++}
++
+ // IDA: CreateCharacterPointer (0x0045ADC0)
+ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+                           int PositionX, int PositionY, float Rotation)
+@@ -24,16 +37,17 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+     CHARACTER* c = AsCharacter(param_1);
+     OBJECT*    o = &c->Object;
+ 
++    // Reuse, same-key viewport refresh and hero respawn all come through here.
++    ReleaseCharacterVisuals(c);
++
      // 0.97.20: la entidad nueva no hereda los modelos propios del slot.
      gContentCatalog.ClearEntityParts(param_1);
 -    // 0.97.51: tampoco las piezas guardadas por una skin.
@@ -3339,7 +3408,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..59b4b7389e4ff1c717c4d9b7813c110a
  
      *(unsigned int *)&c->PositionX = grid_x;
      *(unsigned int *)&c->PositionY = grid_y;
-@@ -64,13 +62,11 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -64,13 +78,11 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
      o->EnableShadow     = 0;
      c->Dead             = 0;
      c->Blood            = 0;
@@ -3354,7 +3423,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..59b4b7389e4ff1c717c4d9b7813c110a
      o->Scale                   = 0.9f;         // 0x3f666666
      *(int *)&o->Timer          = 0;
      o->Alpha                   = 1.0f;
-@@ -79,19 +75,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -79,19 +91,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
      *(int *)&o->ShadowScale    = 0;
      AsObject(param_1)->HurtByOneToOne = 0;
  
@@ -3376,7 +3445,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..59b4b7389e4ff1c717c4d9b7813c110a
  
      *(int *)&o->AnimationFrame      = 0;
      *(int *)&o->PriorAnimationFrame = 0;
-@@ -113,18 +98,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -113,18 +114,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
  
      // World Z: terrain height + height offset based on entity type / state
      float terrainH = RequestTerrainHeight(o->Position[0], o->Position[1]);
@@ -3397,7 +3466,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..59b4b7389e4ff1c717c4d9b7813c110a
      o->Position[2] = terrainH;
  
      // ── Object.Angle init + Rotation (IDA L640-651) ──────────────────────────
-@@ -143,50 +118,10 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -143,61 +134,16 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
      *(int *)&o->Light[2]          = 0;
      *(int *)&o->BoundingBoxMin[2] = 0;            // IDA L651
  
@@ -3452,7 +3521,27 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..59b4b7389e4ff1c717c4d9b7813c110a
  
      o->InitialSceneFrame = MoveSceneFrame;
  
-@@ -248,37 +183,7 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+     // ── BoneTransform ─────────────────────────────────────────────────────────
+     // Una matriz 3x4 (0x30 bytes) por hueso; la cantidad es el short en +0x22
+     // del MODEL_t, el mismo campo que recorre BMD_Animation.
+-    SceneObjects::UnregisterBones(param_1);
+-    if (*(unsigned char **)&o->BoneMatrices != NULL) {
+-        operator_delete(*(unsigned char **)&o->BoneMatrices);
+-        *(int *)&o->BoneMatrices = 0;
+-    }
+     {
+         short etype     = o->Type;
+         short boneCount = *(short *)(Models + etype * BMD_STRIDE + 0x22);
+@@ -211,7 +157,7 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+         // cero, que es lo que el original obtiene de hecho.
+         if (boneBuf && boneCount > 0)
+             memset(boneBuf, 0, (size_t)boneCount * 0x30);
+-        *(void **)&o->BoneMatrices = boneBuf;
++        o->BoneMatrices = static_cast<vec34_t*>(boneBuf);
+         SceneObjects::RegisterBones(param_1, boneBuf, (size_t)boneCount * 0x30);
+     }
+ 
+@@ -248,37 +194,7 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
      o->BlendMesh                 = -1;
      o->BlendMeshLight            = 1.0f;
  
@@ -3493,11 +3582,44 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..59b4b7389e4ff1c717c4d9b7813c110a
 +    c->Weapon[0].LinkBone = 33;
 +    c->Weapon[1].LinkBone = 42;
  }
+diff --git a/client/src/game/entity/GuestRole.h b/client/src/game/entity/GuestRole.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..3090f12648ff6249c38db523764bdd6fc368c1db
+--- /dev/null
++++ b/client/src/game/entity/GuestRole.h
+@@ -0,0 +1,19 @@
++#pragma once
++#include <cstdint>
++
++// E6 role IDs are also the level on a sealed role card. Class bytes still
++// address the original four combat classes and their existing body models.
++namespace GuestRole {
++constexpr int Paladin = 4;
++constexpr int Count = Paladin + 1;
++constexpr bool Valid(int role) { return role >= 0 && role < Count; }
++constexpr std::uint8_t ClassByte(int role)
++{
++    const int base = role == Paladin ? 1 : role;
++    return base == 3 ? 3 : base | 8;
++}
++constexpr std::uint8_t Appearance(int classByte, int value)
++{
++    return classByte == ClassByte(Paladin) && value == Paladin ? Paladin : 0;
++}
++}
 diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
-index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f99e50c3d2 100644
+index 29a113dab332e0f661a852263e44cdaed24f8ff1..26df4b06b997558c3629b6da1f6c59ac328b994c 100644
 --- a/client/src/game/entity/ObjectPose.cpp
 +++ b/client/src/game/entity/ObjectPose.cpp
-@@ -22,13 +22,6 @@ static void PrepareContext(OBJECT* entity, void* model)
+@@ -1,6 +1,7 @@
+ #include "stdafx.h"
+ #include "assets/model/ModelTypes.h"
+ #include "game/entity/ObjectPose.h"
++#include "game/entity/PaladinMotion.h"
+ #include "game/entity/ObjectBounds.h"
+ #include "functions.h"
+ #include "globals.h"
+@@ -22,14 +23,17 @@ static void PrepareContext(OBJECT* entity, void* model)
      memcpy(&context.BodyScale, &entity->Scale, sizeof(context.BodyScale));
      context.CurrentAction = entity->CurrentAction;
      memcpy(context.BodyOrigin, entity->Position, sizeof(context.BodyOrigin));
@@ -3509,9 +3631,33 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f9
 -        context.BodyOrigin[1] = entity->Position[1] + 120.0f;
 -    }
  }
++// An OBJECT can also belong to the effect or map pools, without a CHARACTER tail.
++static bool HasPaladinPose(const OBJECT* entity)
++{
++    const auto base = uintptr_t(CharactersClient), address = uintptr_t(entity);
++    return entity->Type == 390 && base && address >= base &&
++           address - base < 400 * sizeof(CHARACTER) && (address - base) % sizeof(CHARACTER) == 0 &&
++           IsPaladin(AsCharacter(entity));
++}
++static void AnimateWithScratch(void*, float*, float, unsigned int, unsigned char,
++                               unsigned int*, float*, char, char, char*, float*, bool);
  static bool ReuseBones(OBJECT* entity, void* model, float* bones, char translate);
  void ObjectPose_PrepareBones(OBJECT* entity, void* model, float* bones, char translate)
-@@ -53,8 +46,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
+ {
+@@ -37,9 +41,10 @@ void ObjectPose_PrepareBones(OBJECT* entity, void* model, float* bones, char tra
+     if (ReuseBones(entity,model,bones,translate)) return;
+     DWORD priorFrame;
+     memcpy(&priorFrame, &AsObject(entity)->PriorAnimationFrame, sizeof(priorFrame));
+-    BMD_Animation(model, bones, AsObject(entity)->AnimationFrame, priorFrame,
++    AnimateWithScratch(model, bones, AsObject(entity)->AnimationFrame, priorFrame,
+                   AsObject(entity)->PriorAction, reinterpret_cast<unsigned int*>(entity->Angle),
+-                  entity->HeadAngle, '\0', translate == '\0');
++                  entity->HeadAngle, '\0', translate == '\0',
++                  DAT_05826e18, &DAT_06989c9c, HasPaladinPose(entity));
+ }
+ 
+ // La caja normal no depende de mallas ni huesos. Sólo el editor 2 necesita
+@@ -53,8 +58,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
          return;
      }
      float origin[3] = { o.Position[0], o.Position[1], o.Position[2] };
@@ -3520,7 +3666,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f9
      ObjectBounds_Build(o.BoundingBoxMin, o.BoundingBoxMax, origin, o.OBB);
  }
  
-@@ -73,22 +64,6 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
+@@ -73,22 +76,6 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
      ObjectPose_PrepareBounds(entity, translate);
  }
  
@@ -3543,7 +3689,16 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f9
  // IDA: BMD_Animation (0x00440060)
  // Computes animated bone transforms for the current frame.
  // param_1 = bone transform array (param_1[bone * 0x30] = 3x4 matrix per bone)
-@@ -132,13 +107,13 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -102,7 +89,7 @@ void ObjectPose_TickMeshEvents(OBJECT* entity, void *model, float *bones, char t
+ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsigned int param_3,
+                            unsigned char param_4, unsigned int* param_5,
+                            float* param_6, char param_7, char param_8,
+-                           char* quaternionScratch, float* parentScratch) {
++                           char* quaternionScratch, float* parentScratch, bool paladin) {
+     BMD& model = *AsModel(this_);
+     // clamp anim indices to bone count
+     short boneCount = model.NumActions;
+@@ -132,48 +119,57 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
      if (boneCount > 0) {
          const ModelAnimationAction* actions = reinterpret_cast<const ModelAnimationAction*>(model.Actions);
          const ModelAnimationAction* animA = actions + param_4;
@@ -3557,11 +3712,31 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f9
 -        if (animBHdr->FrameCount <= model.CurrentAnimationFrame)
 +        if (model.CurrentAnimationFrame < 0 || animBHdr->FrameCount <= model.CurrentAnimationFrame)
              model.CurrentAnimationFrame = 0;
++        PaladinMotion::Pose priorPose, currentPose;
++        if (paladin) {
++            priorPose = PaladinMotion::Sample(param_4, v39, animA->FrameCount);
++            currentPose = PaladinMotion::Sample(model.CurrentAction, model.CurrentAnimationFrame, animBHdr->FrameCount);
++        }
          // per-bone loop: interpolate quaternions and build transforms
          for (int boneIdx = 0; boneIdx < (int)(short)model.NumBones; boneIdx++) {
-@@ -147,33 +122,20 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
-                 const ModelAnimationKeys* animPtrA = bonePtr->Keys + param_4;
-                 const ModelAnimationKeys* animPtrB = bonePtr->Keys + model.CurrentAction;
+             const ModelAnimationBone* bonePtr = reinterpret_cast<const ModelAnimationBone*>(model.Bones) + boneIdx;
+             if (bonePtr->Dummy == '\0') {
+-                const ModelAnimationKeys* animPtrA = bonePtr->Keys + param_4;
+-                const ModelAnimationKeys* animPtrB = bonePtr->Keys + model.CurrentAction;
++                // Only clavicle through left-hand attachments use the guard pose.
++                const bool guard = paladin && boneIdx >= 34 && boneIdx <= 42;
++                auto track = [&](int action, int& frame) {
++                    if (!guard) return bonePtr->Keys + action;
++                    const int target = PaladinMotion::GuardTrack(action);
++                    if (target == action || target >= model.NumActions || actions[target].FrameCount <= 0)
++                        return bonePtr->Keys + action;
++                    const int end = actions[action].FrameCount - 1;
++                    frame = end > 0 ? (frame*(actions[target].FrameCount-1) + end/2)/end : 0;
++                    return bonePtr->Keys + target;
++                };
++                int keyA = v39, keyB = model.CurrentAnimationFrame;
++                const ModelAnimationKeys* animPtrA = track(param_4, keyA);
++                const ModelAnimationKeys* animPtrB = track(model.CurrentAction, keyB);
                  float quatA[4], quatB[4];
 -                if (boneIdx == model.BoneHead) {
 -                    // root bone: leer Euler angles (3 floats, stride 0xc) y
@@ -3576,8 +3751,8 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f9
 -                    posB[0] = animPtrB->EulerAngles[curFrameB * 3 + 0]     - param_6[0] * 0.017453294f;
 -                    posB[1] = animPtrB->EulerAngles[curFrameB * 3 + 1];
 -                    posB[2] = animPtrB->EulerAngles[curFrameB * 3 + 2] - param_6[1] * 0.017453294f;
-+                const float* rotA = animPtrA->Rotation(v39);
-+                const float* rotB = animPtrB->Rotation(model.CurrentAnimationFrame);
++                const float* rotA = animPtrA->Rotation(keyA);
++                const float* rotB = animPtrB->Rotation(keyB);
 +                if (boneIdx == model.BoneHead && boneIdx == ModelAnimationKeys::PlayerHead) {
 +                    // The original Euler components follow the precomputed quaternion.
 +                    const float pitch = param_6[0] * 0.017453294f;
@@ -3601,21 +3776,53 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f9
 +                    // Slerp can change its second input. Never expose shared storage to it.
 +                    memcpy(quatA, rotA, sizeof(quatA));
 +                    memcpy(quatB, rotB, sizeof(quatB));
++                }
++                // Blend the two adjusted keys, including transitions between actions.
++                if (paladin) {
++                    PaladinMotion::Apply(priorPose, boneIdx, quatA);
++                    PaladinMotion::Apply(currentPose, boneIdx, quatB);
                  }
                  // slerp between quatA and quatB
                  // IDA: `(char *)&unk_5826E18 + 16 * boneIdx` — paso de 16 BYTES.
-@@ -192,8 +154,8 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -192,8 +188,8 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                  float rot33[12] = {0};
                  QuatToMatrix(outQuat, rot33, 0, 0);
                  // get translation from frame keys (3 floats × priorFrameInt)
 -                float* ptransA = animPtrA->Positions + v39 * 3;
 -                float* ptransB = animPtrB->Positions + model.CurrentAnimationFrame * 3;
-+                const float* ptransA = animPtrA->Position(v39);
-+                const float* ptransB = animPtrB->Position(model.CurrentAnimationFrame);
++                const float* ptransA = animPtrA->Position(keyA);
++                const float* ptransB = animPtrB->Position(keyB);
                  float tX, tY, tZ;
                  if (boneIdx == 0 &&
                      (actions[param_4].LockPositions != '\0' ||
-@@ -355,7 +317,7 @@ void ObjectPose_BeginBatch() {
+@@ -259,7 +255,7 @@ void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int
+     unsigned char priorAction, unsigned int* angles, float* head, char special, char translate)
+ {
+     AnimateWithScratch(model,bones,frame,priorFrame,priorAction,angles,head,special,translate,
+-        DAT_05826e18,&DAT_06989c9c);
++        DAT_05826e18,&DAT_06989c9c,false);
+ }
+ 
+ namespace {
+@@ -291,7 +287,7 @@ struct PreparedBones {
+     std::array<float,3> direction{},coefficients{};
+     int boneCount=0;
+     bool geometry=false;
+-    bool valid=false, writesParent=false;
++    bool valid=false, writesParent=false, paladin=false;
+ };
+ // Cada slot conserva capacidad y resultados propios; nunca se escriben los
+ // huesos ni los modelos vivos durante la preparación paralela.
+@@ -310,7 +306,7 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
+         DWORD priorFrame; memcpy(&priorFrame,&o->PriorAnimationFrame,4);
+         AnimateWithScratch(p.model.data(),p.bones.data(),o->AnimationFrame,priorFrame,
+             o->PriorAction,(unsigned int*)o->Angle,o->HeadAngle,0,0,
+-            p.quaternions.data(),p.parent.data());
++            p.quaternions.data(),p.parent.data(),p.paladin);
+         if(p.geometry) {
+             BMD* model=AsModel(p.model.data());
+             p.direction={0,0,0};
+@@ -355,7 +351,7 @@ void ObjectPose_BeginBatch() {
          if(base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
              const auto* mesh=reinterpret_cast<const ClothModelMesh*>(base)+m;
              const int vc=mesh->VertexCount,nc=mesh->NormalCount;
@@ -3624,7 +3831,15 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f9
          }
      }
      if(visible<4 || (vertexWork<16384 && boneWork<1024)) return;
-@@ -412,7 +374,7 @@ void ObjectPose_BeginBatch() {
+@@ -395,6 +391,7 @@ void ObjectPose_BeginBatch() {
+         AsModel(p.model.data())->BodyHeight=0.f; // Calc_RenderObject, antes de animar.
+         PrepareContext(AsObject(p.object.data()),p.model.data());
+         p.inputModel=p.model;
++        p.paladin=IsPaladin(AsCharacter(o));
+         p.originalModel=model; p.boneCount=count; p.valid=true;
+         // Congelar fuentes: tela u otra pasada puede modificarlas antes del draw.
+         // La validación de consumo detecta ese caso y usa la ruta original.
+@@ -412,7 +409,7 @@ void ObjectPose_BeginBatch() {
              auto& mesh=p.meshes[m];
              mesh.vertices=source->Vertices;
              mesh.normals=static_cast<const unsigned char*>(source->Normals);
@@ -3633,7 +3848,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f9
                 (uintptr_t)mesh.vertices<0x10000 || (uintptr_t)mesh.normals<0x10000) { p.geometry=false;break; }
              if(fresh) {
                  frozen.vertices[m].assign(mesh.vertices,mesh.vertices+vc*16);
-@@ -433,7 +395,7 @@ void ObjectPose_BeginBatch() {
+@@ -433,7 +430,7 @@ void ObjectPose_BeginBatch() {
                  mesh.rotatedNormals.data(),mesh.light.data(),(std::size_t)vc,(std::size_t)nc});
          }
          if(fresh) { frozen.geometry=p.geometry;frozen.usedBones=p.usedBones; }
@@ -3642,7 +3857,16 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..d0b4341048eb7f64efcb8bd70f2e99f9
          p.coefficients={0.8f,0.4f,0.2f};
          jobs.push_back(&p);
          actualBones+=p.boneCount;
-@@ -510,9 +472,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+@@ -454,7 +451,7 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+     const auto base=(uintptr_t)CharactersClient, address=(uintptr_t)entity;
+     if(address<base || address-base>=400*sizeof(CHARACTER) || (address-base)%sizeof(CHARACTER)) return false;
+     auto& p=prepared[(address-base)/sizeof(CHARACTER)];
+-    if(!p.valid || p.originalModel!=model) return false;
++    if(!p.valid || p.originalModel!=model || p.paladin!=HasPaladinPose(entity)) return false;
+     const BMD* current=AsModel(model);
+     // Sólo entradas leídas por BMD_Animation; BodyLight/material no intervienen.
+     const std::size_t modelRanges[][2]={{offsetof(BMD,NumBones),2},{offsetof(BMD,NumActions),2},
+@@ -510,9 +507,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
      }
      for(std::size_t m=0;m<p.meshes.size();++m) {
          const auto& mesh=p.meshes[m];
@@ -3668,3 +3892,81 @@ index f94ed0663e9a7338a4eccf7a1d8b318c0b565c8d..2363cb74673db2df034abb6f719951d3
  // Lote efímero de poses principales de personajes visibles; sólo presentación.
  void ObjectPose_BeginBatch();
  void ObjectPose_EndBatch();
+diff --git a/client/src/game/entity/PaladinMotion.h b/client/src/game/entity/PaladinMotion.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e58b9b631cbd5fe9446f47cc82fb5b00d32d08c
+--- /dev/null
++++ b/client/src/game/entity/PaladinMotion.h
+@@ -0,0 +1,72 @@
++#pragma once
++#include <cmath>
++
++// Additive local rotations, in degrees, for the shared player skeleton.
++// No changes to the root, feet, action duration, hit frames or stored keys.
++namespace PaladinMotion {
++// Use the matching sword-and-shield track for the left arm only. The
++// weapon arm, legs, timing and attack selection stay on the heavy action.
++constexpr int GuardTrack(int action)
++{
++    switch (action) {
++        case 4: case 6: case 78: return 3;
++        case 16: case 18: case 79: return 15;
++        case 25: case 26: case 80: return 23;
++        case 39: case 41: case 43: case 45: case 81: return 35;
++        case 40: case 44: case 84: case 85: return 36;
++        default: return action;
++    }
++}
++
++struct Pose {
++    float lean = 0, twist = 0, guard = 0, sword = 0;
++};
++
++inline Pose Sample(int action, int frame, int count)
++{
++    if (count < 2) return {};
++    const float t = float(frame) / float(count - 1);
++    if (action == 1 || action == 3 || action == 4 || action == 6 || action == 78) {
++        const float breath = std::sin(6.2831853f * t);
++        const bool freeHands = action == 1 || action == 3;
++        return {-2.f + breath, -4.f, -15.f + 2.f * breath,
++                freeHands ? -9.f - breath : 0.f};
++    }
++    if (action == 13 || action == 15 || action == 16 || action == 18 || action == 79 ||
++        (action >= 22 && action <= 26) || action == 80) {
++        const bool running = action >= 22 && action != 79;
++        const float stride = std::sin(6.2831853f * t);
++        return {running ? 7.f : 3.f, (running ? 6.f : 4.f) * stride, 0, 0};
++    }
++    if ((action >= 34 && action <= 45) || action == 81 || action == 84 || action == 85) {
++        // Wind up, turn through contact, then release back to the base pose.
++        const float arc = std::sin(3.14159265f * t);
++        const float side = (action == 36 || action == 37 || action == 40) ? -1.f : 1.f;
++        return {6.f * arc, side * 13.f * std::sin(6.2831853f * t) * arc, 0, 0};
++    }
++    return {};
++}
++
++// Post-multiply the sampled quaternion by a rotation around local X or Z.
++inline void Apply(const Pose& pose, int bone, float* q)
++{
++    float degrees;
++    switch (bone) {
++        case 17: degrees = pose.lean; break;        // spine, local Z
++        case 18: degrees = pose.twist; break;       // chest, local X
++        case 20: degrees = -pose.lean * .6f; break; // counter-rotate head
++        case 27: degrees = pose.sword; break;       // right forearm
++        case 36: degrees = pose.guard; break;       // left forearm
++        default: return;
++    }
++    if (degrees == 0) return;
++    const float half = degrees * .00872664626f;
++    const float c = std::cos(half), s = std::sin(half);
++    const int i = bone == 18 ? 0 : 2, j = (i + 1) % 3, k = (i + 2) % 3;
++    const float a = q[i], b = q[j];
++    q[i] = a * c + q[3] * s;
++    q[j] = b * c + q[k] * s;
++    q[k] = q[k] * c - b * s;
++    q[3] = q[3] * c - a * s;
++}
++}

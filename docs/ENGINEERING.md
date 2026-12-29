@@ -1,4 +1,20 @@
-# MuLite V8.5 工程维护
+# MuLite V8.6 工程维护
+
+## 圣骑士维护与验收
+
+- 角色卡类型与战斗职业分开处理。服务端 `DefaultClassInfo.h` 的 `RoleCard` 和客户端 `game/entity/GuestRole.h` 定义卡号 4，服务端角色快照记为 18，战斗按进阶剑士计算。保留四类职业数组，绝不能用卡号 4 索引属性表。
+- 协议 21 在 E6 中传递角色卡编号，F3:03 和 0x12 用原有空位传递外观。封包长度未变。客户端仅接受职业字节 9 且外观为 4 的圣骑士。核对切换、重连、远端进出视野和角色卡转移。
+- 客户端 `Item_EquipSlots.cpp` 与右键装备路径、服务端 `ItemManager.cpp` 分别检查左右手，服务端同时检查直接装入和背包移动。测试先装备重剑再装盾、先盾后剑、空手、右键、拖动、卸装、属性不足、剑士双持。
+- `PaladinMotion.h` 和 `ObjectPose.cpp` 在姿态插值前局部调整动作。重武器动作的左臂 34–42 号骨骼按帧比例采用护盾轨迹，右臂、步伐和攻击时序沿用原动作。安全区持械由 `Character_Motion.cpp` 与 `Render_PlayerEquipment.cpp` 协同处理。
+- `CharacterCloth.cpp` 为圣骑士创建 11 × 13 布料网格。`render/entity/PaladinVisuals.cpp` 绘制披风、滚边及绑定在 36 号骨骼的红盾。若后续替换身体模型，需核对颈部 19、脊柱 17 和左前臂 36 的绑定。原剑士不启用这套逻辑。
+
+按 README 编译默认开启守护的 Linux 游戏服后，在仓库根目录运行以下测试。使用不同构建路径时，第一个参数传入服务端构建目录，第二个参数传入完整工作树目录。脚本复用现有目标文件，不启动网络服务。
+
+```bash
+bash tests/check_paladin.sh
+```
+
+测试遍历当前 224 项物品，使用足够高的属性覆盖所有符合职业要求的组合，并单独验证属性不足时会被拒绝。增加物品后同步更新清单数量断言。
 
 ## 工作树和发布边界
 
@@ -11,7 +27,7 @@
 | 移动、视线及安全区 | `server/Source/MuServer/Common/TowerConfig.cpp`、`server/Source/MuServer/GameServer/Map.cpp` | 游戏服与 mu-data 共用配置解析。加载失败时已生效的点位、区域和占用状态不变。 |
 | NPC 模型和名字 | `client/src/game/npc/`、`client/src/assets/data/ContentCatalog.cpp`、`server/Source/MuServer/GameServer/NpcRegistry.cpp` | NPC 类别 240、251 对应塞弗特和汉斯。模型槽分别为 346、338，翻译名优先，其次使用服务端名称。 |
 | 角色动作、属性和表现 | `client/src/game/entity/CharacterActions.cpp`、`CharacterAppearance.cpp`、`client/src/game/combat/EquipmentStats.cpp` | 保留经典动作、装备光效和技能表现。演算与绘制使用同一组模型索引。 |
-| 收包及协议检查 | `client/src/net/PacketStream.cpp`、`PacketInbox.h`、`server/Source/MuServer/GameServer/HackPacketCheck.cpp` | 协议版本为 20。收包按顺序处理，单帧上限 8,192 字节，最多排队 300 帧。删除接收分支前按收发方向分别核对。 |
+| 收包及协议检查 | `client/src/net/PacketStream.cpp`、`PacketInbox.h`、`server/Source/MuServer/GameServer/HackPacketCheck.cpp` | 协议版本为 21。收包按顺序处理，单帧上限 8,192 字节，最多排队 300 帧。删除接收分支前按收发方向分别核对。 |
 | 贴图生命周期 | `client/src/render/Texture/Texture.cpp`、`client/src/rhi/WebGPU/Renderer.cpp` | 引用计数控制图形句柄释放。只有文字和地形需要长期保留 CPU 像素。绘制队列仍在引用的 GPU 纹理延后释放。 |
 
 ## 源码和配置目录

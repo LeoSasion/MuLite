@@ -30,10 +30,10 @@ index 7cd153462b216471ff8fce1e9f29d879b04a1016..6d1a30ebb954b796404635d677eadf2f
  inline void TextureList_Load(const char* section)
  {
 diff --git a/client/src/assets/data/ContentCatalog.cpp b/client/src/assets/data/ContentCatalog.cpp
-index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee3d17fb13 100644
+index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592f86fdc77 100644
 --- a/client/src/assets/data/ContentCatalog.cpp
 +++ b/client/src/assets/data/ContentCatalog.cpp
-@@ -1,19 +1,19 @@
+@@ -1,19 +1,20 @@
  #include "stdafx.h"
 +#include "game/npc/NpcSpawnTable.h"
  #include "platform/UserPath.h"
@@ -51,6 +51,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  #include "assets/data/ContentCatalog.h"
 -#include "game/item/Item_ServerValue.h"
 +#include "game/item/ItemStack.h"
++#include "game/entity/GuestRole.h"
  #include "game/item/ItemOptionTable.h"
 -#include "ui/MoveList.h"
 -#include "game/core/MapManager.h"
@@ -58,7 +59,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  #include "app/config/UserSettings.h"
  #include "assets/text/ClientText.h"
  #include <array>
-@@ -34,8 +34,6 @@ extern "C" void DbgLogPublic(const char* msg);
+@@ -34,8 +35,6 @@ extern "C" void DbgLogPublic(const char* msg);
  CContentCatalog gContentCatalog;
  
  namespace {
@@ -67,7 +68,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  
  struct PendingSection
  {
-@@ -54,14 +52,6 @@ PendingSection s_PendingTooltips;
+@@ -54,14 +53,6 @@ PendingSection s_PendingTooltips;
  PendingSection s_PendingTexts;
  PendingSection s_PendingGates;
  
@@ -82,7 +83,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  // Skills del server (F3/F4): daño (+0x21), maná (+0x22), AG (+0x24) y rango
  // (+0x26) de cada registro de SkillAttribute; los nombres llegan en F3/F0.  El
  // catálogo es la única fuente de la tabla (ya no se carga skill.bmd): al
-@@ -78,74 +68,17 @@ void ClearSkillDamage()
+@@ -78,74 +69,17 @@ void ClearSkillDamage()
  }
  PendingSection s_PendingSkills;
  
@@ -158,7 +159,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  std::map<int, std::string> s_VanillaGlobalText;
  // Nombres del server que no entran en las tablas del 0.97k (Name[30] del item y
  // los 32 bytes del skill); la tabla queda con el nombre cortado para el resto.
-@@ -153,7 +86,7 @@ std::map<int, std::string> s_LongItemNames;
+@@ -153,7 +87,7 @@ std::map<int, std::string> s_LongItemNames;
  // Textos por nivel (CATALOG_TEXT_ITEM_LEVEL): item << 8 | nivel | línea << 4.
  std::map<int, std::string> s_ItemLevelTexts;
  std::map<int, std::string> s_LongSkillNames;
@@ -167,7 +168,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  std::map<int, std::vector<Proto::CATALOG_TOOLTIP>> s_Tooltips;   // item -> líneas
  // Traducciones de las líneas del tooltip: clave = item * 8 + número de línea.
  std::map<int, std::string> s_TooltipTexts;
-@@ -167,9 +100,6 @@ struct ItemEffect
+@@ -167,9 +101,6 @@ struct ItemEffect
      int Bitmap;          // slot de textura a usar
  };
  std::map<int, std::vector<ItemEffect>> s_Effects;   // item -> efectos
@@ -177,7 +178,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  std::map<std::string, int> s_LoadedTextures;        // ruta -> slot
  
  struct ItemExtraData
-@@ -215,9 +145,9 @@ void InitEntityParts()
+@@ -215,9 +146,9 @@ void InitEntityParts()
  }
  
  std::vector<ItemExtraData> s_Items(ITEM_MAX_EX);
@@ -189,7 +190,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  std::map<std::string, int> s_LoadedModels;   // ruta -> slot
  std::map<int, int> s_DynamicModelItem;        // slot dinámico -> primer item que lo usa
  std::map<int, unsigned int> s_TwoSidedMeshes;  // slot -> bits de las mallas de dos caras
-@@ -241,8 +171,9 @@ unsigned int FindTwoSidedMeshes(const BYTE* model)
+@@ -241,8 +172,9 @@ unsigned int FindTwoSidedMeshes(const BYTE* model)
          if (!verts || !norms || !faces) continue;
          int inverted = 0;
          for (int f = 0; f < fCount; ++f) {
@@ -201,7 +202,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
              bool valid = true;
              for (int k = 0; k < 3; ++k)
                  if (vi[k] < 0 || vi[k] >= vCount || ni[k] < 0 || ni[k] >= nCount) valid = false;
-@@ -331,27 +262,27 @@ bool ReadSection(PendingSection& section, const BYTE* msg, int size)
+@@ -331,27 +263,27 @@ bool ReadSection(PendingSection& section, const BYTE* msg, int size)
      return true;
  }
  
@@ -246,7 +247,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  }
  
  // ---- Caché en disco ----------------------------------------------------
-@@ -376,7 +307,7 @@ SectionHash HashOf(std::uint16_t recordSize, const std::vector<BYTE>& records)
+@@ -376,7 +308,7 @@ SectionHash HashOf(std::uint16_t recordSize, const std::vector<BYTE>& records)
      return hash;
  }
  
@@ -255,7 +256,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  std::string s_CacheDir;                   // "Cache/<ip>_<puerto>", vacío = sin caché
  std::map<int, SectionHash> s_SyncHash;    // hash de cada sección del último F3:F6
  
-@@ -462,11 +393,7 @@ PendingSection* PendingFor(BYTE subh)
+@@ -462,11 +394,7 @@ PendingSection* PendingFor(BYTE subh)
          case 0xEF: return &s_PendingTooltips;
          case 0xF3: return &s_PendingGates;
          case 0xF4: return &s_PendingSkills;
@@ -267,7 +268,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
          case 0xFD: return &s_PendingItemOptions;
          case 0xFE: return &s_PendingCombatRates;
          default:   return nullptr;
-@@ -506,65 +433,7 @@ void CContentCatalog::ReceiveTooltips(const BYTE* msg, int size)
+@@ -506,65 +434,7 @@ void CContentCatalog::ReceiveTooltips(const BYTE* msg, int size)
  
  void CContentCatalog::ReceiveGates(const BYTE* msg, int size)
  {
@@ -334,7 +335,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  }
  
  void CContentCatalog::ReceiveItemStacks(const BYTE* msg, int size)
-@@ -572,51 +441,18 @@ void CContentCatalog::ReceiveItemStacks(const BYTE* msg, int size)
+@@ -572,51 +442,18 @@ void CContentCatalog::ReceiveItemStacks(const BYTE* msg, int size)
      if (ReceiveSection(s_PendingItemStacks, 0xF8, msg, size)) ApplyItemStacks();
  }
  
@@ -387,7 +388,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  
  void CContentCatalog::ReceiveItemOptions(const BYTE* msg, int size)
  {
-@@ -693,41 +529,6 @@ void CContentCatalog::ApplySkills()
+@@ -693,41 +530,6 @@ void CContentCatalog::ApplySkills()
      Log("ContentCatalog: %d skills", count);
  }
  
@@ -429,7 +430,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  std::string CContentCatalog::CacheId(const char* ip, unsigned int port)
  {
      std::string id;
-@@ -891,13 +692,9 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
+@@ -891,13 +693,9 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
          section->recordSize = head.RecordSize;
          section->received = 1;
          section->total = 1;
@@ -444,7 +445,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
          if (entry.subh == 0xFD) ApplyItemOptions();
          if (entry.subh == 0xFE) ApplyCombatRates();
          ++loaded;
-@@ -908,12 +705,6 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
+@@ -908,12 +706,6 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
      Log("ContentCatalog: F3/F6 %d secciones, %d desde la caché", count, loaded);
  }
  
@@ -457,7 +458,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  namespace {
  char* SkillName(char* table, int index) { return table + index * 0x28; }
  
-@@ -951,9 +742,10 @@ std::vector<std::string> FormatSpecifiers(const char* text)
+@@ -951,9 +743,10 @@ std::vector<std::string> FormatSpecifiers(const char* text)
      return specs;
  }
  
@@ -469,7 +470,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      for (const auto& row : s_VanillaGlobalText)
          Platform::TextCopySecure(GlobalText[row.first], sizeof(GlobalText[row.first]), row.second.c_str(), sizeof(GlobalText[row.first]) - 1);
      const bool changed = !s_VanillaGlobalText.empty();
-@@ -963,7 +755,7 @@ void RestoreGlobalText()
+@@ -963,7 +756,7 @@ void RestoreGlobalText()
  
  // Reemplaza una fila de GlobalText.  Muchas filas son formatos de printf: la
  // traducción tiene que traer los mismos %d/%s, en el mismo orden, que la fila
@@ -478,7 +479,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  bool ApplyGlobalText(int index, const std::string& text)
  {
      if (index < 0 || index >= GLOBALTEXT_ROWS) return false;
-@@ -974,10 +766,11 @@ bool ApplyGlobalText(int index, const std::string& text)
+@@ -974,10 +767,11 @@ bool ApplyGlobalText(int index, const std::string& text)
      const auto saved = s_VanillaGlobalText.find(index);
      if (saved != s_VanillaGlobalText.end()) original = saved->second.c_str();
      if (FormatSpecifiers(row) != FormatSpecifiers(original)) {
@@ -492,7 +493,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      Platform::TextCopySecure(GlobalText[index], sizeof(GlobalText[index]), row, sizeof(GlobalText[index]) - 1);
      return true;
  }
-@@ -989,7 +782,7 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
+@@ -989,7 +783,7 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
  {
      RestoreGlobalText();
      ClearSkillNames();
@@ -501,7 +502,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      s_TooltipTexts.clear();
      s_LongItemNames.clear();
      s_ItemLevelTexts.clear();
-@@ -1032,8 +825,8 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
+@@ -1032,8 +826,8 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
              s_ItemLevelTexts[(row.Index << 8) | row.Reserved] = LongName(text);
              break;
          case Proto::CATALOG_TEXT_MONSTER:
@@ -512,7 +513,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
              break;
          case Proto::CATALOG_TEXT_SKILL:
              if (row.Index >= MAX_SKILL_NAME) continue;
-@@ -1090,7 +883,7 @@ void CContentCatalog::ReceiveEnd(const BYTE* msg, int size)
+@@ -1090,7 +884,7 @@ void CContentCatalog::ReceiveEnd(const BYTE* msg, int size)
      }
      Publish();
      s_SyncHash.clear();
@@ -521,7 +522,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  }
  
  void CContentCatalog::Clear()
-@@ -1100,8 +893,8 @@ void CContentCatalog::Clear()
+@@ -1100,8 +894,8 @@ void CContentCatalog::Clear()
      memset(SkillAttribute.Raw, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
      if (DAT_07cf1ff8) memset(DAT_07cf1ff8, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
      for (ItemExtraData& item : s_Items) item = ItemExtraData();
@@ -532,7 +533,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      s_PendingItems = PendingSection();
      s_PendingMonsters = PendingSection();
      s_PendingFog = PendingSection();
-@@ -1117,25 +910,15 @@ void CContentCatalog::Clear()
+@@ -1117,25 +911,15 @@ void CContentCatalog::Clear()
      s_LongSkillNames.clear();
      s_SyncHash.clear();
      s_PendingGates = PendingSection();
@@ -559,7 +560,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      // Los modelos y texturas ya cargados se conservan: si el server vuelve a
      // mandar las mismas rutas se reusan sin volver a leer el disco.
      m_Loaded = false;
-@@ -1192,6 +975,7 @@ void RestoreItemNames(ITEM_ATTRIBUTE* attr)
+@@ -1192,6 +976,7 @@ void RestoreItemNames(ITEM_ATTRIBUTE* attr)
  // valen: hasta que llegue su reenvío se ven los propios del cliente.
  void CContentCatalog::LanguageChanged()
  {
@@ -567,7 +568,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      s_VanillaGlobalText.clear();
      gClientText.ClearServerTexts();
  }
-@@ -1226,34 +1010,25 @@ void CContentCatalog::Publish()
+@@ -1226,34 +1011,25 @@ void CContentCatalog::Publish()
      for (size_t off = 0; off + itemSize <= s_PendingItems.records.size(); off += itemSize)
          ApplyItem(&s_PendingItems.records[off], itemSize);
  
@@ -611,7 +612,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
          fog.Present = true;
          for (int c = 0; c < 3; ++c) {
              fog.Day[c] = row.DayRGB[c] / 255.0f;
-@@ -1264,8 +1039,7 @@ void CContentCatalog::Publish()
+@@ -1264,8 +1040,7 @@ void CContentCatalog::Publish()
          fog.Start = range ? row.Start : 2000.0f;
          fog.End = range ? row.End : 2700.0f;
      }
@@ -621,7 +622,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  
      // Textos traducidos: sección opcional.
      ApplyTexts(attr);
-@@ -1300,7 +1074,7 @@ void CContentCatalog::Publish()
+@@ -1300,7 +1075,7 @@ void CContentCatalog::Publish()
              s_Effects[data.Item].push_back(effect);
          }
      }
@@ -630,7 +631,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      m_Loaded = true;
  }
  
-@@ -1335,8 +1109,6 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
+@@ -1335,8 +1110,6 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
      attr->RequireAgility = row.RequireDexterity;
      attr->RequireEnergy = ClampByte(row.RequireEnergy);
      attr->RequireLevel = ClampByte(row.RequireLevel);
@@ -639,7 +640,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      memcpy(attr->RequireClass, row.RequireClass, sizeof(attr->RequireClass));
      memcpy(attr->Resistance, row.Resistance, sizeof(attr->Resistance));
  
-@@ -1367,7 +1139,10 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
+@@ -1367,7 +1140,10 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
          if (extra.EntityModel >= MODEL_MAX_VANILLA && !s_DynamicModelItem.count(extra.EntityModel))
              s_DynamicModelItem[extra.EntityModel] = row.Index;
      }
@@ -651,7 +652,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
          row.ModelFolder[sizeof(row.ModelFolder) - 1] = 0;
          row.ModelName[sizeof(row.ModelName) - 1] = 0;
          // Un vanilla (o un índice libre por debajo de 512) usa su slot de
-@@ -1546,29 +1321,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
+@@ -1546,29 +1322,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
  
  void CContentCatalog::RunEquippedEffects(const void* c, int model, void* modelPtr) const
  {
@@ -681,7 +682,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
  void CContentCatalog::RunGroundEffects(const void* object, int model, void* modelPtr) const
  {
      if (s_Effects.empty()) return;
-@@ -1577,10 +1333,6 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
+@@ -1577,10 +1334,6 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
  
  void CContentCatalog::RunInventoryEffects(int model, void* modelPtr, float scale) const
  {
@@ -692,15 +693,15 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      if (s_Effects.empty()) return;
      RunItemEffects(s_Effects, GetModelItemType(model), EffectPlace::Inventory, nullptr, modelPtr, scale);
  }
-@@ -1651,6 +1403,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
+@@ -1651,6 +1404,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
  const char* CContentCatalog::GetItemLevelTooltip(int type, int level, int line) const
  {
      if (type < 0 || level < 0 || level > 15 || line < -1 || line > 14) return nullptr;
-+    if (type == ITEM_ROLE_CARD && level < 4) {
++    if (type == ITEM_ROLE_CARD && GuestRole::Valid(level)) {
 +        const bool zh = gUserSettings.GetLanguage() == USER_LANG_CHINESE;
-+        static const char* const names[2][4] = {
-+            {"Wizard card", "Knight card", "Elf card", "Gladiator card"},
-+            {"魔法师角色卡", "剑士角色卡", "弓箭手角色卡", "魔剑士角色卡"}
++        static const char* const names[2][GuestRole::Count] = {
++            {"Wizard card", "Knight card", "Elf card", "Gladiator card", "Paladin card"},
++            {"魔法师角色卡", "剑士角色卡", "弓箭手角色卡", "魔剑士角色卡", "圣骑士角色卡"}
 +        };
 +        if (line == -1) return names[zh][level];
 +        if (line == 0) return zh ? "含原装备、背包及内层角色卡" : "Includes gear, bag and nested cards";
@@ -711,7 +712,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
      const std::map<int, std::string>::const_iterator it = s_ItemLevelTexts.find((type << 8) | ((line + 1) << 4) | level);
      return it != s_ItemLevelTexts.end() ? it->second.c_str() : nullptr;
  }
-@@ -1684,42 +1448,36 @@ const char* CContentCatalog::GetSkillName(int index) const
+@@ -1684,42 +1449,36 @@ const char* CContentCatalog::GetSkillName(int index) const
      return memchr(name, 0, SKILL_NAME_SIZE) ? name : "";
  }
  
@@ -770,7 +771,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee
          const auto time = Platform::GetTimer().LocalTime();
          const float minute = time.wMinute / 60.0f;
          float t = 0.0f;
-@@ -1775,23 +1533,6 @@ void CContentCatalog::ClearEntityParts(const void* c)
+@@ -1775,23 +1534,6 @@ void CContentCatalog::ClearEntityParts(const void* c)
      for (EntityPart& part : s_EntityParts[idx]) part = { -1, -1 };
  }
  

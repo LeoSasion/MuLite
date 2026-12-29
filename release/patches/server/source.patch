@@ -1669,10 +1669,10 @@ index 0000000000000000000000000000000000000000..f042538b09def4e384755027bcda5428
 +constexpr bool Allowed(int id) { return Slot(id) >= 0; }
 +}
 diff --git a/server/Source/MuServer/Common/ProtocolVersion.h b/server/Source/MuServer/Common/ProtocolVersion.h
-index 2a0262114a0313a8877edb97fdae5a751d232579..a621b0b2a8fa4c954f3a7803661fdd23e6f0164f 100644
+index 2a0262114a0313a8877edb97fdae5a751d232579..c762e83896ce84cc0b8459ffbac324d6cc1bf527 100644
 --- a/server/Source/MuServer/Common/ProtocolVersion.h
 +++ b/server/Source/MuServer/Common/ProtocolVersion.h
-@@ -33,4 +33,8 @@
+@@ -33,4 +33,9 @@
  //     dentro del canal; se quitan Enc2.dat/Dec1.dat y Enc1.dat/Dec2.dat.
  // 16: cuenta y contraseña secundaria desde el cliente (F1:10, F3:C0), duelos
  //     (F3:C1) y textos por nivel de item en el catálogo (tabla 7).
@@ -1681,7 +1681,8 @@ index 2a0262114a0313a8877edb97fdae5a751d232579..a621b0b2a8fa4c954f3a7803661fdd23
 +// 18: C1:E6 guest cards + forge, E7 virtual supplies. Retire trade, guild and storage.
 +// 19: tower-only services, no legacy workstation or map catalog.
 +// 20: guest wallet only. Compact character, respawn, reject and item records.
-+#define MU_PROTOCOL_VERSION 20
++// 21: paladin card ID in E6 and appearance in F3:03 and 0x12. Packet sizes unchanged.
++#define MU_PROTOCOL_VERSION 21
 diff --git a/server/Source/MuServer/Common/RejectReason.h b/server/Source/MuServer/Common/RejectReason.h
 index 0c6d0098b5e03fe98046346f5d4fef92f4dbe565..7cf1e323034b349e5624a73965885c2b6fe9d8a6 100644
 --- a/server/Source/MuServer/Common/RejectReason.h
@@ -1998,10 +1999,10 @@ index 0000000000000000000000000000000000000000..6eb6d0bdbe301053b54b197c71477b5b
 +}
 diff --git a/server/Source/MuServer/GameServer/Arena.cpp b/server/Source/MuServer/GameServer/Arena.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..02d5dbbaa0ee11a6a08bd9b1f315da7f834e7547
+index 0000000000000000000000000000000000000000..3f48093c3c1539b47582a0e09df0a46f939b2566
 --- /dev/null
 +++ b/server/Source/MuServer/GameServer/Arena.cpp
-@@ -0,0 +1,406 @@
+@@ -0,0 +1,407 @@
 +#include "stdafx.h"
 +#include "Arena.h"
 +#include "GuestSession.h"
@@ -2177,7 +2178,7 @@ index 0000000000000000000000000000000000000000..02d5dbbaa0ee11a6a08bd9b1f315da7f
 +    auto& job = v->classes[slot];
 +    auto& saved = v->saved[slot];
 +    if (action == Buy) {
-+        if (job != 255 || arg >= MAX_CLASS) return InvalidItem;
++        if (job != 255 || !RoleCard::Valid(arg)) return InvalidItem;
 +        const unsigned price = arg == CLASS_MG ? rules.magic : rules.ordinary;
 +        if (v->points < price) return Insufficient;
 +        auto fresh = std::make_unique<GuestSnapshot>();
@@ -2189,7 +2190,8 @@ index 0000000000000000000000000000000000000000..02d5dbbaa0ee11a6a08bd9b1f315da7f
 +    }
 +    if (arg < INVENTORY_WEAR_SIZE || arg >= INVENTORY_SIZE) return InvalidItem;
 +    if (action == Extract) {
-+        if (job >= MAX_CLASS || !saved || !gItemManager.GetInfoPtr(CardItem)) return InvalidItem;
++        if (!RoleCard::Valid(job) || !saved || RoleCard::FromDb(saved->Class) != job ||
++            !gItemManager.GetInfoPtr(CardItem)) return InvalidItem;
 +        CItem card;
 +        card.m_Level = job;
 +        card.m_Durability = 1;
@@ -2211,9 +2213,9 @@ index 0000000000000000000000000000000000000000..02d5dbbaa0ee11a6a08bd9b1f315da7f
 +    }
 +    if (action != Install || job != 255) return InvalidItem;
 +    const CItem& item = p->Inventory[arg];
-+    if (item.m_Index != CardItem || item.m_Level >= MAX_CLASS) return InvalidItem;
++    if (item.m_Index != CardItem || !RoleCard::Valid(item.m_Level)) return InvalidItem;
 +    const auto it = ArenaCards::sealed.find(item.m_Serial);
-+    if (it == ArenaCards::sealed.end() || !it->second || it->second->Class / 16 != item.m_Level) return InvalidItem;
++    if (it == ArenaCards::sealed.end() || !it->second || RoleCard::FromDb(it->second->Class) != item.m_Level) return InvalidItem;
 +    saved = std::move(it->second);
 +    job = item.m_Level;
 +    ArenaCards::sealed.erase(it);
@@ -7432,10 +7434,45 @@ index e694e2259b349c25904b11d7a6cf495288f22b0e..a04686daf7519891956881c9cb401245
 -	return 0;
 -}
 diff --git a/server/Source/MuServer/GameServer/DefaultClassInfo.h b/server/Source/MuServer/GameServer/DefaultClassInfo.h
-index 09bb463ad8b77976fee714a4956d98948e2ea97e..2e68f8c7a5f5c4da6fbfc483dc0abf391c4a10e7 100644
+index 09bb463ad8b77976fee714a4956d98948e2ea97e..4cf6eec2a43ea4dede0464585b2f2b6cd0aad26a 100644
 --- a/server/Source/MuServer/GameServer/DefaultClassInfo.h
 +++ b/server/Source/MuServer/GameServer/DefaultClassInfo.h
-@@ -50,8 +50,6 @@ public:
+@@ -16,11 +16,34 @@ enum eDBClassNumber
+ 	DB_CLASS_SM = 1,
+ 	DB_CLASS_DK = 16,
+ 	DB_CLASS_BK = 17,
++	DB_CLASS_PALADIN = 18,
+ 	DB_CLASS_FE = 32,
+ 	DB_CLASS_ME = 33,
+ 	DB_CLASS_MG = 48,
+ };
+ 
++// Card slots and the four-bit item level identify roles, not combat classes.
++// The paladin has its own snapshot but uses the promoted knight's rules.
++namespace RoleCard {
++constexpr int Paladin = 4;
++constexpr int Empty = 255;
++constexpr bool Valid(int role) { return role >= 0 && role <= Paladin; }
++constexpr int Base(int role) { return role == Paladin ? CLASS_DK : role; }
++constexpr int FromDb(int db)
++{
++    switch (db) {
++    case DB_CLASS_DW: case DB_CLASS_SM: return CLASS_DW;
++    case DB_CLASS_DK: case DB_CLASS_BK: return CLASS_DK;
++    case DB_CLASS_FE: case DB_CLASS_ME: return CLASS_FE;
++    case DB_CLASS_MG: return CLASS_MG;
++    case DB_CLASS_PALADIN: return Paladin;
++    default: return Empty;
++    }
++}
++constexpr int Advancement(int db) { return db == DB_CLASS_PALADIN ? DB_CLASS_BK % 16 : db % 16; }
++constexpr int Appearance(int db) { return db == DB_CLASS_PALADIN ? Paladin : 0; }
++}
++
+ struct DEFAULT_CLASS_INFO
+ {
+ 	int Class;
+@@ -50,8 +73,6 @@ public:
  
  	void SetInfo(DEFAULT_CLASS_INFO info);
  
@@ -8626,10 +8663,10 @@ index 90994c76c76c0162894f81452c62952ca4a31ca8..c5d30401fdd021c6c893a48a3d3b41ba
  	void Bind(const std::uint8_t* ticket, int aIndex);
 diff --git a/server/Source/MuServer/GameServer/GuestSession.h b/server/Source/MuServer/GameServer/GuestSession.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..df83ab9b4eef7b1a363f40a5bcbcb84716c0475f
+index 0000000000000000000000000000000000000000..aa09ae17ff071bcb040a55d2d729a1da542c3013
 --- /dev/null
 +++ b/server/Source/MuServer/GameServer/GuestSession.h
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,179 @@
 +#pragma once
 +#include "GuestSnapshot.h"
 +#include "Arena.h"
@@ -8651,7 +8688,7 @@ index 0000000000000000000000000000000000000000..df83ab9b4eef7b1a363f40a5bcbcb847
 +constexpr size_t Capacity = 10000;
 +struct Visitor {
 +    char id[11]{};
-+    BYTE classes[3] = {255, 255, 255};
++    BYTE classes[3] = {255, 255, 255}; // RoleCard IDs, including appearance variants
 +    BYTE active = 0;
 +    unsigned points = Arena::rules.start;
 +    unsigned seconds = 0;
@@ -8678,17 +8715,18 @@ index 0000000000000000000000000000000000000000..df83ab9b4eef7b1a363f40a5bcbcb847
 +}
 +
 +inline bool Create(GuestSnapshot& info, int index, const char* id,
-+                   BYTE classId, const char* requested)
++                   BYTE role, const char* requested)
 +{
-+    if (classId >= MAX_CLASS || id[0] != 'G' || std::strlen(id) != 10 ||
++    if (!RoleCard::Valid(role) || id[0] != 'G' || std::strlen(id) != 10 ||
 +        std::strcmp(requested, id) != 0) return false;
++    const int classId = RoleCard::Base(role);
 +    const auto& stats = gDefaultClassInfo.m_DefaultClassInfo[classId];
 +    info = {};
 +    info.index = index;
 +    std::memcpy(info.account, id, 11);
 +    std::memcpy(info.name, id, 11);
 +    info.result = 1;
-+    info.Class = classId * 16;
++    info.Class = role == RoleCard::Paladin ? DB_CLASS_PALADIN : classId * 16;
 +    info.Level = 1; // CharacterInfoSet applies the class-specific PvP cap and skills.
 +    info.Strength = stats.Strength;
 +    info.Dexterity = stats.Dexterity;
@@ -8745,7 +8783,7 @@ index 0000000000000000000000000000000000000000..df83ab9b4eef7b1a363f40a5bcbcb847
 +    visitor.deathSettled = false;
 +    online.emplace(index, &visitor);
 +    std::memcpy(id, visitor.id, sizeof(id));
-+    baseClass = visitor.classes[visitor.active];
++    baseClass = RoleCard::Base(visitor.classes[visitor.active]);
 +    return true;
 +}
 +
@@ -8788,7 +8826,8 @@ index 0000000000000000000000000000000000000000..df83ab9b4eef7b1a363f40a5bcbcb847
 +    if (it == online.end() || !info.result || info.index != index) return false;
 +    auto& visitor = *it->second;
 +    if (visitor.owner != index || visitor.active >= 3 ||
-+        visitor.classes[visitor.active] != info.Class / 16 ||
++        !RoleCard::Valid(visitor.classes[visitor.active]) ||
++        visitor.classes[visitor.active] != RoleCard::FromDb(info.Class) ||
 +        std::strcmp(visitor.id, info.name) || std::strcmp(visitor.id, info.account)) return false;
 +    auto& slot = visitor.saved[visitor.active];
 +    if (slot) *slot = info;
@@ -8809,7 +8848,7 @@ index 0000000000000000000000000000000000000000..df83ab9b4eef7b1a363f40a5bcbcb847
 +}
 diff --git a/server/Source/MuServer/GameServer/GuestSnapshot.cpp b/server/Source/MuServer/GameServer/GuestSnapshot.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..d8f81f42e7b01ff168a96e8fd03b59bbc1303997
+index 0000000000000000000000000000000000000000..02ccecc0cf6dc836a1d4cc17802389b4bdfa2e0c
 --- /dev/null
 +++ b/server/Source/MuServer/GameServer/GuestSnapshot.cpp
 @@ -0,0 +1,226 @@
@@ -8912,7 +8951,7 @@ index 0000000000000000000000000000000000000000..d8f81f42e7b01ff168a96e8fd03b59bb
 +
 +
 +	pMsg.PKLevel = lpObj->PKLevel;
-+
++	pMsg.Appearance = RoleCard::Appearance(lpObj->DBClass);
 +
 +	pMsg.FruitAddPoint = lpObj->FruitAddPoint;
 +
@@ -9705,7 +9744,7 @@ index 6e4502c8cdfbe4ca22d5a9c01f0b8ba06dc2492c..ae037b92f50093fad5c86155e81fa489
 \ No newline at end of file
 +};
 diff --git a/server/Source/MuServer/GameServer/ItemManager.cpp b/server/Source/MuServer/GameServer/ItemManager.cpp
-index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48e998f020 100644
+index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd2360dbd1581 100644
 --- a/server/Source/MuServer/GameServer/ItemManager.cpp
 +++ b/server/Source/MuServer/GameServer/ItemManager.cpp
 @@ -1,13 +1,10 @@
@@ -9949,8 +9988,21 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  int CItemManager::GetInventoryMaxValue(LPOBJ lpObj)
  {
  	return INVENTORY_SIZE;
-@@ -896,7 +743,7 @@ bool CItemManager::CheckItemRequireClass(LPOBJ lpObj, int index)
+@@ -894,9 +741,20 @@ bool CItemManager::CheckItemRequireClass(LPOBJ lpObj, int index)
+ 	}
+ }
  
++// Paladin hands are independent. A heavy weapon never claims the shield slot.
++// Check the resolved behavior for custom items as well as the catalog slot.
++static bool PaladinHand(const CItem& item, int hand)
++{
++    if (item.m_Slot != hand) return false;
++    const int kind = item.GetKind();
++    if (hand == 1) return kind >= GET_ITEM(6, 0) && kind < GET_ITEM(7, 0);
++    return (kind >= GET_ITEM(0, 0) && kind < GET_ITEM(4, 0)) ||
++           (kind >= GET_ITEM(5, 0) && kind < GET_ITEM(6, 0));
++}
++
  bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot)
  {
 -	if (lpItem->IsItem() == 0)
@@ -9958,7 +10010,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  	{
  		return 0;
  	}
-@@ -959,68 +806,18 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
+@@ -959,68 +817,19 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
  		}
  	}
  
@@ -10026,6 +10078,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
 -	}
 +    if (slot == 0 || slot == 1)
 +    {
++        if (lpObj->DBClass == DB_CLASS_PALADIN) return PaladinHand(*lpItem, slot);
 +        const int kind = lpItem->GetKind();
 +        CItem& other = lpObj->Inventory[slot ^ 1];
 +        // The other hand is reserved for a visual quiver. No real item is
@@ -10039,7 +10092,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  
  	if (lpItem->GetKind() == GET_ITEM(13, 10)) // Rings
  	{
-@@ -1033,62 +830,6 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
+@@ -1033,62 +842,6 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
  	return 1;
  }
  
@@ -10102,7 +10155,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  bool CItemManager::CheckItemInventorySpace(LPOBJ lpObj, int index)
  {
  	ITEM_INFO ItemInfo;
-@@ -1195,6 +936,7 @@ BYTE CItemManager::InventoryRectCheck(int aIndex, int x, int y, int width, int h
+@@ -1195,6 +948,7 @@ BYTE CItemManager::InventoryRectCheck(int aIndex, int x, int y, int width, int h
  
  BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
  {
@@ -10110,7 +10163,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  	ITEM_INFO ItemInfo;
  
  	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
-@@ -1229,6 +971,7 @@ BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
+@@ -1229,6 +983,7 @@ BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
  
  BYTE CItemManager::InventoryAddItem(int aIndex, CItem item, int slot)
  {
@@ -10118,7 +10171,19 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  	if (INVENTORY_RANGE(slot) == 0)
  	{
  		return 0xFF;
-@@ -1306,6 +1049,7 @@ void CItemManager::InventoryDelItem(int aIndex, int slot)
+@@ -1272,6 +1027,11 @@ BYTE CItemManager::InventoryAddItem(int aIndex, CItem item, int slot)
+ 			return 0xFF;
+ 		}
+ 
++        // Restoring a snapshot skips the live move check. Preserve gear that
++        // needs more stats after an upgrade but never accept the wrong hand.
++        if (lpObj->DBClass == DB_CLASS_PALADIN && (slot == 0 || slot == 1) &&
++            !PaladinHand(item, slot)) return 0xFF;
++
+ 		lpObj->Inventory[slot] = item;
+ 
+ 		if (lpObj->Inventory[slot].m_SkillOption != 0)
+@@ -1306,6 +1066,7 @@ void CItemManager::InventoryDelItem(int aIndex, int slot)
  
  bool CItemManager::InventoryInsertItemStack(LPOBJ lpObj, CItem* lpItem)
  {
@@ -10126,7 +10191,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  	int MaxStack, CreateItemIndex;
  
  	if (lpItem->IsItem() == 0)
-@@ -1342,7 +1086,7 @@ bool CItemManager::InventoryInsertItemStack(LPOBJ lpObj, CItem* lpItem)
+@@ -1342,7 +1103,7 @@ bool CItemManager::InventoryInsertItemStack(LPOBJ lpObj, CItem* lpItem)
  
  						this->GCItemDeleteSend(lpObj->Index, n, 1);
  
@@ -10135,7 +10200,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  
  						if (lpItem->m_Durability < 1)
  						{
-@@ -1404,7 +1148,7 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
+@@ -1404,7 +1165,7 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
  
  		this->GCItemDeleteSend(lpObj->Index, TargetSlot, 1);
  
@@ -10144,7 +10209,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  	}
  	else
  	{
-@@ -1423,1771 +1167,171 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
+@@ -1423,1771 +1184,171 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
  	return 1;
  }
  
@@ -10169,53 +10234,45 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
 -		return;
 -	}
 +	lpMsg[2] = (BYTE)item.m_Durability;
-+
+ 
+-	int x = slot % 8;
 +	lpMsg[3] = 0;
 +	lpMsg[3] |= (item.m_Index & 256) >> 1;
 +	lpMsg[3] |= ((item.m_AddOption > 3) ? 64 : 0);
 +	lpMsg[3] |= item.m_ExceOption;
-+
-+	lpMsg[4] = 0;
- 
--	int x = slot % 8;
-+	lpMsg[5] = ((item.m_Index >> 9) & 0x0F) << 4;
  
 -	int y = slot / 8;
-+	// El color del Glow Crystal.  Un cliente anterior no lee este byte.
-+	lpMsg[6] = item.m_Glow;
-+}
++	lpMsg[4] = 0;
  
 -	if ((x + ItemInfo.Width) > 8 || (y + ItemInfo.Height) > 4)
-+bool CItemManager::IsValidItem(LPOBJ lpObj, CItem* lpItem)
-+{
-+	if (lpItem->IsItem() == 0)
- 	{
+-	{
 -		return;
-+		return 0;
- 	}
+-	}
++	lpMsg[5] = ((item.m_Index >> 9) & 0x0F) << 4;
  
 -	for (int sy = 0; sy < ItemInfo.Height; sy++)
-+	if (lpItem->m_Durability == 0)
- 	{
+-	{
 -		for (int sx = 0; sx < ItemInfo.Width; sx++)
 -		{
 -			gObj[aIndex].TradeMap[(((sy + y) * 8) + (sx + x))] = type;
 -		}
-+		return 0;
- 	}
--}
+-	}
++	// El color del Glow Crystal.  Un cliente anterior no lee este byte.
++	lpMsg[6] = item.m_Glow;
+ }
  
 -BYTE CItemManager::TradeRectCheck(int aIndex, int x, int y, int width, int height)
--{
++bool CItemManager::IsValidItem(LPOBJ lpObj, CItem* lpItem)
+ {
 -	if ((x + width) > 8 || (y + height) > 4)
-+	if (this->CheckItemRequireLevel(lpObj, lpItem) == 0)
++	if (lpItem->IsItem() == 0)
  	{
 -		return 0xFF;
 +		return 0;
  	}
  
 -	for (int sy = 0; sy < height; sy++)
-+	if (this->CheckItemRequireStrength(lpObj, lpItem) == 0)
++	if (lpItem->m_Durability == 0)
  	{
 -		for (int sx = 0; sx < width; sx++)
 -		{
@@ -10229,24 +10286,28 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  
 -	return ((y * 8) + x);
 -}
--
++	if (this->CheckItemRequireLevel(lpObj, lpItem) == 0)
++	{
++		return 0;
++	}
+ 
 -BYTE CItemManager::TradeInsertItem(int aIndex, CItem item)
 -{
 -	ITEM_INFO ItemInfo;
-+	if (this->CheckItemRequireDexterity(lpObj, lpItem) == 0)
++	if (this->CheckItemRequireStrength(lpObj, lpItem) == 0)
 +	{
 +		return 0;
 +	}
  
 -	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
-+	if (this->CheckItemRequireVitality(lpObj, lpItem) == 0)
++	if (this->CheckItemRequireDexterity(lpObj, lpItem) == 0)
  	{
 -		return 0xFF;
 +		return 0;
  	}
  
 -	for (int y = 0; y < 4; y++)
-+	if (this->CheckItemRequireEnergy(lpObj, lpItem) == 0)
++	if (this->CheckItemRequireVitality(lpObj, lpItem) == 0)
  	{
 -		for (int x = 0; x < 8; x++)
 -		{
@@ -10288,10 +10349,12 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
 -	ITEM_INFO ItemInfo;
 -
 -	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
--	{
++	if (this->CheckItemRequireEnergy(lpObj, lpItem) == 0)
+ 	{
 -		return 0xFF;
--	}
--
++		return 0;
+ 	}
+ 
 -	int x = slot % 8;
 -
 -	int y = slot / 8;
@@ -12001,7 +12064,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3196,88 +1340,88 @@ void CItemManager::CGItemStackUnstackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aIn
+@@ -3196,88 +1357,88 @@ void CItemManager::CGItemStackUnstackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aIn
  		return;
  	}
  
@@ -12132,7 +12195,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3286,67 +1430,92 @@ void CItemManager::CGItemStackStackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aInde
+@@ -3286,67 +1447,92 @@ void CItemManager::CGItemStackStackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aInde
  		return;
  	}
  
@@ -12251,7 +12314,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3355,90 +1524,178 @@ void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
+@@ -3355,90 +1541,178 @@ void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -12469,7 +12532,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3447,223 +1704,140 @@ void CItemManager::CGItemSellRecv(PMSG_ITEM_SELL_RECV* lpMsg, int aIndex)
+@@ -3447,223 +1721,140 @@ void CItemManager::CGItemSellRecv(PMSG_ITEM_SELL_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -12754,7 +12817,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48
  }
  
  void CItemManager::GCItemChangeSend(int aIndex, BYTE slot)
-@@ -3804,23 +1978,6 @@ void CItemManager::GCItemListSend(int aIndex)
+@@ -3804,23 +1995,6 @@ void CItemManager::GCItemListSend(int aIndex)
  	DataSend(aIndex, send, size);
  }
  
@@ -14711,10 +14774,10 @@ index 492c934e3ebe91830a57db1c8c837a85e052c37c..27b5735a3c0864633659245ce357cc55
  extern CMove gMove;
 diff --git a/server/Source/MuServer/GameServer/NpcRegistry.cpp b/server/Source/MuServer/GameServer/NpcRegistry.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..8520647a32e43f37ca08dee48024bc8313a80879
+index 0000000000000000000000000000000000000000..9b1fed13e6c4667c07c83052ef1c1a303ea784fa
 --- /dev/null
 +++ b/server/Source/MuServer/GameServer/NpcRegistry.cpp
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,121 @@
 +#include "stdafx.h"
 +#include "NpcRegistry.h"
 +#include "Map.h"
@@ -14758,8 +14821,13 @@ index 0000000000000000000000000000000000000000..8520647a32e43f37ca08dee48024bc83
 +        int id, level;
 +        std::string name;
 +        if (ended || !(record >> id >> std::ws) || record.peek() != '"' ||
-+            !(record >> std::quoted(name) >> level) || !LiteNpcs::Allowed(id) ||
-+            next[LiteNpcs::Slot(id)].Index != -1 || name.size() >= sizeof(next[LiteNpcs::Slot(id)].Name) ||
++            !(record >> std::quoted(name) >> level))
++        {
++            return fail("Invalid definition", row);
++        }
++        const int slot = LiteNpcs::Slot(id);
++        if (slot < 0 || slot >= LiteNpcs::Count ||
++            next[slot].Index != -1 || name.size() >= sizeof(next[slot].Name) ||
 +            name.find('\0') != std::string::npos || level < 0 || level > 65535)
 +        {
 +            return fail("Invalid definition", row);
@@ -14769,9 +14837,9 @@ index 0000000000000000000000000000000000000000..8520647a32e43f37ca08dee48024bc83
 +        {
 +            return fail("Unexpected fields", row);
 +        }
-+        next[LiteNpcs::Slot(id)].Index = id;
-+        next[LiteNpcs::Slot(id)].Level = level;
-+        memcpy(next[LiteNpcs::Slot(id)].Name, name.c_str(), name.size() + 1);
++        next[slot].Index = id;
++        next[slot].Level = level;
++        memcpy(next[slot].Name, name.c_str(), name.size() + 1);
 +    }
 +    if (!ended || input.bad())
 +    {
@@ -14863,7 +14931,7 @@ index 0000000000000000000000000000000000000000..fb1c684dd36587a0fde0458f760891b9
 +
 +extern CNpcRegistry gNpcRegistry;
 diff --git a/server/Source/MuServer/GameServer/ObjectManager.cpp b/server/Source/MuServer/GameServer/ObjectManager.cpp
-index 8f8b58e36443cf464c46ef72ba4ff0d66d1aaa3a..6e650ee2d7efee29eab2c4154fdcdb9bd3608f3f 100644
+index 8f8b58e36443cf464c46ef72ba4ff0d66d1aaa3a..3baf68dc3f19a245438ec19d7bc945051002c66d 100644
 --- a/server/Source/MuServer/GameServer/ObjectManager.cpp
 +++ b/server/Source/MuServer/GameServer/ObjectManager.cpp
 @@ -1,42 +1,23 @@
@@ -16527,16 +16595,17 @@ index 8f8b58e36443cf464c46ef72ba4ff0d66d1aaa3a..6e650ee2d7efee29eab2c4154fdcdb9b
  
  	if (OBJECT_RANGE(aIndex) == 0)
  	{
-@@ -2673,6 +1656,8 @@ bool CObjectManager::CharacterInfoSet(BYTE* aRecv, int aIndex)
+@@ -2673,26 +1656,27 @@ bool CObjectManager::CharacterInfoSet(BYTE* aRecv, int aIndex)
  		return 0;
  	}
  
+-	if (lpMsg->Class != DB_CLASS_DW && lpMsg->Class != DB_CLASS_SM && lpMsg->Class != DB_CLASS_DK && lpMsg->Class != DB_CLASS_BK && lpMsg->Class != DB_CLASS_FE && lpMsg->Class != DB_CLASS_ME && lpMsg->Class != DB_CLASS_MG)
 +	if (lpMsg->Level > MAX_CHARACTER_LEVEL) return false;
 +
- 	if (lpMsg->Class != DB_CLASS_DW && lpMsg->Class != DB_CLASS_SM && lpMsg->Class != DB_CLASS_DK && lpMsg->Class != DB_CLASS_BK && lpMsg->Class != DB_CLASS_FE && lpMsg->Class != DB_CLASS_ME && lpMsg->Class != DB_CLASS_MG)
++	if (RoleCard::FromDb(lpMsg->Class) == RoleCard::Empty)
  	{
  		return 0;
-@@ -2680,19 +1665,18 @@ bool CObjectManager::CharacterInfoSet(BYTE* aRecv, int aIndex)
+ 	}
  
  	gObjCharZeroSet(lpObj->Index);
  
@@ -16556,7 +16625,7 @@ index 8f8b58e36443cf464c46ef72ba4ff0d66d1aaa3a..6e650ee2d7efee29eab2c4154fdcdb9b
 +	lpObj->Class = lpObj->DBClass / 16;
  
 -	lpObj->ChangeUp = lpMsg->Class % 16;
-+	lpObj->ChangeUp = lpObj->DBClass % 16;
++	lpObj->ChangeUp = RoleCard::Advancement(lpObj->DBClass);
  
  	lpObj->Reset = lpMsg->Reset;
  
@@ -18746,7 +18815,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..d7f925eee2814707790e6c9c72aa3374
 -	MsgSendV2(lpObj, send, sizeof(send));
 -}
 diff --git a/server/Source/MuServer/GameServer/Protocol.h b/server/Source/MuServer/GameServer/Protocol.h
-index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..89a158718563fd2e43b3a9e5e2103f3ef9b3e94c 100644
+index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..4c2d3f76cc98581c91b7b51e9f5126c3d2a5d96f 100644
 --- a/server/Source/MuServer/GameServer/Protocol.h
 +++ b/server/Source/MuServer/GameServer/Protocol.h
 @@ -60,13 +60,6 @@ struct PMSG_ACTION_RECV
@@ -18994,17 +19063,18 @@ index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..89a158718563fd2e43b3a9e5e2103f3e
  // Bloque de stats del personaje (Fase 5, C2, protocolo 8).  Une lo que antes
  // mandaban aparte F3:E0 (NewCharacterInfo) y F3:E1 (NewCharacterCalc), en 32
  // bits, y viaja al final de F3:03 (al entrar), F3:05 (subida de nivel) y F3:06
-@@ -492,9 +333,7 @@ struct PMSG_CHARACTER_INFO_SEND
+@@ -492,9 +333,8 @@ struct PMSG_CHARACTER_INFO_SEND
  	WORD MaxMana;
  	WORD BP;
  	WORD MaxBP;
 -	DWORD Money;
  	BYTE PKLevel;
 -	BYTE CtlCode;
++	BYTE Appearance; // formerly padding
  	WORD FruitAddPoint;
  	WORD MaxFruitAddPoint;
  #if(GAMESERVER_EXTRA==1)
-@@ -513,7 +352,6 @@ struct PMSG_CHARACTER_REGEN_SEND
+@@ -513,7 +353,6 @@ struct PMSG_CHARACTER_REGEN_SEND
  	WORD Mana;
  	WORD BP;
  	DWORD Experience;
@@ -19012,7 +19082,7 @@ index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..89a158718563fd2e43b3a9e5e2103f3e
  #if(GAMESERVER_EXTRA==1)
  	DWORD ViewCurHP;
  	DWORD ViewCurMP;
-@@ -521,28 +359,11 @@ struct PMSG_CHARACTER_REGEN_SEND
+@@ -521,28 +360,12 @@ struct PMSG_CHARACTER_REGEN_SEND
  #endif
  };
  
@@ -19036,6 +19106,7 @@ index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..89a158718563fd2e43b3a9e5e2103f3e
 -	DWORD ViewExperience;
 -	DWORD ViewNextExperience;
 -	VIEW_CHARACTER_STATS Stats;
++static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, Appearance) == 39, "F3:03 appearance");
 +static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, Stats) == 44, "F3:03 view stats");
 +static_assert(offsetof(PMSG_CHARACTER_INFO_SEND, PKLevel) == 38, "F3:03 PK level");
 +static_assert(sizeof(PMSG_CHARACTER_REGEN_SEND) == 32, "F3:04 respawn");
@@ -19044,7 +19115,7 @@ index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..89a158718563fd2e43b3a9e5e2103f3e
  
  struct PMSG_LEVEL_UP_POINT_SEND
  {
-@@ -563,16 +384,6 @@ struct PMSG_LEVEL_UP_POINT_SEND
+@@ -563,16 +386,6 @@ struct PMSG_LEVEL_UP_POINT_SEND
  #endif
  };
  
@@ -19061,7 +19132,7 @@ index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..89a158718563fd2e43b3a9e5e2103f3e
  struct PMSG_PK_LEVEL_SEND
  {
  	PSBMSG_HEAD header; // C1:F3:08
-@@ -580,99 +391,6 @@ struct PMSG_PK_LEVEL_SEND
+@@ -580,99 +393,6 @@ struct PMSG_PK_LEVEL_SEND
  	BYTE PKLevel;
  };
  
@@ -19161,7 +19232,7 @@ index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..89a158718563fd2e43b3a9e5e2103f3e
  void ProtocolCore(BYTE head, BYTE* lpMsg, int size, int aIndex, int encrypt, int serial);
  
  void CGChatRecv(PMSG_CHAT_RECV* lpMsg, int aIndex);
-@@ -687,57 +405,37 @@ void CGPositionRecv(PMSG_POSITION_RECV* lpMsg, int aIndex);
+@@ -687,57 +407,37 @@ void CGPositionRecv(PMSG_POSITION_RECV* lpMsg, int aIndex);
  
  void CGActionRecv(PMSG_ACTION_RECV* lpMsg, int aIndex);
  
@@ -19220,7 +19291,7 @@ index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..89a158718563fd2e43b3a9e5e2103f3e
  
  void GCLifeSend(int aIndex, BYTE type, int life);
  
-@@ -745,20 +443,6 @@ void GCManaSend(int aIndex, BYTE type, int mana, int bp);
+@@ -745,20 +445,6 @@ void GCManaSend(int aIndex, BYTE type, int mana, int bp);
  
  void GCItemUseSpecialTimeSend(int aIndex, BYTE number, int time);
  
@@ -19241,7 +19312,7 @@ index 33285123591cb5174b19f7bf0a2b2b9b610fb4e4..89a158718563fd2e43b3a9e5e2103f3e
  void GCConnectClientSend(int aIndex, BYTE result);
  
  void GCConnectAccountSend(int aIndex, BYTE result);
-@@ -769,26 +453,13 @@ void GCCloseClientSend(int aIndex, BYTE result);
+@@ -769,26 +455,13 @@ void GCCloseClientSend(int aIndex, BYTE result);
  
  void GCCharacterRegenSend(LPOBJ lpObj);
  
@@ -25908,7 +25979,7 @@ index 2b6473d412baff8a9082802bbf98cdfd4b83bef5..10dbbff7c549939e7ccc609606ef3f23
 -
  extern short RoadPathTable[MAX_ROAD_PATH_TABLE];
 diff --git a/server/Source/MuServer/GameServer/Viewport.cpp b/server/Source/MuServer/GameServer/Viewport.cpp
-index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb9147788cebba3 100644
+index 15d139fef8946354ee79fa3086a3a7f658a4caa0..fd3a9ff40f17dbff9e40445e67eb544e168571cf 100644
 --- a/server/Source/MuServer/GameServer/Viewport.cpp
 +++ b/server/Source/MuServer/GameServer/Viewport.cpp
 @@ -1,11 +1,7 @@
@@ -26111,18 +26182,19 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  		info.index[0] = SET_NUMBERHB(lpTarget->Index);
  
  		info.index[1] = SET_NUMBERLB(lpTarget->Index);
-@@ -701,9 +692,7 @@ void CViewport::GCViewportPlayerSend(int aIndex)
+@@ -701,9 +692,8 @@ void CViewport::GCViewportPlayerSend(int aIndex)
  
  		gObjFillExtItems(lpTarget, info.ExtItem);
  
 -		info.GmLevel = (BYTE)gGameMaster.GetGameMasterLevel(lpTarget);
 -
 -		info.GmReserved = 0;
-+		info.Reserved[0] = info.Reserved[1] = 0;
++		info.Appearance = RoleCard::Appearance(lpTarget->DBClass);
++		info.Reserved = 0;
  
  		int InfoSize = sizeof(info);
  
-@@ -734,17 +723,15 @@ void CViewport::GCViewportPlayerSend(int aIndex)
+@@ -734,17 +724,15 @@ void CViewport::GCViewportPlayerSend(int aIndex)
  				continue;
  			}
  
@@ -26141,7 +26213,7 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -758,7 +745,7 @@ void CViewport::GCViewportMonsterSend(int aIndex)
+@@ -758,7 +746,7 @@ void CViewport::GCViewportMonsterSend(int aIndex)
  
  	pMsg.count = 0;
  
@@ -26150,7 +26222,7 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  
  	for (int n = 0; n < MAX_VIEWPORT; n++)
  	{
-@@ -767,7 +754,7 @@ void CViewport::GCViewportMonsterSend(int aIndex)
+@@ -767,7 +755,7 @@ void CViewport::GCViewportMonsterSend(int aIndex)
  			continue;
  		}
  
@@ -26159,7 +26231,7 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  		{
  			continue;
  		}
-@@ -779,11 +766,6 @@ void CViewport::GCViewportMonsterSend(int aIndex)
+@@ -779,11 +767,6 @@ void CViewport::GCViewportMonsterSend(int aIndex)
  
  		LPOBJ lpTarget = &gObj[lpObj->VpPlayer[n].index];
  
@@ -26171,7 +26243,7 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  		info.index[0] = SET_NUMBERHB(lpTarget->Index);
  
  		info.index[1] = SET_NUMBERLB(lpTarget->Index);
-@@ -835,92 +817,6 @@ void CViewport::GCViewportMonsterSend(int aIndex)
+@@ -835,92 +818,6 @@ void CViewport::GCViewportMonsterSend(int aIndex)
  	}
  }
  
@@ -26264,7 +26336,7 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  void CViewport::GCViewportItemSend(int aIndex)
  {
  	LPOBJ lpObj = &gObj[aIndex];
-@@ -954,7 +850,7 @@ void CViewport::GCViewportItemSend(int aIndex)
+@@ -954,7 +851,7 @@ void CViewport::GCViewportItemSend(int aIndex)
  			continue;
  		}
  
@@ -26273,7 +26345,7 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  
  		info.index[0] = SET_NUMBERHB(lpObj->VpPlayerItem[n].index);
  
-@@ -971,248 +867,7 @@ void CViewport::GCViewportItemSend(int aIndex)
+@@ -971,248 +868,7 @@ void CViewport::GCViewportItemSend(int aIndex)
  
  		memset(info.ItemInfo, 0, sizeof(info.ItemInfo));
  
@@ -26522,7 +26594,7 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  
  		memcpy(&send[size], &info, sizeof(info));
  
-@@ -1266,10 +921,6 @@ void CViewport::GCViewportSimpleDestroySend(LPOBJ lpObj)
+@@ -1266,10 +922,6 @@ void CViewport::GCViewportSimpleDestroySend(LPOBJ lpObj)
  
  void CViewport::GCViewportSimplePlayerSend(LPOBJ lpObj)
  {
@@ -26533,18 +26605,19 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  
  	BYTE send[256];
  
-@@ -1316,9 +967,7 @@ void CViewport::GCViewportSimplePlayerSend(LPOBJ lpObj)
+@@ -1316,9 +968,8 @@ void CViewport::GCViewportSimplePlayerSend(LPOBJ lpObj)
  
  	gObjFillExtItems(lpObj, info.ExtItem);
  
 -	info.GmLevel = (BYTE)gGameMaster.GetGameMasterLevel(lpObj);
 -
 -	info.GmReserved = 0;
-+	info.Reserved[0] = info.Reserved[1] = 0;
++	info.Appearance = RoleCard::Appearance(lpObj->DBClass);
++	info.Reserved = 0;
  
  	int InfoSize = sizeof(info);
  
-@@ -1342,15 +991,10 @@ void CViewport::GCViewportSimplePlayerSend(LPOBJ lpObj)
+@@ -1342,15 +993,10 @@ void CViewport::GCViewportSimplePlayerSend(LPOBJ lpObj)
  
  	gItemManager.GCGlowViewportSend(lpObj->Index, -1, false);
  
@@ -26561,7 +26634,7 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  
  	BYTE send[256];
  
-@@ -1362,7 +1006,7 @@ void CViewport::GCViewportSimpleMonsterSend(LPOBJ lpObj)
+@@ -1362,7 +1008,7 @@ void CViewport::GCViewportSimpleMonsterSend(LPOBJ lpObj)
  
  	pMsg.count = 0;
  
@@ -26570,7 +26643,7 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
  
  	info.index[0] = SET_NUMBERHB(lpObj->Index);
  
-@@ -1410,216 +1054,3 @@ void CViewport::GCViewportSimpleMonsterSend(LPOBJ lpObj)
+@@ -1410,216 +1056,3 @@ void CViewport::GCViewportSimpleMonsterSend(LPOBJ lpObj)
  
  	MsgSendV2(lpObj, send, size);
  }
@@ -26789,10 +26862,10 @@ index 15d139fef8946354ee79fa3086a3a7f658a4caa0..ef9a9d5b244066a071654998ddb91477
 -}
 \ No newline at end of file
 diff --git a/server/Source/MuServer/GameServer/Viewport.h b/server/Source/MuServer/GameServer/Viewport.h
-index 7f40282d508a47e8a896f00828ca07b48fa26815..844e0f30bf82bd11107a300d0ca1beb2fc5c4a56 100644
+index 7f40282d508a47e8a896f00828ca07b48fa26815..d698b7179f86355c5260928e0b0806825281d01e 100644
 --- a/server/Source/MuServer/GameServer/Viewport.h
 +++ b/server/Source/MuServer/GameServer/Viewport.h
-@@ -56,16 +56,13 @@ struct PMSG_VIEWPORT_PLAYER
+@@ -56,16 +56,16 @@ struct PMSG_VIEWPORT_PLAYER
  	// CharSet expandido (Fase 5, C2, protocolo 7): índice de los items >= 512
  	// equipados en los slots 0..8; 0xFFFF = vanilla o vacío.  Antes F3:EB.
  	WORD ExtItem[9];
@@ -26800,8 +26873,11 @@ index 7f40282d508a47e8a896f00828ca07b48fa26815..844e0f30bf82bd11107a300d0ca1beb2
 -	// 1 = GM, 2 = administrador.
 -	BYTE GmLevel;
 -	BYTE GmReserved;
-+	BYTE Reserved[2];
++	BYTE Appearance;
++	BYTE Reserved;
  };
++static_assert(sizeof(PMSG_VIEWPORT_PLAYER) == 46 + CHARACTER_NAME_SIZE, "0x12 player size");
++static_assert(offsetof(PMSG_VIEWPORT_PLAYER, Appearance) == 44 + CHARACTER_NAME_SIZE, "0x12 appearance");
  
  // Llena ExtItem[9] con el equipo agregado (>= 512) de los slots 0..8.
  void gObjFillExtItems(LPOBJ lpObj, WORD* item);
@@ -26811,7 +26887,7 @@ index 7f40282d508a47e8a896f00828ca07b48fa26815..844e0f30bf82bd11107a300d0ca1beb2
  {
  	BYTE index[2];
  	BYTE type;
-@@ -80,19 +77,6 @@ struct PMSG_VIEWPORT_MONSTER
+@@ -80,19 +80,6 @@ struct PMSG_VIEWPORT_MONSTER
  	BYTE rateHP;
  };
  
@@ -26831,7 +26907,7 @@ index 7f40282d508a47e8a896f00828ca07b48fa26815..844e0f30bf82bd11107a300d0ca1beb2
  struct PMSG_VIEWPORT_ITEM
  {
  	BYTE index[2];
-@@ -101,33 +85,6 @@ struct PMSG_VIEWPORT_ITEM
+@@ -101,33 +88,6 @@ struct PMSG_VIEWPORT_ITEM
  	BYTE ItemInfo[MAX_ITEM_INFO + 1];
  };
  
@@ -26865,7 +26941,7 @@ index 7f40282d508a47e8a896f00828ca07b48fa26815..844e0f30bf82bd11107a300d0ca1beb2
  //**********************************************//
  //**********************************************//
  //**********************************************//
-@@ -158,15 +115,15 @@ public:
+@@ -158,15 +118,15 @@ public:
  
  	void DestroyViewportPlayer2(int aIndex);
  
@@ -26884,7 +26960,7 @@ index 7f40282d508a47e8a896f00828ca07b48fa26815..844e0f30bf82bd11107a300d0ca1beb2
  
  	void CreateViewportItem(int aIndex);
  
-@@ -176,31 +133,16 @@ public:
+@@ -176,31 +136,16 @@ public:
  
  	void GCViewportPlayerSend(int aIndex);
  
