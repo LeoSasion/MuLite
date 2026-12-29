@@ -1,3 +1,640 @@
+diff --git a/client/src/globals.h b/client/src/globals.h
+index cf83f38bd81a46ba13b72bd1865c0860a36d538c..0f1a6932446f188ae49096cb349627d9b31e26c3 100644
+--- a/client/src/globals.h
++++ b/client/src/globals.h
+@@ -6,7 +6,6 @@
+ #include "render/EffectPools.h"
+ #include "render/ParticleTypes.h"
+ #include "render/JointTypes.h"
+-struct GATE_ATTRIBUTE;
+ struct OBJECT;
+ // globals.h — extern declarations for all Ghidra DAT_ globals.
+ // Los tipos se infieren del contexto; el prefijo _DAT_ = alias float de la misma dirección.
+@@ -78,7 +77,7 @@ extern int     DAT_00559c64;   // WKey: tipo de item de la tecla W
+ extern int     DAT_00559c68;   // EKey: tipo de item de la tecla E
+ extern int     DAT_00559c70;   // hover attack target (entity index copy)
+ extern DWORD   m_dwTextColor;
+-// 0x00559C7C — IDA `SetTextColor_0` (color del prefijo/guild en sub_47F360).
++// 0x00559C7C — IDA `SetTextColor_0` (color del prefijo en sub_47F360).
+ // Una sola memoria: el alias existe porque parte del port lo nombra DAT_ y
+ // otra parte SetTextColor_0.  Ver el comentario en globals.cpp.
+ #ifdef __cplusplus
+@@ -105,15 +104,11 @@ extern int&    _DAT_00559c98;
+ extern DWORD   DAT_00559bf1;   // chat/entity flag (allows type 3 show)
+ extern DWORD   DAT_00559cc4;   // chat history index (0..4)
+ extern DWORD   DAT_00559ce0;   // entity table iteration offset
+-// Alias de los tres globals del panel de evento (ver m_iMatchTime mas abajo).
+ extern DWORD   g_dwOldSent;   // IDA: g_dwOldSent (0x00559CD8)
+ extern int     DAT_00559ce8;   // hover target index copy (char-select slot or NPC)
+ extern char    DAT_00559f5e;   // multi-select item result slot A
+-extern char    DAT_00559f5f;
+ extern DWORD   DAT_0055a3e8[4];   // chaos-mix info (ReceiveTalk sub 3)
+-extern int     EventType;         // EventWindow type (ReceiveTalk sub 4/6)
+ extern int     g_PartyPanelScratchX, g_PartyPanelScratchY;
+-extern int     g_GuildCreatorScratchX, g_GuildCreatorScratchY;   // 1 = talk 0x30 enviado, server puede tener Interface.use=1
+ extern "C" { extern int g_bServerDivisionEnable; extern int g_bServerDivisionAccept; }  // ReceiveTalk sub 5
+ extern DWORD   DAT_0055a3e4;
+ extern BYTE    DAT_0055a76c;    // unk_55A76C — gate de la 2da pasada del terreno
+@@ -140,11 +135,7 @@ extern DWORD   CachTexture;   // IDA: CachTexture (0x00561574), último slot bin
+ extern char   *szServerIpAddress; // IDA: szServerIpAddress (0x005615B8)
+ extern WORD    g_ServerPort; // IDA: g_ServerPort (0x005615BC)
+ 
+-// ── ConnectServer flow ──────────────────────────────────────────
+ // SceneFlag (in stdafx.h)
+-// g_lpszMp3 (IDA 0x005615C4, rutas de los BGM): ver CMapManager (Game/MapManager.cpp).
+-// Índice del diálogo de quest activo.  Lo escriben CSQuest::ShowDialogText
+-// (0x4017E7) y sub_51D840, y lo leen sub_401AF0 y UI_InGameMenu.
+ extern int     g_iCurrentDialogScript;   // IDA: g_iCurrentDialogScript (0x005615DC)
+ extern DWORD   DAT_005615e0;
+ extern DWORD   CurrentCameraCount;  // IDA: CurrentCameraCount (0x005615E8) - fade timer
+@@ -162,13 +153,7 @@ extern DWORD&  DAT_0056166c;   // alias → CameraWalk[32]
+ extern DWORD&  DAT_00561670;   // alias → CameraWalk[33]
+ extern DWORD&  DAT_00561674;   // alias → CameraWalk[34]
+ extern DWORD&  DAT_00561678;   // alias → CameraWalk[35]
+-extern DWORD   ServerSelectHi;   // IDA: DAT_00561694 (0x00561694)
+-extern DWORD   ServerSelectLo;   // IDA: DAT_00561698 (0x00561698)
+-extern DWORD   DAT_005616a0;
+-extern int     DAT_005616a4;   // dialog Y (signed; ver globals.cpp)
+-extern int     DAT_005616a8;   // camera X (signed; ver globals.cpp)
+ extern DWORD   SelectedHero; // IDA: DAT_005616ac (0x005616AC)
+-extern DWORD   DAT_005616b0;
+ extern DWORD   TimeRemain; // IDA: TimeRemain (0x005616B8)
+ extern DWORD   DAT_005617a0;
+ extern char    DAT_00561a30[];   // "%s" format string used by Scene_CharSelect labels
+@@ -182,12 +167,6 @@ extern char    szHealthWarning2[64];   // IDA: 0x00561A58 (sin nombre) — aviso
+ extern char    szHealthWarning3[64];   // IDA: 0x00561A68 (sin nombre) — aviso de salud, línea 3
+ 
+ // ── Misc game globals (0x00583dxx – 0x00590xxx) ───────────────────────────────
+-// DAT_00583d8c @ 0x00583D8C ES `g_csQuest` — el PUNTERO al objeto CSQuest, no
+-// el objeto.  Lo confirman los xrefs: ReceiveQuestHistory / State / Result
+-// referencian 0x583D8C y el decompile los muestra como `g_csQuest`; el objeto
+-// es `unk_567500` (= DAT_00567500), que es a donde apunta.
+-// Todos los consumidores lo usan como puntero (`(uintptr_t)DAT_00583d8c +
+-// 0x1c87f`), por eso es un alias de g_csQuest y no un objeto propio.
+ // DAT_00590ac8 = g_EnableSound (sound master flag) — see declaration below in Sound section.
+ // DAT_00590ac9 = g_Enable3DSound (3D audio flag)    — see declaration below in Sound section.
+ // DAT_00590acc = SoundLoadCount                     — see declaration below in Sound section.
+@@ -223,7 +202,6 @@ extern std::uintptr_t DAT_055c9e48;
+ // en un mismo punto.
+ extern int     RandomTable[100];  // IDA: RandomTable (0x055C9E58)
+ extern BYTE*   DAT_055c9ff0;   // objeto del historial de chat; layout pendiente de B2
+-extern BYTE*   DAT_055c9ff4;   // objeto de susurros; layout pendiente de B2
+ extern uintptr_t g_pRenderText;   // IDA: g_pRenderText (0x055C9FF8), objeto CUIRenderText
+ // DAT_055ca004 = g_hDC — vive en CWindow (gWindow.GetHdc()).
+ extern DWORD   DAT_055ca018;
+@@ -244,10 +222,8 @@ extern char    SocketClient[0x260000]; // IDA: SocketClient (0x055CA160)
+ extern DWORD   SocketClientLogPrint;         // IDA: SocketClient.m_LogPrint (0x055CE174)
+ 
+ // ── Network / login state (0x05826xxx) ────────────────────────────────────────
+-extern DWORD   SoccerTime; // IDA: DAT_05826c08 (0x05826C08)
+                                // evento; lo escriben InitGame y el F3/22.
+ extern DWORD   DAT_00562e48[4];   // CSimpleModulus XOR-deobfuscate key table
+-extern DWORD   m_nTempMyTradeGold; // IDA: m_nTempMyTradeGold (0x05826C9C)
+ extern DWORD   HeroIndex; // IDA: HeroIndex (0x05826CA0)
+ extern DWORD   HeroKey; // IDA: HeroKey (0x05826CAC)
+ extern DWORD   CurrentProtocolState; // IDA: DAT_05826cb0 (0x05826CB0)
+@@ -257,10 +233,10 @@ extern DWORD   g_bGameServerConnected; // IDA: g_bGameServerConnected (0x05826CF
+ extern DWORD   g_dwLatestMagicTick; // IDA: g_dwLatestMagicTick (0x05826CF4)
+ extern DWORD   LogIn; // IDA: DAT_05826CF8 (0x05826CF8)
+ extern DWORD   ChatTime; // IDA: ChatTime (0x05826D08)
+-// Teleport es 0x05826D14 (ida_xrefs_to: ReceiveTeleport, Attack, CheckGate,
++// Teleport es 0x05826D14 (ida_xrefs_to: ReceiveTeleport, Attack,
+ // Skills_PacketHandler, sub_482BE0, sub_4D23B0...).
+ // DAT_05826d04 es un alias para que Attack escriba el mismo global que leen los
+-// demás (si no, el gate del Town Portal no se entera del teleport en curso).
++// demás al procesar el teleport en curso.
+ extern char    DAT_05826adc[0x100]; // last-sent chat message buffer (rate-limit compare); 0.97.40: hasta 200 bytes
+ extern char    Teleport; // IDA: Teleport (0x05826D14)
+                                // 1=gate/teleport en curso.  La etiqueta vieja
+@@ -279,11 +255,6 @@ extern int     AttackPlayer;
+ // MixState (0x07EAA140): 0 = inactivo, 1 = mezclando (esperando al server),
+ // 2..50 = animacion de la caja de Chaos, que `RenderItemsBoxes` avanza un paso
+ // por frame hasta 51.  Ver la nota de HUD_Pass4.cpp.
+-// Cuenta regresiva de evento (0x07E11D8C / 0x07E11D90).  Definidos en
+-// Render/HUD_Pass4.cpp; los escribe StartMatchCountDown (opcode 0x92).
+-extern "C" { extern int m_iMatchCountDownType; extern DWORD m_dwMatchCountDownStart; }
+-                               // invocada; lo alias-ea HUD_Pass2.cpp.
+-extern char    SoccerObserver; // IDA: DAT_05826d33 (0x05826D33)
+ struct PathContext;
+ extern PathContext* DAT_05826df4;
+ extern DWORD   FpsWindowStartTimeMs; // IDA: DAT_05826e04
+@@ -400,7 +371,6 @@ extern char    DAT_07e113e4[5 * 256];   // historial de chat: 5 entradas x 256B
+ // ── UI / HUD data (0x07e1xxxx – 0x07eaxxxx) ──────────────────────────────────
+ extern DWORD  _DAT_07e118e4;   // player facing angle (float, sent in movement packets)
+ extern int     HeroTile;         // IDA: HeroTile (0x07E118E8)
+-extern char    GuildInputEnable;   // char-select init flag  [IDA 0x07E11D70]
+ extern char TabInputEnable;   // IDA: TabInputEnable (0x07E11D71)
+ extern char    GoldInputEnable;   // char-select flag C  [IDA 0x07E11D72]
+ extern int     InputGold;   // gold / currency (checked vs 0x2faf081)  [IDA 0x07E11D74]
+@@ -468,16 +438,8 @@ extern char    pPickedItem[0x44];       // IDA: pPickedItem (0x07E91350), el ITE
+ extern "C" DWORD   pPickedItemKey;
+ extern byte    DAT_07e9138e;   // UI grid selected column (byte, Item_ReturnPickedItem)
+ extern byte    DAT_07e9138f;   // UI grid selected row (byte, Item_ReturnPickedItem)
+-extern short   DAT_07e91394[10];   // IDA: word_7E91394
+-extern char    DAT_07eaa1a4;       // IDA: byte_7EAA1A4
+ extern DWORD   DAT_07e913a8;
+ extern DWORD   DAT_07e91428;
+-extern int GuildListStartY;   // IDA: GuildListStartY (0x07E91784)
+-extern int GuildListStartX;   // IDA: GuildListStartX (0x07E91788)
+-// Tabla de nombres stride 80 (guild members / buffs). NO es un DWORD: los
+-// consumidores (HUD_Pass2, HUD_Pass3, SecondPassword, SMD_Parser y el
+-// handler 0x52 de Net_Process) la recorren con `&DAT_07e919bc + N*80`.
+-extern char    DAT_07e919bc[0x13C30];
+ // Pools de índices de nombres de personaje — cada uno es un buffer de 0x880 bytes (32 entradas × 0x44).
+ // Lo recorre CloseInventoryRelatedWindows (CharPreview_Reset) con stride 0x44.
+ // DAT_07ea5298: alias de Inventory (ver el bloque de alias de pools mas abajo).
+@@ -492,57 +454,24 @@ extern int    *p_DAT_07ea9328_;   // &OffsetInventoryItems[56*0x44+56] (slot 56,
+ extern BYTE*   DAT_07ea9800;
+ extern BYTE*   g_ItemMoveSourcePool;
+ extern BYTE*   g_ItemMoveTargetPool;
+-extern DWORD   DAT_07ea9804;   // NPC shop context A
+-extern DWORD   DAT_07ea9808;   // NPC shop context B
+-extern DWORD   DAT_07ea980c;   // NPC shop context C
+-extern DWORD   DAT_07ea9810;
+-extern char    DAT_07ea9814[16];   // IDA: dword_7EA9814 — texto tipeado en el teclado del PIN
+-// Alias dentro de ese buffer (el binario los aborda como globales sueltos):
+-#define DAT_07ea9818   (*(unsigned int*)&DAT_07ea9814[4])
+-#define DAT_07ea981c   (*(unsigned short*)&DAT_07ea9814[8])
+-#define DAT_07ea981e   (DAT_07ea9814[10])
+-#define DAT_07ea981f   (*(unsigned int*)&DAT_07ea9814[11])   // copia del PIN de la 1ra pasada
+ 
+ extern int CharacterInfoStartX;   // IDA: CharacterInfoStartX (0x07EA982C)
+ extern int CharacterInfoStartY;   // IDA: CharacterInfoStartY (0x07EA9830)
+-extern char    DAT_07ea9834[41];    // IDA: nombre remoto de Trade (0.97.40: 40 bytes del paquete + NUL)
+-extern "C" int g_nGuildMemberCount;     // IDA: g_nGuildMemberCount (0x07EAA0D0)
+-extern DWORD   GuildPlayerKey;  // IDA: GuildPlayerKey (0x07EAA0D8)
+ // 0x07EAA0E0 = PartyNumber. Era una copia que nadie escribia.
+ #define DAT_07eaa0e0 (*(DWORD*)&PartyNumber)
+-extern DWORD   m_nYourTradeGold;  // IDA: m_nYourTradeGold (0x07EAA0F0)
+-extern DWORD   m_nMyTradeGold;  // IDA: m_nMyTradeGold (0x07EAA0F4)
+ extern int     DAT_07eaa0f8;   // CharData_RecalcDurability accumulator (count of items needing repair)
+-extern DWORD   m_bYourConfirm;   // IDA: DAT_07eaa0fc (0x07EAA0FC)
+-extern char    m_bMyConfirm;   // IDA: DAT_07eaa0fd (0x07EAA0FD)
+-extern int     TradeYourWait;       // IDA: m_nYourTradeWait
+-extern int     TradeMyWait;         // IDA: m_nMyTradeWait
+-extern DWORD   TradeRemoteGuildKey; // IDA: DAT_00559F54 durante Trade
+-extern WORD    TradeRemoteLevel;    // IDA: DAT_07EAA0EC durante Trade
+-extern DWORD   m_nMyTradeWait;   // shop/item selection A  [IDA 0x07EAA104]
+-extern DWORD   StorageGoldFlag;   // shop/item selection B  [IDA 0x07EAA108]
+-extern char    GuildOpened;  // IDA: GuildOpened (0x07EAA114)
+ extern char    PartyOpened;  // IDA: PartyOpened (0x07EAA115)
+ extern char    CharacterOpened;  // IDA: CharacterOpened (0x07EAA116)
+ extern char    InventoryOpened;  // IDA: InventoryOpened (0x07EAA117)
+ extern char    ShopOpened;  // IDA: ShopOpened (0x07EAA118)
+-extern char    WarehouseOpened;  // IDA: WarehouseOpened (0x07EAA119)
+ extern char    ChaosMixOpened;  // IDA: ChaosMixOpened (0x07EAA11A)
+-extern char    TradeOpened;  // IDA: TradeOpened (0x07EAA11B)
+-extern char    EventWindowOpened;  // IDA: EventWindowOpened (0x07EAA11C)
+-extern DWORD   GuildCreatorOpened;  // IDA: GuildCreatorOpened (0x07EAA124)
+-extern "C" DWORD   GoldenArcherOpenType;   // IDA: DAT_07eaa128 (0x07EAA128)
+ extern "C" DWORD   DAT_07eaa13c;
+ extern DWORD   MixType;   // guild join/select current selection index  [IDA 0x07EAA16C]
+-extern DWORD   g_iKeyPadEnable;  // IDA: g_iKeyPadEnable (0x07EAA144)
+-extern DWORD   DAT_07eaa148;   // shop/item selection C
+-extern DWORD   DAT_07eaa14c;
+ extern DWORD   DAT_07eaa150;
+ extern DWORD   TextNum;  // IDA: TextNum (0x07EAA154)
+ extern uintptr_t CheckInventory;  // IDA: CheckInventory (0x07EAA160)
+ extern char    EquipmentItem;  // IDA: EquipmentItem (0x07EAA165) - char-select packet-sent flag
+ extern DWORD   DAT_07eaa168;   // TextureEnable (GL texture state cache)
+-extern char    DAT_07eaa179;
+ extern char    DAT_07eaa190;   // inventory drop error message ID string
+ // Frustum world corners: 5 corners × 3 floats = 15 DWORDs at 0x07eab1b0
+ extern float   FrustrumVertex;   // corner 0 X (apex)  [IDA 0x07EAB1B0]
+@@ -719,7 +648,7 @@ extern DWORD   GrabEnable;    // IDA: GrabEnable (0x083A42EC), captura de pantal
+ extern DWORD   DAT_083a4320;
+ // DAT_083a4324 @ 0x083A4324 ES `g_iNumLineMessageBoxCustom` — la cantidad de
+ // lineas que SeparateTextIntoLines dejo en el cuadro de dialogo.
+-// Confirmado en el disassembly de CSQuest::ShowDialogText 0x401806:
++// Confirmado en el disassembly original 0x401806:
+ // `a3 24 43 3a 08` = `mov [0x083A4324], eax` justo despues del
+ // SeparateTextIntoLines.  La etiqueta vieja ("shop item list display count")
+ // era una misidentificacion.
+@@ -731,12 +660,9 @@ extern DWORD&  DAT_083a432c;   // alias → CurrentCameraPosition[0]
+ extern DWORD&  DAT_083a4330;   // alias → CurrentCameraPosition[1]
+ extern float&  _DAT_083a4334;  // alias → CurrentCameraPosition[2]
+ extern char    g_lpszMessageBoxCustom[7][0x26];   // IDA: g_lpszMessageBoxCustom (0x083A44C4) — 7 líneas × 38
+-extern float   DAT_083a45d4;   // login background animation angle (Scene_Dispatch)
+-// Local server-name table poblada por F4/04 (custom list); stride 300 por grupo.
+-extern char    DAT_07d52c34[24 * 300];
++extern float   DAT_083a45d4;   // item glow phase (Scene_Dispatch)
+ 
+ // Login/scene init flags (byte-sized)
+-extern DWORD   DAT_083a7ac8;   // IDA: unk_83A7AC8 (0x083A7AC8), GetTickCount al empezar a conectar
+ extern char    DAT_083a7acc;
+ // CurrentCameraAngle[3] contiguous (see globals.cpp).
+ extern float   CurrentCameraAngle[3];
+@@ -752,7 +678,6 @@ extern char    DAT_083a7c09;   // in-game UI flag byte
+ // `89 35 0c 7c 3a 08` = `mov [0x083A7C0C], esi`.
+ extern int     g_iNumAnswer;     // IDA: g_iNumAnswer (0x083A7C0C)
+ extern DWORD   EnableMainRender;  // IDA: EnableMainRender (0x083A7C10)
+-extern int     LoginSubState; // IDA: DAT_083a7c14 (0x083A7C14)
+ extern DWORD   DAT_083a7c18;
+ extern DWORD   DAT_083a7c1c;
+ extern DWORD   DAT_083a7c20;
+@@ -765,12 +690,9 @@ extern DWORD   NextErrorMessage;  // IDA: NextErrorMessage (0x083A7C28) - queued
+ extern DWORD   DAT_083a7c2c;
+ extern DWORD   CurrentCameraWalkType;  // IDA: CurrentCameraWalkType (0x083A7C38)
+ extern DWORD   CurrentCameraNumber;  // IDA: CurrentCameraNumber (0x083A7C3C)
+-extern DWORD   ServerListCount;
+ extern DWORD   DAT_083a7c44;
+ extern char    EnableSocket;   // IDA: EnableSocket (0x083A7C48) — connection-check-enable flag (byte, NO DWORD)
+-extern char    InitLogIn;  // IDA: InitLogIn (0x083A7C49) - Scene_Login init flag
+ extern char    InitLoading;  // IDA: InitLoading (0x083A7C4A) - Scene_Loading init flag
+-extern char    CharSelectSceneInitialized; // IDA: InitCharacterScene
+ extern char    InitMainScene;  // IDA: InitMainScene (0x083A7C4C)
+ extern char    m_bAccountBlockItem;  // IDA: m_bAccountBlockItem (0x083A7C4D)
+ extern DWORD   DAT_083a7c50;
+@@ -839,11 +761,6 @@ extern float   DAT_06f42a5c[200*3];    // bbox min, 3 floats por hueso
+ 
+ // ── Entity / animation tick globals ───────────────────────────────────────────
+ extern float   WorldTime; // IDA: WorldTime (0x05826E08)
+-extern char    SoccerObserver;   // SoccerObserver (IDA @0x05826D33) - lo escriben
+-                               // InitGame y el F3/23, y lo lee RenderCharacter.
+-                               // La etiqueta vieja ("guild name flag B") era falsa.
+-
+-// DAT_07e919bc — base del array de info de guild (indexado por slot de party) — declarado arriba como DWORD
+ // DAT_07abf5dc — player/entity slot count — declared above as DWORD
+ // DAT_07abf5d8 — entity_array[0] base pointer — declared above as char*
+ // FrustrumY/228 — login camera Y/X screen-pos — declared above as DWORD
+@@ -873,9 +790,6 @@ extern OBJECT  Sprites[kSpritePoolSize];   // IDA: unk_7C85890 (0x07C85890); nom
+ // ── Sprite entity pool (RenderParticles — decoration/item-drop sprite render) ────
+ extern float  _DAT_00552914;       // anim speed scale constant B
+ 
+-// ── Server select input (CServerSelWin_UpdateWhileActive) ───────────────────────────────────────
+-extern DWORD   ServerLocalSelect;        // selected channel (port % 0x14 + 1)  [IDA 0x0056169C]
+-
+ // ── Char menu UI builder (RenderHelpWindow) ───────────────────────────────────────
+ extern int     DAT_07e11d20;        // UI mode: 1=class-list-A, 2=class-list-B, 3=stats
+ extern int     DAT_07e11d24;        // character class/subtype ID (range 0..0x1FF)
+@@ -889,7 +803,6 @@ extern int     TextBold[30];  // IDA: TextBold (0x07EA7B10) - negrita por linea
+ // extern char    DAT_07d358a4;        // class name / info buffer C   // -> alias a GlobalText, ver el final del archivo
+ extern "C" std::uintptr_t DAT_07d78068; // Base desplazada de atributos de items, filas de 64 bytes.
+ // ── Posición del item que se está arrastrando ───────────────────────────────
+-// En IDA esto vive en `Inventory[32].Type` (el pool de shop/trade-in,
+ // slot 32, campo Type en offset 0) — lo usan sub_47D410 (preview de stats) y el
+ // render del footprint durante el drag.
+ //
+@@ -991,13 +904,6 @@ extern char    DAT_005592dc;           // player name string (char array)
+ // extern char    DAT_07d3d284;           // "/whisper" command string   // -> alias a GlobalText, ver el final del archivo
+ // extern char    DAT_07d3d3b0;           // "/pvp" command string   // -> alias a GlobalText, ver el final del archivo
+ // extern char    DAT_07d3cdd4;           // GM command string   // -> alias a GlobalText, ver el final del archivo
+-// Chat command parser name buffers (Chat_ValidateCommandName)
+-// extern char    DAT_07d3cb7c;           // player name buffer 1 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
+-// extern char    DAT_07d3cca8;           // player name buffer 2 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
+-// extern char    DAT_07d3c924;           // player name buffer 3 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
+-// extern char    DAT_07d3c6cc;           // player name buffer 4 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
+-// extern char    DAT_07d3bfc4;           // player name buffer 5 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
+-// extern char    DAT_07d3c0f0;           // player name buffer 6 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
+ // extern char    DAT_07d3d608;           // whisper target display buffer   // -> alias a GlobalText, ver el final del archivo
+ // extern char    DAT_07d3d734;           // pvp-toggle result message buffer   // -> alias a GlobalText, ver el final del archivo
+ extern DWORD   m_bBlockWhisper_1;  // IDA: m_bBlockWhisper_1 (0x07E11DAC) - command-result flag (1=whisper, 0=pvp-off)
+@@ -1035,11 +941,9 @@ extern char    DAT_07e11ddc[12];       // byte_7E11DDC     (arg1 de UIChatLogWin
+ // System message buffer (UI_AddNotice / Chat_DrawMessages)
+ extern char    Notice[6 * 0x108];  // IDA: Notice (0x07DB80D8) - system chat ring buffer (6 slots × 0x108 bytes)
+ 
+-// Server-config globals (poblados por los opcodes 0xDD/DE/DF).
++// Server-config globals (poblados por los opcode 0xDF).
+ extern "C" {
+     extern DWORD g_MaxCharacterLevel;     // 0xDF — cap de level (default 400)
+-    extern WORD  g_CharDeleteMaxLevel;    // 0xDD — max level que permite delete
+-    extern BYTE  g_CharCreationEnable;    // 0xDE — permite crear chars
+ }
+ extern int     DAT_07e11d9c;           // system message count (max 5, i.e. 6 entries 0..5)
+ // Player chat / notification buffer (UIChatLogWindow_AddText / UI_DrawPlayerList)
+@@ -1056,31 +960,6 @@ extern char    DAT_07e11cec[10 * 4];   // 10 slots x 4 bytes; WinMain escribe co
+ 
+ // ── Chat string constants (displayed on login/cursor events) ──────────────────
+ 
+-// ── Guild system globals (opcodes 0x90-0x99) ──────────────────────────────────
+-// InventoryOpened — declared above as char
+-// CharacterOpened — declared above as char
+-// GoldenArcherOpenType — declared above as DWORD
+-extern int     GoldenArcherItemCount;           // g_shEventChipCount (IDA 0x07EAA12C)  [IDA 0x07EAA12C]
+-// StorageGoldFlag — guild UI flag — declared above as DWORD
+-extern BYTE    GoldenArcherLuckyNumberText[64];       // guild entity pool (zeroed on stage 3, 0x40 bytes)  [IDA 0x07EA97C0]
+-extern char    GoldenArcherLuckyNumberTicket;           // char-select flag D (set 1 when guild stage==3)  [IDA 0x07E11D73]
+-// Guild message string buffers (shown via ShowGuildMessage / CreateOkMessageBox):
+-// extern BYTE    DAT_07d5b680;           // guild create result msg 1   // -> alias a GlobalText, ver el final del archivo
+-// extern BYTE    DAT_07d5b7ac;           // guild create result msg 2   // -> alias a GlobalText, ver el final del archivo
+-// extern BYTE    DAT_07d5c10c;           // guild create result msg 3   // -> alias a GlobalText, ver el final del archivo
+-// extern BYTE    DAT_07d5c238;           // guild create result msg 4   // -> alias a GlobalText, ver el final del archivo
+-// extern BYTE    DAT_07d5b8d8;           // guild create result msg 5   // -> alias a GlobalText, ver el final del archivo
+-// extern BYTE    DAT_07d6813c;           // guild join OK message   // -> alias a GlobalText, ver el final del archivo
+-extern char    param_2_07d68268;       // guild join error format string (wsprintfA %d)
+-// extern BYTE    DAT_07d58ea8;           // guild request OK message   // -> alias a GlobalText, ver el final del archivo
+-extern char    param_2_07d58fd4;       // guild request error format string (wsprintfA %d)
+-// Posición objetivo del guild (la setean los opcodes 0x94 / 0x96):
+-extern DWORD   GoldenArcherLuckyNumber;          // guild target tile X (4-byte, overlapping)  [IDA 0x00559F58]
+-extern WORD    DAT_00559f5c;           // guild target tile Y (2-byte)
+-// Campos del sub-estado de login (también los escribe la rama 3 del guild 0x94):
+-// InputTextMax (int&), InputEnable (= DAT_00559c84) e InputNumber: declarados más arriba.
+-// ── Estado de la UI de guild (bloque 0x083a, usado por ShowGuildMessage / la lista de miembros) ──
+-// g_iNumLineMessageBoxCustom y g_lpszMessageBoxCustom (char[7][0x26]): declarados más arriba.
+ // ── Dialog button rects (0x083A42F8, 2 entradas × 5 ints = 0x28 bytes) ───────
+ // Layout por entrada: [0]=bitmapId-240 (1..4) [1]=x [2]=y [3]=width [4]=height.
+ // Escrito por CreateOkMessageBox/CreateDialogInterface/ShowCheckBox/sub_51D9E0/
+@@ -1096,9 +975,6 @@ extern DWORD   DAT_083a42f8[10];       // UI panel descriptor array (set by guil
+ #define DAT_083a430c   ((DWORD*)&DAT_083a42f8[5])        // entry1 base
+ // ErrorMessage  — declared above as DWORD
+ // NextErrorMessage  — declared above as DWORD
+-extern int     DAT_083a7c30;           // guild member count for UI
+-extern int     DAT_083a7c34;           // guild UI auxiliary param
+-
+ 
+ // ── Más declaraciones de globals definidos en globals.cpp ─────────────────────
+ extern char    LockInputStatus; // IDA: DAT_07e11d6f (0x07E11D6F)
+@@ -1106,21 +982,6 @@ extern DWORD   DAT_07e11d84;              // UseSkillWarrior 43: tick de activac
+ extern char    DAT_07e11dec;
+ extern char    DAT_07e11df0;
+ extern int     g_WorldLoading;            // >0 mientras corre OpenWorld (ver WinMain WM_USER)
+-extern int     m_iDevilSquareLimitLevel[4][2];
+-extern int     m_iBloodCastleLimitLevel[12][2];
+-
+-// Ranking de Devil Square / Blood Castle (opcode 0x93): 11 registros
+-// (0x083A7AF8..0x083A7C00 en el binario, de 0x18 bytes). Desde 0.97.40 cada
+-// registro es name[40], score, RewardExperience, RewardMoney = 52 bytes.
+-#define GUILD_MEMBER_STRIDE       52
+-#define GUILD_MEMBER_TABLE_BYTES  (11 * GUILD_MEMBER_STRIDE)
+-extern BYTE    DAT_083a7af8[GUILD_MEMBER_TABLE_BYTES];
+-#define DAT_083a7b04  (*(DWORD*)&DAT_083a7af8[40])   // score del registro 0
+-#define DAT_083a7b0c  (*(DWORD*)&DAT_083a7af8[48])   // zen
+-// Columnas de datos de miembro de guild (parte del mismo array de stride 0x18 que arranca en DAT_083a7af8):
+-
+-// Guild leaderboard UI strings (RenderMatchScore / GuildOverview_Render):
+-// extern char    DAT_07d59358;           // guild panel title string ("Guild War Score" etc.)   // -> alias a GlobalText, ver el final del archivo
+ extern char    param_2_07d59484;       // format string for current player name ("%s")
+ // extern char    DAT_07d5ba04;           // column headers array (stride 300, ~5 entries, ends at 0x7d5bfe0)   // -> alias a GlobalText, ver el final del archivo
+ // extern char    DAT_07d5bfe0;           // last column header entry   // -> alias a GlobalText, ver el final del archivo
+@@ -1211,7 +1072,6 @@ extern char    m_bWhisperSound;   // IDA: m_bWhisperSound (0x07E11D80) — aviso
+ // `bf 48 43 3a 08` = `mov edi, 0x083A4348` seguido de `mov ecx, 5Fh; rep stosd`
+ // = 0x5F dwords = 380 bytes = 10 * 38, que fija el tamano real.
+ extern char    g_lpszDialogAnswer[10][1][38];  // IDA: g_lpszDialogAnswer (0x083A4348)
+-// Guild message decode state
+ // DAT_083a7c08 — declared above as DWORD
+ extern char    DAT_083a7c09;   // guild dialog flag B
+ // g_iNumAnswer — declared above as DWORD
+@@ -1221,8 +1081,8 @@ extern char    DAT_083a7c09;   // guild dialog flag B
+ // String literals at fixed addresses (Ghidra: s__s_xxx_address)
+ extern char    s__s_On_0056184c[];    // "Sound: On"  / toggle-on string
+ extern char    s__s_Off_00561854[];   // "Sound: Off" / toggle-off string
+-extern char    s__s_On_0056185c[];    // "Music: On"
+-extern char    s__s_Off_00561864[];   // "Music: Off"
++extern char    s__s_On_0056185c[];    // "Susurros : On"
++extern char    s__s_Off_00561864[];   // "Susurros : Off"
+ extern char    szServerMigrationError[];   // IDA: byte_56186C (sin nombre) — "error al migrar de servidor" en coreano; acá vacío
+ // Error/message string table (in-game dialogs, ~0x07d4xxxx range)
+ 
+@@ -1325,9 +1185,6 @@ extern float   DeltaT;  // delta time per frame  [IDA 0x0055979C]
+ extern DWORD   FrameTimePreviousMs;  // IDA: DAT_05826dfc
+ extern float   FPS;  // smoothed FPS value  [IDA 0x05826DF8]
+ 
+-// ── Music.cpp globals ─────────────────────────────────────────────────────────
+-// IDA: DAT_055C9D04
+-
+ // ── Sound_DS3D globals ────────────────────────────────────────────────────────
+ 
+ // ── Net_Connect globals ───────────────────────────────────────────────────────
+@@ -1340,22 +1197,16 @@ extern DWORD   First; // IDA: First (0x055CA15C)
+ // Cada slot es el registro del panel de char-select. En nuestro build estaban
+ // declarados como DWORDs sueltos, lo que hacía que CloseInventoryRelatedWindows (CharPreview_Reset)
+ // recorriera mucho más allá del final, en memoria random → AV.
+-extern DWORD   DAT_07eaa0e8;
+-extern DWORD   MarkColor[16];   // MarkColor[16] — paleta de la marca de guild (ARGB)
+-extern BYTE    DAT_07e11f78[0x880];
+ // Alias de CAMPO sobre los pools de items (verificado en el desensamblado de
+ // CloseInventoryRelatedWindows 0x4CBD36-0x4CBD9C y los errores de
+ // ida_get_function): en el binario no son copias sino el mismo pool abordado
+ // desde otro campo.  Los bucles originales escriben Type en `ptr - 0x38` y
+ // Key en `ptr`, o sea DAT_x + 0x38 = Key del slot 0 (no son arrays propios).
+ //   0x07EA5298 Inventory              0x07EA52D0 Inventory.Key
+-//   0x07EA7B88 OffsetTradeItems       0x07EA7BC0 OffsetTradeItems.Key
+ //   0x07EA9880 OffsetMixItems.Key     0x07EA8448 OffsetInventoryItems.Key
+ //   0x07EA5B68 Key del pool de 0x07EA5B30 (baul; en IDA tambien la tienda)
+-//   0x07E11FB0 Key de word_7E11F78 (trade del otro jugador)
+ // Son lvalues de array: `&`, la aritmetica y el decay a BYTE* funcionan igual.
+ #define DAT_07ea5298   (*(BYTE(*)[0x880])(Inventory))
+-#define DAT_07e11fb0   (*(BYTE(*)[0x880])(DAT_07e11f78 + 0x38))
+ extern DWORD   DAT_055c9b7c;
+ extern DWORD   DAT_07eaa164;
+ 
+@@ -1387,20 +1238,17 @@ extern DWORD   ActiveTerrain;   // IDA: ActiveTerrain (0x0839BC84)
+ 
+ // ── Scene_Resources string literals ──────────────────────────────────────────
+ // Nombres base de BMD/SMD que consumen AccessModel / OpenModel en Scene_Resources.
+-extern char    DAT_0055e834[8];     // "Ship"
+ extern char    DAT_005606ac[8];     // "Logo"
+ extern char    DAT_005607c0[8];     // "Face"
+ extern char    s_Interface_GFx_Interface2_jpg[];
+ extern char    s_Data_Interface_jpg[];
+ extern char    s_Data_Interface2_jpg[];
+-extern char    s_Object1_Object1_jpg[];
+ extern char    s_warrior_bmd[];
+ extern char    s_main_bmd[];
+ extern char    s_fairy_bmd[];
+ 
+ // ── Scene_Resources strings ───────────────────────────────────────────────────
+ 
+-
+ // ── Additional misc globals ───────────────────────────────────────────────────
+ // DAT_07e016f0 — misma dirección que _DAT_07e016f0 (ya declarado arriba)
+ // DAT_07e01720 -> macro sobre el pool (ver abajo)   // Tooltip/bubble pool: 26 × 0x254 bytes
+@@ -1502,11 +1350,10 @@ extern DWORD   _DAT_0838b710;  // terrain LOD scale (float bits)
+ 
+ // ── Model loader format strings ───────────────────────────────────────────────
+ 
+-// ── Item/Skill/Gate data loader globals ──────────────────────────────────────
++// ── Item/Skill data loader globals ──────────────────────────────────────
+ extern BYTE*   DAT_07cf1ff8;       // Base de los registros sombra de skills.
+-extern GATE_ATTRIBUTE* GateAttribute; // IDA 0x07CF5600: base de 100 registros de nueve bytes
+ // ── g_DialogScript @ 0x07CF5608 — 200 entradas x 0x400 bytes ────────────────
+-// Layout verificado contra el disassembly de CSQuest::ShowDialogText (0x4017E0):
++// Layout verificado contra el disassembly original (0x4017E0):
+ //   0x4017F1  shl eax, 0Ah            → stride de entrada = 0x400
+ //   0x4017F6  add eax, g_DialogScript → m_lpszText en +0x000
+ //   0x401834  cmp [ecx+0x07CF5734]    → m_iNumAnswer      en +0x12C
+@@ -1555,8 +1402,6 @@ extern DWORD   MixState;  // IDA: MixState (0x07EAA140) - La etiqueta
+                                // llama MixState y sus writers son ReceiveMix (0x4366C0),
+                                // el envio del mix y ReceiveTalk.
+ extern DWORD   RepairEnable; // IDA: DAT_07eaa138 (0x07EAA138)
+-extern DWORD   TradeInventoryStartX;  // IDA: TradeInventoryStartX (0x07EA5290) - SecondPassword alt-panel origin X
+-extern DWORD   TradeInventoryStartY;  // IDA: TradeInventoryStartY (0x07EA528C) - SecondPassword alt-panel origin Y
+ // Entradas de la tabla de strings que usa el switch de ChaosMix_HitTest:
+ // extern char    DAT_07d544d4;   // error string for case 0 (second password wrong)   // -> alias a GlobalText, ver el final del archivo
+ extern char    DAT_07eaa1a0;   // UI message label A (UIChatLogWindow_AddText arg1)
+@@ -1568,19 +1413,7 @@ extern char    DAT_07eaa19c;   // UI message label C
+ extern int     DAT_0055a3f8;   // auth mode param A
+ extern int     DAT_0055a3fc;   // auth mode param B
+ 
+-// ── SecondPassword Screen5/6/7 additional globals ────────────────────────────
+-extern "C" char    DAT_07eaa0dc;   // SecondPassword selected grid index (byte)
+-// Buffers del editor de creacion de GUILD (no "PIN entry"): el render los recorre
+-// como arrays (64 bytes de mark). Ver la nota en globals.cpp.
+-extern char    DAT_07ea51ec[33];   // GuildName (0.97.40: 32 bytes + NUL)
+-extern "C" char    DAT_07ea51f5[64];   // GuildMark (grilla 8x8, 1 byte por celda)
+ // extern char    DAT_07d6b724;   // Error message: "no item in slot"   // -> alias a GlobalText, ver el final del archivo
+-// extern char    DAT_07d685ec;   // Error message: "invalid slot" (EventEntrance_HitTest)   // -> alias a GlobalText, ver el final del archivo
+-// DAT_00559f60 / DAT_00559f64 SON m_iDevilSquareLimitLevel.
+-// Verificado con ida_get_function: m_iDevilSquareLimitLevel = 0x00559F60 y
+-// m_iBloodCastleLimitLevel = 0x00559F80 (32 bytes despues = 4 niveles x 2 int).
+-// El handler del 0x8E llena el array y `EventEntrance_HitTest` lee
+-// `(&DAT_00559f60)[i*2]`: tienen que ser la misma memoria.
+ // DAT_07ea7b88 — declared above as DWORD
+ 
+ // BMD_DrawMesh / BMD_DrawBoneSlot_Anim (BMD__RenderMesh / BMD__RenderMeshTranslate) buffers
+@@ -1614,7 +1447,6 @@ extern FILE*   ParserFileHandle;       // DAT_083A40FC — file handle for custo
+ extern char    ParserTokenString[256]; // DAT_083A3FF4 — ParseNextToken output buffer
+ extern int     ParserCurrentToken;     // DAT_083A40F4 — last token type code
+ extern float   ParserTokenNumber;      // DAT_083A40F8 — last numeric value
+-extern char    DAT_083a4100;          // flag: Lorencia object models already loaded
+ // DAT_0055e714 — format string for custom map object file path (zone index)
+ // DAT_005580ac — declared above (file open mode char)
+ // DAT_083a410c, DAT_0055a7c4, World, DAT_05828d58 — declared above
+@@ -1647,8 +1479,6 @@ extern DWORD   DAT_00578200;    // name-filter BMD checksum seed
+ // indice de celda es `slot - 12`; los 12 wear slots NO viven aca sino en
+ // `CharacterMachine + 536 + 68*slot`.
+ extern "C" BYTE  OffsetInventoryItems[];
+-extern "C" BYTE  OffsetTradeItems[];
+-extern "C" BYTE  OffsetWarehouseItems[];
+ extern "C" BYTE  OffsetMixItems[];
+ // 256x256 flags de tile: bit0 safezone, bit1 ocupado por entidad, bit3 no-caminable.
+ extern unsigned char TerrainWall[0x10000];   // IDA: TerrainWall (0x0838BC70) — atributos por casilla (TW_*)
+@@ -1676,18 +1506,12 @@ extern LPVOID  DAT_07abf164;   // extra BMD data heap block for character models
+ extern char    DAT_0814b2e0[0x80000];   // grass-wind/water-wave double buffer (2×0x40000, sub_4F98C0/4F9A30)
+ 
+ // ── Small-function batch globals ─────────────────────────────────────────────
+-// Base de la tabla de quests (el objeto CSQuest al que apunta g_csQuest) — IDA la
+-// trata como un buffer de ~0x1C900 bytes y los accesos llegan hasta cerca del final
+-// (p.ej. el flag del panel de quest en +0x1C87F que lee GetScreenWidth). Por eso es
+-// un array de BYTE del tamaño real y no un DWORD.
+-extern BYTE    DAT_00567500[0x1C900];   // Quest table base (was DWORD)
+ extern DWORD   DAT_00590b00;       // Sound device context
+ extern DWORD   DAT_055c9b78;       // RefCount / tick counter
+ 
+ extern int     PTR_LAB_00552460;   // vtable for FUN_00403310
+ extern int     PTR_LAB_005524e8;   // vtable for ClothNode_SetVTable
+ extern int     PTR_LAB_005527e4;   // vtable for FUN_0040f690
+-extern int     PTR_LAB_005524b8;   // vtable for Quest_SetVTable
+ extern int     PTR_FUN_005524c0;   // vtable for CWaveFile
+ extern int     PTR_FUN_005524c4;   // vtable for CErrorReport
+ extern int     PTR_FUN_005524d8;   // vtable for HashTable
+@@ -1699,7 +1523,6 @@ extern int     PTR_FUN_0055389c;   // vtable for GameGuard class
+ // (en paralelo a los PTR_LAB_/PTR_FUN_ de arriba; port.py usa la forma DAT_)
+ extern DWORD   DAT_00552508;
+ 
+-
+ extern HANDLE  hEvent;                  // GameGuard sync event
+ extern LPVOID  lpParameter;             // IDA: lpParameter (0x083BBAE8) — contexto de
+                                         // GameGuard (0x34C bytes) que aloca el pre-init;
+@@ -1709,15 +1532,6 @@ extern char    g_GameGuardGameName[];   // IDA: aMu (0x0055910C) — el nombre d
+                                         // ventana: el cliente no crea ninguna ventana de
+                                         // GameGuard.
+ 
+-extern uintptr_t g_csQuest;      // Dirección del objeto CSQuest (0 = inactivo).
+-
+-// Match/DevilSquare info
+-extern BYTE    m_byMatchType;
+-extern int     m_iMatchTimeMax;
+-extern int     m_iMatchTime;      // 0x00559CCC (writers: SetMatchInfo / clearMatchInfo)
+-extern int     m_iMaxKillMonster;
+-extern int     m_iKillMonster;
+-
+ // Sound system (DirectSound8 pipeline — companion-project layout, 420 slots)
+ extern BOOL    g_EnableSound;                         // DAT_00590ac8 — master on/off
+ extern bool    g_Enable3DSound;                       // DAT_00590AC9 — 3D audio enabled
+@@ -1737,8 +1551,6 @@ extern LPDIRECTSOUNDBUFFER   g_lpDSBuffer  [420][4];  // 0x0058C780 — secondar
+ extern LPDIRECTSOUND3DBUFFER g_lpDS3DBuffer[420][4];  // 0x0058EEE4 — parallel 3D-buffer array
+ extern const OBJECT* Object3DSound[420][4];          // Entidad ligada a cada canal de audio 3D.
+ 
+-// Music
+-
+ // Entity data
+ extern BYTE    MonsterScript[512 * 0x36];  // NPC/mob name table (stride 0x36; Type[0], Name[1..32])
+ extern char    WhisperRegistID[10][41]; // IDA: WhisperRegistID (0x07DB9310) — anillo de 10 nombres (0.97.40: 40 bytes + NUL)
+@@ -1748,7 +1560,6 @@ extern int     WhisperID_Num;           // IDA: WhisperID_Num (0x07E11DB0) — p
+ // DAT_07c608b8 — campo int en el +16 del slot[0] de g_RenderPool_07c608a8 (ver arriba).
+ #define DAT_07c608b8  (*(int*)(&g_RenderPool_07c608a8[16]))
+ 
+-
+ // ── Batch 3 globals ──────────────────────────────────────────────────────────
+ // BST / std::map sentinel
+ extern void   *DAT_055c9b98;       // RB-tree sentinel node (NIL)
+@@ -1757,11 +1568,6 @@ extern void   *DAT_055c9b98;       // RB-tree sentinel node (NIL)
+ extern float   CameraAngle[3];     // DAT_083a42e0 (3 floats)
+ extern float   CameraPosition[3];  // DAT_083a42d4 (3 floats)
+ 
+-// Quest/NPC window
+-// g_bEventChipDialogEnable es 0x07EAA128 (GoldenArcherOpenType): alias, para que
+-// el 0x94 (writer) y el panel del Golden Archer (reader) vean el mismo global.
+-#define _g_bEventChipDialogEnable (*(int*)&GoldenArcherOpenType)
+-
+ // Los flags de los paneles de UI aliasan los bytes reales DAT_07eaa11x (per el
+ // Offsets.h del proyecto companion de IDA). Los flags reales están en
+ // CharacterOpened..11c (de un byte), no en 0x07e5ba84/88 (misidentificación de la
+@@ -1769,7 +1575,6 @@ extern float   CameraPosition[3];  // DAT_083a42d4 (3 floats)
+ // IDA (escribe InventoryOpened) como los gates de render del HUD (leen
+ // `if (InventoryOpened)`) peguen en el mismo byte de memoria.
+ 
+-// Inventory/Trade panel origin coords. Mismo patrón de unificación que los flags
+ // *Opened de arriba — IDA escribe/lee vía InventoryStartY..5290 y los pases de render
+ // del HUD usan los nombres de C++: tienen que ser la misma memoria.
+ 
+@@ -1807,8 +1612,6 @@ extern int     DAT_07e11990;       // SelectedOperate
+ extern int     DAT_07e11d24;       // _CheckInventory
+ // LoadingWorld already declared above (line ~553) as DWORD
+ extern BYTE    DAT_00559c6d;       // UI alpha/state byte
+-// g_shEventChipCount es 0x07EAA12C (GoldenArcherItemCount); mismo caso que el de arriba.
+-#define DAT_07e11e1c (*(short*)&GoldenArcherItemCount)
+ extern short   DAT_07e11e20;       // g_shMutoNumber[0]
+ extern short   DAT_07e11e22;       // g_shMutoNumber[1]
+ extern short   DAT_07e11e24;       // g_shMutoNumber[2]
+@@ -1819,7 +1622,6 @@ extern BYTE    g_byPacketSerialSend; // IDA: g_byPacketSerialSend (0x07DB8600)
+ // Batch 20 — OpenNpc, MoveCamera, RenderEquipment3D, RenderItems3D, Send_ActionRequest, LookAtTarget
+ // Sólo los globals realmente nuevos (los que no estaban declarados arriba):
+ extern float   DAT_083a7adc[];     // CurrentCameraWalkDelta[6] (pos delta + angle delta)
+-extern void*   g_LoginSceneObjects[9]; // exact CreateObject pointers for login bg: sky, 3 ships, 3 waves, banner, sun
+ 
+ // Batch 22 — AttackStage, CreateArrow
+ extern int     g_iLimitAttackTime;       // g_iLimitAttackTime (attack frame limit counter)  [IDA 0x00559858]
+@@ -1871,9 +1673,7 @@ extern DWORD   SelectedHero;         // IDA: DAT_005616ac (0x005616AC)
+ // Pool base = 0x07E016F8; stride 0x254 per entry; ~96 slots.
+ // Per-slot layout:
+ //   +0x000 char[24]  ID (sender name)
+-//   +0x018 char[12]  guild mark string  ("[GuildName]")
+ //   +0x024 char      color index
+-//   +0x025 char      guild team byte
+ //   +0x028 int       timer1 (tick counter for line 1)
+ //   +0x02c char[256] text line 1
+ //   +0x12c char[256] text line 2
+@@ -1887,20 +1687,11 @@ extern char    DAT_07e016f8[100 * (0x254 + sizeof(void*) - 4)];   // pool de bur
+ // Para el port de RenderPartyHP / RenderMainFrameWindow / RenderBooleans /
+ // Render_HotbarItems3D from IDA.
+ //
+-// Estado de party / soccer / guild war — binding mínimo para que los renderers
+-// sigan funcionando antes de que se porten los sistemas completos de party/guild.
+ // Los valores por defecto en 0 hacen que todos esos caminos tomen sus ramas de
+ // salida temprana, así que el juego corre igual con los ports incompletos.
+ extern int     PartyNumber;          // 0x07EAA0E0 — count of valid party slots
+ extern int     PartyKey;             // IDA: PartyKey (0x07EAA0E4) — reiniciado por InitPartyList
+ extern BYTE    Party[2048];          // 0x07E11E80 — Party struct array (stride 36, header 24)
+-extern int     EnableGuildWar;       // IDA: EnableGuildWar (0x05826D30)
+-extern int     EnableSoccer;         // IDA: EnableSoccer (0x05826D31) — modo fútbol de guerra de guild
+-extern int     GuildWarIndex;        // IDA: GuildWarIndex (0x00559684) — fila de tabla de marks de guild enemiga
+-extern int     HeroSoccerTeam;       // IDA: HeroSoccerTeam (0x05826D32) — equipo del héroe en el fútbol
+-extern int     GuildWarScore[2];     // [self, enemy]
+-extern char    GuildWarName[80];     // IDA: GuildWarName (0x05826BFC) — guild enemiga
+-extern char    SoccerTeamName[2][80];// team names
+ 
+ // Float-text floating-numbers entry pool (RenderBooleans iterator).
+ // Layout per entry (596 bytes = 149 dwords):
+@@ -1926,7 +1717,6 @@ extern SIZE    TextSize;             // shared scratch SIZE for text extent
+ 
+ // DAT_07e11d6e (flag de UI sucia) ya está declarado en la línea 620 como `char`.
+ 
+-
+ // ─── Filas de GlobalText que el port habia partido en globals sueltos ────────
+ // El pool de textos vive en `GlobalText[1000][300]` con base
+ // 0x07D29D24 (verificado: 0x07D4B4B0 == GlobalText[457]).  Estos simbolos caen
 diff --git a/client/src/guard/GuardBanner.cpp b/client/src/guard/GuardBanner.cpp
 index 53349df5a9119961e8faaf791a17b7e47640876b..12ed4a4d8560fff2c5aef868cc49960830c13fa5 100644
 --- a/client/src/guard/GuardBanner.cpp
@@ -264,22 +901,6 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..a76665065cef50f60423e88f0b826eba
  		break;
  	}
  	std::fclose(file);
-diff --git a/client/src/launcher/CMakeLists.txt b/client/src/launcher/CMakeLists.txt
-index 863173eaf3cefc7fbb1ec3f86d0a5865e2900e1d..97e9b59277a90df47da08c2fe37b02e35c4e515f 100644
---- a/client/src/launcher/CMakeLists.txt
-+++ b/client/src/launcher/CMakeLists.txt
-@@ -54,10 +54,8 @@ if(NOT EXISTS "${_theme}/Theme.cpp")
-     string(REPLACE "/Theme.cpp" "" _themes "${_themes}")
-     message(FATAL_ERROR "MU_LAUNCHER_THEME=${MU_LAUNCHER_THEME} no es un tema. Los que hay: ${_themes}")
- endif()
--set(_font "${MU_CLIENT_SOURCE_DIR}/bin/Client/System/Font")
- file(GLOB _theme_images CONFIGURE_DEPENDS "${_theme}/*.png")
--set(_pairs "FontRegular=${_font}/LiberationSans-Regular.ttf" "FontBold=${_font}/LiberationSans-Bold.ttf"
--    "LauncherIcon=${CMAKE_CURRENT_SOURCE_DIR}/packaging/mu-launcher.png")
-+set(_pairs "LauncherIcon=${CMAKE_CURRENT_SOURCE_DIR}/packaging/mu-launcher.png")
- set(_index_decl "")
- set(_index_rows "")
- foreach(_img IN LISTS _theme_images)
 diff --git a/client/src/launcher/Gfx.cpp b/client/src/launcher/Gfx.cpp
 index 7e05ac504dbcba71994590c6801e3fea8cda90f1..cfa12355add1ca37f9f61459c09466f5f917eee4 100644
 --- a/client/src/launcher/Gfx.cpp
@@ -585,861 +1206,397 @@ index bcaea7d0cc32c8c40833e7c0cf271645060f4293..969bd24159c9dc7195cf935fc4595d74
  	SDL_Texture* m_Texture = nullptr;
  	float m_PixelHeight;
  	float m_Scale;
-diff --git a/client/src/launcher/Lang.cpp b/client/src/launcher/Lang.cpp
-index 7568c7365fb1d159c609faf4e69b51a3d8426171..06e2c0639443696db4b48a9f4ca6ebe54f424529 100644
---- a/client/src/launcher/Lang.cpp
-+++ b/client/src/launcher/Lang.cpp
-@@ -12,225 +12,177 @@ struct Entry
- {
- 	const char* es;
- 	const char* en;
--	const char* pt;
-+	const char* zh;
- };
- 
--// Castellano, inglés y portugués.  Los textos que son iguales en los tres
--// (nombres propios, números) no hace falta ponerlos.
-+// The first column is the lookup key at existing call sites.
- const Entry kTable[] = {
--	// Botones y pantalla principal.
--	{ "Jugar", "Play", "Jogar" },
--	{ "Opciones", "Options", "Opções" },
--	{ "Cerrar", "Close", "Fechar" },
--	{ "Pausar", "Pause", "Pausar" },
--	{ "Seguir", "Resume", "Continuar" },
--	{ "Guardar", "Save", "Salvar" },
--	{ "Volver", "Back", "Voltar" },
--	{ "Verificar archivos", "Verify files", "Verificar arquivos" },
--	{ "Ir a la web", "Open website", "Abrir o site" },
--	{ "Diseño: kayito", "Design: kayito", "Design: kayito" },
--	{ "Opciones del juego", "Game options", "Opções do jogo" },
--	{ "(ninguno)", "(none)", "(nenhum)" },
--	{ "Vuelve a revisar todos los archivos instalados.", "Checks every installed file again.",
--	  "Verifica de novo todos os arquivos instalados." },
--	{ "El server no tiene sitio configurado.", "The server has no website configured.",
--	  "O servidor não tem site configurado." },
--	{ "En pausa. {0}", "Paused. {0}", "Em pausa. {0}" },
--	{ "{0} (jugando: más despacio)", "{0} (playing: slower)", "{0} (jogando: mais devagar)" },
--	{ "No se pudo abrir {0}: {1}", "Could not start {0}: {1}", "Não foi possível abrir {0}: {1}" },
--	{ "No se pudo abrir {0} (error {1}).", "Could not start {0} (error {1}).", "Não foi possível abrir {0} (erro {1})." },
--	{ "No está {0}.", "{0} is missing.", "{0} não foi encontrado." },
--	{ "No se pudo abrir el navegador: {0}", "Could not open the browser: {0}", "Não foi possível abrir o navegador: {0}" },
--	{ "No se pudo leer Config.ini.", "Could not read Config.ini.", "Não foi possível ler o Config.ini." },
--	{ "El juego está abierto: sus opciones se ven pero se cambian al cerrarlo.",
--	  "The game is running: its options can be viewed but only changed after closing it.",
--	  "O jogo está aberto: as opções dele podem ser vistas, mas só mudam depois de fechá-lo." },
--	{ "No se pudo guardar (¿el archivo es de sólo lectura?).", "Could not save (is the file read-only?).",
--	  "Não foi possível salvar (o arquivo é somente leitura?)." },
--	{ "Guardado. El juego lo usa la próxima vez que arranque.", "Saved. The game uses it the next time it starts.",
--	  "Salvo. O jogo usa na próxima vez que iniciar." },
--	{ "La versión nueva del launcher no arrancó; se volvió a la anterior.",
--	  "The new launcher version did not start; the previous one was restored.",
--	  "A nova versão do launcher não iniciou; a anterior foi restaurada." },
--	{ "La versión nueva del launcher no arrancó y no se pudo volver a la anterior.",
--	  "The new launcher version did not start and the previous one could not be restored.",
--	  "A nova versão do launcher não iniciou e não foi possível restaurar a anterior." },
+diff --git a/client/src/net/ContentSync.cpp b/client/src/net/ContentSync.cpp
+index 543bbdfc3a3cda2e1dd5c06f1fea1bfcef4c7082..f14a0dc0902ee7f49607710af0c9436b5f1e0b82 100644
+--- a/client/src/net/ContentSync.cpp
++++ b/client/src/net/ContentSync.cpp
+@@ -1,332 +1,12 @@
+ #include "stdafx.h"
+ #include "net/ContentSync.h"
+-#include "net/ContentSyncCore.h"
+-#include "net/LauncherPolicy.h"
+-#include "net/NetChannel.h"
+-#include "net/Network.h"
+-#include "net/Protocol/ProtocolBase.h"
+-#include "net/Protocol/ConnectServerProtocol.h"
+-#include "app/util/Sha256.h"
+ #include "assets/data/AssetList.h"
+-#include "assets/data/ContentStore.h"
+ #include "platform/ContentLayers.h"
+-#include "platform/ISocket.h"
+-#include "platform/ITimer.h"
+-#include "platform/Text.h"
+ #include "platform/UserPath.h"
 -
--	// Pestañas y opciones.
--	{ "General", "General", "Geral" },
--	{ "Pantalla", "Display", "Tela" },
--	{ "Gráficos", "Graphics", "Gráficos" },
--	{ "Rendimiento", "Performance", "Desempenho" },
--	{ "Sonido", "Sound", "Som" },
--	{ "Texto", "Text", "Texto" },
--	{ "Minimapa", "Minimap", "Minimapa" },
--	{ "Descargas", "Downloads", "Downloads" },
--	{ "Acerca de", "About", "Sobre" },
--	{ "Mu Linux launcher, versión {0}", "Mu Linux launcher, version {0}", "Mu Linux launcher, versão {0}" },
--	{ "Diseño de los temas: kayito (NicoMuratona), sobre los launchers originales de Webzen. Se usan con su permiso.",
--	  "Theme design: kayito (NicoMuratona), based on the original Webzen launchers. Used with his permission.",
--	  "Design dos temas: kayito (NicoMuratona), sobre os launchers originais da Webzen. Usados com a permissão dele." },
--	{ "El launcher y el cliente son de Mu Linux, de código abierto (licencia MIT).",
--	  "The launcher and the client are Mu Linux, open source (MIT license).",
--	  "O launcher e o cliente são do Mu Linux, de código aberto (licença MIT)." },
--	{ "Repositorio de kayito", "kayito's repository", "Repositório do kayito" },
--	{ "Crear accesos directos", "Create shortcuts", "Criar atalhos" },
--	{ "Accesos directos creados.", "Shortcuts created.", "Atalhos criados." },
--	{ "No se pudieron crear los accesos directos: {0}", "Could not create the shortcuts: {0}",
--	  "Não foi possível criar os atalhos: {0}" },
--	{ "¿Crear un acceso directo al launcher?", "Create a shortcut to the launcher?", "Criar um atalho para o launcher?" },
--	{ "En el escritorio y en el menú de inicio.", "On the desktop and in the Start menu.", "Na área de trabalho e no menu Iniciar." },
--	{ "En el escritorio y en el menú de aplicaciones.", "On the desktop and in the applications menu.",
--	  "Na área de trabalho e no menu de aplicativos." },
--	{ "Windows no dejó crearlos", "Windows did not allow it", "o Windows não permitiu" },
--	{ "falta la variable HOME", "the HOME variable is missing", "falta a variável HOME" },
--	{ "no se pudo escribir en {0}", "could not write to {0}", "não foi possível gravar em {0}" },
--	{ "Usuario guardado", "Saved username", "Usuário salvo" },
--	{ "Idioma", "Language", "Idioma" },
--	{ "Original (0.97k)", "Original (0.97k)", "Original (0.97k)" },
--	{ "Tamaño del launcher", "Launcher size", "Tamanho do launcher" },
--	{ "Controles", "Controls", "Controles" },
--	{ "Clásico (mouse y teclado)", "Classic (mouse and keyboard)", "Clássico (mouse e teclado)" },
--	{ "Joystick + mouse y teclado", "Gamepad + mouse and keyboard", "Controle + mouse e teclado" },
--	{ "Automático", "Automatic", "Automático" },
--	{ "No", "No", "Não" },
--	{ "Sí", "Yes", "Sim" },
--	{ "Modo ventana", "Windowed mode", "Modo janela" },
--	{ "Sin bordes", "Borderless", "Sem bordas" },
--	{ "Resolución", "Resolution", "Resolução" },
--	{ "Sincronización vertical", "Vertical sync", "Sincronização vertical" },
--	{ "Límite de FPS", "FPS limit", "Limite de FPS" },
--	{ "Sin límite", "Unlimited", "Sem limite" },
--	{ "Dibujo desacoplado", "Decoupled rendering", "Renderização desacoplada" },
--	{ "Calidad de texturas", "Texture quality", "Qualidade das texturas" },
--	{ "Mipmaps + bicúbico", "Mipmaps + bicubic", "Mipmaps + bicúbico" },
--	{ "Texturas HD", "HD textures", "Texturas HD" },
--	{ "Nitidez", "Sharpness", "Nitidez" },
--	{ "Apagada", "Off", "Desligada" },
--	{ "Apagado", "Off", "Desligado" },
--	{ "Apagadas", "Off", "Desligadas" },
--	{ "Baja", "Low", "Baixa" },
--	{ "Media", "Medium", "Média" },
--	{ "Alta", "High", "Alta" },
--	{ "Sombras", "Shadows", "Sombras" },
--	{ "Suaves", "Soft", "Suaves" },
--	{ "Fuertes", "Strong", "Fortes" },
--	{ "Suave", "Soft", "Suave" },
--	{ "Fuerte", "Strong", "Forte" },
--	{ "Niebla por profundidad", "Depth fog", "Neblina por profundidade" },
--	{ "Distancia de dibujado", "Draw distance", "Distância de visão" },
--	{ "x1,5", "x1.5", "x1,5" },
--	{ "Luces dinámicas", "Dynamic lights", "Luzes dinâmicas" },
--	{ "Conservadoras", "Conservative", "Conservadoras" },
--	{ "Contrastadas", "High contrast", "Contrastadas" },
--	{ "Cielo", "Sky", "Céu" },
--	{ "Bajo el agua", "Underwater", "Debaixo d'água" },
--	{ "Sin ondulación", "No ripple", "Sem ondulação" },
--	{ "Completo", "Full", "Completo" },
--	{ "Agua mejorada", "Improved water", "Água melhorada" },
--	{ "Monturas como pet en zona segura", "Mounts as pets in safe zones", "Montarias como pet na zona segura" },
--	{ "Quitar sombras", "Remove shadows", "Remover sombras" },
--	{ "Quitar objetos", "Remove objects", "Remover objetos" },
--	{ "Quitar piso", "Remove floor", "Remover chão" },
--	{ "Quitar skills", "Remove skills", "Remover skills" },
--	{ "Quitar efectos fijos", "Remove static effects", "Remover efeitos fixos" },
--	{ "Quitar efectos móviles", "Remove moving effects", "Remover efeitos móveis" },
--	{ "Quitar alas", "Remove wings", "Remover asas" },
--	{ "Quitar barras de vida", "Remove health bars", "Remover barras de vida" },
--	{ "Quitar interfaz", "Remove interface", "Remover interface" },
--	{ "Quitar clima", "Remove weather", "Remover clima" },
--	{ "Quitar brillo", "Remove glow", "Remover brilho" },
--	{ "Efectos de sonido", "Sound effects", "Efeitos sonoros" },
--	{ "Volumen de efectos", "Effects volume", "Volume dos efeitos" },
--	{ "Música", "Music", "Música" },
--	{ "Volumen de la música", "Music volume", "Volume da música" },
--	{ "Sombra del texto", "Text shadow", "Sombra do texto" },
--	{ "Contorno del texto", "Text outline", "Contorno do texto" },
--	{ "Emoji en color", "Color emoji", "Emoji colorido" },
--	{ "Opacidad", "Opacity", "Opacidade" },
--	{ "Bajar la música", "Download music", "Baixar a música" },
--	{ "Bajar texturas HD", "Download HD textures", "Baixar texturas HD" },
--	{ "Conexiones", "Connections", "Conexões" },
--	{ "Límite de velocidad", "Speed limit", "Limite de velocidade" },
--	{ "Límite jugando", "Limit while playing", "Limite jogando" },
+-#include <cstring>
+ #include <fstream>
+-#include <map>
+ #include <string>
+-#include <vector>
 -
--	// Actualización.
--	{ "Configuración de prueba: {0}", "Test configuration: {0}", "Configuração de teste: {0}" },
--	{ "No se pudo buscar actualizaciones ({0}). Podés jugar con lo instalado.",
--	  "Could not check for updates ({0}). You can play with what is installed.",
--	  "Não foi possível procurar atualizações ({0}). Você pode jogar com o que está instalado." },
--	{ "Buscando la configuración del server...", "Getting the server configuration...", "Buscando a configuração do servidor..." },
--	{ "Cancelado.", "Cancelled.", "Cancelado." },
--	{ "cancelado", "cancelled", "cancelado" },
--	{ "La clave de la base no es válida (64 dígitos hex).", "The base key is not valid (64 hex digits).",
--	  "A chave da base não é válida (64 dígitos hex)." },
--	{ "Falta la clave o el canal de los parches del server.", "The server patch key or channel is missing.",
--	  "Falta a chave ou o canal dos patches do servidor." },
--	{ "No hay nada configurado para actualizar.", "Nothing is configured to update.", "Não há nada configurado para atualizar." },
--	{ "No hay de dónde bajar el cliente.", "There is nowhere to download the client from.",
--	  "Não há de onde baixar o cliente." },
--	{ "Verificando los archivos...", "Verifying files...", "Verificando os arquivos..." },
--	{ "Buscando actualizaciones...", "Checking for updates...", "Procurando atualizações..." },
--	{ "Hay una versión nueva del launcher que esta no sabe instalar: bajala del sitio del server.",
--	  "There is a new launcher version this one cannot install: download it from the server website.",
--	  "Há uma nova versão do launcher que esta não sabe instalar: baixe-a do site do servidor." },
--	{ "No se pudo bajar {0}: {1}", "Could not download {0}: {1}", "Não foi possível baixar {0}: {1}" },
--	{ "La versión nueva del launcher no arranca en este equipo; se sigue con la actual.",
--	  "The new launcher version does not start on this computer; keeping the current one.",
--	  "A nova versão do launcher não inicia neste computador; continua a atual." },
--	{ "Actualizando el launcher...", "Updating the launcher...", "Atualizando o launcher..." },
--	{ "No se pudo actualizar el launcher: {0}", "Could not update the launcher: {0}", "Não foi possível atualizar o launcher: {0}" },
--	{ "No se pudo escribir en {0}", "Could not write to {0}", "Não foi possível gravar em {0}" },
--	{ "Launcher actualizado. Reiniciando...", "Launcher updated. Restarting...", "Launcher atualizado. Reiniciando..." },
--	{ "El cliente está al día.", "The client is up to date.", "O cliente está atualizado." },
--	{ "Bajando {0} archivos ({1})...", "Downloading {0} files ({1})...", "Baixando {0} arquivos ({1})..." },
--	{ "Bajando {0} de {1} archivos ({2} de {3})...", "Downloading {0} of {1} files ({2} of {3})...",
--	  "Baixando {0} de {1} arquivos ({2} de {3})..." },
--	{ "Ya podés jugar. Bajando {0} archivos ({1})...", "You can play now. Downloading {0} files ({1})...",
--	  "Você já pode jogar. Baixando {0} arquivos ({1})..." },
--	{ "Ya podés jugar. Bajando {0} de {1} archivos ({2} de {3})...",
--	  "You can play now. Downloading {0} of {1} files ({2} of {3})...",
--	  "Você já pode jogar. Baixando {0} de {1} arquivos ({2} de {3})..." },
--	{ "{0} archivos se instalan cuando cierres el juego.", "{0} files will be installed when you close the game.",
--	  "{0} arquivos serão instalados quando você fechar o jogo." },
--	{ "Faltan {0} archivos: se instalan la próxima vez.", "{0} files are missing: they will be installed next time.",
--	  "Faltam {0} arquivos: serão instalados na próxima vez." },
--	{ "Instalando lo que faltaba...", "Installing what was missing...", "Instalando o que faltava..." },
--	{ "No se pudieron instalar {0} archivos: {1}", "Could not install {0} files: {1}", "Não foi possível instalar {0} arquivos: {1}" },
--	{ "Actualizado: {0} archivos.", "Updated: {0} files.", "Atualizado: {0} arquivos." },
+-extern "C" void DbgLogPublic(const char* msg);
+-extern bool CreateSocketNoExit(const char* ip, unsigned int port);
+ 
+ namespace ContentSync {
 -
--	// Conexión con el ConnectServer y anuncio del server.
--	{ "no se encuentra {0}", "{0} not found", "{0} não encontrado" },
--	{ "no responde {0}", "{0} does not respond", "{0} não responde" },
--	{ "no hay números aleatorios", "no random numbers available", "não há números aleatórios" },
--	{ "{0} no contestó a tiempo", "{0} did not answer in time", "{0} não respondeu a tempo" },
--	{ "se cortó la conexión con {0}", "the connection to {0} was lost", "a conexão com {0} caiu" },
--	{ "{0} cerró la conexión", "{0} closed the connection", "{0} fechou a conexão" },
--	{ "{0} no presentó la identidad del server", "{0} did not present the server identity",
--	  "{0} não apresentou a identidade do servidor" },
--	{ "{0} no usa el canal cifrado", "{0} does not use the encrypted channel", "{0} não usa o canal criptografado" },
--	{ "el canal con {0} falló", "the channel with {0} failed", "o canal com {0} falhou" },
--	{ "respuesta inválida de {0}", "invalid answer from {0}", "resposta inválida de {0}" },
--	{ "{0} no publica launcher.json", "{0} does not publish launcher.json", "{0} não publica launcher.json" },
--	{ "{0} rechazó el pedido ({1})", "{0} rejected the request ({1})", "{0} recusou o pedido ({1})" },
--	{ "launcher.json cambió mientras se bajaba de {0}", "launcher.json changed while downloading it from {0}",
--	  "launcher.json mudou enquanto era baixado de {0}" },
--	{ "respuesta vacía", "empty answer", "resposta vazia" },
--	{ "la firma no es del server", "the signature is not the server's", "a assinatura não é do servidor" },
--	{ "{0}: configuración más vieja que la guardada", "{0}: configuration older than the saved one",
--	  "{0}: configuração mais antiga que a salva" },
--	{ "{0}: firma ilegible", "{0}: unreadable signature", "{0}: assinatura ilegível" },
+-namespace {
 -
--	// launcher.toml.
--	{ "línea {0} no se entiende", "line {0} is not understood", "a linha {0} não é entendida" },
--	{ "clave o valor no válido en la línea {0} ({1})", "invalid key or value on line {0} ({1})",
--	  "chave ou valor inválido na linha {0} ({1})" },
--	{ "origen de la base: {0}", "base source: {0}", "origem da base: {0}" },
--	{ "tag de la base: {0}", "base tag: {0}", "tag da base: {0}" },
--	{ "clave de la base cambiada", "base key changed", "chave da base alterada" },
-+	{ "Simplified Chinese", "Simplified Chinese", "简体中文" },
-+	{ "Jugar", "Play", "开始游戏" },
-+	{ "Opciones", "Options", "选项" },
-+	{ "Cerrar", "Close", "关闭" },
-+	{ "Pausar", "Pause", "暂停" },
-+	{ "Seguir", "Resume", "继续" },
-+	{ "Guardar", "Save", "保存" },
-+	{ "Volver", "Back", "返回" },
-+	{ "Verificar archivos", "Verify files", "校验文件" },
-+	{ "Ir a la web", "Open website", "打开网站" },
-+	{ "Diseño: kayito", "Design: kayito", "设计 kayito" },
-+	{ "Opciones del juego", "Game options", "游戏设置" },
-+	{ "(ninguno)", "(none)", "（无）" },
-+	{ "Vuelve a revisar todos los archivos instalados.", "Checks every installed file again.", "重新检查所有已安装文件。" },
-+	{ "El server no tiene sitio configurado.", "The server has no website configured.", "服务器未配置网站。" },
-+	{ "En pausa. {0}", "Paused. {0}", "已暂停。{0}" },
-+	{ "{0} (jugando: más despacio)", "{0} (playing: slower)", "{0}（游戏中限速）" },
-+	{ "No se pudo abrir {0}: {1}", "Could not start {0}: {1}", "无法启动 {0}，{1}" },
-+	{ "No se pudo abrir {0} (error {1}).", "Could not start {0} (error {1}).", "无法启动 {0}，错误 {1}。" },
-+	{ "No está {0}.", "{0} is missing.", "缺少 {0}。" },
-+	{ "No se pudo abrir el navegador: {0}", "Could not open the browser: {0}", "无法打开浏览器，{0}" },
-+	{ "No se pudo leer Config.ini.", "Could not read Config.ini.", "无法读取 Config.ini。" },
-+	{ "El juego está abierto: sus opciones se ven pero se cambian al cerrarlo.", "The game is running: its options can be viewed but only changed after closing it.", "游戏运行时只能查看设置，请退出游戏后修改。" },
-+	{ "No se pudo guardar (¿el archivo es de sólo lectura?).", "Could not save (is the file read-only?).", "无法保存，请检查文件权限。" },
-+	{ "Guardado. El juego lo usa la próxima vez que arranque.", "Saved. The game uses it the next time it starts.", "已保存，下次启动游戏时生效。" },
-+	{ "La versión nueva del launcher no arrancó; se volvió a la anterior.", "The new launcher version did not start; the previous one was restored.", "新版启动器无法运行，已恢复旧版。" },
-+	{ "La versión nueva del launcher no arrancó y no se pudo volver a la anterior.", "The new launcher version did not start and the previous one could not be restored.", "新版启动器无法运行，旧版也无法恢复。" },
-+	{ "General", "General", "常规" },
-+	{ "Pantalla", "Display", "显示" },
-+	{ "Gráficos", "Graphics", "画面" },
-+	{ "Rendimiento", "Performance", "性能" },
-+	{ "Sonido", "Sound", "声音" },
-+	{ "Texto", "Text", "文字" },
-+	{ "Minimapa", "Minimap", "小地图" },
-+	{ "Descargas", "Downloads", "下载" },
-+	{ "Acerca de", "About", "关于" },
-+	{ "Mu Linux launcher, versión {0}", "Mu Linux launcher, version {0}", "Mu Linux 启动器 {0}" },
-+	{ "Diseño de los temas: kayito (NicoMuratona), sobre los launchers originales de Webzen. Se usan con su permiso.", "Theme design: kayito (NicoMuratona), based on the original Webzen launchers. Used with his permission.", "主题由 kayito（NicoMuratona）基于 Webzen 启动器设计，已获授权。" },
-+	{ "El launcher y el cliente son de Mu Linux, de código abierto (licencia MIT).", "The launcher and the client are Mu Linux, open source (MIT license).", "Mu Linux 启动器和客户端采用 MIT 开源许可。" },
-+	{ "Repositorio de kayito", "kayito's repository", "kayito 的仓库" },
-+	{ "Crear accesos directos", "Create shortcuts", "创建快捷方式" },
-+	{ "Accesos directos creados.", "Shortcuts created.", "已创建快捷方式。" },
-+	{ "No se pudieron crear los accesos directos: {0}", "Could not create the shortcuts: {0}", "无法创建快捷方式，{0}" },
-+	{ "¿Crear un acceso directo al launcher?", "Create a shortcut to the launcher?", "创建启动器快捷方式？" },
-+	{ "En el escritorio y en el menú de inicio.", "On the desktop and in the Start menu.", "添加到桌面和开始菜单。" },
-+	{ "En el escritorio y en el menú de aplicaciones.", "On the desktop and in the applications menu.", "添加到桌面和应用菜单。" },
-+	{ "Windows no dejó crearlos", "Windows did not allow it", "Windows 拒绝了请求" },
-+	{ "falta la variable HOME", "the HOME variable is missing", "缺少 HOME 环境变量" },
-+	{ "no se pudo escribir en {0}", "could not write to {0}", "无法写入 {0}" },
-+	{ "Usuario guardado", "Saved username", "已保存的账号" },
-+	{ "Idioma", "Language", "语言" },
-+	{ "Original (0.97k)", "Original (0.97k)", "原版 (0.97k)" },
-+	{ "Tamaño del launcher", "Launcher size", "启动器大小" },
-+	{ "Controles", "Controls", "操作" },
-+	{ "Clásico (mouse y teclado)", "Classic (mouse and keyboard)", "经典键鼠" },
-+	{ "Joystick + mouse y teclado", "Gamepad + mouse and keyboard", "手柄和键鼠" },
-+	{ "Automático", "Automatic", "自动" },
-+	{ "No", "No", "否" },
-+	{ "Sí", "Yes", "是" },
-+	{ "Modo ventana", "Windowed mode", "窗口模式" },
-+	{ "Sin bordes", "Borderless", "无边框" },
-+	{ "Resolución", "Resolution", "分辨率" },
-+	{ "Sincronización vertical", "Vertical sync", "垂直同步" },
-+	{ "Límite de FPS", "FPS limit", "帧率上限" },
-+	{ "Sin límite", "Unlimited", "不限" },
-+	{ "Dibujo desacoplado", "Decoupled rendering", "独立渲染" },
-+	{ "Calidad de texturas", "Texture quality", "贴图质量" },
-+	{ "Mipmaps + bicúbico", "Mipmaps + bicubic", "多级贴图与双三次插值" },
-+	{ "Texturas HD", "HD textures", "高清贴图" },
-+	{ "Nitidez", "Sharpness", "锐度" },
-+	{ "Apagada", "Off", "关" },
-+	{ "Apagado", "Off", "关" },
-+	{ "Apagadas", "Off", "关" },
-+	{ "Baja", "Low", "低" },
-+	{ "Media", "Medium", "中" },
-+	{ "Alta", "High", "高" },
-+	{ "Sombras", "Shadows", "阴影" },
-+	{ "Suaves", "Soft", "柔和" },
-+	{ "Fuertes", "Strong", "强" },
-+	{ "Suave", "Soft", "柔和" },
-+	{ "Fuerte", "Strong", "强" },
-+	{ "Niebla por profundidad", "Depth fog", "远景雾化" },
-+	{ "Distancia de dibujado", "Draw distance", "视距" },
-+	{ "x1,5", "x1.5", "x1.5" },
-+	{ "Luces dinámicas", "Dynamic lights", "动态光源" },
-+	{ "Conservadoras", "Conservative", "保守" },
-+	{ "Contrastadas", "High contrast", "高对比" },
-+	{ "Cielo", "Sky", "天空" },
-+	{ "Bajo el agua", "Underwater", "水下效果" },
-+	{ "Sin ondulación", "No ripple", "无涟漪" },
-+	{ "Completo", "Full", "完整" },
-+	{ "Agua mejorada", "Improved water", "增强水面" },
-+	{ "Monturas como pet en zona segura", "Mounts as pets in safe zones", "安全区内坐骑跟随" },
-+	{ "Quitar sombras", "Remove shadows", "隐藏阴影" },
-+	{ "Quitar objetos", "Remove objects", "隐藏物件" },
-+	{ "Quitar piso", "Remove floor", "隐藏地面" },
-+	{ "Quitar skills", "Remove skills", "隐藏技能" },
-+	{ "Quitar efectos fijos", "Remove static effects", "隐藏静态特效" },
-+	{ "Quitar efectos móviles", "Remove moving effects", "隐藏动态特效" },
-+	{ "Quitar alas", "Remove wings", "隐藏翅膀" },
-+	{ "Quitar barras de vida", "Remove health bars", "隐藏血条" },
-+	{ "Quitar interfaz", "Remove interface", "隐藏界面" },
-+	{ "Quitar clima", "Remove weather", "隐藏天气" },
-+	{ "Quitar brillo", "Remove glow", "隐藏光效" },
-+	{ "Efectos de sonido", "Sound effects", "音效" },
-+	{ "Volumen de efectos", "Effects volume", "音效音量" },
-+	{ "Sombra del texto", "Text shadow", "文字阴影" },
-+	{ "Contorno del texto", "Text outline", "文字描边" },
-+	{ "Opacidad", "Opacity", "不透明度" },
-+	{ "Bajar texturas HD", "Download HD textures", "下载高清贴图" },
-+	{ "Conexiones", "Connections", "连接数" },
-+	{ "Límite de velocidad", "Speed limit", "限速" },
-+	{ "Límite jugando", "Limit while playing", "游戏中限速" },
-+	{ "Configuración de prueba: {0}", "Test configuration: {0}", "测试配置 {0}" },
-+	{ "No se pudo buscar actualizaciones ({0}). Podés jugar con lo instalado.", "Could not check for updates ({0}). You can play with what is installed.", "无法检查更新（{0}），可以使用已安装版本。" },
-+	{ "Buscando la configuración del server...", "Getting the server configuration...", "正在获取服务器配置…" },
-+	{ "Cancelado.", "Cancelled.", "已取消。" },
-+	{ "cancelado", "cancelled", "已取消" },
-+	{ "La clave de la base no es válida (64 dígitos hex).", "The base key is not valid (64 hex digits).", "基础包密钥应为 64 位十六进制。" },
-+	{ "Falta la clave o el canal de los parches del server.", "The server patch key or channel is missing.", "缺少服务器补丁密钥或更新渠道。" },
-+	{ "No hay nada configurado para actualizar.", "Using local game files.", "正在使用本地游戏文件。" },
-+	{ "No hay de dónde bajar el cliente.", "There is nowhere to download the client from.", "未设置客户端下载地址。" },
-+	{ "Verificando los archivos...", "Verifying files...", "正在校验文件…" },
-+	{ "Buscando actualizaciones...", "Checking for updates...", "正在检查更新…" },
-+	{ "Hay una versión nueva del launcher que esta no sabe instalar: bajala del sitio del server.", "There is a new launcher version this one cannot install: download it from the server website.", "无法自动安装新版启动器，请从服务器网站下载。" },
-+	{ "No se pudo bajar {0}: {1}", "Could not download {0}: {1}", "无法下载 {0}，{1}" },
-+	{ "La versión nueva del launcher no arranca en este equipo; se sigue con la actual.", "The new launcher version does not start on this computer; keeping the current one.", "此设备无法运行新版启动器，将保留当前版本。" },
-+	{ "Actualizando el launcher...", "Updating the launcher...", "正在更新启动器…" },
-+	{ "No se pudo actualizar el launcher: {0}", "Could not update the launcher: {0}", "启动器更新失败，{0}" },
-+	{ "No se pudo escribir en {0}", "Could not write to {0}", "无法写入 {0}" },
-+	{ "Launcher actualizado. Reiniciando...", "Launcher updated. Restarting...", "启动器已更新，正在重启…" },
-+	{ "El cliente está al día.", "The client is up to date.", "客户端已是最新。" },
-+	{ "Bajando {0} archivos ({1})...", "Downloading {0} files ({1})...", "正在下载 {0} 个文件（{1}）…" },
-+	{ "Bajando {0} de {1} archivos ({2} de {3})...", "Downloading {0} of {1} files ({2} of {3})...", "正在下载 {0}/{1} 个文件（{2}/{3}）…" },
-+	{ "Ya podés jugar. Bajando {0} archivos ({1})...", "You can play now. Downloading {0} files ({1})...", "可以进入游戏，正在下载 {0} 个文件（{1}）…" },
-+	{ "Ya podés jugar. Bajando {0} de {1} archivos ({2} de {3})...", "You can play now. Downloading {0} of {1} files ({2} of {3})...", "可以进入游戏，正在下载 {0}/{1} 个文件（{2}/{3}）…" },
-+	{ "{0} archivos se instalan cuando cierres el juego.", "{0} files will be installed when you close the game.", "退出游戏后安装 {0} 个文件。" },
-+	{ "Faltan {0} archivos: se instalan la próxima vez.", "{0} files are missing: they will be installed next time.", "缺少 {0} 个文件，下次启动时安装。" },
-+	{ "Instalando lo que faltaba...", "Installing what was missing...", "正在安装缺少的文件…" },
-+	{ "No se pudieron instalar {0} archivos: {1}", "Could not install {0} files: {1}", "无法安装 {0} 个文件，{1}" },
-+	{ "Actualizado: {0} archivos.", "Updated: {0} files.", "已更新 {0} 个文件。" },
-+	{ "no se encuentra {0}", "{0} not found", "找不到 {0}" },
-+	{ "no responde {0}", "{0} does not respond", "{0} 没有响应" },
-+	{ "no hay números aleatorios", "no random numbers available", "随机数不可用" },
-+	{ "{0} no contestó a tiempo", "{0} did not answer in time", "{0} 响应超时" },
-+	{ "se cortó la conexión con {0}", "the connection to {0} was lost", "与 {0} 的连接丢失" },
-+	{ "{0} cerró la conexión", "{0} closed the connection", "{0} 关闭了连接" },
-+	{ "{0} no presentó la identidad del server", "{0} did not present the server identity", "{0} 未提供服务器身份" },
-+	{ "{0} no usa el canal cifrado", "{0} does not use the encrypted channel", "{0} 未使用加密通道" },
-+	{ "el canal con {0} falló", "the channel with {0} failed", "与 {0} 的通道连接失败" },
-+	{ "respuesta inválida de {0}", "invalid answer from {0}", "{0} 的响应无效" },
-+	{ "{0} no publica launcher.json", "{0} does not publish launcher.json", "{0} 未发布 launcher.json" },
-+	{ "{0} rechazó el pedido ({1})", "{0} rejected the request ({1})", "{0} 拒绝了请求（{1}）" },
-+	{ "launcher.json cambió mientras se bajaba de {0}", "launcher.json changed while downloading it from {0}", "从 {0} 下载时 launcher.json 已变更" },
-+	{ "respuesta vacía", "empty answer", "响应为空" },
-+	{ "la firma no es del server", "the signature is not the server's", "签名与服务器不匹配" },
-+	{ "{0}: configuración más vieja que la guardada", "{0}: configuration older than the saved one", "{0} 的配置比本地更旧" },
-+	{ "{0}: firma ilegible", "{0}: unreadable signature", "{0} 的签名无法读取" },
-+	{ "línea {0} no se entiende", "line {0} is not understood", "无法解析第 {0} 行" },
-+	{ "clave o valor no válido en la línea {0} ({1})", "invalid key or value on line {0} ({1})", "第 {0} 行的键或值无效（{1}）" },
-+	{ "origen de la base: {0}", "base source: {0}", "基础包来源 {0}" },
-+	{ "tag de la base: {0}", "base tag: {0}", "基础包标签 {0}" },
-+	{ "clave de la base cambiada", "base key changed", "基础包密钥已更改" },
- };
- 
--std::atomic<int> g_Language{ static_cast<int>(Language::Spanish) };
-+std::atomic<int> g_Language{ static_cast<int>(Language::English) };
- 
- const std::unordered_map<std::string, const Entry*>& Index()
- {
-@@ -245,19 +197,16 @@ const std::unordered_map<std::string, const Entry*>& Index()
- const char* Lookup(const std::string& es)
- {
- 	const Language l = CurrentLanguage();
--	if (l == Language::Spanish) return nullptr;
- 	const auto it = Index().find(es);
- 	if (it == Index().end()) return nullptr;
--	return l == Language::English ? it->second->en : it->second->pt;
-+	return l == Language::English ? it->second->en : it->second->zh;
- }
- 
- } // namespace
- 
- Language LanguageFromSetting(const std::string& langSelection)
- {
--	if (langSelection == "Eng") return Language::English;
--	if (langSelection == "Por") return Language::Portuguese;
--	return Language::Spanish;
-+    return langSelection == "Chs" ? Language::Chinese : Language::English;
- }
- 
- void SetLanguage(Language language)
-diff --git a/client/src/launcher/Lang.h b/client/src/launcher/Lang.h
-index fef739c6f1022c56b2e8bcaabe4e7bfbc0ff8b38..964ccab3d03ced2b94540c327922be1da0611739 100644
---- a/client/src/launcher/Lang.h
-+++ b/client/src/launcher/Lang.h
-@@ -12,10 +12,8 @@
- 
- namespace Launcher {
- 
--enum class Language { Spanish, English, Portuguese };
-+enum class Language { English, Chinese };
- 
--// "Eng" -> inglés, "Por" -> portugués; "Spn", vacío ("Original") o cualquier
--// otro -> castellano, que es el idioma del cliente original.
- Language LanguageFromSetting(const std::string& langSelection);
- 
- // Se puede cambiar con el flujo de actualización corriendo: los mensajes que
-diff --git a/client/src/launcher/LauncherConfig.cpp b/client/src/launcher/LauncherConfig.cpp
-index 6cb84e034f94ab11163a3a4e647d2e6b743ef81a..fd4113d250949992485b1c1be4c08f46a3581d4d 100644
---- a/client/src/launcher/LauncherConfig.cpp
-+++ b/client/src/launcher/LauncherConfig.cpp
-@@ -4,7 +4,6 @@
- #include "Lang.h"
- #include "ServerAnnounce.h"
- 
--#include "app/config/OptionTable.h"
- #include "app/config/Release.h"
- #include "update/FileUtil.h"
- 
-@@ -15,16 +14,15 @@
- #define MU_LAUNCHER_TITLE "Mu Linux"
- #endif
- #ifndef MU_BASE_REPO
--#define MU_BASE_REPO "EmanuelCatania/Mu-Linux"
-+#define MU_BASE_REPO ""
- #endif
- #ifndef MU_BASE_TAG
- #define MU_BASE_TAG MU_RELEASE
- #endif
- #ifndef MU_BASE_KEY
--// Clave pública con la que el workflow "Client channels" firma la base, la
--// música y el HD de los Releases del proyecto (su privada es el secreto
--// MU_RELEASE_SIGNING_KEY).  Un fork que publica su propia base compila la suya.
--#define MU_BASE_KEY "114031dbdd2a67065a17172d5297151e82209b333c99a37b71478f81076e4c84"
-+// A fresh V6 client uses local assets. Only download a signed base when
-+// the operator supplies its release source and verification key.
-+#define MU_BASE_KEY ""
- #endif
- #ifndef MU_OVERLAY_URL
- #define MU_OVERLAY_URL ""
-@@ -81,13 +79,6 @@ bool ParseValue(const std::string& raw, std::string& out)
- 	return true;
- }
- 
--bool ParseBool(const std::string& v, bool& out)
+-using ContentSyncCore::Entry;
+-
+-enum class Stage { Idle, Connecting, Manifest, Files, Done };
+-
+-const std::uint32_t kConnectTimeout = 3000;   // conectar y terminar el saludo
+-const std::uint32_t kIdleTimeout = 3000;      // sin respuesta en medio de la descarga
+-const std::uint32_t kTotalTimeout = 60000;    // tope de toda la sincronización
+-const int kMaxRestarts = 3;                   // veces que se acepta "el manifiesto cambió"
+-
+-Stage s_Stage = Stage::Idle;
+-std::uint32_t s_Start = 0;
+-std::uint32_t s_LastActivity = 0;
+-std::uint32_t s_Serial = 0;
+-int s_Total = 0;
+-int s_Restarts = 0;
+-std::vector<Entry> s_Entries;
+-std::vector<int> s_Wanted;
+-std::size_t s_Current = 0;          // posición en s_Wanted
+-std::vector<std::uint8_t> s_Data;   // archivo en curso
+-std::map<int, std::string> s_Downloaded;   // índice del manifiesto -> archivo verificado
+-int s_Replaced = 0;
+-bool s_HaveKey = false;             // llegó la clave del pack del operador (F4:19)
+-bool s_Changed = false;             // cambió lo que se lee: hay que recargar
+-
+-std::uint32_t Now() { return Platform::GetTimer().Ticks(); }
+-
+-void Log(const char* text)
 -{
--	if (v == "true") { out = true; return true; }
--	if (v == "false") { out = false; return true; }
--	return false;
+-    char line[256];
+-    Platform::TextFormat(line, "ContentSync: %s", text);
+-    DbgLogPublic(line);
 -}
 -
- bool ParseInt(const std::string& v, long long lo, long long hi, long long& out)
- {
- 	if (v.empty()) return false;
-@@ -142,14 +133,8 @@ void ApplyLauncherToml(const std::string& path, Config& config, std::vector<std:
- 		}
- 		const std::string key = Trim(line.substr(0, eq));
- 		long long n = 0;
--		bool b = false;
--		if (key == "Music" && ParseBool(value, b)) config.music = b;
--		else if (key == "HD" && ParseBool(value, b))
--		{
--			config.hd = b;
--			config.hdSet = true;
--		}
--		else if (key == "Connections" && ParseInt(value, 1, 16, n)) config.connections = static_cast<int>(n);
-+		if (key == "HD") continue; // Aceptar archivos antiguos sin activar descargas opcionales.
-+		if (key == "Connections" && ParseInt(value, 1, 16, n)) config.connections = static_cast<int>(n);
- 		else if (key == "SpeedLimitKB" && ParseInt(value, 0, 10000000, n)) config.speedLimit = static_cast<std::uint64_t>(n) * 1024;
- 		else if (key == "PlayingSpeedLimitKB" && ParseInt(value, 0, 10000000, n)) config.playingSpeedLimit = static_cast<std::uint64_t>(n) * 1024;
- 		else if (key == "Scale" && ParseInt(value, 0, 300, n) && (n == 0 || n >= 100)) config.scale = static_cast<int>(n);
-@@ -182,14 +167,6 @@ void ApplyLauncherToml(const std::string& path, Config& config, std::vector<std:
- 	}
- }
- 
--bool HDTexturesEnabled(const std::string& configIni)
+-void Finish(const char* why)
 -{
--	IniDocument ini;
--	std::string v;
--	const auto& o = UserOptionTable::kHDTextures;
--	return ini.Load(configIni) && ini.Get(o.section, o.key, v) && v == "1";
+-    if (s_Stage == Stage::Done) return;
+-    s_Stage = Stage::Done;
+-    char line[192];
+-    Platform::TextFormat(line, "%s (%d archivos reemplazados, %u ms)", why, s_Replaced, Now() - s_Start);
+-    Log(line);
+-    if (s_Changed) {
+-        // Lo que ya estaba leído antes de la intro: las capas (alias.toml y los
+-        // .toml de cada entidad) y la lista de texturas del logo.
+-        Platform::ContentLayers::Init();
+-        AssetList_ClearCache();
+-    }
+-    s_Entries.clear();
+-    s_Wanted.clear();
+-    s_Data.clear();
+-    s_Downloaded.clear();
 -}
 -
- std::string LanguageSetting(const std::string& configIni)
- {
- 	IniDocument ini;
-diff --git a/client/src/launcher/LauncherConfig.h b/client/src/launcher/LauncherConfig.h
-index 80d9ff801e68c4857bfd6ea208d0de1a308e403d..fe3e514c754c88b0b4a80f4f0edad4d5fc125a0f 100644
---- a/client/src/launcher/LauncherConfig.h
-+++ b/client/src/launcher/LauncherConfig.h
-@@ -18,8 +18,6 @@
- //   MU_GAME_EXE           ejecutable del cliente
- //
- // launcher.toml (todo opcional):
--//   Music = true          bajar la música
--//   HD = false            bajar las texturas HD
- //   Connections = 4
- //   SpeedLimitKB = 0      0: sin límite
- //   PlayingSpeedLimitKB = 512   con el juego abierto (una conexión); 0: sin límite
-@@ -47,9 +45,7 @@ struct Config
- 	std::vector<std::string> connectServers;   // "host:puerto"
- 	std::string webUrl;
- 	std::string gameExe;
--	bool music = true;
--	bool hd = false;
--	bool hdSet = false;            // launcher.toml fija HD (si no, sigue a HDTextures del juego)
-+	bool hd = false;               // Sólo por solicitud explícita de la herramienta.
- 	int connections = 4;
- 	std::uint64_t speedLimit = 0;  // bytes/s
- 	std::uint64_t playingSpeedLimit = 512 * 1024;   // bytes/s con el juego abierto; 0: sin límite
-@@ -68,9 +64,6 @@ Config CompiledConfig();
- // *warnings.  Un archivo que falta no es error.
- void ApplyLauncherToml(const std::string& path, Config& config, std::vector<std::string>* warnings);
- 
--// [Window] HDTextures del Config.ini del juego (0 si falta o no se puede leer).
--bool HDTexturesEnabled(const std::string& configIni);
--
- // [Language] LangSelection del juego (vacío si no está): el idioma del launcher.
- std::string LanguageSetting(const std::string& configIni);
- 
-diff --git a/client/src/launcher/OptionsModel.cpp b/client/src/launcher/OptionsModel.cpp
-index 65990d507c38a503508f3b0616016be7095459d2..6c3608c11a80545759195408bc36f1f6559d2f25 100644
---- a/client/src/launcher/OptionsModel.cpp
-+++ b/client/src/launcher/OptionsModel.cpp
-@@ -58,7 +58,7 @@ OptionRow Values(const char* label, const Opt::IntOption& o, std::vector<std::pa
- 	return r;
- }
- 
--OptionRow LauncherRow(const char* label, const char* key, std::vector<OptionChoice> choices, int def, bool numeric = true)
-+OptionRow LauncherRow(const char* label, const char* key, std::vector<OptionChoice> choices, int def)
- {
- 	OptionRow r;
- 	r.label = label;
-@@ -66,7 +66,6 @@ OptionRow LauncherRow(const char* label, const char* key, std::vector<OptionChoi
- 	r.key = key;
- 	r.choices = std::move(choices);
- 	r.defaultIndex = def;
--	r.numeric = numeric;
- 	return r;
- }
- 
-@@ -121,8 +120,8 @@ std::vector<OptionTab> BuildOptionTabs()
- 		r.section = "Language";
- 		r.key = "LangSelection";
- 		r.numeric = false;
--		r.choices = { { "Original (0.97k)", "" }, { "English", Opt::kLanguageSuffixes[0] },
--		              { "Español", Opt::kLanguageSuffixes[1] }, { "Português", Opt::kLanguageSuffixes[2] } };
-+        r.choices = { { "English", Opt::kLanguageSuffixes[0] },
-+                      { "Simplified Chinese", Opt::kLanguageSuffixes[1] } };
- 		general.rows.push_back(r);
- 	}
- 	// Táctil no figura: la interfaz táctil existe sólo en el cliente web.  Los
-@@ -184,7 +183,6 @@ std::vector<OptionTab> BuildOptionTabs()
- 
- 	OptionTab gfx{ "Gráficos", {} };
- 	gfx.rows.push_back(Levels("Calidad de texturas", Opt::kTextureQuality, { "Original", "Mipmaps", "Mipmaps + bicúbico" }));
--	gfx.rows.push_back(Toggle("Texturas HD", Opt::kHDTextures));
- 	gfx.rows.push_back(Levels("Nitidez", Opt::kSharpness, { "Apagada", "Baja", "Media", "Alta" }));
- 	gfx.rows.push_back(Levels("Antialiasing", Opt::kAntialiasing, { "Apagado", "FXAA", "MSAA 4x", "MSAA 4x + FXAA" }));
- 	gfx.rows.push_back(Levels("Sombras", Opt::kShadows, { "Apagadas", "Suaves", "Fuertes" }));
-@@ -214,14 +212,11 @@ std::vector<OptionTab> BuildOptionTabs()
- 	OptionTab sound{ "Sonido", {} };
- 	sound.rows.push_back(Toggle("Efectos de sonido", Opt::kEnableSound));
- 	sound.rows.push_back(Numbers("Volumen de efectos", Opt::kSoundLevel));
--	sound.rows.push_back(Toggle("Música", Opt::kEnableMusic));
--	sound.rows.push_back(Numbers("Volumen de la música", Opt::kMusicLevel));
- 	tabs.push_back(sound);
- 
- 	OptionTab text{ "Texto", {} };
- 	text.rows.push_back(Toggle("Sombra del texto", Opt::kTextShadow));
- 	text.rows.push_back(Toggle("Contorno del texto", Opt::kTextOutline));
--	text.rows.push_back(Toggle("Emoji en color", Opt::kColorEmoji));
- 	tabs.push_back(text);
- 
- 	OptionTab map{ "Minimapa", {} };
-@@ -230,9 +225,6 @@ std::vector<OptionTab> BuildOptionTabs()
- 	tabs.push_back(map);
- 
- 	OptionTab dl{ "Descargas", {} };
--	const std::vector<OptionChoice> yesNo = { { "No", "false" }, { "Sí", "true" } };
--	dl.rows.push_back(LauncherRow("Bajar la música", "Music", yesNo, 1, false));
--	dl.rows.push_back(LauncherRow("Bajar texturas HD", "HD", yesNo, 0, false));
- 	std::vector<OptionChoice> conns;
- 	for (int i = 1; i <= 8; ++i) conns.push_back({ std::to_string(i), std::to_string(i) });
- 	dl.rows.push_back(LauncherRow("Conexiones", "Connections", conns, 3));
-@@ -307,16 +299,7 @@ int OptionsEditor::Stored(const OptionRow& r) const
- {
- 	const IniDocument& doc = r.file == OptionFile::Game ? m_Game : m_Toml;
- 	std::string v;
--	if (!doc.Get(r.section, r.key, v))
--	{
--		// Sin HD en launcher.toml, la descarga sigue a las texturas HD del juego.
--		if (r.file == OptionFile::Launcher && r.key == "HD")
--		{
--			std::string hd;
--			return m_Game.Get(Opt::kHDTextures.section, Opt::kHDTextures.key, hd) && hd == "1" ? 1 : 0;
--		}
--		return r.defaultIndex;
--	}
-+	if (!doc.Get(r.section, r.key, v)) return r.defaultIndex;
- 	if (r.file == OptionFile::Launcher && v.size() >= 2 && v.front() == '"' && v.back() == '"') v = v.substr(1, v.size() - 2);
- 	long n = 0;
- 	const bool isNum = r.numeric && ParseInt(v, n);
-@@ -375,16 +358,7 @@ bool OptionsEditor::Save(bool* downloadsChanged)
- 			const OptionRow& row = m_Tabs[t].rows[r];
- 			const std::string& value = row.text ? m_Text[t][r] : row.choices[static_cast<std::size_t>(sel)].value;
- 			if (row.file == OptionFile::Game)
--			{
- 				game |= m_Game.Set(row.section, row.key, value);
--				// Prender las texturas HD también las agrega a la descarga (y sin
--				// HD en launcher.toml, la descarga sigue a esta opción).
--				if (row.key == Opt::kHDTextures.key)
--				{
--					if (value == "1") toml |= m_Toml.Set("", "HD", "true");
--					if (downloadsChanged) *downloadsChanged = true;
--				}
--			}
- 			else
- 			{
- 				toml |= m_Toml.Set("", row.key, value);
-diff --git a/client/src/launcher/OptionsModel.h b/client/src/launcher/OptionsModel.h
-index 0f72a0d38cb74615dc0cfb1ad584e104bd471928..6f1c3ca176ebaaf21610b7b6eb497afc012dd1b7 100644
---- a/client/src/launcher/OptionsModel.h
-+++ b/client/src/launcher/OptionsModel.h
-@@ -79,7 +79,7 @@ public:
- 	void Select(std::size_t tab, std::size_t row, int index);
- 	bool Dirty() const;
- 	// Escribe sólo lo cambiado.  *downloadsChanged: cambió algo que afecta qué
--	// se baja (música, HD, conexiones, límite).
-+	// se baja (conexiones, límite).
- 	bool Save(bool* downloadsChanged);
- 	void Revert();
- 
-diff --git a/client/src/launcher/Resources.h b/client/src/launcher/Resources.h
-index ac27220f1f40d5712bdf0ffe88ec6dc217c2ccb0..3bdb18407818759cbd50fb698d743d4a16601a0c 100644
---- a/client/src/launcher/Resources.h
-+++ b/client/src/launcher/Resources.h
-@@ -1,7 +1,7 @@
- #pragma once
- 
- // Lo que el launcher lleva adentro (lo genera cmake/MuEmbedFile.cmake): las
--// imágenes del tema y la fuente.  Es un solo ejecutable, que se actualiza a sí
-+// imágenes del tema.  Es un solo ejecutable, que se actualiza a sí
- // mismo, así que no depende de archivos sueltos.
- 
- #include <cstddef>
-@@ -13,11 +13,6 @@ namespace LauncherRes {
- // ("Button_n").  false si el tema no la trae.
- bool FindImage(const std::string& name, const unsigned char** data, std::size_t* size);
- 
--extern const unsigned char FontRegular[];
--extern const std::size_t FontRegularSize;
--extern const unsigned char FontBold[];
--extern const std::size_t FontBoldSize;
--
- // El ícono (packaging/mu-launcher.png) para los accesos directos de Linux.
- extern const unsigned char LauncherIcon[];
- extern const std::size_t LauncherIconSize;
-diff --git a/client/src/launcher/UpdateFlow.cpp b/client/src/launcher/UpdateFlow.cpp
-index bd99d8e91459d8f152d0f3502e1eff6e5370fc1c..044b7eb678452cb7664055e987b57984f15f67ac 100644
---- a/client/src/launcher/UpdateFlow.cpp
-+++ b/client/src/launcher/UpdateFlow.cpp
-@@ -256,7 +256,6 @@ void UpdateFlow::Run()
- 		const std::string url = m_Config.baseUrl.empty() ? GithubReleaseUrl(m_Config.baseRepo, m_Config.baseTag) : m_Config.baseUrl;
- 		const struct { const char* channel; bool on; bool optional; int priority; } base[] = {
- 			{ "mu-linux/base", true, false, 0 },
--			{ "mu-linux/music", m_Config.music, true, 5 },
- 			{ "mu-linux/hd", m_Config.hd, true, 10 },
- 		};
- 		for (const auto& b : base)
-diff --git a/client/src/launcher/UpdateFlow.h b/client/src/launcher/UpdateFlow.h
-index 8bcfb30045e0bcfd44d0b29ab1edba0d60d3ceca..58719371fab7760c4c48acb4996c87905623eb78 100644
---- a/client/src/launcher/UpdateFlow.h
-+++ b/client/src/launcher/UpdateFlow.h
-@@ -3,7 +3,7 @@
- // El trabajo del launcher sin la ventana: baja y valida los canales, arma el
- // plan y lo instala, en un hilo aparte.  La ventana sólo lee el estado.
- //
--// Orden de los canales: base, música, HD (de los Releases del proyecto) y el
-+// Orden de los canales: base, HD (de los Releases del proyecto) y el
- // overlay del operador.  Si el overlay trae una versión nueva del launcher que
- // está corriendo (Config::selfPath), se instala sólo esa y el flujo termina en
- // Restart: el nuevo procesa el resto (ver SelfUpdate.h).  Si no se puede
-@@ -16,7 +16,7 @@
- // sobre el origen de la base.
- //
- // Jugar mientras baja (diseño, 4b): con el juego cerrado se instala primero lo
--// obligatorio; ahí se habilita Jugar y sigue lo opcional (música, HD).  Con el
-+// obligatorio; ahí se habilita Jugar y sigue lo opcional (HD).  Con el
- // juego abierto (User/Cache/running.lock, platform/RunningLock.h) se baja con
- // una conexión y el límite de "jugando", y no se pisa ningún archivo que ya
- // existe: esos se instalan cuando el juego se cierra.
-diff --git a/client/src/launcher/main.cpp b/client/src/launcher/main.cpp
-index f51763efdc3d229b6983e28d0cffbfe368d32e64..748613c0ced8c99abd4cc71848d39fea2673af8a 100644
---- a/client/src/launcher/main.cpp
-+++ b/client/src/launcher/main.cpp
-@@ -391,39 +391,6 @@ bool LaunchGame(const std::string& root, const std::string& exe, std::string* er
- 	return LaunchProgram(path, {}, &root, error);
- }
- 
--// Corta el texto en líneas que entren en `width` (respeta los saltos de línea).
--std::vector<std::string> Wrap(const Font& font, const std::string& text, float width)
+-void RequestKey()
 -{
--	std::vector<std::string> lines;
--	std::size_t start = 0;
--	while (start <= text.size())
--	{
--		std::size_t nl = text.find('\n', start);
--		if (nl == std::string::npos) nl = text.size();
--		const std::string para = text.substr(start, nl - start);
--		std::string line;
--		std::size_t i = 0;
--		while (i <= para.size())
--		{
--			std::size_t sp = para.find(' ', i);
--			if (sp == std::string::npos) sp = para.size();
--			const std::string word = para.substr(i, sp - i);
--			const std::string candidate = line.empty() ? word : line + " " + word;
--			if (!line.empty() && font.Width(candidate) > width)
--			{
--				lines.push_back(line);
--				line = word;
--			}
--			else
--				line = candidate;
--			i = sp + 1;
--		}
--		lines.push_back(font.Fit(line, width));
--		start = nl + 1;
--	}
--	return lines;
+-    Proto::PMSG_CONTENT_KEY_RECV req{};
+-    req.header = {0xC1, (std::uint8_t)sizeof(req), 0xF4, 0x18};
+-    NetChannel::Send((const char*)&req, sizeof(req));
 -}
 -
- void DrawBevel(SDL_Renderer* r, const SDL_FRect& box, bool sunken = true)
+-void RequestManifest(std::uint16_t first)
+-{
+-    Proto::PMSG_CONTENT_MANIFEST_RECV req{};
+-    req.header = {0xC1, (std::uint8_t)sizeof(req), 0xF4, 0x10};
+-    req.serial = first == 0 ? 0 : s_Serial;
+-    req.first = first;
+-    NetChannel::Send((const char*)&req, sizeof(req));
+-    s_LastActivity = Now();
+-}
+-
+-void RequestFile()
+-{
+-    Proto::PMSG_CONTENT_FILE_RECV req{};
+-    req.header = {0xC1, (std::uint8_t)sizeof(req), 0xF4, 0x12};
+-    req.serial = s_Serial;
+-    req.index = (std::uint16_t)s_Wanted[s_Current];
+-    req.offset = (std::uint32_t)s_Data.size();
+-    NetChannel::Send((const char*)&req, sizeof(req));
+-    s_LastActivity = Now();
+-}
+-
+-void Restart()
+-{
+-    if (++s_Restarts > kMaxRestarts) {
+-        Finish("el contenido del server cambia sin parar, se sigue con lo que hay");
+-        return;
+-    }
+-    s_Stage = Stage::Manifest;
+-    s_Entries.clear();
+-    s_Wanted.clear();
+-    s_Data.clear();
+-    s_Downloaded.clear();
+-    s_Current = 0;
+-    RequestManifest(0);
+-}
+-
+-bool HashLocal(const std::string& path, std::uint8_t hash[32])
+-{
+-    return ContentStore::Hash(path, hash);
+-}
+-
+-// El pack del operador queda con lo que dice su manifiesto: lo que se bajó y lo
+-// que ya se veía igual (de su pack anterior o del de fábrica).  Un archivo que
+-// no se pudo bajar queda afuera, y se lee el de fábrica.
+-void Commit()
+-{
+-    std::vector<ContentStore::File> files;
+-    files.reserve(s_Entries.size());
+-    for (std::size_t i = 0; i < s_Entries.size(); ++i) {
+-        const Entry& entry = s_Entries[i];
+-        if (!ContentSyncCore::IsSafePath(entry.path)) continue;
+-        ContentStore::File file{entry.path, {}};
+-        if (auto it = s_Downloaded.find((int)i); it != s_Downloaded.end()) {
+-            file.data = it->second;
+-        } else {
+-            std::uint8_t hash[32];
+-            if (!ContentStore::Read(entry.path, file.data)) continue;
+-            CSha256 sha;
+-            sha.Update(file.data.data(), file.data.size());
+-            sha.Final(hash);
+-            if (std::memcmp(hash, entry.hash, 32) != 0) continue;
+-        }
+-        files.push_back(std::move(file));
+-    }
+-    bool changed = false;
+-    if (!ContentStore::WriteServer(files, &changed)) {
+-        Finish("no se pudo guardar el contenido del server, se sigue con lo que hay");
+-        return;
+-    }
+-    s_Changed = s_Changed || changed;
+-    Finish("contenido al día");
+-}
+-
+-void NextFile()
+-{
+-    s_Data.clear();
+-    if (s_Current >= s_Wanted.size()) {
+-        Commit();
+-        return;
+-    }
+-    RequestFile();
+-}
+-
+-} // namespace
+-
+-void Start()
+-{
+-    s_Stage = Stage::Done;
+-    s_Replaced = 0;
+-    s_Restarts = 0;
+-    s_HaveKey = false;
+-    s_Changed = false;
+-    s_Start = Now();
+-    if (!gNetwork.HasConnectServer()) return;
+-    gNetwork.BeginConnectServerSession();
+-    if (!CreateSocketNoExit(szServerIpAddress, (unsigned int)g_ServerPort)) {
+-        Log("no se pudo conectar al ConnectServer, se sigue con lo que hay");
+-        return;
+-    }
+-    s_Stage = Stage::Connecting;
+-    s_LastActivity = s_Start;
+-    Log("conectando al ConnectServer");
+-}
+-
+-bool Tick()
+-{
+-    if (s_Stage == Stage::Done || s_Stage == Stage::Idle) return true;
+-    const std::uint32_t now = Now();
+-    if (!Platform::GetSocket().IsOpen(SocketClientSocket)) {
+-        Finish("la conexión con el ConnectServer se cerró, se sigue con lo que hay");
+-        return true;
+-    }
+-    if (now - s_Start > kTotalTimeout) {
+-        Finish("la sincronización tardó demasiado, se sigue con lo que hay");
+-        return true;
+-    }
+-    if (s_Stage == Stage::Connecting) {
+-        if (NetChannel::IsSecure()) {
+-            s_Stage = Stage::Manifest;
+-            LauncherPolicy::Request();
+-            RequestKey();   // contesta antes que el manifiesto (mismo orden de llegada)
+-            RequestManifest(0);
+-        } else if (NetChannel::IsPlain()) {
+-            Finish("el ConnectServer no tiene canal cifrado, no se sincroniza");
+-            return true;
+-        } else if (now - s_Start > kConnectTimeout) {
+-            Finish("el ConnectServer no contestó, se sigue con lo que hay");
+-            return true;
+-        }
+-        return false;
+-    }
+-    if (now - s_LastActivity > kIdleTimeout) {
+-        Finish("el ConnectServer dejó de contestar, se sigue con lo que hay");
+-        return true;
+-    }
+-    return s_Stage == Stage::Done;
+-}
+-
+-void OnContentKey(const std::uint8_t* msg, int size)
+-{
+-    if (s_Stage != Stage::Manifest || s_HaveKey) return;
+-    Proto::PMSG_CONTENT_KEY_SEND pkt;
+-    if (!msg || size < (int)sizeof(pkt)) return;
+-    std::memcpy(&pkt, msg, sizeof(pkt));
+-    if (pkt.result != Proto::CONTENT_OK) {
+-        Log("el ConnectServer no da la clave del contenido por esta conexión");
+-        return;
+-    }
+-    s_HaveKey = true;
+-    // Con la clave se abre el pack del operador de la vez anterior: desde acá
+-    // se compara contra él, y lo que se lee cambia aunque no se baje nada.
+-    if (ContentStore::ActivateServer(pkt.key)) s_Changed = true;
+-    std::memset(pkt.key, 0, sizeof(pkt.key));
+-}
+-
+-void OnManifest(const std::uint8_t* msg, int size)
+-{
+-    if (s_Stage != Stage::Manifest) return;
+-    ContentSyncCore::ManifestPart part;
+-    if (!ContentSyncCore::ParseManifest(msg, size, part)) {
+-        Finish("manifiesto mal formado, se sigue con lo que hay");
+-        return;
+-    }
+-    if (part.result == Proto::CONTENT_CHANGED) { Restart(); return; }
+-    if (part.result != Proto::CONTENT_OK) {
+-        Finish("el ConnectServer no reparte contenido por esta conexión");
+-        return;
+-    }
+-    if (s_Entries.empty()) {
+-        s_Serial = part.serial;
+-        s_Total = part.total;
+-    } else if (part.serial != s_Serial || part.first != s_Entries.size()) {
+-        Restart();
+-        return;
+-    }
+-    if (!s_HaveKey) {
+-        Finish("el ConnectServer no manda la clave del contenido, se sigue con lo que hay");
+-        return;
+-    }
+-    for (auto& entry : part.entries) s_Entries.push_back(std::move(entry));
+-    if ((int)s_Entries.size() < s_Total) {
+-        if (part.entries.empty()) { Finish("manifiesto incompleto, se sigue con lo que hay"); return; }
+-        RequestManifest((std::uint16_t)s_Entries.size());
+-        return;
+-    }
+-    s_Wanted = ContentSyncCore::Plan(s_Entries, HashLocal);
+-    char line[96];
+-    Platform::TextFormat(line, "manifiesto versión %u: %d archivos, %d para bajar", s_Serial, s_Total, (int)s_Wanted.size());
+-    Log(line);
+-    s_Stage = Stage::Files;
+-    s_Current = 0;
+-    NextFile();
+-}
+-
+-void OnFile(const std::uint8_t* msg, int size)
+-{
+-    if (s_Stage != Stage::Files) return;
+-    Proto::PMSG_CONTENT_FILE_SEND head;
+-    if (!msg || size < (int)sizeof(head)) return;
+-    std::memcpy(&head, msg, sizeof(head));
+-    if (head.result == Proto::CONTENT_CHANGED) { Restart(); return; }
+-    if (head.result != Proto::CONTENT_OK || (int)sizeof(head) + head.length != size
+-        || head.serial != s_Serial || head.index != s_Wanted[s_Current] || head.offset != s_Data.size()) {
+-        Finish("respuesta inesperada del ConnectServer, se sigue con lo que hay");
+-        return;
+-    }
+-    const Entry& entry = s_Entries[head.index];
+-    if (head.size != entry.size || s_Data.size() + head.length > entry.size) {
+-        Finish("el archivo no coincide con el manifiesto, se sigue con lo que hay");
+-        return;
+-    }
+-    s_Data.insert(s_Data.end(), msg + sizeof(head), msg + sizeof(head) + head.length);
+-    s_LastActivity = Now();
+-    if (s_Data.size() < entry.size) {
+-        if (head.length == 0) { Finish("archivo cortado, se sigue con lo que hay"); return; }
+-        RequestFile();
+-        return;
+-    }
+-    std::uint8_t hash[32];
+-    CSha256 sha;
+-    sha.Update(s_Data.data(), s_Data.size());
+-    sha.Final(hash);
+-    char line[320];
+-    if (std::memcmp(hash, entry.hash, 32) != 0) {
+-        Platform::TextFormat(line, "%s llegó con otro hash, no se usa", entry.path.c_str());
+-        Log(line);
+-    } else {
+-        s_Downloaded[head.index] = std::string(s_Data.begin(), s_Data.end());
+-        ++s_Replaced;
+-        Platform::TextFormat(line, "%s actualizado", entry.path.c_str());
+-        Log(line);
+-    }
+-    ++s_Current;
+-    NextFile();
+-}
+-
+-} // namespace ContentSync
+-
+-namespace ContentSync {
+-
+ void CheckLauncherRevision()
  {
- 	// Borde 3D, como el Fixed3D del original.
-@@ -467,12 +434,11 @@ struct Ui
+     static bool s_Seen = false;
+@@ -345,7 +25,6 @@ void CheckLauncherRevision()
+     s_Revision = revision;
+     Platform::ContentLayers::Init();
+     AssetList_ClearCache();
+-    Log("el launcher agregó contenido: capas actualizadas");
+ }
  
- 	void MakeFonts(float scale)
- 	{
--		using namespace LauncherRes;
--		title = std::make_unique<Font>(r, FontBold, FontBoldSize, 13.0f, scale);
--		label = std::make_unique<Font>(r, FontBold, FontBoldSize, 12.5f, scale);
--		regular = std::make_unique<Font>(r, FontRegular, FontRegularSize, 12.5f, scale);
--		tiny = std::make_unique<Font>(r, FontBold, FontBoldSize, 10.0f, scale);
--		notice = std::make_unique<Font>(r, FontRegular, FontRegularSize, 11.0f, scale);
-+		title = std::make_unique<Font>(r, true, 13.0f, scale);
-+		label = std::make_unique<Font>(r, true, 12.5f, scale);
-+		regular = std::make_unique<Font>(r, false, 12.5f, scale);
-+		tiny = std::make_unique<Font>(r, true, 10.0f, scale);
-+		notice = std::make_unique<Font>(r, false, 11.0f, scale);
- 		sized.clear();
- 		fontScale = scale;
- 	}
-@@ -481,8 +447,7 @@ struct Ui
- 	{
- 		auto& f = sized[{ size, bold }];
- 		if (!f)
--			f = bold ? std::make_unique<Font>(r, LauncherRes::FontBold, LauncherRes::FontBoldSize, size, fontScale)
--			         : std::make_unique<Font>(r, LauncherRes::FontRegular, LauncherRes::FontRegularSize, size, fontScale);
-+			f = std::make_unique<Font>(r, bold, size, fontScale);
- 		return *f;
- 	}
- 
-@@ -623,14 +588,16 @@ int main(int argc, char** argv)
- 	auto loadConfig = [&](std::vector<std::string>* warnings) {
- 		Config c = CompiledConfig();
- 		ApplyLauncherToml(tomlPath, c, warnings);
--		// Sin HD en launcher.toml manda la opción del juego (las texturas HD
--		// prendidas se bajan).
--		if (!c.hdSet) c.hd = HDTexturesEnabled(Update::FileExists(iniPath) ? iniPath : iniTemplate);
- 		return c;
- 	};
- 	// El idioma del juego es también el del launcher.
- 	auto loadLanguage = [&] {
--		SetLanguage(LanguageFromSetting(LanguageSetting(Update::FileExists(iniPath) ? iniPath : iniTemplate)));
-+		auto language = LanguageFromSetting(LanguageSetting(Update::FileExists(iniPath) ? iniPath : iniTemplate));
-+        if (language == Language::Chinese && !SupportsChinese()) {
-+            SDL_Log("No Chinese system font available. Using English.");
-+            language = Language::English;
-+        }
-+        SetLanguage(language);
- 	};
- 	loadLanguage();
- 	std::vector<std::string> warnings;
-@@ -714,6 +681,11 @@ int main(int argc, char** argv)
- 		Ui ui;
- 		ui.r = renderer;
- 		ui.MakeFonts(fontScale);
-+        if (!ui.regular->Ok() || !ui.label->Ok()) {
-+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Launcher",
-+                "No usable font. Install a system font such as Arial or DejaVu Sans.", window);
-+            return 1;
-+        }
- 		// La web del server en el panel de la imagen (sólo Windows, WebPanel.h).
- 		WebPanel webPanel(window, Update::JoinPath(Update::JoinPath(userDir, "Cache"), "WebView2"));
- 		std::string webShownUrl;
-@@ -1032,7 +1004,7 @@ int main(int argc, char** argv)
- 				// Noticias del server, arriba de la imagen (hasta 6 líneas).
- 				if (!st.news.empty() && !webShown)
- 				{
--					std::vector<std::string> lines = Wrap(*ui.notice, st.news, inner.w - 20);
-+					std::vector<std::string> lines = ui.notice->Wrap(st.news, inner.w - 20);
- 					if (lines.size() > 6)
- 					{
- 						lines.resize(6);
-@@ -1157,7 +1129,7 @@ int main(int argc, char** argv)
- 					for (const char* p : { "Diseño de los temas: kayito (NicoMuratona), sobre los launchers originales de Webzen. Se usan con su permiso.",
- 					                       "El launcher y el cliente son de Mu Linux, de código abierto (licencia MIT)." })
- 					{
--						for (const std::string& line : Wrap(*ui.regular, Tr(p), w))
-+						for (const std::string& line : ui.regular->Wrap(Tr(p), w))
- 						{
- 							ui.regular->Draw(line, x, y, pal.text);
- 							y += ui.regular->Height() + 2;
+ } // namespace ContentSync
 diff --git a/client/src/net/ContentSync.h b/client/src/net/ContentSync.h
-index c911d1ab58334cd869ea0407cf7968f1c9e95cf1..b87969d138129bcbc5bcdc16afa94e0eac6fc13a 100644
+index c911d1ab58334cd869ea0407cf7968f1c9e95cf1..40cefb0c4b99503c7c929af27da88b8bd0b2f150 100644
 --- a/client/src/net/ContentSync.h
 +++ b/client/src/net/ContentSync.h
-@@ -30,7 +30,7 @@ void OnContentKey(const std::uint8_t* msg, int size); // F4:19
- void OnManifest(const std::uint8_t* msg, int size);   // F4:11
- void OnFile(const std::uint8_t* msg, int size);       // F4:13
- 
+@@ -1,40 +1,2 @@
+ #pragma once
+-
+-// Sincronización del contenido del cliente con el ConnectServer, en la intro.
+-//
+-// Mientras se ve el logo de Webzen el cliente se conecta al ConnectServer, pide
+-// la clave de su contenido (F4:18/19) y el manifiesto de los .toml del operador
+-// (F4:10/11), baja los que no coinciden con lo que se ve (F4:12/13) y los
+-// verifica contra el SHA-256.  Lo del operador queda en User/Cache/content.mupak,
+-// cifrado con su clave (assets/data/ContentStore.h); Content/ no se toca.
+-// Recién después se cargan los assets.  La conexión queda abierta y el select
+-// server pide la lista por ella.
+-//
+-// Sólo por el canal cifrado.  Si no hay ConnectServer, no contesta, contesta en
+-// claro o se cuelga más de 3 segundos, la intro sigue con lo que hay en disco:
+-// el select server se comporta como siempre (con el cartel de desconexión si
+-// el server está caído).
+-
+-#include <cstdint>
+-
+-namespace ContentSync {
+-
+-// Conecta al ConnectServer y arranca.  Sin ConnectServer configurado no hace nada.
+-void Start();
+-
+-// Cada frame de la intro.  true cuando terminó (bien, salteada o vencida).
+-bool Tick();
+-
+-// Paquetes del ConnectServer.
+-void OnContentKey(const std::uint8_t* msg, int size); // F4:19
+-void OnManifest(const std::uint8_t* msg, int size);   // F4:11
+-void OnFile(const std::uint8_t* msg, int size);       // F4:13
+-
 -// Lo que el launcher instala mientras se juega (música, texturas HD): el
-+// Lo que el launcher instala mientras se juega (texturas HD): el
- // launcher sube el número de User/Cache/content.rev cada vez que agrega algo.
- // La primera llamada (al arrancar) sólo lo anota; después, si cambió, se vuelven
- // a armar las capas de contenido, como al recibir .toml nuevos.  Se llama al
+-// launcher sube el número de User/Cache/content.rev cada vez que agrega algo.
+-// La primera llamada (al arrancar) sólo lo anota; después, si cambió, se vuelven
+-// a armar las capas de contenido, como al recibir .toml nuevos.  Se llama al
+-// cambiar de mapa: lo nuevo se ve desde ese mapa.
+-void CheckLauncherRevision();
+-
+-} // namespace ContentSync
++namespace ContentSync { void CheckLauncherRevision(); }
 diff --git a/client/src/net/Crypto.cpp b/client/src/net/Crypto.cpp
 index 33cac2126b6102bcee63fea25ab5b5121116b52b..cc6d2aa277c6f29e37b39bacac6008867f3474e4 100644
 --- a/client/src/net/Crypto.cpp
@@ -1712,6 +1869,81 @@ index 9244f179f691d0709f84c8f5eaf8035bff9bf21a..f6dcfcd0661eb5ec9e6bf597d19eaeaa
      return ok ? true : false;
  }
  
+diff --git a/client/src/net/NetChannel.cpp b/client/src/net/NetChannel.cpp
+index b36db13872a10088d97955f750cd5611b4413054..c0331801a98ad09906d05dc5f004fabd5b6192dc 100644
+--- a/client/src/net/NetChannel.cpp
++++ b/client/src/net/NetChannel.cpp
+@@ -27,7 +27,6 @@ const int kQueueSize = 0x2000;          // tamaño de SocketClientSendBuffer
+ const std::size_t kEarlyLimit = 0x10000;
+ 
+ bool s_Secure = false;
+-bool s_AllowPlain = false;
+ SecureChannel s_Channel;
+ std::vector<unsigned char> s_Plain;     // texto claro recibido, sin entregar
+ std::vector<unsigned char> s_Early;     // lo que se quiso mandar antes de terminar el saludo
+@@ -95,12 +94,9 @@ bool IsPlainRefusal(const unsigned char* raw, int size)
+ 
+ } // namespace
+ 
+-void OnNewConnection(bool allowPlain)
++void OnNewConnection()
+ {
+     s_Secure = true;
+-    // Con clave compilada tampoco el ConnectServer: contestar en claro sería
+-    // una forma de hacerse pasar por el server sin tenerla.
+-    s_AllowPlain = allowPlain && !ServerTrust::HasCompiledKey();
+     s_Channel.Reset();
+     s_Plain.clear();
+     s_Early.clear();
+@@ -158,16 +154,6 @@ bool Receive(const unsigned char* raw, int size)
+                 s_Plain.assign(raw, raw + size);
+                 return true;
+             }
+-            if (s_AllowPlain) {
+-                // ConnectServer viejo o sin la clave todavía: sigue en claro.
+-                // Lo que se había guardado para después del saludo sale tal cual.
+-                DbgLogPublic("NET: canal: el ConnectServer contesta en claro, se sigue sin cifrar");
+-                s_Secure = false;
+-                s_Plain.assign(raw, raw + size);
+-                const std::vector<unsigned char> early = std::move(s_Early);
+-                s_Early.clear();
+-                return Write(early.data(), (int)early.size());
+-            }
+             // El server no habla este protocolo: mismo cartel que la versión
+             // incorrecta, que al confirmarlo cierra el cliente.
+             SetErrorMessage(MESSAGE_LOGIN_VERSION);
+@@ -203,7 +189,6 @@ const std::uint8_t* TranscriptHash()
+ 
+ bool IsSecure() { return s_Secure && s_Channel.IsReady(); }
+ 
+-bool IsPlain() { return !s_Secure; }
+ 
+ bool IsQueued(const char* data)
+ {
+diff --git a/client/src/net/NetChannel.h b/client/src/net/NetChannel.h
+index f7868d60889ca6bf86d1f76febaeaaab8e327338..d7698d7fd8e0c942fb0585239eeba6d1ef3e02aa 100644
+--- a/client/src/net/NetChannel.h
++++ b/client/src/net/NetChannel.h
+@@ -19,18 +19,11 @@
+ 
+ namespace NetChannel {
+ 
+-// Al crear el socket: se olvida el canal de la conexión anterior y se arranca
+-// uno nuevo.  allowPlain = true para el ConnectServer: si contesta en claro
+-// en vez de con el saludo, la conexión sigue en claro (con el GameServer, o
+-// con una clave compilada, eso es un error).
+-void OnNewConnection(bool allowPlain);
++void OnNewConnection();
+ 
+ // true si la conexión actual terminó el saludo del canal cifrado.
+ bool IsSecure();
+ 
+-// true si la conexión siguió en claro (el ConnectServer no habla el canal).
+-bool IsPlain();
+-
+ // Hash del saludo de la conexión actual (SecureChannel::KeySize bytes), para
+ // el ticket de MU-Guard.  nullptr si no terminó el saludo.
+ const std::uint8_t* TranscriptHash();
 diff --git a/client/src/net/NetText.h b/client/src/net/NetText.h
 index 0e62a2d9e257fc0e58f34d79a08c5a6fbb3acf2e..bae5db56ec6465b40c44f87e18589c1702ee66b7 100644
 --- a/client/src/net/NetText.h
@@ -1728,7 +1960,7 @@ index 0e62a2d9e257fc0e58f34d79a08c5a6fbb3acf2e..bae5db56ec6465b40c44f87e18589c17
  // `length` bytes del paquete (corta en el primer NUL) a un buffer C de
  // `capacity` bytes, sin partir un carácter si no entra.
 diff --git a/client/src/net/Net_Connect.cpp b/client/src/net/Net_Connect.cpp
-index d90b51f3bd7caf7716fa2a889427c970a90704e3..417225cf866f26f43ff1a8b33a1f1023a644cce8 100644
+index d90b51f3bd7caf7716fa2a889427c970a90704e3..bfa61e392a888d1010501a816b2663d38e4eaa87 100644
 --- a/client/src/net/Net_Connect.cpp
 +++ b/client/src/net/Net_Connect.cpp
 @@ -12,7 +12,7 @@
@@ -1740,18 +1972,62 @@ index d90b51f3bd7caf7716fa2a889427c970a90704e3..417225cf866f26f43ff1a8b33a1f1023
  #include "net/Net.h"
  #include "assets/data/ContentCatalog.h"
  #include "net/ServerTrust.h"
-@@ -66,10 +66,8 @@ void __cdecl CreateSocket(const char *param_1,unsigned int param_2)
+@@ -29,19 +29,6 @@ extern "C" void DbgLogPublic(const char* msg);
+ // Packet_DecryptByte/Packet_EncryptByte).
+ // Returns unaff_EBP (register spill — result from lower-level connect call).
+ // IDA: CreateSocket (0x00423920)
+-// DESVIACION (DLL Reconnect.cpp): CreateSocketNoExit no cierra el cliente si
+-// la conexión falla (la usa la reconexión, que reintenta).
+-static bool s_NonFatalConnect = false;
+-static bool s_LastConnectOk = false;
+-
+-bool CreateSocketNoExit(const char* ip, unsigned int port)
+-{
+-    s_NonFatalConnect = true;
+-    CreateSocket(ip, port);
+-    s_NonFatalConnect = false;
+-    return s_LastConnectOk;
+-}
+-
+ void __cdecl CreateSocket(const char *param_1,unsigned int param_2)
+ {
+   int iVar2;
+@@ -50,32 +37,17 @@ void __cdecl CreateSocket(const char *param_1,unsigned int param_2)
+     CWsctlc_Startup(reinterpret_cast<uintptr_t>(SocketClient));
+   }
+   CWsctlc_Create(&SocketClient,(int)(uintptr_t)gWindow.GetHwnd());
+-  // DESVIACION (Fase 5, C4): cada conexión arranca su canal cifrado.  El
+-  // ConnectServer puede contestar en claro (uno viejo o sin clave): ahí la
+-  // conexión sigue sin cifrar.  Su clave se fija en su propia carpeta de caché
+-  // (la del GameServer la fija gContentCatalog.SetServer, más abajo).
+-  if (gNetwork.IsConnectServerMode())
+-    ServerTrust::SetServer(param_1 && *param_1
+-      ? std::string(Platform::UserDir()) + "Cache/" + CContentCatalog::CacheId(param_1, param_2)
+-      : std::string());
+-  NetChannel::OnNewConnection(gNetwork.IsConnectServerMode());
++  NetChannel::OnNewConnection();
+   iVar2 = Net_Connect(&SocketClient,(char*)param_1,(unsigned short)param_2,0x400);
+   {
+     char dbg[64];
+     Platform::TextFormat(dbg, "NET: CreateSocket Net_Connect returned %d", iVar2);
      DbgLogPublic(dbg);
    }
-   s_LastConnectOk = iVar2 != 0;
+-  s_LastConnectOk = iVar2 != 0;
 -  // DESVIACION (DLL Reconnect.cpp ReconnectCreateConnection): recordar el
 -  // GameServer para poder reconectar.
-   if (iVar2 != 0 && !gNetwork.IsConnectServerMode()) {
+-  if (iVar2 != 0 && !gNetwork.IsConnectServerMode()) {
 -    gReconnect.OnGameServerConnect(param_1, (WORD)param_2);
++  if (iVar2 != 0) {
 +    GuestKey::SetEndpoint(param_1, param_2);
      gContentCatalog.SetServer(param_1, param_2);   // DESVIACION (Fase 5): caché del catálogo
    }
-   if (iVar2 == 0 && s_NonFatalConnect) {
+-  if (iVar2 == 0 && s_NonFatalConnect) {
+-    DbgLogPublic("NET: CreateSocket falló (reconexión: se reintenta)");
+-    return;
+-  }
+   if (iVar2 == 0) {
+     DbgLogPublic("NET: CreateSocket CONNECT FAILED → abort/SetErrorMessage(0x71)");
+     CErrorReport_Write(&DAT_055c9bf0,"Failed to connect.");
 diff --git a/client/src/net/Net_LegacyAuth.cpp b/client/src/net/Net_LegacyAuth.cpp
 index 3c16739ebc6a33d0b1469dddff0a40efdf182dfd..f997ed2ade66bd5497abc31bc3f5ce3ae96e1daf 100644
 --- a/client/src/net/Net_LegacyAuth.cpp
@@ -2030,7 +2306,7 @@ index d94fc03dd9a02a1821e6ed50a08be965fd88acc5..75ab08df3ef109d59ab014e49110ff3f
    return;
  }
 diff --git a/client/src/net/Net_Process.cpp b/client/src/net/Net_Process.cpp
-index 5caeb83b83e553224514fa97d41476afab237351..e25e7579683a64b048fb2ac4f95bd3229e04a7c8 100644
+index 5caeb83b83e553224514fa97d41476afab237351..b545cb2251f155eb0c1c63a3e4dc717dd1d8d1b6 100644
 --- a/client/src/net/Net_Process.cpp
 +++ b/client/src/net/Net_Process.cpp
 @@ -1,646 +1,7 @@
@@ -2727,7 +3003,7 @@ index 5caeb83b83e553224514fa97d41476afab237351..e25e7579683a64b048fb2ac4f95bd322
 +    {0x86, NetRecv_86}, {0x87, NetRecv_87}, {0x88, NetRecv_88},
 +    {0x99, NetRecv_99},
 +    {0x9C, NetRecv_9C},
-+    {0xDF, NetRecv_DF}, {0xE6, ArenaPanel::Receive}, {0xE7, ReceivePotions}, {0xF1, NetRecv_F1}, {0xF3, NetRecv_F3}, {0xF4, NetRecv_F4},
++    {0xDF, NetRecv_DF}, {0xE6, ArenaPanel::Receive}, {0xE7, ReceivePotions}, {0xF1, NetRecv_F1}, {0xF3, NetRecv_F3},
  };
  
  struct NetRecvTable {
@@ -2743,7 +3019,7 @@ index 5caeb83b83e553224514fa97d41476afab237351..e25e7579683a64b048fb2ac4f95bd322
          // esta recorriendo sus entradas.  Por eso todos los paquetes se copian (los
          // C3/C4 ademas se desencriptan a `scratch`).
 diff --git a/client/src/net/Network.cpp b/client/src/net/Network.cpp
-index a6b28ccde1475361d9ba9b55b2430927f952aee1..638f9fedfcab459582c26a783712f146c5208d80 100644
+index a6b28ccde1475361d9ba9b55b2430927f952aee1..d2f19664a25d44064f7cddc3e4f6c68ee3d8f302 100644
 --- a/client/src/net/Network.cpp
 +++ b/client/src/net/Network.cpp
 @@ -1,8 +1,9 @@
@@ -2797,7 +3073,8 @@ index a6b28ccde1475361d9ba9b55b2430927f952aee1..638f9fedfcab459582c26a783712f146
 -    WarehouseNumber_Reset();
      ItemServerInfo::Reset();
 -    GoldenArcher_ResetCharacter();
-     // DSProtocol::DGCharacterInfoRecv reenvía M y las tablas para el personaje.
+-    // DSProtocol::DGCharacterInfoRecv reenvía M y las tablas para el personaje.
++    // EnterGuestCharacter reenvía M y las tablas para el personaje.
      gMoveList.ResetCharacter();
 -    gEventTimer.Close(); // El calendario pertenece a la misma conexión.
      gBuffBar.Clear();
@@ -2822,7 +3099,29 @@ index a6b28ccde1475361d9ba9b55b2430927f952aee1..638f9fedfcab459582c26a783712f146
  }
  
  // Clave del chain-XOR. Es la misma que arma el binario antes de cada envío
-@@ -121,78 +111,20 @@ void CNetwork::OnSocketEvent(WORD evt, WORD err)
+@@ -88,10 +78,6 @@ const BYTE CNetwork::XorKey[32] = {
+ 
+ void CNetwork::OnSocketEvent(WORD evt, WORD err)
+ {
+-    // Compatibilidad MuEmu: tras F4/03 redirect podemos reconectar a un
+-    // socket nuevo antes de que Windows entregue el FD_CLOSE del socket
+-    // viejo. Si procesamos ese evento tardío como si fuera del socket
+-    // actual, cerramos la sesión nueva inmediatamente.
+     extern int  __fastcall CWsctlc_nRecv(void* ctx);
+     extern int  __fastcall CWsctlc_FDWriteSend(uintptr_t ctx);
+     extern void Net_ProcessPacket(void);
+@@ -110,89 +96,23 @@ void CNetwork::OnSocketEvent(WORD evt, WORD err)
+     }
+     if (evt & 0x02) { // FD_WRITE
+         CWsctlc_FDWriteSend(reinterpret_cast<uintptr_t>(SocketClient));
+-        // La conexión no-bloqueante completa suele señalizarse con el primer
+-        // FD_WRITE (el mask WSAAsyncSelect es 0x23, sin FD_CONNECT), así que el
+-        // pedido de lista al ConnectServer también sale de acá.
+-        RequestServerList();
+-    }
+-    if (evt & 0x10) { // FD_CONNECT
+-        if (err == 0)
+-            RequestServerList();
      }
      if (evt & 0x20) { // FD_CLOSE
          DbgLogPublic("NET: socket cerrado por el servidor");
@@ -2865,7 +3164,7 @@ index a6b28ccde1475361d9ba9b55b2430927f952aee1..638f9fedfcab459582c26a783712f146
 -                m_ServerListRequested = false;
 -            }
 -        }
-+        if (SceneFlag != 1 && !m_ConnectServerMode) gWindow.RequestCloseApplication();
++        if (SceneFlag != 1) gWindow.RequestCloseApplication();
      }
  }
  
@@ -2906,30 +3205,120 @@ index a6b28ccde1475361d9ba9b55b2430927f952aee1..638f9fedfcab459582c26a783712f146
      DWORD tick = Platform::GetTimer().Ticks();
      memcpy(pkt + pos, &tick, 4);
      pos += 4;
-@@ -241,6 +173,7 @@ void CNetwork::SendLogin(const char* account, const char* password)
+@@ -241,61 +161,7 @@ void CNetwork::SendLogin(const char* account, const char* password)
      } else {
          gNetwork.SendLarge(pkt, totalLen);
      }
+-}
+-
+-// ─────────────────────────────────────────────────────────────────────────────
+-// ConnectServer
+-// ─────────────────────────────────────────────────────────────────────────────
+-
+-void CNetwork::BeginConnectServerSession()
+-{
+-    ResetSessionData();
+-    m_ConnectServerMode = true;
+-    m_ServerListRequested = false;
+-}
+-
+-void CNetwork::EndConnectServerSession()
+-{
+-    m_ConnectServerMode = false;
+-    m_ServerListRequested = false;
+-}
+-
+-// C1 04 F4 02 (PMSG_SERVER_LIST_RECV), plano. Sale una sola vez por sesión.
+-void CNetwork::RequestServerList()
+-{
+-    if (!m_ConnectServerMode || m_ServerListRequested || !Platform::GetSocket().IsConnected(SocketClientSocket)) return;
+-    // En la intro la conexión es para sincronizar el contenido: la lista la
+-    // pide el login (Game_SceneUpdate) cuando la va a mostrar.
+-    if (SceneFlag == 1) return;
+-    const BYTE req[4] = { 0xC1, 0x04, 0xF4, 0x02 };
+-    SendToConnectServer(req, 4);
+-    m_ServerListRequested = true;
+-}
+-
+-// Envío plano (sin MuEmu ni serial) al ConnectServer, que no usa la
+-// encriptación del GameServer: sus pedidos (C1 04 F4 02 / C1 06 F4 03) van
+-// crudos. Mismo patrón de cola por WSAEWOULDBLOCK que CServerSelWin en el
+-// binario.
+-void CNetwork::SendToConnectServer(const BYTE* data, int len)
+-{
+-    if (len <= 0) return;
+-    // Sólo metadatos del selector; nunca registrar credenciales ni paquetes de login.
+-    if (len >= 4) {
+-        char trace[96];
+-        Platform::TextFormat(trace, "NET: ConnectServer F4/%02X code=%u", data[3],
+-            len >= 6 ? (unsigned)(data[4] | (data[5] << 8)) : 0);
+-        DbgLogPublic(trace);
+-    }
+-    if (!Platform::GetSocket().IsOpen(SocketClientSocket)) {
+-        // El ConnectServer limita la sesión a cinco minutos. Reconectar sólo
+-        // al pedir una lista o elegir canal; no mantener conexiones de fondo.
+-        if (SceneFlag != 2 || !m_HasConnectServer || !m_ConnectServerMode) return;
+-        BeginConnectServerSession();
+-        extern bool CreateSocketNoExit(const char*, unsigned int);
+-        if (!CreateSocketNoExit(szServerIpAddress, (unsigned int)g_ServerPort)) return;
+-    }
+-    // Con el ConnectServer el canal va en claro; la cola es la misma.
+-    NetChannel::Send((const char*)data, len);
 +    return true;
  }
  
  // ─────────────────────────────────────────────────────────────────────────────
 diff --git a/client/src/net/Network.h b/client/src/net/Network.h
-index df957bb4fe3501545db6172248c11a2172fa5fe1..f873352c975de86009b02ec851b109cc9a70685b 100644
+index df957bb4fe3501545db6172248c11a2172fa5fe1..4fa1107c1446bac7c4dc98f27abcf91ed3579fdf 100644
 --- a/client/src/net/Network.h
 +++ b/client/src/net/Network.h
-@@ -40,9 +40,8 @@ public:
+@@ -40,12 +40,8 @@ public:
      // socket devuelve WSAEWOULDBLOCK. 0 = ok, -1 = error.
      int SendRaw(const char* buf, int len);
  
 -    // F1/01 PMSG_CONNECT_ACCOUNT_SEND con cuenta y contraseña (hasta 10
 -    // caracteres cada una).  Lo usan el login y la reconexión.
 -    void SendLogin(const char* account, const char* password);
+-
+-    // Envío plano al ConnectServer (no usa el cifrado de MuEmu).
+-    void SendToConnectServer(const BYTE* data, int len);
 +    // F1/01 guest token, version and guard ticket.
 +    bool SendGuestHello();
  
-     // Envío plano al ConnectServer (no usa el cifrado de MuEmu).
-     void SendToConnectServer(const BYTE* data, int len);
+     // Datos recibidos y ventanas de las extensiones; sin enviar paquetes al limpiar.
+     // IDA: CreateSocket (0x00423920): reinicio sólo al conectar con éxito.
+@@ -54,21 +50,6 @@ public:
+     void ResetCharacterData();
+     void ResetSessionData();
+ 
+-    // ── Estado de la conexión ───────────────────────────────────────────────
+-    // ServerConfig trae ConnectServer: el login arranca por ahí y el F4/03
+-    // redirige al GameServer.
+-    bool HasConnectServer() const { return m_HasConnectServer; }
+-    void SetConnectServer(bool enabled) { m_HasConnectServer = enabled; }
+-
+-    // El socket actual habla con el ConnectServer.
+-    bool IsConnectServerMode() const { return m_ConnectServerMode; }
+-    void BeginConnectServerSession();   // modo CS, lista todavía sin pedir
+-    void EndConnectServerSession();     // vuelta al GameServer
+-
+-    // C1 04 F4 02, una sola vez por sesión de CS.  Sale al conectar, salvo en la
+-    // intro: ahí lo pide el login, por la conexión que dejó la sincronización.
+-    void RequestServerList();
+-
+ private:
+     void SendFrameC1(const BYTE* pkt, int len);
+     void SendFrameC3(const BYTE* pkt, int len);
+@@ -77,9 +58,6 @@ private:
+     char m_SendSerial = 0; // IDA: DAT_05826CEB (0x05826CEB)
+     DWORD m_ReceiveSerial = 0; // IDA: g_byPacketSerialRecv (0x05826CEC)
+ 
+-    bool m_HasConnectServer = false;
+-    bool m_ConnectServerMode = false;
+-    bool m_ServerListRequested = false;
+ };
+ 
+ extern CNetwork gNetwork;
 diff --git a/client/src/net/Protocol/GameServerProtocol.h b/client/src/net/Protocol/GameServerProtocol.h
 index d99e63cf0115ec69314526f3335cb40475998fec..293c91f387b31936f2281baddcea06de4dc7baf4 100644
 --- a/client/src/net/Protocol/GameServerProtocol.h
@@ -3392,8 +3781,17 @@ index fcd91eacd5fd33e3a7d43d22a11dc5e20661baed..29238e314ba23d82bcadc4a2950d98fc
 +// 17: MuLite native guest session (F1:01), no character list.
 +// 18: C1:E6 guest cards + forge, E7 virtual supplies. Retire trade, guild and storage.
 +constexpr unsigned short MU_PROTOCOL_VERSION = 18;
+diff --git a/client/src/net/Protocol/Protocol_Check.cpp b/client/src/net/Protocol/Protocol_Check.cpp
+index e7a38ba9a66bec144661da172f5974392697ff25..b0166432745dc8721b8daa37f52ed5b7773eb770 100644
+--- a/client/src/net/Protocol/Protocol_Check.cpp
++++ b/client/src/net/Protocol/Protocol_Check.cpp
+@@ -3,4 +3,3 @@
+ #include "stdafx.h"
+ #include "net/Protocol/ProtocolBase.h"
+ #include "net/Protocol/GameServerProtocol.h"
+-#include "net/Protocol/ConnectServerProtocol.h"
 diff --git a/client/src/net/Recv/NetRecv.h b/client/src/net/Recv/NetRecv.h
-index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a0689062500538f 100644
+index dea125c0bf503c5b5f860cbb529274553be295f1..e133a7c773413c875959fcb0f0088315cf4c38cb 100644
 --- a/client/src/net/Recv/NetRecv.h
 +++ b/client/src/net/Recv/NetRecv.h
 @@ -50,12 +50,8 @@ extern "C" void __cdecl Recv_InventoryOpen (const BYTE* Msg);   // 0x55
@@ -3409,7 +3807,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  extern "C" BYTE OffsetMixItems[];
  extern "C" BYTE Inventory[];
  extern "C" BYTE ShopItems[];   // pool dedicado de la tienda (120 slots)
-@@ -66,27 +62,11 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base,
+@@ -66,41 +62,23 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base,
  extern "C" int __cdecl ConvertItemType(BYTE* Item);
  extern "C" void ChaosBoxCloseAck(void);
  
@@ -3437,8 +3835,10 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  
  // ── Helpers compartidos entre handlers ──────────────────────────────────────
  void NetLog(const char* fmt, ...);
-@@ -95,10 +75,11 @@ void ReceiveGGAuth97k(BYTE* packet, int size, bool encrypted);
- void Recv_JoinServer(const BYTE* Msg, int Size);
+ // Recv_Account.cpp
+ void ReceiveGGAuth97k(BYTE* packet, int size, bool encrypted);
+-void Recv_JoinServer(const BYTE* Msg, int Size);
++void Recv_GameHandshake(const BYTE* Msg, int Size);
  // CharSet expandido (protocolo 7): items >= 512 de los slots 0..8 (9 WORD).
  void ApplyCustomEquipment(BYTE* c, const BYTE* items);
 -void Recv_LoginResult(const BYTE* Msg);
@@ -3446,13 +3846,14 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  void Recv_LogOut(const BYTE* Msg);
 -void Recv_CustomServerList(const BYTE* Msg);
 -void Recv_ServerList(const BYTE* Msg);
+-void Recv_Redirect(const BYTE* Msg);
+-void Recv_BackToConnecting(void);
 +// Reject an unsupported authoritative destination before touching the hero.
 +bool AcceptHeroPosition(int map, int x, int y, bool sameWorldOnly = false);
-+void Recv_ServerList(const BYTE* Msg, int Size);
- void Recv_Redirect(const BYTE* Msg);
- void Recv_BackToConnecting(void);
  // Recv_Character.cpp
-@@ -108,12 +89,6 @@ extern bool s_HasPendingSkillKey;
+ void Recv_NewCharacterInfo(const BYTE* Msg, int Size);
+ extern BYTE s_PendingSkillKey[10];
+@@ -108,12 +86,6 @@ extern bool s_HasPendingSkillKey;
  void ApplySkillKeyMap(void);
  void Recv_NewCharacterCalc(const BYTE* Msg, int Size);
  extern unsigned short g_HeroKey;
@@ -3465,7 +3866,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted);
  void Recv_Revival(const BYTE* Msg, int Size);
  void Recv_LevelUp(const BYTE* Msg, int Size);
-@@ -132,31 +107,10 @@ BYTE* ItemMove_GetEquipSlotPtr(int slot);
+@@ -132,31 +104,10 @@ BYTE* ItemMove_GetEquipSlotPtr(int slot);
  bool ItemMove_IsInventoryEquipSlot(BYTE* pool, int slot);
  void ItemMove_RestoreSlot(BYTE* pool, int slot, const BYTE* item68);
  void ItemMove_ApplyServerSlot(BYTE* pool, int slot, const BYTE* itemWire12, const BYTE* item68);
@@ -3497,7 +3898,15 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  
  // ── Handlers por opcode ─────────────────────────────────────────────────────
  // Todos tienen la misma firma; Net_ProcessPacket los busca en una tabla por opcode.
-@@ -174,17 +128,13 @@ void NetRecv_2C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+@@ -164,7 +115,6 @@ using NetRecvHandler = void (*)(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bE
+ 
+ // Recv_Account.cpp
+ void NetRecv_F1(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+-void NetRecv_F4(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+ void NetRecv_0E(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+ void NetRecv_03(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+ void NetRecv_73(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+@@ -174,17 +124,13 @@ void NetRecv_2C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
@@ -3515,7 +3924,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  void NetRecv_25(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_21(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
-@@ -206,9 +156,6 @@ void NetRecv_31(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+@@ -206,9 +152,6 @@ void NetRecv_31(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_32(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_33(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_34(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
@@ -3525,7 +3934,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  void NetRecv_86(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_87(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_88(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
-@@ -218,15 +165,6 @@ void NetRecv_28(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+@@ -218,15 +161,6 @@ void NetRecv_28(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_29(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_2A(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_2F(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
@@ -3541,7 +3950,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  // Recv_Party.cpp
  void NetRecv_44(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_40(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
-@@ -234,24 +172,6 @@ void NetRecv_41(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+@@ -234,24 +168,6 @@ void NetRecv_41(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_42(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_43(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_71(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
@@ -3566,7 +3975,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  // Recv_Chat.cpp
  void NetRecv_01(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_02(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
-@@ -259,26 +179,8 @@ void NetRecv_0C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+@@ -259,26 +175,8 @@ void NetRecv_0C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_0D(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_00(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  // Recv_Event.cpp
@@ -3594,10 +4003,13 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..0684a4f3a2a6ca7c5013a55a1a068906
  void NetRecv_46(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_0F(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
 diff --git a/client/src/net/Recv/Recv_Account.cpp b/client/src/net/Recv/Recv_Account.cpp
-index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac19195348645ce9316b 100644
+index 4ce9f533de669949b7cdbe859369fb2b1203d86d..7f5ffb614fa59ce91a4ae0253314dde0c0ca6291 100644
 --- a/client/src/net/Recv/Recv_Account.cpp
 +++ b/client/src/net/Recv/Recv_Account.cpp
-@@ -3,12 +3,16 @@
+@@ -1,14 +1,18 @@
+-// Recv_Account.cpp — paquetes del server: cuenta y conexión: login, lista de servers, redirect, logout.
++// Recv_Account.cpp — paquetes del server: conexión de invitados.
+ //
  // Ver Net/Recv/NetRecv.h.
  
  #include "stdafx.h"
@@ -3616,7 +4028,15 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
  #include "ui/MoveList.h"
  #include "net/Ping.h"
  #include "ui/HealthBar.h"
-@@ -25,10 +29,8 @@
+@@ -17,18 +21,14 @@
+ #include "app/config/UserSettings.h"
+ #include "net/HWID.h"
+ #include "assets/data/ContentCatalog.h"
+-#include "net/ContentSync.h"
+-#include "net/LauncherPolicy.h"
+ #include "assets/text/ClientText.h"
+ #include "platform/IWindow.h"
+ #include "net/Protocol/ProtocolVersion.h"
  #ifdef MU_GUARD
  #include "guard/Guardian.h"
  #include "guard/GuardProtocol.h"
@@ -3627,17 +4047,16 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
  
  // IDA: FUN_00433A80 ReceiveGGAuth. Pertenece al flujo de protocolo/autenticación,
  // no a Party: un 0x73 sin cifrar solicita la respuesta cifrada F1/03/00/F1,
-@@ -47,31 +49,22 @@ void ReceiveGGAuth97k(BYTE* packet, int size, bool encrypted)
- // F1/00 — ReceiveJoinServer  (@ 0x00424010)
+@@ -44,34 +44,25 @@ void ReceiveGGAuth97k(BYTE* packet, int size, bool encrypted)
+ }
+ 
+ // ---------------------------------------------------------------------------
+-// F1/00 — ReceiveJoinServer  (@ 0x00424010)
++// F1/00 — Game handshake  (@ 0x00424010)
  // Server saluda tras conectar. Sub-byte Msg[4]: 1=OK, otro=fail.
  // ---------------------------------------------------------------------------
+-void Recv_JoinServer(const BYTE* Msg, int Size)
 +static void GuestError(const char* message)
-+{
-+    Platform::GetWindow().ShowError(message, "MuLite", true, true);
-+    gWindow.RequestCloseApplication();
-+}
-+
- void Recv_JoinServer(const BYTE* Msg, int Size)
  {
 -    gNetwork.ResetSessionData();
 -    // DESVIACION (Fase 5, C1): negociación de versión.  El server manda su
@@ -3662,6 +4081,12 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -        LoginSubState   = 2;          // login sub-state = CredentialInput
 -        PlayBuffer(27, 0, 0);
 -        NetLog("NET:    JoinServer OK: HeroKey=%d state→2/2", g_HeroKey);
++    Platform::GetWindow().ShowError(message, "MuLite", true, true);
++    gWindow.RequestCloseApplication();
++}
++
++void Recv_GameHandshake(const BYTE* Msg, int Size)
++{
 +        if (!NetChannel::IsSecure() || SceneFlag != 2 || Size < 14 || Msg[4] != 1 ||
 +            ((Msg[12] << 8) | Msg[13]) != MU_PROTOCOL_VERSION)
 +            return GuestError("Cannot join this MuLite server. Check the secure channel and game versions.");
@@ -3673,7 +4098,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
          // ── F1/05 HWID (desviación MuEmu) ──────────────────────────────────────────
          // El server MuEmu requiere F1/05 SetHwid antes del F1/01 — sin él,
          // CheckHardwareID en Blacklist.cpp considera el HWID vacío como
-@@ -84,250 +77,87 @@ void Recv_JoinServer(const BYTE* Msg, int Size)
+@@ -84,276 +75,71 @@ void Recv_JoinServer(const BYTE* Msg, int Size)
              Lang_Send(gUserSettings.GetLanguage());
          HWID_Send();
          gContentCatalog.SendCacheList();   // DESVIACION (Fase 5): caché del catálogo
@@ -3683,17 +4108,14 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -        SetErrorMessage(MESSAGE_SERVER_LOST);        // "Connecting error"
 -    }
 -    // Version sanity: bytes 7..11 deben ser Version[i]-i-1. No bloqueante.
-+        if (!gNetwork.SendGuestHello())
-+            GuestError("Cannot read or create the private guest file. Check your User directory.");
- }
- 
+-}
+-
 -// ---------------------------------------------------------------------------
 -// F1/01 — Login result  (inline en ProtocolCore, cases 0..0x11/0xC0..0xD2)
 -// Sub-byte Msg[4] → mapea a CurrentProtocolState = 20..38.
 -// ---------------------------------------------------------------------------
 -void Recv_LoginResult(const BYTE* Msg)
-+void Recv_LoginResult(const BYTE* Msg, int Size)
- {
+-{
 -    // DESVIACION (DLL Reconnect.cpp): durante la reconexión no se vuelve al login.
 -    if (gReconnect.OnLoginResult(Msg[4])) return;
 -    // MU-Guard (protocolo 14): el GameServer exige el guardián y este login no
@@ -3732,12 +4154,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -    // state=nuestro DAT_05826cb0.
 -    NetLog("NET:  → F1/01 LOGIN-RESULT code=0x%02X -> state=%u (t=%lu)",
 -           Msg[4], state, (unsigned long)Platform::GetTimer().Ticks());
-+    if (Size >= 5 && Msg[4] == 0xE0)
-+        return GuestError(gClientText.Get(ClientTextId::GuardRequired));
-+    if (SceneFlag != 2 || CurrentProtocolState != 2 || !CharacterAttribute ||
-+        !CharacterMachine || !GuestKey::ValidWelcome(Msg, Size))
-+        return GuestError("Guest connection refused. Check the version or close other sessions.");
- 
+-
 -    // DESVIACIÓN: auto-reintento del PRIMER login fallido con code 0x02.  Contra
 -    // MuEmu el 1er F1/01 se rechaza (0x02 = pass incorrecta) con datos IDÉNTICOS al
 -    // 2do intento que SÍ entra (0x01) — quirk del primer paquete C3, no es la
@@ -3755,29 +4172,9 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -        } else {
 -            s_loginAutoRetried = 0;   // reset en éxito o en 2do fallo
 -        }
-+    char id[11]{};
-+    std::memcpy(id, Msg + 5, 10);
-+    ClearInventory();
-+    gServerCharacterStats.Reset();
-+    if (HashTable_GetIndex(&MAIN_HASH_CLASS, CharacterMachine) == 0xffffffff) {
-+        void* node = AntiTamper_HashNode();
-+        *((BYTE*)node + 0x584) = 1;
-+        HashTable_Insert(&MAIN_HASH_CLASS, node, CharacterMachine);
-     }
-+    EntityName::SetSelected(id);
-+    auto* attr = (BYTE*)CharacterAttribute;
-+    std::memcpy(attr, id, 11);
-+    attr[11] = Msg[15];
-+    attr[12] = 0;
-+    std::memcpy(attr + 14, Msg + 16, 2);
-+    SelectedHero = 0;
-+    InitLoading = InitMainScene = 0;
-+    LogIn = 1;
-+    InputEnable = 0;
-+    ClearInput(1);
-+    SceneFlag = 3;
- }
- 
+-    }
+-}
+-
 -// ---------------------------------------------------------------------------
 -// F1/02 — ReceiveLogOut  (@ 0x004247D0)
 -// Respuesta del server al packet C1/05/F1/02/<sub> que envía UI_InGameMenu
@@ -3792,8 +4189,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -// pero para nuestro flujo MuEmu-encrypted basta con la transición de estado.
 -// ---------------------------------------------------------------------------
 -void Recv_LogOut(const BYTE* Msg)
-+void Recv_LogOut(const BYTE*)
- {
+-{
 -    BYTE sub = Msg[4];
 -    if (sub == 1) gNetwork.ResetCharacterData();
 -    else gNetwork.ResetSessionData();
@@ -3874,8 +4270,8 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -        InitGame();
 -        return;
 -    }
-+    gNetwork.ResetSessionData();
-+    gWindow.RequestCloseApplication();
++        if (!gNetwork.SendGuestHello())
++            GuestError("Cannot read or create the private guest file. Check your User directory.");
  }
  
 -// ---------------------------------------------------------------------------
@@ -3887,7 +4283,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -//   → entry stride 34 bytes.
 -// ---------------------------------------------------------------------------
 -void Recv_CustomServerList(const BYTE* Msg)
-+bool AcceptHeroPosition(int map, int x, int y, bool sameWorldOnly)
++void Recv_LoginResult(const BYTE* Msg, int Size)
  {
 -    int count = (Msg[5] << 8) | Msg[6];   // SET_NUMBERHB/LB → HB en [5], LB en [6]
 -    const BYTE* p = Msg + 7;
@@ -3898,30 +4294,37 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -        if (group >= 0 && group < 24)
 -            NetText::FromServer(DAT_07d52c34 + 300 * group, 32, name, 32);  // deja hueco null-term
 -        p += 34;
--    }
--    NetLog("NET:  → F4/04 CustomServerList count=%d (names populated)", count);
-+    if (LiteMaps::AllowsArrival(map, x, y, gMapManager.GetCurrentMap(), sameWorldOnly)) return true;
++    if (Size >= 5 && Msg[4] == 0xE0)
++        return GuestError(gClientText.Get(ClientTextId::GuardRequired));
++    if (SceneFlag != 2 || CurrentProtocolState != 2 || !CharacterAttribute ||
++        !CharacterMachine || !GuestKey::ValidWelcome(Msg, Size))
++        return GuestError("Guest connection refused. Check the version or close other sessions.");
 +
-+    // Local coordinate substitution would leave the server on a different map.
-+    // Use the same cleanup as returning to server selection. Drop any queued
-+    // viewport and inventory packets belonging to the rejected character.
-+    NetLog("MuLite: unsupported destination map=%d x=%d y=%d", map, x, y);
-+    gAutoWalk.Cancel();
-+    LoadingWorld = 0;
-+    Teleport = 0;
-+    DAT_07e11dc4 = 0;
-+    ErrorMessage = NextErrorMessage = MESSAGE_NONE;
-+    Recv_LogOut(nullptr);
-+    while (CWsctlc_GetReadMsg(reinterpret_cast<uintptr_t>(SocketClient))) {}
-+    char message[256];
-+    Platform::TextFormatSecure(message,
-+        "Cannot enter map %d (%d, %d). MuLite supports Lost Tower 1 only. "
-+        "Please move this character to map 4 (205, 75) on the server.", map, x, y);
-+    Platform::GetWindow().ShowError(message, "MuLite", true, false);
-+    return false;
++    char id[11]{};
++    std::memcpy(id, Msg + 5, 10);
++    ClearInventory();
++    gServerCharacterStats.Reset();
++    if (HashTable_GetIndex(&MAIN_HASH_CLASS, CharacterMachine) == 0xffffffff) {
++        void* node = AntiTamper_HashNode();
++        *((BYTE*)node + 0x584) = 1;
++        HashTable_Insert(&MAIN_HASH_CLASS, node, CharacterMachine);
+     }
+-    NetLog("NET:  → F4/04 CustomServerList count=%d (names populated)", count);
++    EntityName::SetSelected(id);
++    auto* attr = (BYTE*)CharacterAttribute;
++    std::memcpy(attr, id, 11);
++    attr[11] = Msg[15];
++    attr[12] = 0;
++    std::memcpy(attr + 14, Msg + 16, 2);
++    SelectedHero = 0;
++    InitLoading = InitMainScene = 0;
++    LogIn = 1;
++    InputEnable = 0;
++    ClearInput(1);
++    SceneFlag = 3;
  }
  
- // ---------------------------------------------------------------------------
+-// ---------------------------------------------------------------------------
 -// F4/02 — ReceiveServerList  (@ 0x00423E10)  — port FIEL desde IDA.
 -// Lista de game servers publicada por el ConnectServer. Cada entrada trae
 -// {WORD ServerCode; BYTE UserTotal; pad} (stride 4). UserTotal (0..100) es el
@@ -3932,8 +4335,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -// Slot destino = 23 - (ServerCode/20)  (o 24 para el grupo evento 12).
 -// ---------------------------------------------------------------------------
 -void Recv_ServerList(const BYTE* Msg)
-+// A stable server code keeps repeat visits on the same in-memory cache.
-+void Recv_ServerList(const BYTE* Msg, int Size)
++void Recv_LogOut(const BYTE*)
  {
 -    unsigned char count = Msg[5];
 -    ServerListCount = count;
@@ -3967,43 +4369,76 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
 -        srv.Server[chan].Index   = serverCode;      // channel_id
 -        srv.Server[chan].Percent = load;            // UserTotal
 -        srv.Number = chan + 1;
-+    if (!gNetwork.IsConnectServerMode() || Size < 6 || Size != 6 + 4 * Msg[5])
-+        return GuestError("Invalid server list.");
-+    int best = 65536;
-+    for (int n = 0; n < Msg[5]; ++n) {
-+        const BYTE* entry = Msg + 6 + n * 4;
-+        const int code = entry[0] | (entry[1] << 8);
-+        if (entry[2] < 100 && code < best) best = code;
-     }
+-    }
 -    NetLog("NET:  → F4/02 ServerList parsed count=%d (loads applied)", count);
-+    if (best > 65535) return GuestError("No game server is available.");
-+    const BYTE request[6] = {0xC1, 6, 0xF4, 3, (BYTE)best, (BYTE)(best >> 8)};
-+    gNetwork.SendToConnectServer(request, sizeof(request));
++    gNetwork.ResetSessionData();
++    gWindow.RequestCloseApplication();
  }
  
 -// ---------------------------------------------------------------------------
 -// F4/03 — Server redirect: cerrar socket, reconnect a (IpAddr, port)
 -// ---------------------------------------------------------------------------
- void Recv_Redirect(const BYTE* Msg)
+-void Recv_Redirect(const BYTE* Msg)
++bool AcceptHeroPosition(int map, int x, int y, bool sameWorldOnly)
  {
-     char IpAddr[16] = {0};
-@@ -351,7 +181,6 @@ void Recv_Redirect(const BYTE* Msg)
- void Recv_BackToConnecting(void)
- {
-     CurrentProtocolState = 1;
--    LoginSubState = 1;
+-    char IpAddr[16] = {0};
+-    // Msg+4..Msg+19 = IP string (16 bytes), Msg+20..21 = port
+-    for (int i = 0; i < 15 && Msg[4 + i]; ++i) IpAddr[i] = (char)Msg[4 + i];
+-    unsigned short port = (unsigned short)(Msg[20] | (Msg[21] << 8));
+-
+-    NetLog("NET:    Redirect → Disconnect + Connect(%s:%d)", IpAddr, port);
+-    // Salimos del modo ConnectServer: el socket nuevo habla con el GameServer,
+-    // que responderá con JoinServer (F1/00) y arranca el login normal.
+-    // Reactivamos la capa MuEmu (byte-XOR) que el GameServer sí usa.
+-    gNetwork.EndConnectServerSession();
+-    CWsctlc_Close(reinterpret_cast<uintptr_t>(SocketClient));   // Net_Disconnect
+-    CreateSocket(IpAddr, port);                   // Net_Connect
+-    g_bGameServerConnected = 1;                              // g_bGameServerConnected
++    if (LiteMaps::AllowsArrival(map, x, y, gMapManager.GetCurrentMap(), sameWorldOnly)) return true;
++
++    // Local coordinate substitution would leave the server on a different map.
++    // Use the same cleanup as returning to server selection. Drop any queued
++    // viewport and inventory packets belonging to the rejected character.
++    NetLog("MuLite: unsupported destination map=%d x=%d y=%d", map, x, y);
++    gAutoWalk.Cancel();
++    LoadingWorld = 0;
++    Teleport = 0;
++    DAT_07e11dc4 = 0;
++    ErrorMessage = NextErrorMessage = MESSAGE_NONE;
++    Recv_LogOut(nullptr);
++    while (CWsctlc_GetReadMsg(reinterpret_cast<uintptr_t>(SocketClient))) {}
++    char message[256];
++    Platform::TextFormatSecure(message,
++        "Cannot enter map %d (%d, %d). MuLite supports Lost Tower 1 only. "
++        "Please move this character to map 4 (205, 75) on the server.", map, x, y);
++    Platform::GetWindow().ShowError(message, "MuLite", true, false);
++    return false;
  }
  
+ // ---------------------------------------------------------------------------
+-// F4/05 — Vuelta a estado Connecting
+-// ---------------------------------------------------------------------------
+-void Recv_BackToConnecting(void)
+-{
+-    CurrentProtocolState = 1;
+-    LoginSubState = 1;
+-}
+-
  #ifdef MU_GUARD
-@@ -386,6 +215,7 @@ static void Recv_GuardStatus(const BYTE* Msg, int Size)
+ // F1:07: estado de mu-guard que manda el GameServer cada 5 s (diseño 4c).  No
+ // cambia nada de lo que vigila el guardián: sólo se registra, y si la sesión
+@@ -386,24 +172,21 @@ static void Recv_GuardStatus(const BYTE* Msg, int Size)
  // 0xF1
  void NetRecv_F1(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  {
 +    if (Size < 5 || (sub == 0 && Size < 14)) return GuestError("Invalid guest packet.");
      switch (sub) {
          case 0x00:
-             NetLog("NET:  → F1/00 JoinServer result=%d hero=%d",
-@@ -394,16 +224,12 @@ void NetRecv_F1(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+-            NetLog("NET:  → F1/00 JoinServer result=%d hero=%d",
++            NetLog("NET:  → F1/00 GameServer result=%d hero=%d",
+                    Msg[4], Msg[5] | (Msg[6] << 8));
+-            Recv_JoinServer(Msg, Size);
++            Recv_GameHandshake(Msg, Size);
              break;
          case 0x01:
              NetLog("NET:  → F1/01 LoginResult code=%02X", Msg[4]);
@@ -4021,25 +4456,52 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..856ec68b28a34a662521ac1919534864
  #ifdef MU_GUARD
          case GuardProto::GameStatusSub:
              Recv_GuardStatus(Msg, Size);
-@@ -420,16 +246,10 @@ void NetRecv_F4(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
- {
-     switch (sub) {
-         case 0x02:
+@@ -415,45 +198,6 @@ void NetRecv_F1(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+     }
+ }
+ 
+-// 0xF4
+-void NetRecv_F4(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+-{
+-    switch (sub) {
+-        case 0x02:
 -            NetLog("NET:  → F4/02 ServerList count=%d", Msg[5]);
 -            Recv_ServerList(Msg);
 -            break;
 -        case 0x04:
 -            NetLog("NET:  → F4/04 CustomServerList");
 -            Recv_CustomServerList(Msg);
-+            Recv_ServerList(Msg, Size);
-             break;
-         case 0x03:
+-            break;
+-        case 0x03:
 -            NetLog("NET:  → F4/03 Redirect ip=%.15s port=%d",
 -                   (const char*)(Msg + 4), Msg[20] | (Msg[21] << 8));
-+            if (Size < 22 || !gNetwork.IsConnectServerMode()) return GuestError("Invalid game server.");
-             Recv_Redirect(Msg);
-             break;
-         case 0x05:
+-            Recv_Redirect(Msg);
+-            break;
+-        case 0x05:
+-            NetLog("NET:  → F4/05 BackToConnecting");
+-            Recv_BackToConnecting();
+-            break;
+-        case 0x11:   // manifiesto del contenido (sincronización de la intro)
+-            ContentSync::OnManifest(Msg, Size);
+-            break;
+-        case 0x13:   // pedazo de un archivo del contenido
+-            ContentSync::OnFile(Msg, Size);
+-            break;
+-        case 0x17:   // lo que pide el server (abrir sólo desde el launcher)
+-            LauncherPolicy::OnPolicy(Msg, Size);
+-            break;
+-        case 0x19:   // clave del pack del operador
+-            ContentSync::OnContentKey(Msg, Size);
+-            break;
+-        default:
+-            NetLog("NET:  → F4/%02X unhandled", sub);
+-            break;
+-    }
+-}
+-
+ // 0x0E
+ void NetRecv_0E(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+ {
 diff --git a/client/src/net/Recv/Recv_Character.cpp b/client/src/net/Recv/Recv_Character.cpp
 index 0ac0b863c505f93a2f863316ec24d10ba454aac4..094178c4340828dc483bc18152024353b92acfd8 100644
 --- a/client/src/net/Recv/Recv_Character.cpp
@@ -7831,7 +8293,7 @@ index a14a41059f8860f6dd1720f5b556328ad40ae665..58172f642ad269edf6cb90010f4c2213
          if (sType == 0x17 || sType == 0x13 || sType == 0x14 || sType == 3 || sType == 4) {
              sType = AsObject(param_1)->Type;
 diff --git a/client/src/render/Entity_DrawSetup.cpp b/client/src/render/Entity_DrawSetup.cpp
-index 00a5d493c328b46a988d32cdd101d8e1446cd19e..18381e76e3d5db3a866681c8fdecf64182bcddab 100644
+index 00a5d493c328b46a988d32cdd101d8e1446cd19e..f650b56ca6323714b928aa48061f337b6fce8a2f 100644
 --- a/client/src/render/Entity_DrawSetup.cpp
 +++ b/client/src/render/Entity_DrawSetup.cpp
 @@ -36,6 +36,7 @@
@@ -7842,7 +8304,16 @@ index 00a5d493c328b46a988d32cdd101d8e1446cd19e..18381e76e3d5db3a866681c8fdecf641
  
  void __cdecl RenderPartObjectEffect(intptr_t param_1, int param_2, float *param_3,
                             float param_4, uint param_5, byte param_6,
-@@ -138,7 +139,7 @@ void __cdecl RenderPartObjectEffect(intptr_t param_1, int param_2, float *param_
+@@ -68,8 +69,6 @@ void __cdecl RenderPartObjectEffect(intptr_t param_1, int param_2, float *param_
+             ItemLevelFx = 9;
+             break;
+         case 870:
+-        case 873:
+-        case 874:
+         case 947:
+         case 948:
+         case 956:
+@@ -138,7 +137,7 @@ void __cdecl RenderPartObjectEffect(intptr_t param_1, int param_2, float *param_
              ItemLevelFx = 0;
          }
      }
@@ -11700,7 +12171,7 @@ index a94071f9d79add38378ce82df68b00b3ae729dfd..ea402b355d1a04ec88f22b554f98ca7c
      if ((param_1==0x215)||(param_1==0x21d)||(param_1==0x19e)||(param_1==0x235)) { iVar4=2; }
      else if (param_1==0x1a2) { iVar4=0; }
 diff --git a/client/src/render/Render_LegacyLinker.cpp b/client/src/render/Render_LegacyLinker.cpp
-index f73cc84f51031648df4040d2e7f538a45b7074c1..39a52258e6fc81b7ab397374e33162187bbe8c7e 100644
+index f73cc84f51031648df4040d2e7f538a45b7074c1..4e7619086f039507868251a7f8ccfc14ccb4c228 100644
 --- a/client/src/render/Render_LegacyLinker.cpp
 +++ b/client/src/render/Render_LegacyLinker.cpp
 @@ -10,7 +10,6 @@
@@ -11711,7 +12182,73 @@ index f73cc84f51031648df4040d2e7f538a45b7074c1..39a52258e6fc81b7ab397374e3316218
  extern void __cdecl operator_delete(void* ptr);
  extern void ClearActionObject(void);
  #define ITEM_SPECIAL_SKILL_OPTION 0
-@@ -434,7 +433,6 @@ LABEL_9:
+@@ -143,13 +142,7 @@ int ItemMaterials_ResolvePreviewModel(int itemType, int Level, int *adjustedLeve
+             if ((Level >> 3) == 1) modelId = 958;
+             break;
+         }
+-        case 435: {
+-            int lvl3 = Level >> 3;
+-            if (lvl3 == 0)      { modelId = MODEL_STAFF + 10; levelArg = -1; }
+-            else if (lvl3 == 1) { modelId = MODEL_SWORD + 19; levelArg = -1; }
+-            else if (lvl3 == 2) { modelId = MODEL_BOW + 18;   levelArg = -1; }
+-            break;
+-        }
++
+         }
+ 
+     if (adjustedLevel) *adjustedLevel=levelArg;
+@@ -254,22 +247,9 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
+             }
+             case 431:
+                 ofsXmul = 0.60f; ofsYmul = 1.00f; resolved = true; break;
+-            case 432:
+-            case 433:
+-                ofsXmul = 0.50f; ofsYmul = 0.90f; resolved = true; break;
+-            case 434:
+-                ofsXmul = 0.50f; ofsYmul = 0.75f; resolved = true; break;
+         }
+     }
+ 
+-    if (!resolved && Type == 435) {
+-        int lvl3 = Level >> 3;
+-        if (lvl3 == 0)      { ofsXmul = 0.50f; ofsYmul = 0.50f; }
+-        else if (lvl3 == 1) { ofsXmul = 0.70f; ofsYmul = 0.80f; }
+-        else if (lvl3 == 2) { ofsXmul = 0.70f; ofsYmul = 0.70f; }
+-        resolved = true;
+-    }
+-
+     if (!resolved && Type >= 416 && Type < 448) {
+         ofsXmul = 0.50f; ofsYmul = 0.70f; resolved = true;
+     }
+@@ -293,11 +273,6 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
+                 resolved = true;
+                 break;
+             }
+-            case 465:
+-            case 466:
+-            case 467:
+-                // IDA: goto LABEL_62
+-                ofsXmul = 0.50f; ofsYmul = 0.50f; resolved = true; break;
+             case 469: {
+                 // IDA: if (!(Level>>3)) LABEL_62 (0.5/0.5)
+                 //      else if ((Level>>3) == 1) { sx += W*0.4; LABEL_73: sy += H*0.8 }
+@@ -309,14 +284,7 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
+                 resolved = true;
+                 break;
+             }
+-            // IDA: `if (Type >= 470) { if (Type < 473) LABEL_90; if (Type < 475) LABEL_79; }`
+-            case 470:
+-            case 471:
+-            case 472:                      // faltaba 472 (el rango es [470,473))
+-                ofsXmul = 0.50f; ofsYmul = 0.95f; resolved = true; break;
+-            case 473:
+-            case 474:
+-                ofsXmul = 0.50f; ofsYmul = 0.90f; resolved = true; break;
++            case 470: ofsXmul = 0.50f; ofsYmul = 0.95f; resolved = true; break;
+             // IDA no tiene casos 475/476/477/478/479: caen al final de la cadena y, por
+             // estar dentro de [448,480), terminan en `goto LABEL_90` = 0.50/0.95 (el
+             // mismo fallback de más abajo).
+@@ -434,7 +402,6 @@ LABEL_9:
      {
        *(DWORD *)(a1 + 28) = 1108082688;
        *(DWORD *)(a1 + 88) = -1;
@@ -11719,423 +12256,3 @@ index f73cc84f51031648df4040d2e7f538a45b7074c1..39a52258e6fc81b7ab397374e3316218
        v1 = DAT_0055a7b8;
      }
      if ( v1 >= 0 )
-diff --git a/client/src/render/Render_PlayerEquipment.cpp b/client/src/render/Render_PlayerEquipment.cpp
-index 400e8e684b9503b7b3571d4527252df7cd38078b..3f56678f5687239d307ba86ed00edf0732968d1f 100644
---- a/client/src/render/Render_PlayerEquipment.cpp
-+++ b/client/src/render/Render_PlayerEquipment.cpp
-@@ -40,12 +40,11 @@
- // obfuscation, no afectan render.
- 
- #include "stdafx.h"
--#include "assets/model/Model_CustomAnim.h"
-+#include "game/item/ArenaSupplies.h"
- #include "render/EquipmentVisuals.h"
- #include "platform/Text.h"
- #include "platform/ITimer.h"
- #include "assets/data/ContentCatalog.h"
--#include "game/item/Skins.h"
- #include "game/core/MapManager.h"
- #include "globals.h"
- #include "functions.h"
-@@ -233,31 +232,7 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
-     short Type = *(short*)v121;
- 
-     switch (Type) {
--        case 0x194: case 0x195: case 0x19D:
--            WorldPosition[0] = 0.0f;
--            WorldPosition[1] = -110.0f;
--            WorldPosition[2] = 5.0f;
--            TransformPos(model, boneMat, WorldPosition, v242);
--            Equipment_AddSprite(1150, v242, 1.4f, Light, o, 0.0f, 0);
--            break;
--
--        case 0x197: case 0x19A:
--            WorldPosition[0] = 0.0f;
--            WorldPosition[1] = -110.0f;
--            WorldPosition[2] = 0.0f;
--            TransformPos(model, boneMat, WorldPosition, v242);
--            Equipment_AddSprite(1150, v242, 1.4f, Light, o, 0.0f, 0);
--            break;
--
--        case 0x198: case 0x199:
--            WorldPosition[0] = 0.0f;
--            WorldPosition[1] = -110.0f;
--            WorldPosition[2] = -5.0f;
--            TransformPos(model, boneMat, WorldPosition, v242);
--            Equipment_AddSprite(1150, v242, 1.4f, Light, o, 0.0f, 0);
--            break;
--
--        case 0x19B: case 0x19E:
-+        case 0x19E:
-             WorldPosition[0] = 0.0f;
-             WorldPosition[1] = -150.0f;
-             WorldPosition[2] = 0.0f;
-@@ -392,14 +367,6 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
-             break;
-         }
- 
--        case 0x234: { // Special weapon — single big sprite at mid-back
--            WorldPosition[0] = 0.0f; WorldPosition[1] = -90.0f; WorldPosition[2] = 0.0f;
--            float L2[3] = { Targetj * 0.40000001f, Targetj * 0.80000001f, Targetj * 0.60000002f };
--            TransformPos(model, boneMat, WorldPosition, v242);
--            Equipment_AddSprite(1231, v242, 2.0f, L2, o, 0.0f, 0);
--            break;
--        }
--
-         case 0x235: { // Halo + sparks
-             float L2[3] = { Targetj * 0.40000001f, Targetj * 0.60000002f, Targetj };
-             WorldPosition[0] = 0.0f; WorldPosition[1] = -145.0f; WorldPosition[2] = 0.0f;
-@@ -568,7 +535,7 @@ static bool IsBackItem(int iType)
- 
- // Mano cuyo item se esta colgando (0 = Weapon[0], 1 = Weapon[1]).  La lee la
- // tabla de poses de RenderLinkObject; equivale al `SecondWeaponFixVal` del DLL.
--extern "C" int g_BackItemHand = 0;
-+extern "C" { int g_BackItemHand = 0; }
- 
- extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
- {
-@@ -595,10 +562,6 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
-         Bind = 1;
-     else if (anim >= 93 && anim <= 124)             // PLAYER_GREETING1..SALUTE1
-         Bind = 1;
--    // DESVIACION: los gestos de 5.2 (68..73) y los emotes propios tambien guardan el
--    // arma en la espalda fuera de zona segura, igual que los saludos.
--    else if ((anim >= 68 && anim <= 73) || CustomAnim_EmoteOfAction(anim) >= 0)
--        Bind = 1;
-     else if (gMapManager.IsSwimmable(iWorld) && (anim == 21 || anim == 29))   // IDA: World == 7
-         Bind = 1;
- 
-@@ -632,10 +595,16 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
-     bool bBack = false;
- 
-     for (int i = 0; i < 2; ++i) {
--        const intptr_t partBase = c + (intptr_t)sizeof(PART_t) * i;
--        int iType    = AsCharacter(partBase)->Weapon[0].Type;
--        int iLevel   = AsCharacter(partBase)->Weapon[0].Level;
--        int iOption1 = AsCharacter(partBase)->Weapon[0].Option1;
-+        // Derive the quiver from the other hand every frame, including for
-+        // remote players. Never install a synthetic item into the character.
-+        const auto& hand = AsCharacter(c)->Weapon[i];
-+        const auto& other = AsCharacter(c)->Weapon[i ^ 1];
-+        const int ammo = hand.Type < 0 ? ArenaSupplies::Ammo(i ^ 1, other.Type - ITEM_MODEL_BASE) : -1;
-+        const auto& source = ammo >= 0 ? other : hand;
-+        int iType = ammo >= 0 ? ITEM_MODEL_BASE + ammo : hand.Type;
-+        int iLevel = source.Level;
-+        int iOption1 = source.Option1;
-+        const ArenaSupplies::WeaponTint tint(ammo >= 0 ? source.Type : -1);
- 
-         if (iType < 0)
-             continue;
-@@ -695,7 +664,7 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
-         g_BackItemHand = i;      // lo lee la tabla de poses de RenderLinkObject
-         // El PART del ala hace de scratch: lleva el color del arma mientras tanto.
-         const BYTE wingGlow = AsCharacter(c)->Wing.Glow;
--        AsCharacter(c)->Wing.Glow = AsCharacter(partBase)->Weapon[0].Glow;
-+        AsCharacter(c)->Wing.Glow = source.Glow;
-         RenderLinkObject(0.0f, 0.0f, 15.0f, c, FieldAddress(c, &AsCharacter(c)->Wing.Type),
-                      iType, (char)iLevel, (unsigned int)iOption1,
-                      Link, '\x01', 0);
-@@ -778,12 +747,11 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
-         }
- 
-         // ── Bone+anim setup ─────────────────────────────────────────────────
--        bool went_to_render = false;
-         if (v118 == 46 || v118 == 47 || v118 == 48 || v118 == 49) {
-             // Greeting/wave anims: bone 0, action[46].PlaySpeed
-             *(unsigned char*)(v121 + 5) = 0;
-             *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + ModelActionByte(740));
--        } else if (v120 != 466) {
-+        } else {
-             if (v120 == 469) {
-                 // Special weapon 469: bone 0, 2x action[1].PlaySpeed
-                 *(unsigned char*)(v121 + 5) = 0;
-@@ -804,35 +772,6 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
-                 *(unsigned char*)(v121 + 5) = 0;
-                 *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + 20);
-             }
--            went_to_render = true;
--        }
--        if (!went_to_render) {
--            // v120 == 466 path
--            if (v118 >= 0x23u && v118 <= 0x24u) {
--                // Specific anim with weapon 466: bone 2, action[35].PlaySpeed
--                *(unsigned char*)(v121 + 5) = 2;
--                *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + ModelActionByte(564));
--            } else {
--                // Default for 466: bone 1, action[1].PlaySpeed
--                *(unsigned char*)(v121 + 5) = 1;
--                *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + 20);
--            }
--        }
--
--
--        // ── DIAG: log weapon render attempt for char-select ─────────────────
--        if (SceneFlag == 4) {
--            int csSlot = (int)(((uintptr_t)c - (uintptr_t)CharactersClient) / CHARACTER_STRIDE);
--            if (csSlot >= 0 && csSlot < 5) {
--                static DWORD s_lastWP[5][2] = {{0,0},{0,0},{0,0},{0,0},{0,0}};
--                DWORD now = Platform::GetTimer().Ticks();
--                if (now - s_lastWP[csSlot][v234] > 1000) {
--                    s_lastWP[csSlot][v234] = now;
--                    BYTE linkBone = *(unsigned char*)(v121 + 4);
--                    BYTE curAct   = *(unsigned char*)(v121 + 5);
--                    float ps      = *(float*)(v121 + 16);
--                }
--            }
-         }
- 
-         // ── Main weapon render ──────────────────────────────────────────────
-@@ -872,9 +811,7 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
- 
-         // ── Weapon-specific FX (sólo en world bajo 6 y level != 4) ──────────
-         unsigned char v126 = AsCharacter(c)->PK;
--        // Con arma de skin los efectos son los de su skin.toml, no los del arma real.
--        if ((SceneFlag == 4 || (v126 < 6 && *(short *)&AsCharacter(c)->Level != 4)) &&
--            !Skins::WeaponSkinned((const void*)c, v120)) {
-+        if (v126 < 6 && *(short *)&AsCharacter(c)->Level != 4) {
-             RenderWeaponFX(c, o, v121, Targetj, Light);
-         }
-         }
-diff --git a/client/src/render/Render_WorldHelpers.cpp b/client/src/render/Render_WorldHelpers.cpp
-index 17f616ba617a06033c58c2f5631f43572020bc91..9ffee42047e59938472c9498b5551f5dd2e92a67 100644
---- a/client/src/render/Render_WorldHelpers.cpp
-+++ b/client/src/render/Render_WorldHelpers.cpp
-@@ -495,7 +495,7 @@ void __cdecl ItemDrop_Render(void)
- // NPC interaction packet helpers
- // =============================================
- // Wire formats per server source Mu-linux-97K/Source/MuServer/GameServer/
--// {NpcTalk.h, ItemManager.h, Warehouse.h}.
-+// {NpcTalk.h, ItemManager.h}.
- // Cada uno sale como C1 por CNetwork (chain-XOR + MuEmu).
- 
- namespace {
-@@ -525,14 +525,6 @@ extern "C" void Net_SendItemSell(BYTE invSlot) {
-     SendNpcPacket(pkt, 4);
- }
- 
--// 0x34 PMSG_ITEM_REPAIR_RECV — repair item
--// Wire: [C1][05][34][slot][type]
--//   type: 0=npc-repair, 1=self-repair
--extern "C" void Net_SendItemRepair(BYTE invSlot, BYTE repairType) {
--    BYTE pkt[6] = { 0xC1, 0x05, 0x34, invSlot, repairType, 0 };
--    SendNpcPacket(pkt, 5);
--}
--
- // 0x23 PMSG_ITEM_DROP_RECV — drop item to ground
- // Wire: [C1][06][23][x][y][slot]
- extern "C" void Net_SendItemDrop(BYTE gridX, BYTE gridY, BYTE invSlot) {
-@@ -546,37 +538,6 @@ extern "C" void Net_SendItemUse(BYTE srcSlot, BYTE tgtSlot) {
-     BYTE pkt[6] = { 0xC1, 0x05, 0x26, srcSlot, tgtSlot, 0 };
-     SendNpcPacket(pkt, 5);
- }
--
--// 0x81 PMSG_WAREHOUSE_MONEY_RECV — deposit/withdraw money
--// Wire: [C1][08][81][type][moneyL][moneyM1][moneyM2][moneyH]
--//   type: 0=deposit, 1=withdraw
--extern "C" void Net_SendWarehouseMoney(BYTE type, DWORD money) {
--    BYTE pkt[10];
--    pkt[0] = 0xC1; pkt[1] = 0x08; pkt[2] = 0x81;
--    pkt[3] = type;
--    pkt[4] = (BYTE)(money & 0xFF);
--    pkt[5] = (BYTE)((money >> 8) & 0xFF);
--    pkt[6] = (BYTE)((money >> 16) & 0xFF);
--    pkt[7] = (BYTE)((money >> 24) & 0xFF);
--    SendNpcPacket(pkt, 8);
--}
--
--// 0x83 PMSG_WAREHOUSE_PASSWORD_RECV — set/change/verify password
--// Wire: [C1][0F][83][type][passLow][passHigh][personalCode 10B]
--//   type: 0=verify, 1=set, 2=change-old, 3=change-new
--extern "C" void Net_SendWarehousePassword(BYTE type, WORD password,
--                                           const char* personalCode) {
--    BYTE pkt[16];
--    pkt[0] = 0xC1; pkt[1] = 0x0F; pkt[2] = 0x83;
--    pkt[3] = type;
--    pkt[4] = (BYTE)(password & 0xFF);
--    pkt[5] = (BYTE)((password >> 8) & 0xFF);
--    for (int i = 0; i < 10; ++i) {
--        pkt[6 + i] = personalCode ? (BYTE)personalCode[i] : 0;
--    }
--    SendNpcPacket(pkt, 0x0F);
--}
--
- // 0x86 PMSG_CHAOS_BOX_ITEM_PROC — chaos mix execute.
- // El cliente original 97K enviaba C1:03:86 y el servidor infería la receta.
- // MuEmu conserva el opcode pero exige el tipo explícito: C1:04:86:<type>.
-@@ -974,10 +935,6 @@ void __cdecl EffectPool_RenderAll(void)
-             continue;
-         }
- 
--        // DESVIACION (agua mejorada): Tamachan en un cauce ya se dibujó antes
--        // del agua (Entity_RenderTamachan).
--        if (type == MODEL_TAMA && Water_TamachanLift((const char*)(v0 - 10)) > 0.0f) continue;
--
-         // Types 182, 185, 260-263, 268, 190-268, 568: standard entity render.
-         if (type == 182 || type == 185 || type == 568 ||
-             (type >= 260 && type <= 263) || type == 268 ||
-@@ -1102,7 +1059,7 @@ static float FarPlaneToGround(float groundZ)
- 
- // MoveMainCamera @ 0x00524CB0 — MoveMainCamera  (port 1:1 desde IDA)
- // Setea los parámetros de cámara que consume Camera_SetupFrustum:
--//   CameraFOV = 35.0 (50.0 con la desviación del DLL, ver abajo)
-+//   CameraFOV = 35.0 por defecto (0.97k)
- //   CameraViewFar = 2000 (o 3200 en topview)
- //   CameraDistance = 1000 + smoothing (CameraDistanceTarget)
- //   CameraPosition vía AngleMatrix(CameraAngle)+VectorIRotate del offset (0,-1000,0)
-@@ -1115,9 +1072,8 @@ bool __cdecl MoveMainCamera(void) {
-     float out[3];
-     float matrix[3][4];
- 
--    // DESVIACION (DLL Camera3D.cpp): el binario pone 35 grados; el FOV, la
--    // inclinación (48.5), la altura (150) y el alcance salen de gCamera3D,
--    // que arranca con FOV 50 y permite moverlos con la cámara 3D.
-+    // FOV clásico al iniciar y al restaurar con F11. El zoom usa la misma
-+    // proyección para el terreno, los modelos y la selección con el ratón.
-     CameraFOV = gCamera3D.GetFov();
-     CameraAngle[0] = 0.0f;
-     CameraAngle[1] = 0.0f;
-@@ -1225,7 +1181,7 @@ void Fauna_TickSprites() {
-             }
-         }
-     }
--    if (SceneFlag != 2 && SceneFlag != 4 && SceneFlag != 5) return;
-+    if (SceneFlag != 5) return;
-     for (int i = 0; i < 10; ++i) {
-         intptr_t entity = (intptr_t)((char *)&Butterfles[i]);
-         OBJECT &o = *AsObject(entity);
-@@ -1239,7 +1195,7 @@ void Fauna_TickSprites() {
- }
- 
- void EffectPool_TickRenderState() {
--    if (SceneFlag != 4 && SceneFlag != 5) return;
-+    if (SceneFlag != 5) return;
-     if (gUserSettings.GetAntilag(ANTILAG_SKILLS) || !Models) return;
-     for (int i = 0; i < kEffectPoolSize; ++i) {
-         OBJECT &o = *(OBJECT *)((char *)&Effects[i]);
-diff --git a/client/src/render/SMD_Parser.cpp b/client/src/render/SMD_Parser.cpp
-index 9a701099a9883ba560fa49703bc1bdd5647a783f..6397fe30954d20a01e4011fc0e821383f428148f 100644
---- a/client/src/render/SMD_Parser.cpp
-+++ b/client/src/render/SMD_Parser.cpp
-@@ -21,15 +21,12 @@
- #include "render/Gfx.h"
- #include "ui/HealthBar.h"
- #include "ui/MoveList.h"
--#include "ui/EventTimer.h"
--#include "ui/GoldenArcher.h"
- #include "game/item/ChaosMixRates.h"
- #include "game/item/ItemDefines.h"
- #include "globals.h"
- #include "functions.h"
- #include "net/Net.h"
- #include "game/party/Party.h"
--#include "ui/DuelWindow.h"
- 
- extern void __cdecl operator_delete(void* ptr);
- 
-@@ -270,9 +267,7 @@ void __cdecl ClearCharacters(int param_1) {
-     gHealthBar.Clear();
-     // DESVIACION: cerrar las extensiones al reconstruir el mapa, sin borrar catálogos.
-     gMoveList.Close();
--    gEventTimer.Close();
-     gChaosMixRates.Reset();
--    GoldenArcher_ResetCharacter();
-     char* butterflesEnd = (char*)&Butterfles[10];
-     for (int i = 0; i < 400 * CHARACTER_STRIDE; i += CHARACTER_STRIDE) {
-         char* puVar1 = (char*)(i + CharactersClient);
-@@ -829,9 +824,6 @@ void __cdecl Model_SetAnimationSlots(int param_1, int param_2, int param_3, int
- // This is deliberately a boolean predicate, despite the historical unsigned
- // return type in functions.h.  Every caller uses it as one: the combat paths
- // decide whether to retain a target key, and Cursor_Render selects the attack
--// cursor.  The guild-war branch is controlled by EnableGuildWar and the
--// entity's relation byte at +745 (2 = current war opponent), exactly as in
--// the original client.
- unsigned int __cdecl CheckAttack(void) {
-     if (SelectedCharacter == -1) {
-         return 0;
-@@ -847,33 +839,9 @@ unsigned int __cdecl CheckAttack(void) {
-     }
- 
-     const BYTE targetPkLevel = AsCharacter(target)->PK;
--    if (!EnableGuildWar) {
--        return targetPkLevel >= 6 ||
--               ((gUserSettings.GetPvPWithoutControl() ||   // DESVIACION (DLL, 0x0048322F)
--                 DuelWindow::IsFighting() ||                // DESVIACION 0.97.55: el rival del duelo
--                 ((unsigned short)Platform::GetInput().KeyState(VK_CONTROL) >> 8) == 0x80) &&
--                target != (BYTE*)(uintptr_t)Hero);
--    }
--
--    // In a war, a PK target from our own guild remains protected before the
--    // opponent-relation test.  The original indexes the same 80-byte guild
--    // name table used by GuildMark_AssociateEntities.
--    if (targetPkLevel >= 6) {
--        const short targetGuild = AsCharacter(target)->GuildMarkIndex;
--        if (targetGuild != -1) {
--            const short heroGuild = AsCharacter((BYTE*)(uintptr_t)Hero)->GuildMarkIndex;
--            if (strcmp(DAT_07e919bc + 80 * heroGuild,
--                       DAT_07e919bc + 80 * targetGuild) == 0) {
--                return 0;
--            }
--        }
--    }
--
--    if (AsCharacter(target)->GuildTeam == 2 && target != (BYTE*)(uintptr_t)Hero) {
--        return 1;
--    }
--
--    return targetPkLevel;
-+    return target != (BYTE*)(uintptr_t)Hero && (targetPkLevel >= 6 ||
-+           gUserSettings.GetPvPWithoutControl() ||
-+           ((unsigned short)Platform::GetInput().KeyState(VK_CONTROL) >> 8) == 0x80);
- }
- // GetScreenWidth @ 0x004CB520 vive en src/render/HUD_Pass2.cpp.
- // SecondPassword_Handler vive en src/net/SecondPassword.cpp y los hit-tests de
-diff --git a/client/src/render/Terrain_LegacyRender.cpp b/client/src/render/Terrain_LegacyRender.cpp
-index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..9ea6aa257a0a2fcf4a8b985ff68de23fcb99df93 100644
---- a/client/src/render/Terrain_LegacyRender.cpp
-+++ b/client/src/render/Terrain_LegacyRender.cpp
-@@ -4,7 +4,6 @@
- #include "functions.h"
- #include "structs.h"
- 
--extern "C" DWORD GoldenArcherOpenType;   // Golden Archer panel flag (globals.cpp)
- extern void __cdecl operator_delete(void* ptr);
- extern void ClearActionObject(void);
- 
-diff --git a/client/src/render/Terrain_RenderTerrain.cpp b/client/src/render/Terrain_RenderTerrain.cpp
-index cff96cba1e73cd954b428fca2dd4f7e14979ef99..1a3fd07ff82117d7f97c685161ad033bcc4972a6 100644
---- a/client/src/render/Terrain_RenderTerrain.cpp
-+++ b/client/src/render/Terrain_RenderTerrain.cpp
-@@ -3,7 +3,6 @@
- #include <cstdint>
- #include "stdafx.h"
- #include "ui/ChatListBox.h"
--extern "C" const char* Guild_GetMarkName(int row);
- #include "render/text/TextCore.h"
- #include "game/party/Party.h"
- #include "game/entity/EntityName.h"
-@@ -31,17 +30,12 @@ void Terrain_EndBatch();
- #include "functions.h"
- #include "net/Net.h"
- 
--// El rango de guild pide C1 plano (Encrypt=0).
--extern "C" void GuildCreator_CloseFromResult(void);
--
- // Inventory pool bases — defined in src/render/HUD_Pass3.cpp.
- // Lo usan los llamadores de InventoryGrid_Tick de abajo para recorrer los arrays de grilla correctos.
- extern "C" BYTE OffsetInventoryItems[];
- extern "C" BOOL ChaosBoxRequestClose(void);
- extern "C" BYTE Inventory[];
- extern "C" BYTE ShopItems[];   // pool dedicado de la tienda
--extern "C" BYTE OffsetTradeItems[];
--extern "C" BYTE OffsetWarehouseItems[];
- extern "C" BYTE OffsetMixItems[];
- 
- // Combat_SendMovePathPacket (Send_MovePacket), Combat_DispatchHeroSkillAttack (Attack), Combat_CheckArrowRequirement (CheckArrow),
-@@ -151,7 +145,6 @@ void __cdecl RenderTerrain(char EditFlag) {
-     if (EditFlag) Terrain_EndWavePass();
- }
- 
--
- // IDA: CreateFrustrum2D (0x004F8EB0)
- // GetScreenWidth NO es un frame counter — es GetScreenWidth(). Los
- // constants `_DAT_00552cbc=1190.0` y `_DAT_00552cb8=540.0` son las half-widths

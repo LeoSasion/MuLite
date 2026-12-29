@@ -1,55 +1,5 @@
-diff --git a/.env.example b/.env.example
-index ca79631b46e643c5f10997e50666894d3f428f1d..a4a61110096faab58e1b7a98118eb36f69a26b8d 100644
---- a/.env.example
-+++ b/.env.example
-@@ -82,7 +82,6 @@ INSTALL_GEOIP=0
- GEOIP_ENABLED=0
- GEOIP_HIDDEN_COUNTRIES=
- ACQUISITION_TRACKING=0
--RANKINGS_RESETS_FIRST=0
- ADMIN_USER=admin
- ADMIN_PASS=123456
- TRUST_PROXY=1
-diff --git a/.github/scripts/client_channels.py b/.github/scripts/client_channels.py
-index 06e91c3db53f2a5433d43948a5aae20508a15dc3..cc5cca8a90ccb63fbd4dd988da2c87bba95607c5 100644
---- a/.github/scripts/client_channels.py
-+++ b/.github/scripts/client_channels.py
-@@ -1,5 +1,5 @@
- #!/usr/bin/env python3
--"""Arma los canales del cliente (base, música y HD) para adjuntarlos a una Release.
-+"""Arma los canales del cliente (base) para adjuntarlos a una Release.
- 
- Cada canal sale de client/bin/Client con mu-patch y queda en una carpeta plana
- lista para `gh release upload`:
-@@ -35,24 +35,12 @@ import urllib.request
- CHANNELS = [
-     {
-         "channel": "mu-linux/base",
--        "include": ["Content/**", "System/**"],
-+        "include": ["Content/**", "System/Macro.txt"],
-         # Los .toml van en Content/content.mupak (mu-patch content-pack, paso
-         # anterior del workflow), cifrados: no se publican sueltos.
--        "exclude": ["Content/**/*-hd.*", "Content/audio/music/**", "Content/**/*.toml"],
-+        "exclude": ["Content/**/*-hd.*", "Content/audio/music/**", "Content/audio/sound/Dances/**", "Content/**/*.toml"],
-         "optional": [],
-     },
--    {
--        "channel": "mu-linux/music",
--        "include": ["Content/audio/music/**"],
--        "exclude": [],
--        "optional": ["**"],
--    },
--    {
--        "channel": "mu-linux/hd",
--        "include": ["Content/**/*-hd.*"],
--        "exclude": [],
--        "optional": ["**"],
--    },
- ]
- 
- DELTA_MIN_SIZE = 1 << 20   # kDeltaMinSize de PatchBuilder.cpp
 diff --git a/client/CMakeLists.txt b/client/CMakeLists.txt
-index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f611216e6 100644
+index f42d8cf16a1c6b4c2fd78164d257197ede915574..d722d7cb9968b6415bf4f1982ed61fc10a5cb7c3 100644
 --- a/client/CMakeLists.txt
 +++ b/client/CMakeLists.txt
 @@ -1,11 +1,10 @@
@@ -83,7 +33,14 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/game/core/RenderDerivedState.cpp
      src/game/core/RenderSnapshots.cpp
      src/game/core/RenderInterpolation.cpp
-@@ -116,7 +112,6 @@ set(MU_SOURCES
+@@ -109,14 +105,11 @@ set(MU_SOURCES
+     src/net/Network.cpp
+     src/net/NetChannel.cpp
+     src/net/ContentSync.cpp
+-    src/net/LauncherPolicy.cpp
+-    src/net/ContentSyncCore.cpp
+     src/update/ContentPack.cpp
+     src/net/SecureChannel.cpp
      src/net/ServerTrust.cpp
      src/net/ServerTrustCore.cpp
      src/net/crypto/monocypher.c
@@ -91,7 +48,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/net/Ping.cpp
      src/net/ServerCharacterStats.cpp
      src/game/item/ChaosMixRates.cpp
-@@ -127,18 +122,12 @@ set(MU_SOURCES
+@@ -127,18 +120,12 @@ set(MU_SOURCES
      src/net/Recv/Recv_Chat.cpp
      src/net/Recv/Recv_Combat.cpp
      src/net/Recv/Recv_Event.cpp
@@ -110,7 +67,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/game/terrain/Terrain_Utils.cpp
      src/render/Terrain_RenderTerrain.cpp
      src/game/math/Math_3D.cpp
-@@ -166,8 +155,6 @@ set(MU_SOURCES
+@@ -166,8 +153,6 @@ set(MU_SOURCES
      src/net/Crypto.cpp
      src/game/core/Timer.cpp
      src/game/core/FrameLimiter.cpp
@@ -119,7 +76,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/game/terrain/Terrain_Tile.cpp
      src/render/GL_2D.cpp
      src/render/Effect_Tick.cpp
-@@ -179,7 +166,6 @@ set(MU_SOURCES
+@@ -179,7 +164,6 @@ set(MU_SOURCES
      src/net/Net_PacketSession.cpp
      src/net/MuEmu.cpp
      src/net/PacketFrame.cpp
@@ -127,7 +84,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/net/HWID.cpp
      src/game/entity/Entity_Init.cpp
      src/game/entity/Entity_MoveClient.cpp
-@@ -187,20 +173,14 @@ set(MU_SOURCES
+@@ -187,20 +171,14 @@ set(MU_SOURCES
      src/game/entity/Character_Motion.cpp
      src/game/entity/Entity_Spawn.cpp
      src/render/Scene_CharPreview.cpp
@@ -148,7 +105,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/ui/QrCode.cpp
      src/ui/CharMenu_Build.cpp
      src/render/HUD_Pass1.cpp
-@@ -218,16 +198,11 @@ set(MU_SOURCES
+@@ -218,16 +196,11 @@ set(MU_SOURCES
      src/render/Render_MatrixStack.cpp
      src/scenes/Scene_ObjectTick.cpp
      src/render/Particle_Legacy.cpp
@@ -165,7 +122,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/app/core/System_Legacy.cpp
      src/GameGuard/GameGuard_Packet.cpp
      src/render/SMD_Legacy.cpp
-@@ -246,11 +221,7 @@ set(MU_SOURCES
+@@ -246,11 +219,7 @@ set(MU_SOURCES
      src/GameGuard/GameGuard_LegacyHealth.cpp
      src/game/item/Item_LegacyLinker.cpp
      src/game/math/Math_LegacyTransforms.cpp
@@ -177,7 +134,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/game/physics/Cloth_Simulation.cpp
      src/render/BMD_LegacyEffects.cpp
      src/scenes/Scene_LegacyHelpers.cpp
-@@ -259,7 +230,7 @@ set(MU_SOURCES
+@@ -259,7 +228,7 @@ set(MU_SOURCES
      src/ui/UI_LegacyExterns.cpp
      src/game/entity/Entity_ActionLegacy.cpp
      src/render/Render_LegacyRotatedRect.cpp
@@ -186,7 +143,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/app/core/String_ResourceLegacy.cpp
      src/game/entity/Entity_LegacyEffects.cpp
      src/game/combat/Combat_LegacyAnimation.cpp
-@@ -281,7 +252,6 @@ set(MU_SOURCES
+@@ -281,7 +250,6 @@ set(MU_SOURCES
      src/game/entity/Entity_LegacyPoolCleanup.cpp
      src/game/item/Item_LegacyGridInsert.cpp
      src/game/item/ItemGlow.cpp
@@ -194,7 +151,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/game/item/Item_TypeLegacy.cpp
      src/game/entity/Entity_LegacyTeleport.cpp
      src/game/combat/Skills_WarriorLegacy.cpp
-@@ -303,7 +273,6 @@ set(MU_SOURCES
+@@ -303,7 +271,6 @@ set(MU_SOURCES
      src/render/BMD_Load.cpp
      src/globals.cpp
      src/assets/model/PlayerModels.cpp
@@ -202,7 +159,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/assets/model/PlayerTextures.cpp
      src/assets/model/ItemModels.cpp
      src/assets/model/ItemTextures.cpp
-@@ -318,10 +287,8 @@ set(MU_SOURCES
+@@ -318,10 +285,8 @@ set(MU_SOURCES
      src/game/combat/Skills.cpp
      src/game/combat/Skills_WizardElf.cpp
      src/game/core/Game_CharSelectTick.cpp
@@ -213,7 +170,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/platform/input/Input.cpp
      src/platform/input/Mouse_Hover.cpp
      src/game/item/Item_Equip.cpp
-@@ -330,29 +297,23 @@ set(MU_SOURCES
+@@ -330,29 +295,23 @@ set(MU_SOURCES
      src/ui/inventory/Item_Display.cpp
      src/game/item/Item_SpecialOption.cpp
      src/game/item/Item_Inventory.cpp
@@ -246,7 +203,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/game/party/Party.cpp
      src/game/core/Party_NameMatch.cpp
      src/render/Ambient_Particles.cpp
-@@ -386,7 +347,6 @@ set(MU_SOURCES
+@@ -386,7 +345,6 @@ set(MU_SOURCES
      src/render/Trail_Render.cpp
      src/render/Weather.cpp
      src/render/Weather_Particles.cpp
@@ -254,7 +211,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/audio/Sound.cpp
      src/game/terrain/Terrain.cpp
      src/ui/UI_InGameMenu.cpp
-@@ -394,9 +354,6 @@ set(MU_SOURCES
+@@ -394,9 +352,6 @@ set(MU_SOURCES
      src/ui/UI_IME.cpp
      src/ui/UI_TextBitmap.cpp
      src/ui/UI_Tooltip.cpp
@@ -264,7 +221,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/ui/BuffBar.cpp
      src/ui/ChatHistory.cpp
      src/app/core/DataPrefetch.cpp
-@@ -404,10 +361,16 @@ set(MU_SOURCES
+@@ -404,10 +359,16 @@ set(MU_SOURCES
      src/render/Camera3D.cpp
      src/ui/OptionsMenu.cpp
      src/ui/MoveList.cpp
@@ -282,7 +239,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/ui/RenderItemInfo.cpp
      src/scenes/Scene_ObjectInteraction.cpp
      src/scenes/Scene_ObjectUpdate.cpp
-@@ -460,7 +423,6 @@ set(MU_HEADERS
+@@ -460,7 +421,6 @@ set(MU_HEADERS
      src/render/MaterialVisuals.h
      src/render/LooseWingVisuals.h
      src/render/EquipmentVisuals.h
@@ -290,7 +247,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/game/core/FramePointerSet.h
      src/game/core/RenderDerivedState.h
      src/game/core/RenderSnapshots.h
-@@ -486,8 +448,6 @@ set(MU_HEADERS
+@@ -486,8 +446,6 @@ set(MU_HEADERS
      src/assets/data/ContentCatalog.h
      src/game/item/ItemDefines.h
      src/game/item/ItemOptionTable.h
@@ -299,7 +256,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/app/core/Window.h
      src/platform/CompilerCompat.h
      src/platform/NativeBridge.h
-@@ -530,8 +490,6 @@ set(MU_HEADERS
+@@ -530,8 +488,6 @@ set(MU_HEADERS
      src/platform/GLFunctions.h
      src/platform/GL/glad.h
      src/app/core/Font.h
@@ -308,7 +265,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/ui/BuffBar.h
      src/ui/ChatHistory.h
      src/app/core/DataPrefetch.h
-@@ -542,13 +500,13 @@ set(MU_HEADERS
+@@ -542,13 +498,13 @@ set(MU_HEADERS
      src/audio/SoundManager.h
      src/game/core/MapManager.h
      src/game/core/MapNumber.h
@@ -324,7 +281,14 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/assets/model/NpcModelTable.h
      src/render/InventoryPoseTable.h
      src/game/core/MapInfoTable.h
-@@ -563,34 +521,28 @@ set(MU_HEADERS
+@@ -556,41 +512,33 @@ set(MU_HEADERS
+     src/net/Network.h
+     src/net/NetChannel.h
+     src/net/ContentSync.h
+-    src/net/LauncherPolicy.h
+-    src/net/ContentSyncCore.h
+     src/update/ContentPack.h
+     src/net/SecureChannel.h
      src/net/crypto/SecureRandom.h
      src/net/ServerTrust.h
      src/net/crypto/monocypher.h
@@ -360,7 +324,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/game/party/Party.h
      src/render/Camera.h
      src/render/Entity_DrawAt.h
-@@ -617,14 +569,12 @@ set(MU_HEADERS
+@@ -617,14 +565,12 @@ set(MU_HEADERS
      src/render/text/TextAtlas.h
      src/render/Texture/Texture.h
      src/scenes/Scene.h
@@ -376,18 +340,60 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
      src/ui/UI.h
      src/game/core/GameEnums.h
      src/app/debug/MiniDump.h
-@@ -693,8 +643,8 @@ target_include_directories(mu97k PRIVATE
+@@ -632,7 +578,6 @@ set(MU_HEADERS
+     src/resource.h
+     src/net/Protocol/ProtocolBase.h
+     src/net/Protocol/GameServerProtocol.h
+-    src/net/Protocol/ConnectServerProtocol.h
+ )
+ 
+ set(MU_RESOURCES
+@@ -687,14 +632,12 @@ target_include_directories(mu97k PRIVATE
+ # Server al que apunta el cliente (src/app/config/ServerConfig.h).  Sin estas
+ # variables valen los valores del .h; con alguna, se genera
+ # <build>/generated/ServerConfigLocal.h y esos campos pisan los del .h.  Así un
+-# admin compila su cliente sin editar el código (tools/compile/compile.sh):
+-#   -DMU_CONNECT_SERVER=mu.miserver.com:44405   ConnectServer (host:puerto)
+-#   -DMU_GAME_SERVER=mu.miserver.com:55901      GameServer directo / de respaldo
++# admin compila su cliente sin editar el código:
++#   -DMU_GAME_SERVER=mu.miserver.com:55901      GameServer directo
  #   -DMU_SERVER_KEY=<64 hex>                    identidad del server (none: sin clave)
  #   -DMU_CUSTOMER_NAME, -DMU_SERVER_SERIAL, -DMU_CLIENT_VERSION
  #                                               los de "GameServerInfo - StartUp.dat"
 -set(MU_CONNECT_SERVER "" CACHE STRING "ConnectServer del server (host:puerto); vacío: ServerConfig.h")
 -set(MU_GAME_SERVER "" CACHE STRING "GameServer del server (host:puerto); vacío: ServerConfig.h")
-+set(MU_CONNECT_SERVER "127.0.0.1:0" CACHE STRING "ConnectServer del server (host:puerto); vacío: ServerConfig.h")
 +set(MU_GAME_SERVER "127.0.0.1:55901" CACHE STRING "GameServer del server (host:puerto); vacío: ServerConfig.h")
  set(MU_SERVER_KEY "" CACHE STRING "Clave pública del server (64 hex); vacía: ServerConfig.h")
  set(MU_CUSTOMER_NAME "" CACHE STRING "CustomerName del server; vacío: ServerConfig.h")
  set(MU_SERVER_SERIAL "" CACHE STRING "ServerSerial del server; vacío: ServerConfig.h")
-@@ -870,55 +820,19 @@ target_link_options(mu97k PRIVATE
+@@ -721,7 +664,6 @@ function(_mu_cfg_endpoint var host_macro port_macro)
+         set(_mu_cfg "${_mu_cfg}#define ${host_macro} \"${_host}\"\n#define ${port_macro} ${_port}\n" PARENT_SCOPE)
+     endif()
+ endfunction()
+-_mu_cfg_endpoint(MU_CONNECT_SERVER MU_CFG_CONNECT_SERVER_IP MU_CFG_CONNECT_SERVER_PORT)
+ _mu_cfg_endpoint(MU_GAME_SERVER MU_CFG_GAME_SERVER_IP MU_CFG_GAME_SERVER_PORT)
+ # "none": sin clave compilada, el cliente fija la del primer contacto (ver
+ # ServerConfig.h).  Distinto de vacío, que deja la de ServerConfig.h.
+@@ -740,8 +682,7 @@ _mu_cfg_string(MU_CLIENT_VERSION MU_CFG_CLIENT_VERSION)
+ if(NOT _mu_cfg STREQUAL "")
+     # COPYONLY: sólo se toca (y se recompila) si cambió algún valor.
+     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/ServerConfigLocal.h.tmp"
+-"// Generado por client/CMakeLists.txt desde las variables MU_CONNECT_SERVER y
+-// compañía.  No editar: se reescribe al configurar.
++"// Generated server configuration. Do not edit.
+ #pragma once
+ ${_mu_cfg}")
+     configure_file("${CMAKE_CURRENT_BINARY_DIR}/generated/ServerConfigLocal.h.tmp"
+@@ -801,7 +742,7 @@ target_compile_options(mu97k PRIVATE
+ # target_precompile_headers porque ése fuerza un /FI propio; el .vcxproj
+ # depende de que cada .cpp haga #include "stdafx.h".
+ set(MU_PCH_USERS ${MU_SOURCES})
+-list(REMOVE_ITEM MU_PCH_USERS src/net/SecureChannel.cpp src/net/ContentSyncCore.cpp src/update/ContentPack.cpp src/net/ServerTrustCore.cpp src/net/crypto/monocypher.c src/rhi/GL/FragmentPipeline.cpp src/render/Gfx.cpp src/rhi/GL/GfxDevice.cpp src/rhi/Dispatch.cpp src/render/RenderState.cpp src/render/TerrainDraw.cpp src/rhi/GL/TerrainRenderer.cpp src/render/RenderProfile.cpp src/rhi/GL/ProfileQueries.cpp src/stdafx.cpp src/render/Texture/ImageCodec.cpp src/render/text/TextCore.cpp src/render/text/Utf8Proc.c src/render/text/UniBreak.c src/platform/GLFunctions.cpp src/rhi/GL/BufferedDraw.cpp src/render/GlyphAtlas.cpp src/render/BufferedDraw.cpp src/render/Skinning.cpp src/render/MeshTopology.cpp src/rhi/GL/MeshDraw.cpp src/rhi/GL/Skinning.cpp src/render/ResourceTables.cpp src/rhi/GL/ShadowMap.cpp src/render/ShadowLight.cpp src/platform/ContentLayers.cpp src/platform/RunningLock.cpp src/game/item/ItemOptionTable.cpp)
++list(REMOVE_ITEM MU_PCH_USERS src/net/SecureChannel.cpp src/update/ContentPack.cpp src/net/ServerTrustCore.cpp src/net/crypto/monocypher.c src/rhi/GL/FragmentPipeline.cpp src/render/Gfx.cpp src/rhi/GL/GfxDevice.cpp src/rhi/Dispatch.cpp src/render/RenderState.cpp src/render/TerrainDraw.cpp src/rhi/GL/TerrainRenderer.cpp src/render/RenderProfile.cpp src/rhi/GL/ProfileQueries.cpp src/stdafx.cpp src/render/Texture/ImageCodec.cpp src/render/text/TextCore.cpp src/render/text/Utf8Proc.c src/render/text/UniBreak.c src/platform/GLFunctions.cpp src/rhi/GL/BufferedDraw.cpp src/render/GlyphAtlas.cpp src/render/BufferedDraw.cpp src/render/Skinning.cpp src/render/MeshTopology.cpp src/rhi/GL/MeshDraw.cpp src/rhi/GL/Skinning.cpp src/render/ResourceTables.cpp src/rhi/GL/ShadowMap.cpp src/render/ShadowLight.cpp src/platform/ContentLayers.cpp src/platform/RunningLock.cpp src/game/item/ItemOptionTable.cpp)
+ set_source_files_properties(${MU_PCH_USERS} PROPERTIES
+     COMPILE_OPTIONS "/Yustdafx.h")
+ # La sonda gráfica compila el backend real sin depender del PCH del ejecutable.
+@@ -870,55 +811,19 @@ target_link_options(mu97k PRIVATE
  )
  endif()
  
@@ -443,11 +449,11 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
  
  # Carpeta del ejecutable, para un build que no tiene que pisar el de desarrollo
 -# (bin/Client, build/<preset>/bin o bin/Web): la usa tools/compile/compile.sh.
-+# (bin/Client o build/<preset>/bin): la usa tools/compile/compile.sh.
++# (bin/Client o build/<preset>/bin).
  set(MU_OUTPUT_DIR "" CACHE PATH "Carpeta donde dejar el ejecutable (vacía: la de siempre)")
  if(NOT MU_OUTPUT_DIR STREQUAL "")
      set_target_properties(mu97k PROPERTIES
-@@ -974,177 +888,6 @@ if(MU_GUARD)
+@@ -974,177 +879,3 @@ if(MU_GUARD)
          target_compile_definitions(mu97k PRIVATE MU_GUARD_BANNER)
      endif()
  endif()
@@ -599,15 +605,15 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..9db665873c31def03a37288d6728b89f
 -    add_test(NAME text_shaper COMMAND mu_text_shaper_test)
 -    set_tests_properties(bmd_device PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 -endif()
- 
+-
 -add_executable(mu_panel_anchor_test EXCLUDE_FROM_ALL tests/PanelAnchor.cpp)
 -target_include_directories(mu_panel_anchor_test PRIVATE src)
 -target_compile_features(mu_panel_anchor_test PRIVATE cxx_std_17)
 -add_test(NAME panel_anchor COMMAND mu_panel_anchor_test)
 -
 -# Fase 5, launcher: núcleo del actualizador y mu-patch (tools/mu-patch).
- set(MU_CLIENT_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
- add_subdirectory(tools/mu-patch EXCLUDE_FROM_ALL)
+-set(MU_CLIENT_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+-add_subdirectory(tools/mu-patch EXCLUDE_FROM_ALL)
 -add_executable(mu_update_test EXCLUDE_FROM_ALL tests/Update.cpp)
 -target_link_libraries(mu_update_test PRIVATE mu_patch_core)
 -if(MSVC)
@@ -1418,8 +1424,35 @@ index 12b6992b72a8b4f373d61dffa80201f494b9ecde..edd707e7c245d5fdac0398ee365f6c1b
 -27 = ["Logo/New_Character002.jpg", "nearest", "clamp"]
 -28 = ["Logo/New_Character003.jpg", "nearest", "clamp"]
 -29 = ["Logo/New_Character004.jpg", "nearest", "clamp"]
+diff --git a/client/bin/Client/Content/item/inventory_pose.toml b/client/bin/Client/Content/item/inventory_pose.toml
+index dcef717de253a2591148b0294fe717e2f6b7875c..108130f2f9ea3f5013b045449c925236a1f318eb 100644
+--- a/client/bin/Client/Content/item/inventory_pose.toml
++++ b/client/bin/Client/Content/item/inventory_pose.toml
+@@ -19,8 +19,7 @@
+ "545" = [0.0, 90.0, 15.0]   # 545
+ "819" = [-90.0, -20.0, 0.0]   # MODEL_HELPER_DINORANT
+ "828-847" = [360.0, 0.0, 0.0]   # 828 .. MODEL_POTION - 1
+-"830-833" = [270.0, -10.0, 0.0]   # 830 .. 833 — Anillos, Blood Bone y Scroll of Archangel.
+-"834" = [290.0, 0.0, 0.0]   # 834 — Cloak of Invisibility: no es un ala.
++"830-831" = [270.0, -10.0, 0.0]   # 830 .. 831
+ "860" = [90.0, 0.0, 0.0, "level"]   # 860
+ "868" = [270.0, 0.0, 0.0]   # 868
+ "952-954" = [270.0, 0.0, 0.0]   # 952 .. 954
+@@ -44,11 +43,8 @@
+ "543" = [0.0, 0.0011]   # 543
+ "570" = [0.0, 0.0019]   # 570
+ "830-831" = [0.0, 0.003]   # 830 .. 831
+-"832" = [0.0, 0.002]   # 832
+-"833-834" = [0.0, 0.0018]   # 833 .. 834
+ "869" = [0.0, 0.002]   # 869
+-"870-872" = [0.0, 0.0025]   # 870 .. 872
+-"873-874" = [0.0, 0.0028]   # 873 .. 874
++"870" = [0.0, 0.0025]   # 870
+ "953" = [0.0, 0.0039]   # 953
+ "955" = [0.0, 0.0015]   # 955
+ "956" = [0.0, 0.0019]   # 956
 diff --git a/client/bin/Client/Content/item/models.toml b/client/bin/Client/Content/item/models.toml
-index b41f1f925b3ccd82ab8d6757982197a4e9890424..f89f906e93189b4ddd208273411230bc01fe3993 100644
+index b41f1f925b3ccd82ab8d6757982197a4e9890424..79b68c41ab1b055fff861951ae55583148cab430 100644
 --- a/client/bin/Client/Content/item/models.toml
 +++ b/client/bin/Client/Content/item/models.toml
 @@ -12,53 +12,17 @@
@@ -1506,7 +1539,53 @@ index b41f1f925b3ccd82ab8d6757982197a4e9890424..f89f906e93189b4ddd208273411230bc
  541 = ["Data/Item/", "CrossBow", 6]
  542 = ["Data/Item/", "CrossBow", 7]
  535 = ["Data/Item/", "Arrows", 1]
-@@ -224,122 +173,72 @@
+@@ -133,9 +82,6 @@
+ 862 = ["Data/Item/", "Jewel", 2, "textures"]
+ 863 = ["Data/Item/", "Gold", 1]
+ 864 = ["Data/Item/", "Jewel", 3]
+-865 = ["Data/Item/", "Devil", 0]
+-866 = ["Data/Item/", "Devil", 1]
+-867 = ["Data/Item/", "Devil", 2]
+ 868 = ["Data/Item/", "Drink", 0]
+ 869 = ["Data/Item/", "ConChip", 0]
+ 951 = ["Data/Item/", "MagicBox", 2]
+@@ -147,14 +93,7 @@
+ 952 = ["Data/Item/", "MagicBox", 4]
+ 947 = ["Data/Item/", "Event", 2]
+ 948 = ["Data/Item/", "Event", 3]
+-832 = ["Data/Item/", "EventBloodCastle", 0]
+-833 = ["Data/Item/", "EventBloodCastle", 1]
+-834 = ["Data/Item/", "EventBloodCastle", 2]
+ 958 = ["Data/Item/", "EventBloodCastle", 3]
+-871 = ["Data/Item/", "Quest", 0]
+-872 = ["Data/Item/", "Quest", 1]
+-873 = ["Data/Item/", "Quest", 2]
+-874 = ["Data/Item/", "Quest", 3]
+ 870 = ["Data/Item/", "jewel", 22]
+ 830 = ["Data/Item/", "Quest", 4]
+ 831 = ["Data/Item/", "Quest", 5]
+@@ -196,9 +135,6 @@
+ 895 = ["Data/Item/", "Book", 16]
+ 
+ [textures]
+-832 = "Item/"
+-833 = "Item/"
+-834 = "Item/"
+ 958 = "Item/"
+ 787 = "Item/"
+ 788 = "Item/"
+@@ -212,10 +148,6 @@
+ 569 = "Item/"
+ 545 = "Item/"
+ 819 = "Skill/"
+-871 = "Item/"
+-872 = "Item/"
+-873 = "Item/"
+-874 = "Item/"
+ 419 = "Item/"
+ 570 = "Item/"
+ 546 = "Item/"
+@@ -224,122 +156,72 @@
  608 = "Item/"
  506 = "Item/"
  471 = "Item/"
@@ -1629,7 +1708,7 @@ index b41f1f925b3ccd82ab8d6757982197a4e9890424..f89f906e93189b4ddd208273411230bc
  605 = "Item/"
  541 = "Item/"
  829 = "Item/"
-@@ -352,7 +251,6 @@
+@@ -352,7 +234,6 @@
  798 = "Item/"
  862 = "Item/"
  894 = "Item/"
@@ -1637,6 +1716,16 @@ index b41f1f925b3ccd82ab8d6757982197a4e9890424..f89f906e93189b4ddd208273411230bc
  543 = "Item/"
  799 = "Item/"
  863 = "Item/"
+@@ -371,9 +252,6 @@
+ 955 = "Item/"
+ 956 = "Item/"
+ 957 = "Item/"
+-865 = "Item/"
+-866 = "Item/"
+-867 = "Item/"
+ 868 = "Item/"
+ 869 = "Item/"
+ 947 = "Item/"
 diff --git a/client/bin/Client/Content/map/maps.toml b/client/bin/Client/Content/map/maps.toml
 index e0a5ca2c8b0c6d68c856293e3e93bf856eed6eae..3b9ec6bc05ad8f59363f80b9cfb6c61a4ddc3d1f 100644
 --- a/client/bin/Client/Content/map/maps.toml
@@ -2536,7 +2625,7 @@ index 0509b64ac5c0144e7a8a4c282612233a3d2ffc2b..d3b56613a4ab4994e5ff84e5c638179b
  
  // -- Modo ventana (DESVIACION DELIBERADA) ------------------------------------
 diff --git a/client/src/app/config/Config_Load.cpp b/client/src/app/config/Config_Load.cpp
-index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..6583766fab76c17e3ee6a4cfe3c031ce59b2be07 100644
+index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3aeb94abc7 100644
 --- a/client/src/app/config/Config_Load.cpp
 +++ b/client/src/app/config/Config_Load.cpp
 @@ -8,7 +8,6 @@
@@ -2604,6 +2693,46 @@ index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..6583766fab76c17e3ee6a4cfe3c031ce
  
      // --- 6. Escalas de pixel -> layout lógico 640x480 ---
      // CWindow::SetResolution las calcula con las fórmulas de IDA (L144-145).
+@@ -243,26 +234,13 @@ int Config_Load(void)
+ // identidad del server vienen compiladas en Config/ServerConfig.h, como en
+ // MU 5.2. Ver ese archivo para apuntar a otro server.
+ //
+-// Con ConnectServerPort != 0 se usa el flujo ConnectServer: outIP/outPort
+-// apuntan al ConnectServer y el GameServer queda como fallback. Con 0 se
+-// conecta directo al GameServer.
+-//
+-// Además deja el serial y la versión que viajan en el login F1/01, y deriva la
+-// clave de encriptación de MuEmu.
+ int Config_ReadServerAddr(void* pConfig, char* lpCmdLine, char* outIP, unsigned short* outPort)
+ {
+     (void)pConfig; (void)lpCmdLine;
+     if (outIP == nullptr || outPort == nullptr) return 0;
+ 
+-    if (ServerConfig::ConnectServerPort != 0) {
+-        Platform::TextCopy(outIP, ServerConfig::ConnectServerIP, 128);
+-        *outPort = ServerConfig::ConnectServerPort;
+-        gNetwork.SetConnectServer(true);
+-    } else {
+-        Platform::TextCopy(outIP, ServerConfig::GameServerIP, 128);
+-        *outPort = ServerConfig::GameServerPort;
+-        gNetwork.SetConnectServer(false);
+-    }
++    Platform::TextCopy(outIP, ServerConfig::GameServerIP, 128);
++    *outPort = ServerConfig::GameServerPort;
+ 
+     // Serial del login: el server compara 16 bytes contra su m_ServerSerial[17],
+     // relleno de ceros (Protocol.cpp:1193).
+@@ -290,9 +268,7 @@ int Config_ReadServerAddr(void* pConfig, char* lpCmdLine, char* outIP, unsigned
+ 
+ 
+     char line[256];
+-    Platform::TextFormat(line, "ServerConfig: %s=%s:%u GameServer=%s:%u version='%s' release=%s",
+-              gNetwork.HasConnectServer() ? "ConnectServer" : "GameServer(directo)",
+-              outIP, (unsigned)*outPort,
++    Platform::TextFormat(line, "ServerConfig: GameServer=%s:%u version='%s' release=%s",
+               ServerConfig::GameServerIP, (unsigned)ServerConfig::GameServerPort, v5,
+               ClientRelease::Version());
+     DbgLogPublic(line);
 diff --git a/client/src/app/config/OptionTable.h b/client/src/app/config/OptionTable.h
 index 11131ae3289d45677cfefd23d77be8a441fcc83d..c20324bca748a79a58a83d688ab32944679de0bf 100644
 --- a/client/src/app/config/OptionTable.h
@@ -2648,6 +2777,48 @@ index 11131ae3289d45677cfefd23d77be8a441fcc83d..c20324bca748a79a58a83d688ab32944
  
  // [Antilag], en el orden de eAntilag.  0|1, por defecto 0.
  constexpr const char* kAntilagKeys[] = {
+diff --git a/client/src/app/config/ServerConfig.h b/client/src/app/config/ServerConfig.h
+index 952cdeaa8eb24f6b9c0b6b79a9e2fa43480e3f38..6056a7cff09a903e33a654f79c585d2cd0a78e4c 100644
+--- a/client/src/app/config/ServerConfig.h
++++ b/client/src/app/config/ServerConfig.h
+@@ -19,19 +19,15 @@
+ //   - ServerSerial y ClientVersion además se comparan en el login F1/01; si no
+ //     coinciden, el server responde "versión incorrecta".
+ 
+-// Valores de un build: el CMake los genera desde -DMU_CONNECT_SERVER y
++// Valores de un build: el CMake los genera desde -DMU_GAME_SERVER y
+ // compañía (ver client/CMakeLists.txt y tools/compile/compile.sh).  Cada uno
+ // que traiga pisa el de abajo; los que no, quedan como están acá.
+ #ifdef MU_SERVER_CONFIG_LOCAL
+ #include "ServerConfigLocal.h"
+ #endif
+ 
+-#ifndef MU_CFG_CONNECT_SERVER_IP
+-#define MU_CFG_CONNECT_SERVER_IP   "mu.server-pups.space"
+-#define MU_CFG_CONNECT_SERVER_PORT 44405
+-#endif
+ #ifndef MU_CFG_GAME_SERVER_IP
+-#define MU_CFG_GAME_SERVER_IP      "mu.server-pups.space"
++#define MU_CFG_GAME_SERVER_IP      "127.0.0.1"
+ #define MU_CFG_GAME_SERVER_PORT    55901
+ #endif
+ #ifndef MU_CFG_CUSTOMER_NAME
+@@ -49,15 +45,6 @@
+ 
+ namespace ServerConfig {
+ 
+-// ConnectServer: lista de servers y ocupación (F4/02), redirect al GameServer
+-// (F4/03). Con puerto 0 no se usa: el cliente conecta directo al GameServer y el
+-// select-server muestra una entrada fija.
+-constexpr char           ConnectServerIP[]   = MU_CFG_CONNECT_SERVER_IP;
+-constexpr unsigned short ConnectServerPort   = MU_CFG_CONNECT_SERVER_PORT;
+-
+-// GameServer: destino directo cuando no hay ConnectServer, y fallback si el
+-// ConnectServer no responde. Con ConnectServer, el GameServer al que se salta lo
+-// manda el server en el redirect F4/03 (sale de su ServerList.dat).
+ constexpr char           GameServerIP[]      = MU_CFG_GAME_SERVER_IP;
+ constexpr unsigned short GameServerPort      = MU_CFG_GAME_SERVER_PORT;
+ 
 diff --git a/client/src/app/config/UserSettings.cpp b/client/src/app/config/UserSettings.cpp
 index e20125a137790f9776d16fc4373d18d22e31f33f..c67bce290b061b7f4b445649ec53f73e2c89e69f 100644
 --- a/client/src/app/config/UserSettings.cpp
@@ -3245,7 +3416,7 @@ index d06e06d78ec47c9e1e825247ce495a5599ff3ee0..60880378b5e79d3be39690ad875a3476
  // Recorre el pool de items en el suelo DAT_07e12840 (1000 slots, stride 0x204).
  // Per active slot: advances Z by velocity, decays velocity by _DAT_005527d0. Checks terrain
 diff --git a/client/src/assets/data/ContentCatalog.cpp b/client/src/assets/data/ContentCatalog.cpp
-index b8f9e9e34bb51ce36b54502a665faef7593ef621..003a3e75c4d0449f2399d14bb4f8da91c1f71ac8 100644
+index b8f9e9e34bb51ce36b54502a665faef7593ef621..52d10e8409944f77ee5a2d6f53952cc962b95669 100644
 --- a/client/src/assets/data/ContentCatalog.cpp
 +++ b/client/src/assets/data/ContentCatalog.cpp
 @@ -1,4 +1,5 @@
@@ -3611,20 +3782,19 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..003a3e75c4d0449f2399d14bb4f8da91
          }
      }
  
-@@ -1367,7 +1198,11 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
+@@ -1367,7 +1198,10 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
          if (extra.EntityModel >= MODEL_MAX_VANILLA && !s_DynamicModelItem.count(extra.EntityModel))
              s_DynamicModelItem[extra.EntityModel] = row.Index;
      }
 -    if (row.Flags & Proto::CATALOG_ITEM_HAS_MODEL) {
 +    if (row.Index == ITEM_ROLE_CARD) {
-+        // Reuse the classic quest scroll in a dedicated slot. Sharing its ID
-+        // would show the quest name instead of the class on the ground.
-+        extra.Model = LoadModel("Item/14-potions/023/", "Quest00", ITEM_ROLE_CARD + ITEM_MODEL_BASE);
++        // The card owns its scroll mesh independently of retired quest items.
++        extra.Model = LoadModel("Item/14-potions/031/", "RoleCard", ITEM_ROLE_CARD + ITEM_MODEL_BASE);
 +    } else if (row.Flags & Proto::CATALOG_ITEM_HAS_MODEL) {
          row.ModelFolder[sizeof(row.ModelFolder) - 1] = 0;
          row.ModelName[sizeof(row.ModelName) - 1] = 0;
          // Un vanilla (o un índice libre por debajo de 512) usa su slot de
-@@ -1546,29 +1381,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
+@@ -1546,29 +1380,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
  
  void CContentCatalog::RunEquippedEffects(const void* c, int model, void* modelPtr) const
  {
@@ -3654,7 +3824,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..003a3e75c4d0449f2399d14bb4f8da91
  void CContentCatalog::RunGroundEffects(const void* object, int model, void* modelPtr) const
  {
      if (s_Effects.empty()) return;
-@@ -1577,10 +1393,6 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
+@@ -1577,10 +1392,6 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
  
  void CContentCatalog::RunInventoryEffects(int model, void* modelPtr, float scale) const
  {
@@ -3665,7 +3835,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..003a3e75c4d0449f2399d14bb4f8da91
      if (s_Effects.empty()) return;
      RunItemEffects(s_Effects, GetModelItemType(model), EffectPlace::Inventory, nullptr, modelPtr, scale);
  }
-@@ -1651,6 +1463,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
+@@ -1651,6 +1462,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
  const char* CContentCatalog::GetItemLevelTooltip(int type, int level, int line) const
  {
      if (type < 0 || level < 0 || level > 15 || line < -1 || line > 14) return nullptr;
@@ -3684,7 +3854,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..003a3e75c4d0449f2399d14bb4f8da91
      const std::map<int, std::string>::const_iterator it = s_ItemLevelTexts.find((type << 8) | ((line + 1) << 4) | level);
      return it != s_ItemLevelTexts.end() ? it->second.c_str() : nullptr;
  }
-@@ -1775,23 +1599,6 @@ void CContentCatalog::ClearEntityParts(const void* c)
+@@ -1775,23 +1598,6 @@ void CContentCatalog::ClearEntityParts(const void* c)
      for (EntityPart& part : s_EntityParts[idx]) part = { -1, -1 };
  }
  
@@ -6709,10 +6879,10 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..d7ad0610b77cc1411c9a99867ac91a0d
 -    gMapManager.UpdateMusic();
 -}
 diff --git a/client/src/game/core/Game_SceneUpdate.cpp b/client/src/game/core/Game_SceneUpdate.cpp
-index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..425c0e78f52dcfcac4af229f568d678d292b98f7 100644
+index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..3315cfd4f0a5bd5e9c86a792d7b059027d5b4a59 100644
 --- a/client/src/game/core/Game_SceneUpdate.cpp
 +++ b/client/src/game/core/Game_SceneUpdate.cpp
-@@ -1,862 +1,34 @@
+@@ -1,862 +1,28 @@
 -// Game_SceneUpdate.cpp
 -// Game_SceneUpdate @ 0x0051F900
 -//
@@ -6917,9 +7087,7 @@ index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..425c0e78f52dcfcac4af229f568d678d
 -            && Platform::GetSocket().IsConnected(SocketClientSocket)) {
 -            // La intro dejó abierta la conexión con el ConnectServer (la usó para
 -            // sincronizar el contenido): la lista se pide por ella.
-+        if (gNetwork.HasConnectServer() && gNetwork.IsConnectServerMode() &&
-+            Platform::GetSocket().IsConnected(SocketClientSocket)) {
-             gNetwork.RequestServerList();
+-            gNetwork.RequestServerList();
 -        } else if (gNetwork.HasConnectServer()) {
 -            gNetwork.BeginConnectServerSession();
 -            // CRÍTICO: el ConnectServer usa paquetes PLANOS (sin el byte-XOR
@@ -7365,7 +7533,7 @@ index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..425c0e78f52dcfcac4af229f568d678d
 -            } else {
 -                DAT_083a7c18 = 3;
 -            }
-         } else {
+-        } else {
 -            LoginSubState = 3;
 -            DAT_083a7c18 = 2;
 -        }
@@ -7583,12 +7751,11 @@ index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..425c0e78f52dcfcac4af229f568d678d
 -            iVar11 = (0x93 - DAT_005616a4) * 0x55555556;
 -            DAT_005616a4 += (0x93 - DAT_005616a4) / 3;
 -            break;
-+            if (gNetwork.HasConnectServer()) gNetwork.BeginConnectServerSession();
-+            extern void CreateSocket(const char*, unsigned int);
-+            CreateSocket(szServerIpAddress, (unsigned)g_ServerPort);
-         }
+-        }
 -
 -        return iVar11;
++        extern void CreateSocket(const char*, unsigned int);
++        CreateSocket(szServerIpAddress, (unsigned)g_ServerPort);
 +    } else if (Platform::GetTimer().Ticks() - started > 30000u) {
 +        Platform::GetWindow().ShowError("Guest connection timed out.", "MuLite", true, true);
 +        gWindow.RequestCloseApplication();
@@ -9620,6 +9787,170 @@ index 86cc4972089ef41ff013753715816967db5d8df1..8569efd11056dc4a6b5f63e730b5a677
          { CharacterMachine ? static_cast<BYTE*>(CharacterMachine) + 536 : nullptr, 12 },
      };
      for (const Pool& pool : pools) {
+diff --git a/client/src/game/item/Item_ChaosMix.cpp b/client/src/game/item/Item_ChaosMix.cpp
+index 5ef488ca88cbee7ec95fa6ff90c64698842663f0..62358d8db24b5a5bd60a07bedfdf94ceec98fe79 100644
+--- a/client/src/game/item/Item_ChaosMix.cpp
++++ b/client/src/game/item/Item_ChaosMix.cpp
+@@ -17,10 +17,6 @@ int __cdecl CheckMixRecipe(short* param_1, int param_2, int param_3) {
+     memset(counts + 1, 0, 0x4C);
+ 
+ 
+-    int levelD1 = 0;
+-    int levelD2 = 0;
+-    int levelB0 = 0;
+-    int levelB1 = 0;
+     int wingValue = 0;
+     int excellentValue = 0;
+ 
+@@ -97,28 +93,12 @@ int __cdecl CheckMixRecipe(short* param_1, int param_2, int param_3) {
+                     case 430:
+                         ++*(int*)(counts + 49);
+                         break;
+-                    case 432:
+-                        levelB0 = itemLevel;
+-                        ++*(int*)(counts + 69);
+-                        break;
+-                    case 433:
+-                        levelB1 = itemLevel;
+-                        ++*(int*)(counts + 73);
+-                        break;
+                     case ITEM_JEWEL_BLESS:
+                         ++*(int*)(counts + 29);
+                         break;
+                     case ITEM_JEWEL_SOUL:
+                         ++*(int*)(counts + 33);
+                         break;
+-                    case 465:
+-                        levelD1 = itemLevel;
+-                        ++*(int*)(counts + 13);
+-                        break;
+-                    case 466:
+-                        levelD2 = itemLevel;
+-                        ++*(int*)(counts + 17);
+-                        break;
+                     case ITEM_JEWEL_CREATION:
+                         ++*(int*)(counts + 45);
+                         break;
+@@ -177,19 +157,6 @@ int __cdecl CheckMixRecipe(short* param_1, int param_2, int param_3) {
+     int totalItems = *(int*)(counts + 1);
+     int jewelOfChaos = *(int*)(counts + 5);
+ 
+-    if (totalItems == 3 && jewelOfChaos == 1) {
+-        if (*(int*)(counts + 13) == 1 && *(int*)(counts + 17) == 1) {
+-            if (levelD1 != levelD2) return -2;
+-            DAT_07eaa168 = levelD1 + 1;
+-            return 2;
+-        }
+-        if (*(int*)(counts + 69) == 1 && *(int*)(counts + 73) == 1) {
+-            if (levelB0 != levelB1) return -8;
+-            DAT_07eaa168 = levelB0 + 1;
+-            return 8;
+-        }
+-    }
+-
+     if (jewelOfChaos == 1
+         && *(int*)(counts + 49) == 1
+         && *(int*)(counts + 53) == 1
+@@ -232,16 +199,13 @@ int __cdecl CheckMixRecipe(short* param_1, int param_2, int param_3) {
+     if (jewelOfChaos <= 0) return 0;
+ 
+     if (*(int*)(counts + 9) > 0
+-        && !*(int*)(counts + 13)
+-        && !*(int*)(counts + 17)
+         && !*(int*)(counts + 37)
+         && !*(int*)(counts + 41)
+         && !*(int*)(counts + 45)
+         && !*(int*)(counts + 49)
+         && !*(int*)(counts + 53)
+         && !*(int*)(counts + 61)
+-        && !*(int*)(counts + 69)
+-        && !*(int*)(counts + 73)) {
++        ) {
+         return (*(int*)(counts + 65) <= 0) ? 1 : 11;
+     }
+ 
+diff --git a/client/src/game/item/Item_Durability.cpp b/client/src/game/item/Item_Durability.cpp
+index 8b13081f79a526635a32090ae2e97aef33bf757e..5f4170b8b5417e176b76192c704d76bb3f88b97f 100644
+--- a/client/src/game/item/Item_Durability.cpp
++++ b/client/src/game/item/Item_Durability.cpp
+@@ -66,7 +66,7 @@ unsigned int __cdecl Item_CalculateMaxDurability(void* item, ITEM_ATTRIBUTE* att
+ // durabilidad/options. Si sellMode!=0 aplica reducción ×1/3 y penalty por durab.
+ //
+ // Caso especial #135 = Wings stage 1 / #143 = Wings stage 2 (jewel pricing).
+-// Cases 461/462/464/470/430/431/419/432-434/465-467/469/457/468 = jewels y sets.
++// Cases 461/462/464/470/430/431/419/469/457/468 = jewels y sets.
+ // Constantes derivadas del binario original (`&unk_xxxxxx` en IDA = direcciones
+ // usadas como valores enteros — comprobado: 0x895440 = 9_000_000, etc.).
+ int __cdecl ItemValue_MuEmu(void* item, int goldType);
+@@ -154,41 +154,9 @@ int __cdecl ItemValue_Vanilla(void* item_v, int a2)
+                 goto LABEL_148;
+             }
+             case 431: v5 = 33000000; goto LABEL_147;   // 0x1F78A40
+-            case 432: case 433: {
+-                int v17;
+-                switch (Level) {
+-                    case 1: v17 = 5000;  break;
+-                    case 2: v17 = 7000;  break;
+-                    case 3: v17 = 10000; break;
+-                    case 4: v17 = 13000; break;
+-                    case 5: v17 = 16000; break;
+-                    case 6: v17 = 20000; break;
+-                    default: v17 = 0;    break;
+-                }
+-                v5 = 3 * v17;
+-                goto LABEL_147;
+-            }
+-            case 434: {
+-                int v17 = 4000 * (5 * Level + 45);
+-                if (Level == 1) v17 = 50000;
+-                v5 = 3 * v17;
+-                goto LABEL_147;
+-            }
+             case 469:
+                 if (Level == 1) { v5 = 9000; goto LABEL_147; }
+                 goto LABEL_148;
+-            case 465: case 466: {
+-                int tab[5] = { 30000, 15000, 30000, 21000, 45000 };
+-                int idx = Level < 0 ? 0 : (Level >= 4 ? 4 : Level);
+-                v5 = tab[idx];
+-                goto LABEL_147;
+-            }
+-            case 467: {
+-                int tab[5] = { 120000, 60000, 120000, 84000, 180000 };
+-                int idx = Level < 0 ? 0 : (Level >= 4 ? 4 : Level);
+-                v5 = tab[idx];
+-                goto LABEL_147;
+-            }
+             default: handled = false; break;
+         }
+ 
+@@ -350,7 +318,7 @@ LABEL_148:
+         && v25 != 143
+         && v25 < 448
+         && (v25 < 391 || v25 > 403)
+-        && (v25 < 430 || v25 > 435)
++        && (v25 < 430 || v25 > 431)
+         && a2 == 1)
+     {
+         unsigned int maxDur = Item_CalculateMaxDurability((void*)a1, (ITEM_ATTRIBUTE*)(DAT_07d78068 + (unsigned short)v25 * 0x40), Level) & 0xffff;
+@@ -467,7 +435,7 @@ void __cdecl Item_RecalculateRepairCost(void)
+                 kind != 426 && kind != 135 && kind != 143 &&
+                 kind < ITEM_POTION_BASE &&
+                 (kind < 391 || kind > 403) &&
+-                (kind < 430 || kind > 435) &&
++                (kind < 430 || kind > 431) &&
+                 curDur < maxDur) {
+                 char local_68[104]; // buffer for text
+                 int gold = Item_CalculateValue((void*)psVar12, 2);
+@@ -495,7 +463,7 @@ void __cdecl Item_RecalculateRepairCost(void)
+                 kind != 426 && kind != 135 && kind != 143 &&
+                 kind < ITEM_POTION_BASE &&
+                 (kind < 391 || kind > 403) &&
+-                (kind < 430 || kind > 435) &&
++                (kind < 430 || kind > 431) &&
+                 curDur < maxDur) {
+                 char local_68[104];
+                 int gold = Item_CalculateValue((void*)psVar12, 2);
 diff --git a/client/src/game/item/Item_Equip.cpp b/client/src/game/item/Item_Equip.cpp
 index eee6b9aafa0e958660eb5644023531310efbc338..29ce8c8ebe14901c8426202b74bf16f601d0701c 100644
 --- a/client/src/game/item/Item_Equip.cpp
@@ -9704,7 +10035,7 @@ index eee6b9aafa0e958660eb5644023531310efbc338..29ce8c8ebe14901c8426202b74bf16f6
          }
          if (piSkillMana > (int)*(unsigned short*)(attributes + 36))
 diff --git a/client/src/game/item/Item_EquipSlots.cpp b/client/src/game/item/Item_EquipSlots.cpp
-index 23fdbd9e0f6965cf98126b4243812a4715d15093..36c2e6f98fefb7884d3503177b1e0989a7bd2356 100644
+index 23fdbd9e0f6965cf98126b4243812a4715d15093..9c4c283217b2ad74c8ab381415e3d3f1361e14f3 100644
 --- a/client/src/game/item/Item_EquipSlots.cpp
 +++ b/client/src/game/item/Item_EquipSlots.cpp
 @@ -2,8 +2,9 @@
@@ -9736,7 +10067,7 @@ index 23fdbd9e0f6965cf98126b4243812a4715d15093..36c2e6f98fefb7884d3503177b1e0989
  extern "C" BYTE OffsetMixItems[];
  
  // Regla de sub_4CDC70 para soltar `item` en el casillero `a5`: clase, dos
-@@ -65,34 +61,20 @@ bool Equip_CanPlace(const ITEM* item, int a5)
+@@ -65,37 +61,23 @@ bool Equip_CanPlace(const ITEM* item, int a5)
          ok = false;
      }
  
@@ -9782,7 +10113,11 @@ index 23fdbd9e0f6965cf98126b4243812a4715d15093..36c2e6f98fefb7884d3503177b1e0989
 +        ((pt >= 0 && pt < 128) || (pt >= 160 && pt < 192))) ok = false;
  
      // LABEL_164
-     if (pt >= 430 && pt <= 435) ok = false;
+-    if (pt >= 430 && pt <= 435) ok = false;
++    if (pt >= 430 && pt <= 431) ok = false;
+     if (item->RequireStrength  > *(WORD*)(CA + 20)) ok = false;
+     if (item->RequireDexterity > *(WORD*)(CA + 22)) ok = false;
+     if (item->RequireEnergy    > *(WORD*)(CA + 26)) ok = false;
 @@ -179,7 +161,7 @@ extern "C" void __cdecl Equipment_SlotHitTest(float sx, float sy, float w, float
          int unequipTarget = -1;
          if (rightClick) {
@@ -11283,7 +11618,7 @@ index 0000000000000000000000000000000000000000..1240ba02444432fc2e4d46a1c981429e
 +}
 +} // namespace TowerFloor
 diff --git a/client/src/globals.cpp b/client/src/globals.cpp
-index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994ebc15defe9 100644
+index e17ced853d49be77f366d7bc31ebba4a1deac43b..c2d3833a75435b0188df3ad52e93342348595c41 100644
 --- a/client/src/globals.cpp
 +++ b/client/src/globals.cpp
 @@ -47,13 +47,9 @@ float    _DAT_00552a00 = 0.1f;
@@ -11337,15 +11672,20 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  extern "C" { int g_bServerDivisionEnable = 0; int g_bServerDivisionAccept = 0; }  // ReceiveTalk sub 5; IDA: 0x07EAA130 / 0x07EAA131
  DWORD    FrustrumBoundMaxX_1  = 0;
  DWORD    FrustrumBoundMaxY_1  = 0;
-@@ -166,7 +157,6 @@ WORD     g_ServerPort  = 55901; // IDA: g_ServerPort (0x005615BC)
- // y gNetwork.HasConnectServer() activa el flujo original: conectar al CS → recibir lista+load (F4/04/F4/02) → al
- // elegir server mandar F4/03 → redirect al GameServer → login.
+@@ -161,12 +152,7 @@ char    *szServerIpAddress  = g_ServerIPBuf; // IDA: szServerIpAddress (0x005615
+ // IDA: g_ServerPort (0x005615BC)
+ WORD     g_ServerPort  = 55901; // IDA: g_ServerPort (0x005615BC)
+ 
+-// ── ConnectServer flow ──────────────────────────────────────────
+-// Con ConnectServer en ServerConfig: szServerIpAddress/g_ServerPort = ConnectServer
+-// y gNetwork.HasConnectServer() activa el flujo original: conectar al CS → recibir lista+load (F4/04/F4/02) → al
+-// elegir server mandar F4/03 → redirect al GameServer → login.
  // SceneFlag (above)
 -// g_lpszMp3 (IDA 0x005615C4, rutas de los BGM): ver CMapManager (Game/MapManager.cpp).
  DWORD    DAT_005615e0  = 0;
  DWORD    CurrentCameraCount  = 0;  // IDA: CurrentCameraCount (0x005615E8)
  
-@@ -207,18 +197,7 @@ DWORD& DAT_0056166c = *(DWORD*)&CameraWalk_005615ec[32];  // wp5.pos.z
+@@ -207,18 +193,7 @@ DWORD& DAT_0056166c = *(DWORD*)&CameraWalk_005615ec[32];  // wp5.pos.z
  DWORD& DAT_00561670 = *(DWORD*)&CameraWalk_005615ec[33];  // wp5.ang.pitch
  DWORD& DAT_00561674 = *(DWORD*)&CameraWalk_005615ec[34];  // wp5.ang.yaw
  DWORD& DAT_00561678 = *(DWORD*)&CameraWalk_005615ec[35];  // wp5.ang.roll
@@ -11364,7 +11704,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  DWORD    TimeRemain  = 0; // IDA: TimeRemain (0x005616B8)
  DWORD    DAT_005617a0  = 0;
  char     DAT_00561a30[]  = "%s";  // Scene_CharSelect — name label (top, bold)
-@@ -234,7 +213,6 @@ char     szHealthWarning2[64]              = {};   // IDA: 0x00561A58 (sin nombr
+@@ -234,7 +209,6 @@ char     szHealthWarning2[64]              = {};   // IDA: 0x00561A58 (sin nombr
  char     szHealthWarning3[64]              = {};   // IDA: 0x00561A68 (sin nombre) — aviso de salud, línea 3
  
  // ── Misc game globals ─────────────────────────────────────────────────────────
@@ -11372,7 +11712,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // DAT_00590ac8, DAT_00590ac9, DAT_00590acc, DAT_00590ad0, DAT_00590ad8 —
  // now macro aliases for g_EnableSound / g_Enable3DSound / SoundLoadCount /
  // g_lpDS / wavefile respectively. See globals.h.
-@@ -327,7 +305,6 @@ std::uintptr_t DAT_055c9e44 = 0; // Reserva de atributos primarios de items.
+@@ -327,7 +301,6 @@ std::uintptr_t DAT_055c9e44 = 0; // Reserva de atributos primarios de items.
  std::uintptr_t DAT_055c9e48 = 0;
  int      RandomTable[100] = {};  // IDA: RandomTable (0x055C9E58) - lo siembra WinMain
  BYTE*    DAT_055c9ff0  = nullptr;  // objeto del historial de chat
@@ -11380,7 +11720,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  uintptr_t g_pRenderText = 0;   // IDA: g_pRenderText (0x055C9FF8)
  // DAT_055c9ffc = g_hWnd (gWindow.GetHwnd())
  // Font memory DC (GDI-only, DIB-backed). Set by Font_BuildLayout.
-@@ -360,9 +337,6 @@ struct NetCtxInit_t { NetCtxInit_t() { *(SOCKET*)(SocketClient + 8) = Platform::
+@@ -360,9 +333,6 @@ struct NetCtxInit_t { NetCtxInit_t() { *(SOCKET*)(SocketClient + 8) = Platform::
  DWORD    SocketClientLogPrint  = 0;
  
  // ── Network / login state ─────────────────────────────────────────────────────
@@ -11390,7 +11730,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // IDA: HeroIndex (0x05826CA0)
  DWORD    HeroIndex  = 0;
  // IDA: HeroKey (0x05826CAC)
-@@ -389,7 +363,6 @@ DWORD    BuyCost  = 0;
+@@ -389,7 +359,6 @@ DWORD    BuyCost  = 0;
  DWORD    DAT_05826d20  = 0;
  DWORD    SummonLife  = 0; // IDA: DAT_05826d24 (0x05826D24)
  int      AttackPlayer  = 0;   // 0x05826D28 — indice de slot del ultimo atacante
@@ -11398,7 +11738,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  PathContext* DAT_05826df4 = nullptr;
  // IDA: DAT_05826e04
  DWORD    FpsWindowStartTimeMs  = 0;
-@@ -469,7 +442,7 @@ uintptr_t g_ParticleOwner[kParticlePoolSize] = {};
+@@ -469,7 +438,7 @@ uintptr_t g_ParticleOwner[kParticlePoolSize] = {};
  uintptr_t g_TrailOwner[100] = {};
  uintptr_t g_OperateObjects[200] = {};
  DWORD    RainTarget  = 0;  // IDA: RainTarget (0x07C74AE0)
@@ -11407,7 +11747,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // Player render pool: 100 entries × 0x1BC bytes (= 444 bytes/slot).
  // Original spans [0x07c74e68, 0x07c7fcc4). El walker v1 de Player_Render
  // arranca en `&DAT_07c74f54` y lee offsets NEGATIVOS hasta -0xEC, accediendo
-@@ -497,7 +470,7 @@ DWORD    DAT_07e11db8  = 0;
+@@ -497,7 +466,7 @@ DWORD    DAT_07e11db8  = 0;
  int      DAT_07e11dbc  = 0;
  char     DAT_07e11dc0  = 0;
  DWORD    DAT_07e11dc4  = 0;   // NPC script: dialog-active flag (set 1 when dialog in progress)
@@ -11416,7 +11756,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  DWORD    DAT_07e11dc8  = 0;   // NPC script: keepalive timer (GetTickCount at last send)
  DWORD    TotalPacketSize  = 0;
  DWORD    DAT_07e11e78  = 0;
-@@ -524,17 +497,8 @@ alignas(4) char pPickedItem[0x44] = {0};   // IDA: pPickedItem (0x07E91350), el
+@@ -524,17 +493,8 @@ alignas(4) char pPickedItem[0x44] = {0};   // IDA: pPickedItem (0x07E91350), el
  DWORD    pPickedItemKey  = 0;   // IDA: pPickedItem.Key (0x07E91388); en el port es una variable aparte
  byte     DAT_07e9138e  = 0;   // UI grid selected column
  byte     DAT_07e9138f  = 0;   // UI grid selected row
@@ -11434,7 +11774,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // DAT_07ea5298: alias de Inventory (globals.h)
  DWORD    DAT_07ea5b18  = 0;
  // Equip grid buffer — see globals.h header for layout rationale.  Each
-@@ -547,7 +511,7 @@ DWORD    DAT_07ea5b18  = 0;
+@@ -547,7 +507,7 @@ DWORD    DAT_07ea5b18  = 0;
  // exacta con slots de 0x44 y el campo Key en +56:
  //     0x7EA9504 - 0x07EA8410 = 4340 = 63 * 0x44 + 56   -> slot 63, Key
  //     0x7EA9328 - 0x07EA8410 = 3864 = 56 * 0x44 + 56   -> slot 56, Key
@@ -11443,7 +11783,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // slots 63..56 por afuera (paso -0x44) y por adentro salta de a -8 slots
  // (paso -544), o sea cubre los 64 slots del grid 8x8.  Lo que lee en cada uno:
  //     v7          = slot + 56  -> Key   ( > 0 = celda ocupada )
-@@ -558,47 +522,22 @@ int   *p_DAT_07ea9328_ = (int*)&OffsetInventoryItems[56 * 0x44 + 56];
+@@ -558,47 +518,22 @@ int   *p_DAT_07ea9328_ = (int*)&OffsetInventoryItems[56 * 0x44 + 56];
  BYTE*    DAT_07ea9800  = nullptr;
  BYTE*    g_ItemMoveSourcePool = nullptr;
  BYTE*    g_ItemMoveTargetPool = nullptr;
@@ -11491,7 +11831,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  char     DAT_07eaa190  = 0;   // inventory drop error message ID string
  // Frustum world corners: 5 × 3 floats at 0x07eab1b0
  float    FrustrumVertex  = 0.0f;  // corner 0 X
-@@ -719,8 +658,7 @@ DWORD    MouseLButtonPop  = 0;  // IDA: MouseLButtonPop (0x083A413C)
+@@ -719,8 +654,7 @@ DWORD    MouseLButtonPop  = 0;  // IDA: MouseLButtonPop (0x083A413C)
  // DAT_083a414c / DAT_083a415c / DAT_083a416c son los 4-th elementos de cada
  // fila (offsets 0x0c, 0x1c, 0x2c) — no globales independientes.
  // Si se declaran por separado el linker los reubica y GL_GetModelViewMatrix
@@ -11501,7 +11841,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  DWORD    CameraMatrix[12] = {0};
  // GrabFileName — "Screen %02d %02d %02d %02d - %04d" screenshot filename buffer.
  // Original declarado como DWORD pero crt_sprintf lo usa como char[]: la escritura
-@@ -776,24 +714,7 @@ float    CurrentCameraPosition[3] = {0.0f, 0.0f, 0.0f};
+@@ -776,24 +710,7 @@ float    CurrentCameraPosition[3] = {0.0f, 0.0f, 0.0f};
  DWORD&   DAT_083a432c  = *(DWORD*)&CurrentCameraPosition[0];
  DWORD&   DAT_083a4330  = *(DWORD*)&CurrentCameraPosition[1];
  float&  _DAT_083a4334  = CurrentCameraPosition[2];
@@ -11527,7 +11867,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  char     DAT_083a7acc  = 0;
  // CurrentCameraAngle[3] @ 0x083a7ad0 — 3 floats (pitch, yaw, roll).
  // Prior definition used `char` which would truncate float writes to 1 byte
-@@ -807,8 +728,6 @@ float&   DAT_083a7ad8 = CurrentCameraAngle[2];
+@@ -807,8 +724,6 @@ float&   DAT_083a7ad8 = CurrentCameraAngle[2];
  DWORD    CameraWalkCut  = 0;  // IDA: CameraWalkCut (0x083A7AF4)
  DWORD    MoveSceneFrame  = 0; // IDA: MoveSceneFrame (0x083A7C00)
  DWORD    EnableMainRender  = 0;  // IDA: EnableMainRender (0x083A7C10)
@@ -11536,7 +11876,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  DWORD    DAT_083a7c18  = 0;
  DWORD    DAT_083a7c1c  = 0;
  DWORD    DAT_083a7c20  = 0;
-@@ -816,17 +735,9 @@ DWORD    ErrorMessage  = MESSAGE_NONE;  // IDA: ErrorMessage (0x083A7C24)
+@@ -816,17 +731,9 @@ DWORD    ErrorMessage  = MESSAGE_NONE;  // IDA: ErrorMessage (0x083A7C24)
  DWORD    NextErrorMessage  = MESSAGE_NONE;  // IDA: NextErrorMessage (0x083A7C28)
  DWORD    CurrentCameraWalkType  = 0;  // IDA: CurrentCameraWalkType (0x083A7C38)
  DWORD    CurrentCameraNumber  = 0;  // IDA: CurrentCameraNumber (0x083A7C3C)
@@ -11554,7 +11894,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  char     InitMainScene  = 0;  // IDA: InitMainScene (0x083A7C4C)
  char     m_bAccountBlockItem  = 0;  // IDA: m_bAccountBlockItem (0x083A7C4D)
  DWORD    DAT_083a7c50  = 0;
-@@ -850,12 +761,7 @@ DWORD    m_dwUsedTextureMemory  = 0;
+@@ -850,12 +757,7 @@ DWORD    m_dwUsedTextureMemory  = 0;
  // Input / player name buffers
  
  // ── Additional globals needed by Game/Scene files ─────────────────────────────
@@ -11567,7 +11907,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  char     TabInputEnable  = 0;   // IDA: TabInputEnable (0x07E11D71)
  char     GoldInputEnable  = 0;
  char     g_PadAfterChatMode[64]  = { static_cast<char>(0xCC) };
-@@ -894,14 +800,12 @@ int      InputLength[10] = {0};
+@@ -894,14 +796,12 @@ int      InputLength[10] = {0};
  char     InputText[10][256] = {{0}};
  DWORD    DAT_07db8708  = 0;
  
@@ -11583,7 +11923,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  }
  
  void    *CharacterAttribute  = NULL;  // IDA: CharacterAttribute (0x07CF1FF4)
-@@ -949,9 +853,6 @@ OBJECT   Sprites[kSpritePoolSize] = {};   // IDA: unk_7C85890 (0x07C85890); nomb
+@@ -949,9 +849,6 @@ OBJECT   Sprites[kSpritePoolSize] = {};   // IDA: unk_7C85890 (0x07C85890); nomb
  // _DAT_0055283c — X-scale constant (1/640); definido arriba con valor correcto.
  // Esta definición fue 0.0f por error; reemplazada por la inicialización en la zona de video-scale.
  
@@ -11593,7 +11933,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // Char menu UI builder (RenderHelpWindow)
  int      DAT_07e11d20 = 0;
  int      DAT_07e11d24 = 0;
-@@ -1046,19 +947,13 @@ DWORD    DAT_083a7c2c  = 0;
+@@ -1046,19 +943,13 @@ DWORD    DAT_083a7c2c  = 0;
  // DAT_083a42fc — ahora macro dentro de DAT_083a42f8 (dialog button rects)
  int      g_iNumLineMessageBoxCustom = 0;   // IDA: g_iNumLineMessageBoxCustom (0x083A4324)
  // IDA: g_lpszMessageBoxCustom (0x083A44C4) — 7 líneas × 0x26 que llenan
@@ -11614,7 +11954,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  
  // DAT_00559bf1 = byte_559BF1 = toggle "Ver chat on/off" (tecla F2).
  // Default IDA = 1 (verificado: byte en 0x559BF1 = 0x01). Con 0, el chat normal
-@@ -1089,10 +984,6 @@ DWORD    DAT_07ea8408  = 0;
+@@ -1089,10 +980,6 @@ DWORD    DAT_07ea8408  = 0;
  char     MacroText[10 * 0x100] = {};
  char     DAT_005592dc  = 0;
  // DAT_07d3d284 / DAT_07d3d3b0 / DAT_07d3cdd4 son GlobalText[264] / [265] / [260].
@@ -11625,7 +11965,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  DWORD    m_bBlockWhisper_1  = 0;  // IDA: m_bBlockWhisper_1 (0x07E11DAC)
  char     DAT_07eaa132  = 0;
  DWORD    strID = 0;   // IDA: strID (0x00583D88) — etiqueta vacía de UIChatLogWindow_AddText
-@@ -1122,11 +1013,6 @@ char     DAT_07e11dd0[256] = {0};
+@@ -1122,11 +1009,6 @@ char     DAT_07e11dd0[256] = {0};
  // 4 bytes, ddc..de8 = 12.
  char     DAT_07e11dd8[4]  = {0};
  char     DAT_07e11ddc[12] = {0};
@@ -11637,7 +11977,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // Chat ring buffers
  // Notice: el loop de IDA en UI_RenderNotices recorre 6 slots × 0x108 stride.
  char     Notice[6 * 0x108]  = {0};  // IDA: Notice (0x07DB80D8) - system chat buffer (6 slots × 0x108)
-@@ -1151,41 +1037,9 @@ DWORD    InputFrame  = 0;
+@@ -1151,41 +1033,9 @@ DWORD    InputFrame  = 0;
  // Tabla de 10 punteros del buffer de composición del IME: WinMain la escribe con
  // `slot * 4` (slot clampeado a 0..9) y Chat.cpp la lee como `LPCSTR*`.
  char     DAT_07e11cec[10 * 4] = {0};
@@ -11679,7 +12019,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // DAT_07d59358 es GlobalText[647] (ver el bloque de alias al final de globals.h).
  char     param_2_07d59484  = 0;
  // DAT_07d5ba04 / DAT_07d5bfe0 son GlobalText[680] / [685] (ver el bloque de alias
-@@ -1263,8 +1117,7 @@ char     g_lpszDialogAnswer[10][1][38] = {};  // IDA: g_lpszDialogAnswer (0x083A
+@@ -1263,8 +1113,7 @@ char     g_lpszDialogAnswer[10][1][38] = {};  // IDA: g_lpszDialogAnswer (0x083A
  // Options submenu (0x96) toggle labels — rendered by UI_StatsPanel RenderErrorMessage
  // L152-175. El render llama crt_sprintf(buf, s__s_On_...) sin argumentos, por
  // lo que el string debe ser literal (sin %s). Los 4 slots corresponden a los
@@ -11689,7 +12029,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  //   m_bAutoAttack    — auto-ataque en combate (Combat.cpp / Player_InputTick)
  //   m_bWhisperSound  — notificación sonora de whisper (Font_Text.cpp config bits)
  char     s__s_On_0056184c[32]  = "Auto-ataque : On";
-@@ -1306,10 +1159,10 @@ OBJECT  Effects[kEffectPoolSize] = {};   // IDA: unk_7B11670 (0x07B11670), 200 s
+@@ -1306,10 +1155,10 @@ OBJECT  Effects[kEffectPoolSize] = {};   // IDA: unk_7B11670 (0x07B11670), 200 s
  FILE   *SMDFile_0 = nullptr;  // IDA: SMDFile_0 (0x07D7806C)
  char    DAT_005580ac[] = "rb";  // binary read mode string at 0x005580ac
  // bBuxCode @ 0x00558090 — la clave XOR de 3 bytes de BuxConvert_1 (0x401120),
@@ -11702,7 +12042,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // IDA: bBuxCode (0x00558090)
  char    bBuxCode[3] = { (char)0xFC, (char)0xCF, (char)0xAB };
  char    TextParserTokenString[256] = {}; // DAT_07CF1EF0 — GetToken buffer (0x47A1F0)
-@@ -1368,8 +1221,6 @@ float   DeltaT  = 0.0f;    // delta time per frame
+@@ -1368,8 +1217,6 @@ float   DeltaT  = 0.0f;    // delta time per frame
  DWORD   FrameTimePreviousMs   = 0;
  float   FPS  = 0.0f;    // smoothed FPS value
  
@@ -11711,7 +12051,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // ── Sound_DS3D globals ────────────────────────────────────────────────────────
  
  // ── Net_Connect globals ───────────────────────────────────────────────────────
-@@ -1384,16 +1235,7 @@ DWORD   First   = 0;
+@@ -1384,16 +1231,7 @@ DWORD   First   = 0;
  // DAT_07ea8448: alias de OffsetInventoryItems.Key (globals.h)
  // DAT_07ea5b68: alias del Key del pool del baul (globals.h)
  // DAT_07ea9880: alias de OffsetMixItems.Key (globals.h)
@@ -11728,7 +12068,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  DWORD   DAT_055c9b7c   = 0;
  DWORD   DAT_07eaa164   = 0;
  
-@@ -1433,13 +1275,11 @@ DWORD   ActiveTerrain   = 0;   // IDA: ActiveTerrain (0x0839BC84)
+@@ -1433,13 +1271,11 @@ DWORD   ActiveTerrain   = 0;   // IDA: ActiveTerrain (0x0839BC84)
  // Ship/Logo/Face are BMD basenames used by AccessModel;
  // las cuatro entradas SMD (fondos / caras de la escena de login) sólo las consume
  // OpenModel, que en este port no carga SMD: los nombres quedan como referencia.
@@ -11742,7 +12082,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  char    s_warrior_bmd[]                          = "warrior.bmd";
  char    s_main_bmd[]                             = "main.bmd";
  char    s_fairy_bmd[]                            = "fairy.bmd";
-@@ -1589,7 +1429,6 @@ float   _DAT_00552570   = -0.2f;   // gravity min clamp
+@@ -1589,7 +1425,6 @@ float   _DAT_00552570   = -0.2f;   // gravity min clamp
  // Valores leídos del binario:
  // 0x5527D0 = 40 C0 00 00 → 6.0f  y  0x552A28 = C1 20 00 00 → -10.0f.
  
@@ -11750,7 +12090,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // ── Terrain map globals (OpenTerrainMapping, OpenObjectsEnc, CreateTerrain) ────────────
  // La celda original 0x083A0218 pertenece a g_ObjectBucketGrid[0].
  
-@@ -1612,9 +1451,8 @@ DWORD   _DAT_0838b710 = 0;
+@@ -1612,9 +1447,8 @@ DWORD   _DAT_0838b710 = 0;
  
  // ── Model loader format strings ───────────────────────────────────────────────
  
@@ -11761,7 +12101,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // dialog data array — original ocupaba 0x07cf5608..0x07d27608 (0x32000 bytes).
  // Declaramos un buffer real de ese tamaño en DWORDs para que &DAT_07cf5608 apunte a memoria válida.
  DWORD   DAT_07cf5608[(DIALOG_SCRIPT_COUNT * 0x400) / 4] = {};   // g_DialogScript (200 x 0x400 = 200 KB)
-@@ -1644,8 +1482,6 @@ DWORD   DAT_07eaa0c8  = 0;   // SecondPassword dialog origin X (pixel)
+@@ -1644,8 +1478,6 @@ DWORD   DAT_07eaa0c8  = 0;   // SecondPassword dialog origin X (pixel)
  DWORD   DAT_07eaa0cc  = 0;   // SecondPassword dialog origin Y (pixel)
  DWORD   MixState  = 0;  // IDA: MixState (0x07EAA140)
  DWORD   RepairEnable  = 0; // IDA: DAT_07eaa138 (0x07EAA138)
@@ -11770,7 +12110,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // DAT_07d544d4 (error string – case 0 wrong PIN) es GlobalText[580] (ver el bloque
  // de alias al final de globals.h).
  char    DAT_07eaa1a0  = 0;   // UI message label A
-@@ -1658,22 +1494,8 @@ char    DAT_07eaa19c  = 0;   // UI message label C
+@@ -1658,22 +1490,8 @@ char    DAT_07eaa19c  = 0;   // UI message label C
  int     DAT_0055a3f8  = 0;   // auth mode param A
  int     DAT_0055a3fc  = 0;   // auth mode param B
  
@@ -11793,7 +12133,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // DAT_07ea7b88 — declared above as DWORD
  
  // ── BMD_DrawMesh / BMD_DrawBoneSlot_Anim buffers ─────────────────────────────
-@@ -1719,7 +1541,6 @@ char   DAT_00559b78[8] = { 25, 26, 27, 20, 34, 35, 36, 0 };
+@@ -1719,7 +1537,6 @@ char   DAT_00559b78[8] = { 25, 26, 27, 20, 34, 35, 36, 0 };
  // ── Map_LoadObjectModels (0x0050c4d0) ─────────────────────────────────────────
  FILE*  ParserFileHandle       = nullptr;  // DAT_083A40FC — file handle for custom-map object list
  char   ParserTokenString[256] = {};       // DAT_083A3FF4 — token read buffer
@@ -11801,7 +12141,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  // Icarus water-tile name table — 32 entries × 0x38 bytes (= 0x700 bytes total).
  // Was 1 byte → OpenWorldModels case 7 (Icarus map) wrote 32 filename strings
  // past the global → heap corruption on map enter. IDA bound: 0x83a91d8 - 0x83a8ad8 = 0x700.
-@@ -1779,14 +1600,12 @@ char   DAT_0814b2e0[0x80000] = {};    // grass-wind/water-wave double buffer
+@@ -1779,14 +1596,12 @@ char   DAT_0814b2e0[0x80000] = {};    // grass-wind/water-wave double buffer
  char   DAT_00561ba8[8]    = "OZT";   // OpenTGA extension suffix (Data mode: .tga→.OZT)
  
  // ── Small-function batch globals ─────────────────────────────────────────────
@@ -11816,7 +12156,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  int    PTR_FUN_005524c0   = 0;
  int    PTR_FUN_005524c4   = 0;
  int    PTR_FUN_005524d8   = 0;
-@@ -1802,13 +1621,6 @@ DWORD  DAT_00552508 = 0;
+@@ -1802,13 +1617,6 @@ DWORD  DAT_00552508 = 0;
  HANDLE hEvent             = NULL;
  LPVOID lpParameter        = NULL;
  char   g_GameGuardGameName[64] = "Mu";  // IDA: aMu (0x0055910C)
@@ -11830,7 +12170,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  
  BOOL   g_EnableSound      = FALSE;
  bool   g_Enable3DSound    = false;
-@@ -1878,7 +1690,6 @@ BYTE   g_byPacketSerialSend       = 0; // IDA: g_byPacketSerialSend (0x07DB8600)
+@@ -1878,7 +1686,6 @@ BYTE   g_byPacketSerialSend       = 0; // IDA: g_byPacketSerialSend (0x07DB8600)
  // Batch 20 — OpenNpc, MoveCamera, RenderEquipment3D, RenderItems3D, Send_ActionRequest, LookAtTarget
  // Only truly new globals:
  float  DAT_083a7adc[6]    = {0};   // CurrentCameraWalkDelta[6]
@@ -11838,7 +12178,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  
  // Batch 22 — AttackStage, CreateArrow
  // g_iLimitAttackTime @ 0x00559858 — umbral del contador de ataque (c+757) que
-@@ -1939,19 +1750,11 @@ char   DAT_07d78098       = 0;
+@@ -1939,19 +1746,11 @@ char   DAT_07d78098       = 0;
  // `unk_7E01720` NO es otro pool: es base + 40 (el campo timer1), que es donde
  // MoveChat arranca su walk. Por eso ahora es una macro (ver globals.h).
  alignas(8) char DAT_07e016f8[100 * (0x254 + sizeof(void*) - 4)] = {};   // CHAT: Owner es un puntero (x64: 0x258)
@@ -11858,7 +12198,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
  
  // DAT_07e01924 tampoco es un buffer aparte: 0x7E01924 = 0x7E016F8 + 0x22C (campo
  // disp1 del slot 0 del pool de burbujas). CreateChat escribe en DAT_07e016f8 y
-@@ -1970,9 +1773,6 @@ SIZE   TextSize              = {0, 0};
+@@ -1970,9 +1769,6 @@ SIZE   TextSize              = {0, 0};
  
  // DAT_07e11d6e is already defined at line ~676 as char (matches header).
  
@@ -11869,638 +12209,3 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..de0bd3307001451418bcc10e7b2994eb
 -int g_GuildCreatorScratchX = 0, g_GuildCreatorScratchY = 0;
 -
 -
-diff --git a/client/src/globals.h b/client/src/globals.h
-index cf83f38bd81a46ba13b72bd1865c0860a36d538c..b1861ad6789a7a757d456ed20f372362be9ca155 100644
---- a/client/src/globals.h
-+++ b/client/src/globals.h
-@@ -6,7 +6,6 @@
- #include "render/EffectPools.h"
- #include "render/ParticleTypes.h"
- #include "render/JointTypes.h"
--struct GATE_ATTRIBUTE;
- struct OBJECT;
- // globals.h — extern declarations for all Ghidra DAT_ globals.
- // Los tipos se infieren del contexto; el prefijo _DAT_ = alias float de la misma dirección.
-@@ -78,7 +77,7 @@ extern int     DAT_00559c64;   // WKey: tipo de item de la tecla W
- extern int     DAT_00559c68;   // EKey: tipo de item de la tecla E
- extern int     DAT_00559c70;   // hover attack target (entity index copy)
- extern DWORD   m_dwTextColor;
--// 0x00559C7C — IDA `SetTextColor_0` (color del prefijo/guild en sub_47F360).
-+// 0x00559C7C — IDA `SetTextColor_0` (color del prefijo en sub_47F360).
- // Una sola memoria: el alias existe porque parte del port lo nombra DAT_ y
- // otra parte SetTextColor_0.  Ver el comentario en globals.cpp.
- #ifdef __cplusplus
-@@ -105,15 +104,11 @@ extern int&    _DAT_00559c98;
- extern DWORD   DAT_00559bf1;   // chat/entity flag (allows type 3 show)
- extern DWORD   DAT_00559cc4;   // chat history index (0..4)
- extern DWORD   DAT_00559ce0;   // entity table iteration offset
--// Alias de los tres globals del panel de evento (ver m_iMatchTime mas abajo).
- extern DWORD   g_dwOldSent;   // IDA: g_dwOldSent (0x00559CD8)
- extern int     DAT_00559ce8;   // hover target index copy (char-select slot or NPC)
- extern char    DAT_00559f5e;   // multi-select item result slot A
--extern char    DAT_00559f5f;
- extern DWORD   DAT_0055a3e8[4];   // chaos-mix info (ReceiveTalk sub 3)
--extern int     EventType;         // EventWindow type (ReceiveTalk sub 4/6)
- extern int     g_PartyPanelScratchX, g_PartyPanelScratchY;
--extern int     g_GuildCreatorScratchX, g_GuildCreatorScratchY;   // 1 = talk 0x30 enviado, server puede tener Interface.use=1
- extern "C" { extern int g_bServerDivisionEnable; extern int g_bServerDivisionAccept; }  // ReceiveTalk sub 5
- extern DWORD   DAT_0055a3e4;
- extern BYTE    DAT_0055a76c;    // unk_55A76C — gate de la 2da pasada del terreno
-@@ -142,9 +137,6 @@ extern WORD    g_ServerPort; // IDA: g_ServerPort (0x005615BC)
- 
- // ── ConnectServer flow ──────────────────────────────────────────
- // SceneFlag (in stdafx.h)
--// g_lpszMp3 (IDA 0x005615C4, rutas de los BGM): ver CMapManager (Game/MapManager.cpp).
--// Índice del diálogo de quest activo.  Lo escriben CSQuest::ShowDialogText
--// (0x4017E7) y sub_51D840, y lo leen sub_401AF0 y UI_InGameMenu.
- extern int     g_iCurrentDialogScript;   // IDA: g_iCurrentDialogScript (0x005615DC)
- extern DWORD   DAT_005615e0;
- extern DWORD   CurrentCameraCount;  // IDA: CurrentCameraCount (0x005615E8) - fade timer
-@@ -162,13 +154,7 @@ extern DWORD&  DAT_0056166c;   // alias → CameraWalk[32]
- extern DWORD&  DAT_00561670;   // alias → CameraWalk[33]
- extern DWORD&  DAT_00561674;   // alias → CameraWalk[34]
- extern DWORD&  DAT_00561678;   // alias → CameraWalk[35]
--extern DWORD   ServerSelectHi;   // IDA: DAT_00561694 (0x00561694)
--extern DWORD   ServerSelectLo;   // IDA: DAT_00561698 (0x00561698)
--extern DWORD   DAT_005616a0;
--extern int     DAT_005616a4;   // dialog Y (signed; ver globals.cpp)
--extern int     DAT_005616a8;   // camera X (signed; ver globals.cpp)
- extern DWORD   SelectedHero; // IDA: DAT_005616ac (0x005616AC)
--extern DWORD   DAT_005616b0;
- extern DWORD   TimeRemain; // IDA: TimeRemain (0x005616B8)
- extern DWORD   DAT_005617a0;
- extern char    DAT_00561a30[];   // "%s" format string used by Scene_CharSelect labels
-@@ -182,12 +168,6 @@ extern char    szHealthWarning2[64];   // IDA: 0x00561A58 (sin nombre) — aviso
- extern char    szHealthWarning3[64];   // IDA: 0x00561A68 (sin nombre) — aviso de salud, línea 3
- 
- // ── Misc game globals (0x00583dxx – 0x00590xxx) ───────────────────────────────
--// DAT_00583d8c @ 0x00583D8C ES `g_csQuest` — el PUNTERO al objeto CSQuest, no
--// el objeto.  Lo confirman los xrefs: ReceiveQuestHistory / State / Result
--// referencian 0x583D8C y el decompile los muestra como `g_csQuest`; el objeto
--// es `unk_567500` (= DAT_00567500), que es a donde apunta.
--// Todos los consumidores lo usan como puntero (`(uintptr_t)DAT_00583d8c +
--// 0x1c87f`), por eso es un alias de g_csQuest y no un objeto propio.
- // DAT_00590ac8 = g_EnableSound (sound master flag) — see declaration below in Sound section.
- // DAT_00590ac9 = g_Enable3DSound (3D audio flag)    — see declaration below in Sound section.
- // DAT_00590acc = SoundLoadCount                     — see declaration below in Sound section.
-@@ -223,7 +203,6 @@ extern std::uintptr_t DAT_055c9e48;
- // en un mismo punto.
- extern int     RandomTable[100];  // IDA: RandomTable (0x055C9E58)
- extern BYTE*   DAT_055c9ff0;   // objeto del historial de chat; layout pendiente de B2
--extern BYTE*   DAT_055c9ff4;   // objeto de susurros; layout pendiente de B2
- extern uintptr_t g_pRenderText;   // IDA: g_pRenderText (0x055C9FF8), objeto CUIRenderText
- // DAT_055ca004 = g_hDC — vive en CWindow (gWindow.GetHdc()).
- extern DWORD   DAT_055ca018;
-@@ -244,10 +223,8 @@ extern char    SocketClient[0x260000]; // IDA: SocketClient (0x055CA160)
- extern DWORD   SocketClientLogPrint;         // IDA: SocketClient.m_LogPrint (0x055CE174)
- 
- // ── Network / login state (0x05826xxx) ────────────────────────────────────────
--extern DWORD   SoccerTime; // IDA: DAT_05826c08 (0x05826C08)
-                                // evento; lo escriben InitGame y el F3/22.
- extern DWORD   DAT_00562e48[4];   // CSimpleModulus XOR-deobfuscate key table
--extern DWORD   m_nTempMyTradeGold; // IDA: m_nTempMyTradeGold (0x05826C9C)
- extern DWORD   HeroIndex; // IDA: HeroIndex (0x05826CA0)
- extern DWORD   HeroKey; // IDA: HeroKey (0x05826CAC)
- extern DWORD   CurrentProtocolState; // IDA: DAT_05826cb0 (0x05826CB0)
-@@ -257,10 +234,10 @@ extern DWORD   g_bGameServerConnected; // IDA: g_bGameServerConnected (0x05826CF
- extern DWORD   g_dwLatestMagicTick; // IDA: g_dwLatestMagicTick (0x05826CF4)
- extern DWORD   LogIn; // IDA: DAT_05826CF8 (0x05826CF8)
- extern DWORD   ChatTime; // IDA: ChatTime (0x05826D08)
--// Teleport es 0x05826D14 (ida_xrefs_to: ReceiveTeleport, Attack, CheckGate,
-+// Teleport es 0x05826D14 (ida_xrefs_to: ReceiveTeleport, Attack,
- // Skills_PacketHandler, sub_482BE0, sub_4D23B0...).
- // DAT_05826d04 es un alias para que Attack escriba el mismo global que leen los
--// demás (si no, el gate del Town Portal no se entera del teleport en curso).
-+// demás al procesar el teleport en curso.
- extern char    DAT_05826adc[0x100]; // last-sent chat message buffer (rate-limit compare); 0.97.40: hasta 200 bytes
- extern char    Teleport; // IDA: Teleport (0x05826D14)
-                                // 1=gate/teleport en curso.  La etiqueta vieja
-@@ -279,11 +256,6 @@ extern int     AttackPlayer;
- // MixState (0x07EAA140): 0 = inactivo, 1 = mezclando (esperando al server),
- // 2..50 = animacion de la caja de Chaos, que `RenderItemsBoxes` avanza un paso
- // por frame hasta 51.  Ver la nota de HUD_Pass4.cpp.
--// Cuenta regresiva de evento (0x07E11D8C / 0x07E11D90).  Definidos en
--// Render/HUD_Pass4.cpp; los escribe StartMatchCountDown (opcode 0x92).
--extern "C" { extern int m_iMatchCountDownType; extern DWORD m_dwMatchCountDownStart; }
--                               // invocada; lo alias-ea HUD_Pass2.cpp.
--extern char    SoccerObserver; // IDA: DAT_05826d33 (0x05826D33)
- struct PathContext;
- extern PathContext* DAT_05826df4;
- extern DWORD   FpsWindowStartTimeMs; // IDA: DAT_05826e04
-@@ -400,7 +372,6 @@ extern char    DAT_07e113e4[5 * 256];   // historial de chat: 5 entradas x 256B
- // ── UI / HUD data (0x07e1xxxx – 0x07eaxxxx) ──────────────────────────────────
- extern DWORD  _DAT_07e118e4;   // player facing angle (float, sent in movement packets)
- extern int     HeroTile;         // IDA: HeroTile (0x07E118E8)
--extern char    GuildInputEnable;   // char-select init flag  [IDA 0x07E11D70]
- extern char TabInputEnable;   // IDA: TabInputEnable (0x07E11D71)
- extern char    GoldInputEnable;   // char-select flag C  [IDA 0x07E11D72]
- extern int     InputGold;   // gold / currency (checked vs 0x2faf081)  [IDA 0x07E11D74]
-@@ -468,16 +439,8 @@ extern char    pPickedItem[0x44];       // IDA: pPickedItem (0x07E91350), el ITE
- extern "C" DWORD   pPickedItemKey;
- extern byte    DAT_07e9138e;   // UI grid selected column (byte, Item_ReturnPickedItem)
- extern byte    DAT_07e9138f;   // UI grid selected row (byte, Item_ReturnPickedItem)
--extern short   DAT_07e91394[10];   // IDA: word_7E91394
--extern char    DAT_07eaa1a4;       // IDA: byte_7EAA1A4
- extern DWORD   DAT_07e913a8;
- extern DWORD   DAT_07e91428;
--extern int GuildListStartY;   // IDA: GuildListStartY (0x07E91784)
--extern int GuildListStartX;   // IDA: GuildListStartX (0x07E91788)
--// Tabla de nombres stride 80 (guild members / buffs). NO es un DWORD: los
--// consumidores (HUD_Pass2, HUD_Pass3, SecondPassword, SMD_Parser y el
--// handler 0x52 de Net_Process) la recorren con `&DAT_07e919bc + N*80`.
--extern char    DAT_07e919bc[0x13C30];
- // Pools de índices de nombres de personaje — cada uno es un buffer de 0x880 bytes (32 entradas × 0x44).
- // Lo recorre CloseInventoryRelatedWindows (CharPreview_Reset) con stride 0x44.
- // DAT_07ea5298: alias de Inventory (ver el bloque de alias de pools mas abajo).
-@@ -492,57 +455,24 @@ extern int    *p_DAT_07ea9328_;   // &OffsetInventoryItems[56*0x44+56] (slot 56,
- extern BYTE*   DAT_07ea9800;
- extern BYTE*   g_ItemMoveSourcePool;
- extern BYTE*   g_ItemMoveTargetPool;
--extern DWORD   DAT_07ea9804;   // NPC shop context A
--extern DWORD   DAT_07ea9808;   // NPC shop context B
--extern DWORD   DAT_07ea980c;   // NPC shop context C
--extern DWORD   DAT_07ea9810;
--extern char    DAT_07ea9814[16];   // IDA: dword_7EA9814 — texto tipeado en el teclado del PIN
--// Alias dentro de ese buffer (el binario los aborda como globales sueltos):
--#define DAT_07ea9818   (*(unsigned int*)&DAT_07ea9814[4])
--#define DAT_07ea981c   (*(unsigned short*)&DAT_07ea9814[8])
--#define DAT_07ea981e   (DAT_07ea9814[10])
--#define DAT_07ea981f   (*(unsigned int*)&DAT_07ea9814[11])   // copia del PIN de la 1ra pasada
- 
- extern int CharacterInfoStartX;   // IDA: CharacterInfoStartX (0x07EA982C)
- extern int CharacterInfoStartY;   // IDA: CharacterInfoStartY (0x07EA9830)
--extern char    DAT_07ea9834[41];    // IDA: nombre remoto de Trade (0.97.40: 40 bytes del paquete + NUL)
--extern "C" int g_nGuildMemberCount;     // IDA: g_nGuildMemberCount (0x07EAA0D0)
--extern DWORD   GuildPlayerKey;  // IDA: GuildPlayerKey (0x07EAA0D8)
- // 0x07EAA0E0 = PartyNumber. Era una copia que nadie escribia.
- #define DAT_07eaa0e0 (*(DWORD*)&PartyNumber)
--extern DWORD   m_nYourTradeGold;  // IDA: m_nYourTradeGold (0x07EAA0F0)
--extern DWORD   m_nMyTradeGold;  // IDA: m_nMyTradeGold (0x07EAA0F4)
- extern int     DAT_07eaa0f8;   // CharData_RecalcDurability accumulator (count of items needing repair)
--extern DWORD   m_bYourConfirm;   // IDA: DAT_07eaa0fc (0x07EAA0FC)
--extern char    m_bMyConfirm;   // IDA: DAT_07eaa0fd (0x07EAA0FD)
--extern int     TradeYourWait;       // IDA: m_nYourTradeWait
--extern int     TradeMyWait;         // IDA: m_nMyTradeWait
--extern DWORD   TradeRemoteGuildKey; // IDA: DAT_00559F54 durante Trade
--extern WORD    TradeRemoteLevel;    // IDA: DAT_07EAA0EC durante Trade
--extern DWORD   m_nMyTradeWait;   // shop/item selection A  [IDA 0x07EAA104]
--extern DWORD   StorageGoldFlag;   // shop/item selection B  [IDA 0x07EAA108]
--extern char    GuildOpened;  // IDA: GuildOpened (0x07EAA114)
- extern char    PartyOpened;  // IDA: PartyOpened (0x07EAA115)
- extern char    CharacterOpened;  // IDA: CharacterOpened (0x07EAA116)
- extern char    InventoryOpened;  // IDA: InventoryOpened (0x07EAA117)
- extern char    ShopOpened;  // IDA: ShopOpened (0x07EAA118)
--extern char    WarehouseOpened;  // IDA: WarehouseOpened (0x07EAA119)
- extern char    ChaosMixOpened;  // IDA: ChaosMixOpened (0x07EAA11A)
--extern char    TradeOpened;  // IDA: TradeOpened (0x07EAA11B)
--extern char    EventWindowOpened;  // IDA: EventWindowOpened (0x07EAA11C)
--extern DWORD   GuildCreatorOpened;  // IDA: GuildCreatorOpened (0x07EAA124)
--extern "C" DWORD   GoldenArcherOpenType;   // IDA: DAT_07eaa128 (0x07EAA128)
- extern "C" DWORD   DAT_07eaa13c;
- extern DWORD   MixType;   // guild join/select current selection index  [IDA 0x07EAA16C]
--extern DWORD   g_iKeyPadEnable;  // IDA: g_iKeyPadEnable (0x07EAA144)
--extern DWORD   DAT_07eaa148;   // shop/item selection C
--extern DWORD   DAT_07eaa14c;
- extern DWORD   DAT_07eaa150;
- extern DWORD   TextNum;  // IDA: TextNum (0x07EAA154)
- extern uintptr_t CheckInventory;  // IDA: CheckInventory (0x07EAA160)
- extern char    EquipmentItem;  // IDA: EquipmentItem (0x07EAA165) - char-select packet-sent flag
- extern DWORD   DAT_07eaa168;   // TextureEnable (GL texture state cache)
--extern char    DAT_07eaa179;
- extern char    DAT_07eaa190;   // inventory drop error message ID string
- // Frustum world corners: 5 corners × 3 floats = 15 DWORDs at 0x07eab1b0
- extern float   FrustrumVertex;   // corner 0 X (apex)  [IDA 0x07EAB1B0]
-@@ -719,7 +649,7 @@ extern DWORD   GrabEnable;    // IDA: GrabEnable (0x083A42EC), captura de pantal
- extern DWORD   DAT_083a4320;
- // DAT_083a4324 @ 0x083A4324 ES `g_iNumLineMessageBoxCustom` — la cantidad de
- // lineas que SeparateTextIntoLines dejo en el cuadro de dialogo.
--// Confirmado en el disassembly de CSQuest::ShowDialogText 0x401806:
-+// Confirmado en el disassembly original 0x401806:
- // `a3 24 43 3a 08` = `mov [0x083A4324], eax` justo despues del
- // SeparateTextIntoLines.  La etiqueta vieja ("shop item list display count")
- // era una misidentificacion.
-@@ -731,12 +661,9 @@ extern DWORD&  DAT_083a432c;   // alias → CurrentCameraPosition[0]
- extern DWORD&  DAT_083a4330;   // alias → CurrentCameraPosition[1]
- extern float&  _DAT_083a4334;  // alias → CurrentCameraPosition[2]
- extern char    g_lpszMessageBoxCustom[7][0x26];   // IDA: g_lpszMessageBoxCustom (0x083A44C4) — 7 líneas × 38
--extern float   DAT_083a45d4;   // login background animation angle (Scene_Dispatch)
--// Local server-name table poblada por F4/04 (custom list); stride 300 por grupo.
--extern char    DAT_07d52c34[24 * 300];
-+extern float   DAT_083a45d4;   // item glow phase (Scene_Dispatch)
- 
- // Login/scene init flags (byte-sized)
--extern DWORD   DAT_083a7ac8;   // IDA: unk_83A7AC8 (0x083A7AC8), GetTickCount al empezar a conectar
- extern char    DAT_083a7acc;
- // CurrentCameraAngle[3] contiguous (see globals.cpp).
- extern float   CurrentCameraAngle[3];
-@@ -752,7 +679,6 @@ extern char    DAT_083a7c09;   // in-game UI flag byte
- // `89 35 0c 7c 3a 08` = `mov [0x083A7C0C], esi`.
- extern int     g_iNumAnswer;     // IDA: g_iNumAnswer (0x083A7C0C)
- extern DWORD   EnableMainRender;  // IDA: EnableMainRender (0x083A7C10)
--extern int     LoginSubState; // IDA: DAT_083a7c14 (0x083A7C14)
- extern DWORD   DAT_083a7c18;
- extern DWORD   DAT_083a7c1c;
- extern DWORD   DAT_083a7c20;
-@@ -765,12 +691,9 @@ extern DWORD   NextErrorMessage;  // IDA: NextErrorMessage (0x083A7C28) - queued
- extern DWORD   DAT_083a7c2c;
- extern DWORD   CurrentCameraWalkType;  // IDA: CurrentCameraWalkType (0x083A7C38)
- extern DWORD   CurrentCameraNumber;  // IDA: CurrentCameraNumber (0x083A7C3C)
--extern DWORD   ServerListCount;
- extern DWORD   DAT_083a7c44;
- extern char    EnableSocket;   // IDA: EnableSocket (0x083A7C48) — connection-check-enable flag (byte, NO DWORD)
--extern char    InitLogIn;  // IDA: InitLogIn (0x083A7C49) - Scene_Login init flag
- extern char    InitLoading;  // IDA: InitLoading (0x083A7C4A) - Scene_Loading init flag
--extern char    CharSelectSceneInitialized; // IDA: InitCharacterScene
- extern char    InitMainScene;  // IDA: InitMainScene (0x083A7C4C)
- extern char    m_bAccountBlockItem;  // IDA: m_bAccountBlockItem (0x083A7C4D)
- extern DWORD   DAT_083a7c50;
-@@ -839,11 +762,6 @@ extern float   DAT_06f42a5c[200*3];    // bbox min, 3 floats por hueso
- 
- // ── Entity / animation tick globals ───────────────────────────────────────────
- extern float   WorldTime; // IDA: WorldTime (0x05826E08)
--extern char    SoccerObserver;   // SoccerObserver (IDA @0x05826D33) - lo escriben
--                               // InitGame y el F3/23, y lo lee RenderCharacter.
--                               // La etiqueta vieja ("guild name flag B") era falsa.
--
--// DAT_07e919bc — base del array de info de guild (indexado por slot de party) — declarado arriba como DWORD
- // DAT_07abf5dc — player/entity slot count — declared above as DWORD
- // DAT_07abf5d8 — entity_array[0] base pointer — declared above as char*
- // FrustrumY/228 — login camera Y/X screen-pos — declared above as DWORD
-@@ -873,9 +791,6 @@ extern OBJECT  Sprites[kSpritePoolSize];   // IDA: unk_7C85890 (0x07C85890); nom
- // ── Sprite entity pool (RenderParticles — decoration/item-drop sprite render) ────
- extern float  _DAT_00552914;       // anim speed scale constant B
- 
--// ── Server select input (CServerSelWin_UpdateWhileActive) ───────────────────────────────────────
--extern DWORD   ServerLocalSelect;        // selected channel (port % 0x14 + 1)  [IDA 0x0056169C]
--
- // ── Char menu UI builder (RenderHelpWindow) ───────────────────────────────────────
- extern int     DAT_07e11d20;        // UI mode: 1=class-list-A, 2=class-list-B, 3=stats
- extern int     DAT_07e11d24;        // character class/subtype ID (range 0..0x1FF)
-@@ -889,7 +804,6 @@ extern int     TextBold[30];  // IDA: TextBold (0x07EA7B10) - negrita por linea
- // extern char    DAT_07d358a4;        // class name / info buffer C   // -> alias a GlobalText, ver el final del archivo
- extern "C" std::uintptr_t DAT_07d78068; // Base desplazada de atributos de items, filas de 64 bytes.
- // ── Posición del item que se está arrastrando ───────────────────────────────
--// En IDA esto vive en `Inventory[32].Type` (el pool de shop/trade-in,
- // slot 32, campo Type en offset 0) — lo usan sub_47D410 (preview de stats) y el
- // render del footprint durante el drag.
- //
-@@ -991,13 +905,6 @@ extern char    DAT_005592dc;           // player name string (char array)
- // extern char    DAT_07d3d284;           // "/whisper" command string   // -> alias a GlobalText, ver el final del archivo
- // extern char    DAT_07d3d3b0;           // "/pvp" command string   // -> alias a GlobalText, ver el final del archivo
- // extern char    DAT_07d3cdd4;           // GM command string   // -> alias a GlobalText, ver el final del archivo
--// Chat command parser name buffers (Chat_ValidateCommandName)
--// extern char    DAT_07d3cb7c;           // player name buffer 1 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
--// extern char    DAT_07d3cca8;           // player name buffer 2 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
--// extern char    DAT_07d3c924;           // player name buffer 3 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
--// extern char    DAT_07d3c6cc;           // player name buffer 4 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
--// extern char    DAT_07d3bfc4;           // player name buffer 5 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
--// extern char    DAT_07d3c0f0;           // player name buffer 6 (chat cmd parser)   // -> alias a GlobalText, ver el final del archivo
- // extern char    DAT_07d3d608;           // whisper target display buffer   // -> alias a GlobalText, ver el final del archivo
- // extern char    DAT_07d3d734;           // pvp-toggle result message buffer   // -> alias a GlobalText, ver el final del archivo
- extern DWORD   m_bBlockWhisper_1;  // IDA: m_bBlockWhisper_1 (0x07E11DAC) - command-result flag (1=whisper, 0=pvp-off)
-@@ -1035,11 +942,9 @@ extern char    DAT_07e11ddc[12];       // byte_7E11DDC     (arg1 de UIChatLogWin
- // System message buffer (UI_AddNotice / Chat_DrawMessages)
- extern char    Notice[6 * 0x108];  // IDA: Notice (0x07DB80D8) - system chat ring buffer (6 slots × 0x108 bytes)
- 
--// Server-config globals (poblados por los opcodes 0xDD/DE/DF).
-+// Server-config globals (poblados por los opcode 0xDF).
- extern "C" {
-     extern DWORD g_MaxCharacterLevel;     // 0xDF — cap de level (default 400)
--    extern WORD  g_CharDeleteMaxLevel;    // 0xDD — max level que permite delete
--    extern BYTE  g_CharCreationEnable;    // 0xDE — permite crear chars
- }
- extern int     DAT_07e11d9c;           // system message count (max 5, i.e. 6 entries 0..5)
- // Player chat / notification buffer (UIChatLogWindow_AddText / UI_DrawPlayerList)
-@@ -1056,31 +961,6 @@ extern char    DAT_07e11cec[10 * 4];   // 10 slots x 4 bytes; WinMain escribe co
- 
- // ── Chat string constants (displayed on login/cursor events) ──────────────────
- 
--// ── Guild system globals (opcodes 0x90-0x99) ──────────────────────────────────
--// InventoryOpened — declared above as char
--// CharacterOpened — declared above as char
--// GoldenArcherOpenType — declared above as DWORD
--extern int     GoldenArcherItemCount;           // g_shEventChipCount (IDA 0x07EAA12C)  [IDA 0x07EAA12C]
--// StorageGoldFlag — guild UI flag — declared above as DWORD
--extern BYTE    GoldenArcherLuckyNumberText[64];       // guild entity pool (zeroed on stage 3, 0x40 bytes)  [IDA 0x07EA97C0]
--extern char    GoldenArcherLuckyNumberTicket;           // char-select flag D (set 1 when guild stage==3)  [IDA 0x07E11D73]
--// Guild message string buffers (shown via ShowGuildMessage / CreateOkMessageBox):
--// extern BYTE    DAT_07d5b680;           // guild create result msg 1   // -> alias a GlobalText, ver el final del archivo
--// extern BYTE    DAT_07d5b7ac;           // guild create result msg 2   // -> alias a GlobalText, ver el final del archivo
--// extern BYTE    DAT_07d5c10c;           // guild create result msg 3   // -> alias a GlobalText, ver el final del archivo
--// extern BYTE    DAT_07d5c238;           // guild create result msg 4   // -> alias a GlobalText, ver el final del archivo
--// extern BYTE    DAT_07d5b8d8;           // guild create result msg 5   // -> alias a GlobalText, ver el final del archivo
--// extern BYTE    DAT_07d6813c;           // guild join OK message   // -> alias a GlobalText, ver el final del archivo
--extern char    param_2_07d68268;       // guild join error format string (wsprintfA %d)
--// extern BYTE    DAT_07d58ea8;           // guild request OK message   // -> alias a GlobalText, ver el final del archivo
--extern char    param_2_07d58fd4;       // guild request error format string (wsprintfA %d)
--// Posición objetivo del guild (la setean los opcodes 0x94 / 0x96):
--extern DWORD   GoldenArcherLuckyNumber;          // guild target tile X (4-byte, overlapping)  [IDA 0x00559F58]
--extern WORD    DAT_00559f5c;           // guild target tile Y (2-byte)
--// Campos del sub-estado de login (también los escribe la rama 3 del guild 0x94):
--// InputTextMax (int&), InputEnable (= DAT_00559c84) e InputNumber: declarados más arriba.
--// ── Estado de la UI de guild (bloque 0x083a, usado por ShowGuildMessage / la lista de miembros) ──
--// g_iNumLineMessageBoxCustom y g_lpszMessageBoxCustom (char[7][0x26]): declarados más arriba.
- // ── Dialog button rects (0x083A42F8, 2 entradas × 5 ints = 0x28 bytes) ───────
- // Layout por entrada: [0]=bitmapId-240 (1..4) [1]=x [2]=y [3]=width [4]=height.
- // Escrito por CreateOkMessageBox/CreateDialogInterface/ShowCheckBox/sub_51D9E0/
-@@ -1096,9 +976,6 @@ extern DWORD   DAT_083a42f8[10];       // UI panel descriptor array (set by guil
- #define DAT_083a430c   ((DWORD*)&DAT_083a42f8[5])        // entry1 base
- // ErrorMessage  — declared above as DWORD
- // NextErrorMessage  — declared above as DWORD
--extern int     DAT_083a7c30;           // guild member count for UI
--extern int     DAT_083a7c34;           // guild UI auxiliary param
--
- 
- // ── Más declaraciones de globals definidos en globals.cpp ─────────────────────
- extern char    LockInputStatus; // IDA: DAT_07e11d6f (0x07E11D6F)
-@@ -1106,21 +983,6 @@ extern DWORD   DAT_07e11d84;              // UseSkillWarrior 43: tick de activac
- extern char    DAT_07e11dec;
- extern char    DAT_07e11df0;
- extern int     g_WorldLoading;            // >0 mientras corre OpenWorld (ver WinMain WM_USER)
--extern int     m_iDevilSquareLimitLevel[4][2];
--extern int     m_iBloodCastleLimitLevel[12][2];
--
--// Ranking de Devil Square / Blood Castle (opcode 0x93): 11 registros
--// (0x083A7AF8..0x083A7C00 en el binario, de 0x18 bytes). Desde 0.97.40 cada
--// registro es name[40], score, RewardExperience, RewardMoney = 52 bytes.
--#define GUILD_MEMBER_STRIDE       52
--#define GUILD_MEMBER_TABLE_BYTES  (11 * GUILD_MEMBER_STRIDE)
--extern BYTE    DAT_083a7af8[GUILD_MEMBER_TABLE_BYTES];
--#define DAT_083a7b04  (*(DWORD*)&DAT_083a7af8[40])   // score del registro 0
--#define DAT_083a7b0c  (*(DWORD*)&DAT_083a7af8[48])   // zen
--// Columnas de datos de miembro de guild (parte del mismo array de stride 0x18 que arranca en DAT_083a7af8):
--
--// Guild leaderboard UI strings (RenderMatchScore / GuildOverview_Render):
--// extern char    DAT_07d59358;           // guild panel title string ("Guild War Score" etc.)   // -> alias a GlobalText, ver el final del archivo
- extern char    param_2_07d59484;       // format string for current player name ("%s")
- // extern char    DAT_07d5ba04;           // column headers array (stride 300, ~5 entries, ends at 0x7d5bfe0)   // -> alias a GlobalText, ver el final del archivo
- // extern char    DAT_07d5bfe0;           // last column header entry   // -> alias a GlobalText, ver el final del archivo
-@@ -1211,7 +1073,6 @@ extern char    m_bWhisperSound;   // IDA: m_bWhisperSound (0x07E11D80) — aviso
- // `bf 48 43 3a 08` = `mov edi, 0x083A4348` seguido de `mov ecx, 5Fh; rep stosd`
- // = 0x5F dwords = 380 bytes = 10 * 38, que fija el tamano real.
- extern char    g_lpszDialogAnswer[10][1][38];  // IDA: g_lpszDialogAnswer (0x083A4348)
--// Guild message decode state
- // DAT_083a7c08 — declared above as DWORD
- extern char    DAT_083a7c09;   // guild dialog flag B
- // g_iNumAnswer — declared above as DWORD
-@@ -1221,8 +1082,8 @@ extern char    DAT_083a7c09;   // guild dialog flag B
- // String literals at fixed addresses (Ghidra: s__s_xxx_address)
- extern char    s__s_On_0056184c[];    // "Sound: On"  / toggle-on string
- extern char    s__s_Off_00561854[];   // "Sound: Off" / toggle-off string
--extern char    s__s_On_0056185c[];    // "Music: On"
--extern char    s__s_Off_00561864[];   // "Music: Off"
-+extern char    s__s_On_0056185c[];    // "Susurros : On"
-+extern char    s__s_Off_00561864[];   // "Susurros : Off"
- extern char    szServerMigrationError[];   // IDA: byte_56186C (sin nombre) — "error al migrar de servidor" en coreano; acá vacío
- // Error/message string table (in-game dialogs, ~0x07d4xxxx range)
- 
-@@ -1325,9 +1186,6 @@ extern float   DeltaT;  // delta time per frame  [IDA 0x0055979C]
- extern DWORD   FrameTimePreviousMs;  // IDA: DAT_05826dfc
- extern float   FPS;  // smoothed FPS value  [IDA 0x05826DF8]
- 
--// ── Music.cpp globals ─────────────────────────────────────────────────────────
--// IDA: DAT_055C9D04
--
- // ── Sound_DS3D globals ────────────────────────────────────────────────────────
- 
- // ── Net_Connect globals ───────────────────────────────────────────────────────
-@@ -1340,22 +1198,16 @@ extern DWORD   First; // IDA: First (0x055CA15C)
- // Cada slot es el registro del panel de char-select. En nuestro build estaban
- // declarados como DWORDs sueltos, lo que hacía que CloseInventoryRelatedWindows (CharPreview_Reset)
- // recorriera mucho más allá del final, en memoria random → AV.
--extern DWORD   DAT_07eaa0e8;
--extern DWORD   MarkColor[16];   // MarkColor[16] — paleta de la marca de guild (ARGB)
--extern BYTE    DAT_07e11f78[0x880];
- // Alias de CAMPO sobre los pools de items (verificado en el desensamblado de
- // CloseInventoryRelatedWindows 0x4CBD36-0x4CBD9C y los errores de
- // ida_get_function): en el binario no son copias sino el mismo pool abordado
- // desde otro campo.  Los bucles originales escriben Type en `ptr - 0x38` y
- // Key en `ptr`, o sea DAT_x + 0x38 = Key del slot 0 (no son arrays propios).
- //   0x07EA5298 Inventory              0x07EA52D0 Inventory.Key
--//   0x07EA7B88 OffsetTradeItems       0x07EA7BC0 OffsetTradeItems.Key
- //   0x07EA9880 OffsetMixItems.Key     0x07EA8448 OffsetInventoryItems.Key
- //   0x07EA5B68 Key del pool de 0x07EA5B30 (baul; en IDA tambien la tienda)
--//   0x07E11FB0 Key de word_7E11F78 (trade del otro jugador)
- // Son lvalues de array: `&`, la aritmetica y el decay a BYTE* funcionan igual.
- #define DAT_07ea5298   (*(BYTE(*)[0x880])(Inventory))
--#define DAT_07e11fb0   (*(BYTE(*)[0x880])(DAT_07e11f78 + 0x38))
- extern DWORD   DAT_055c9b7c;
- extern DWORD   DAT_07eaa164;
- 
-@@ -1387,20 +1239,17 @@ extern DWORD   ActiveTerrain;   // IDA: ActiveTerrain (0x0839BC84)
- 
- // ── Scene_Resources string literals ──────────────────────────────────────────
- // Nombres base de BMD/SMD que consumen AccessModel / OpenModel en Scene_Resources.
--extern char    DAT_0055e834[8];     // "Ship"
- extern char    DAT_005606ac[8];     // "Logo"
- extern char    DAT_005607c0[8];     // "Face"
- extern char    s_Interface_GFx_Interface2_jpg[];
- extern char    s_Data_Interface_jpg[];
- extern char    s_Data_Interface2_jpg[];
--extern char    s_Object1_Object1_jpg[];
- extern char    s_warrior_bmd[];
- extern char    s_main_bmd[];
- extern char    s_fairy_bmd[];
- 
- // ── Scene_Resources strings ───────────────────────────────────────────────────
- 
--
- // ── Additional misc globals ───────────────────────────────────────────────────
- // DAT_07e016f0 — misma dirección que _DAT_07e016f0 (ya declarado arriba)
- // DAT_07e01720 -> macro sobre el pool (ver abajo)   // Tooltip/bubble pool: 26 × 0x254 bytes
-@@ -1502,11 +1351,10 @@ extern DWORD   _DAT_0838b710;  // terrain LOD scale (float bits)
- 
- // ── Model loader format strings ───────────────────────────────────────────────
- 
--// ── Item/Skill/Gate data loader globals ──────────────────────────────────────
-+// ── Item/Skill data loader globals ──────────────────────────────────────
- extern BYTE*   DAT_07cf1ff8;       // Base de los registros sombra de skills.
--extern GATE_ATTRIBUTE* GateAttribute; // IDA 0x07CF5600: base de 100 registros de nueve bytes
- // ── g_DialogScript @ 0x07CF5608 — 200 entradas x 0x400 bytes ────────────────
--// Layout verificado contra el disassembly de CSQuest::ShowDialogText (0x4017E0):
-+// Layout verificado contra el disassembly original (0x4017E0):
- //   0x4017F1  shl eax, 0Ah            → stride de entrada = 0x400
- //   0x4017F6  add eax, g_DialogScript → m_lpszText en +0x000
- //   0x401834  cmp [ecx+0x07CF5734]    → m_iNumAnswer      en +0x12C
-@@ -1555,8 +1403,6 @@ extern DWORD   MixState;  // IDA: MixState (0x07EAA140) - La etiqueta
-                                // llama MixState y sus writers son ReceiveMix (0x4366C0),
-                                // el envio del mix y ReceiveTalk.
- extern DWORD   RepairEnable; // IDA: DAT_07eaa138 (0x07EAA138)
--extern DWORD   TradeInventoryStartX;  // IDA: TradeInventoryStartX (0x07EA5290) - SecondPassword alt-panel origin X
--extern DWORD   TradeInventoryStartY;  // IDA: TradeInventoryStartY (0x07EA528C) - SecondPassword alt-panel origin Y
- // Entradas de la tabla de strings que usa el switch de ChaosMix_HitTest:
- // extern char    DAT_07d544d4;   // error string for case 0 (second password wrong)   // -> alias a GlobalText, ver el final del archivo
- extern char    DAT_07eaa1a0;   // UI message label A (UIChatLogWindow_AddText arg1)
-@@ -1568,19 +1414,7 @@ extern char    DAT_07eaa19c;   // UI message label C
- extern int     DAT_0055a3f8;   // auth mode param A
- extern int     DAT_0055a3fc;   // auth mode param B
- 
--// ── SecondPassword Screen5/6/7 additional globals ────────────────────────────
--extern "C" char    DAT_07eaa0dc;   // SecondPassword selected grid index (byte)
--// Buffers del editor de creacion de GUILD (no "PIN entry"): el render los recorre
--// como arrays (64 bytes de mark). Ver la nota en globals.cpp.
--extern char    DAT_07ea51ec[33];   // GuildName (0.97.40: 32 bytes + NUL)
--extern "C" char    DAT_07ea51f5[64];   // GuildMark (grilla 8x8, 1 byte por celda)
- // extern char    DAT_07d6b724;   // Error message: "no item in slot"   // -> alias a GlobalText, ver el final del archivo
--// extern char    DAT_07d685ec;   // Error message: "invalid slot" (EventEntrance_HitTest)   // -> alias a GlobalText, ver el final del archivo
--// DAT_00559f60 / DAT_00559f64 SON m_iDevilSquareLimitLevel.
--// Verificado con ida_get_function: m_iDevilSquareLimitLevel = 0x00559F60 y
--// m_iBloodCastleLimitLevel = 0x00559F80 (32 bytes despues = 4 niveles x 2 int).
--// El handler del 0x8E llena el array y `EventEntrance_HitTest` lee
--// `(&DAT_00559f60)[i*2]`: tienen que ser la misma memoria.
- // DAT_07ea7b88 — declared above as DWORD
- 
- // BMD_DrawMesh / BMD_DrawBoneSlot_Anim (BMD__RenderMesh / BMD__RenderMeshTranslate) buffers
-@@ -1614,7 +1448,6 @@ extern FILE*   ParserFileHandle;       // DAT_083A40FC — file handle for custo
- extern char    ParserTokenString[256]; // DAT_083A3FF4 — ParseNextToken output buffer
- extern int     ParserCurrentToken;     // DAT_083A40F4 — last token type code
- extern float   ParserTokenNumber;      // DAT_083A40F8 — last numeric value
--extern char    DAT_083a4100;          // flag: Lorencia object models already loaded
- // DAT_0055e714 — format string for custom map object file path (zone index)
- // DAT_005580ac — declared above (file open mode char)
- // DAT_083a410c, DAT_0055a7c4, World, DAT_05828d58 — declared above
-@@ -1647,8 +1480,6 @@ extern DWORD   DAT_00578200;    // name-filter BMD checksum seed
- // indice de celda es `slot - 12`; los 12 wear slots NO viven aca sino en
- // `CharacterMachine + 536 + 68*slot`.
- extern "C" BYTE  OffsetInventoryItems[];
--extern "C" BYTE  OffsetTradeItems[];
--extern "C" BYTE  OffsetWarehouseItems[];
- extern "C" BYTE  OffsetMixItems[];
- // 256x256 flags de tile: bit0 safezone, bit1 ocupado por entidad, bit3 no-caminable.
- extern unsigned char TerrainWall[0x10000];   // IDA: TerrainWall (0x0838BC70) — atributos por casilla (TW_*)
-@@ -1676,18 +1507,12 @@ extern LPVOID  DAT_07abf164;   // extra BMD data heap block for character models
- extern char    DAT_0814b2e0[0x80000];   // grass-wind/water-wave double buffer (2×0x40000, sub_4F98C0/4F9A30)
- 
- // ── Small-function batch globals ─────────────────────────────────────────────
--// Base de la tabla de quests (el objeto CSQuest al que apunta g_csQuest) — IDA la
--// trata como un buffer de ~0x1C900 bytes y los accesos llegan hasta cerca del final
--// (p.ej. el flag del panel de quest en +0x1C87F que lee GetScreenWidth). Por eso es
--// un array de BYTE del tamaño real y no un DWORD.
--extern BYTE    DAT_00567500[0x1C900];   // Quest table base (was DWORD)
- extern DWORD   DAT_00590b00;       // Sound device context
- extern DWORD   DAT_055c9b78;       // RefCount / tick counter
- 
- extern int     PTR_LAB_00552460;   // vtable for FUN_00403310
- extern int     PTR_LAB_005524e8;   // vtable for ClothNode_SetVTable
- extern int     PTR_LAB_005527e4;   // vtable for FUN_0040f690
--extern int     PTR_LAB_005524b8;   // vtable for Quest_SetVTable
- extern int     PTR_FUN_005524c0;   // vtable for CWaveFile
- extern int     PTR_FUN_005524c4;   // vtable for CErrorReport
- extern int     PTR_FUN_005524d8;   // vtable for HashTable
-@@ -1699,7 +1524,6 @@ extern int     PTR_FUN_0055389c;   // vtable for GameGuard class
- // (en paralelo a los PTR_LAB_/PTR_FUN_ de arriba; port.py usa la forma DAT_)
- extern DWORD   DAT_00552508;
- 
--
- extern HANDLE  hEvent;                  // GameGuard sync event
- extern LPVOID  lpParameter;             // IDA: lpParameter (0x083BBAE8) — contexto de
-                                         // GameGuard (0x34C bytes) que aloca el pre-init;
-@@ -1709,15 +1533,6 @@ extern char    g_GameGuardGameName[];   // IDA: aMu (0x0055910C) — el nombre d
-                                         // ventana: el cliente no crea ninguna ventana de
-                                         // GameGuard.
- 
--extern uintptr_t g_csQuest;      // Dirección del objeto CSQuest (0 = inactivo).
--
--// Match/DevilSquare info
--extern BYTE    m_byMatchType;
--extern int     m_iMatchTimeMax;
--extern int     m_iMatchTime;      // 0x00559CCC (writers: SetMatchInfo / clearMatchInfo)
--extern int     m_iMaxKillMonster;
--extern int     m_iKillMonster;
--
- // Sound system (DirectSound8 pipeline — companion-project layout, 420 slots)
- extern BOOL    g_EnableSound;                         // DAT_00590ac8 — master on/off
- extern bool    g_Enable3DSound;                       // DAT_00590AC9 — 3D audio enabled
-@@ -1737,8 +1552,6 @@ extern LPDIRECTSOUNDBUFFER   g_lpDSBuffer  [420][4];  // 0x0058C780 — secondar
- extern LPDIRECTSOUND3DBUFFER g_lpDS3DBuffer[420][4];  // 0x0058EEE4 — parallel 3D-buffer array
- extern const OBJECT* Object3DSound[420][4];          // Entidad ligada a cada canal de audio 3D.
- 
--// Music
--
- // Entity data
- extern BYTE    MonsterScript[512 * 0x36];  // NPC/mob name table (stride 0x36; Type[0], Name[1..32])
- extern char    WhisperRegistID[10][41]; // IDA: WhisperRegistID (0x07DB9310) — anillo de 10 nombres (0.97.40: 40 bytes + NUL)
-@@ -1748,7 +1561,6 @@ extern int     WhisperID_Num;           // IDA: WhisperID_Num (0x07E11DB0) — p
- // DAT_07c608b8 — campo int en el +16 del slot[0] de g_RenderPool_07c608a8 (ver arriba).
- #define DAT_07c608b8  (*(int*)(&g_RenderPool_07c608a8[16]))
- 
--
- // ── Batch 3 globals ──────────────────────────────────────────────────────────
- // BST / std::map sentinel
- extern void   *DAT_055c9b98;       // RB-tree sentinel node (NIL)
-@@ -1757,11 +1569,6 @@ extern void   *DAT_055c9b98;       // RB-tree sentinel node (NIL)
- extern float   CameraAngle[3];     // DAT_083a42e0 (3 floats)
- extern float   CameraPosition[3];  // DAT_083a42d4 (3 floats)
- 
--// Quest/NPC window
--// g_bEventChipDialogEnable es 0x07EAA128 (GoldenArcherOpenType): alias, para que
--// el 0x94 (writer) y el panel del Golden Archer (reader) vean el mismo global.
--#define _g_bEventChipDialogEnable (*(int*)&GoldenArcherOpenType)
--
- // Los flags de los paneles de UI aliasan los bytes reales DAT_07eaa11x (per el
- // Offsets.h del proyecto companion de IDA). Los flags reales están en
- // CharacterOpened..11c (de un byte), no en 0x07e5ba84/88 (misidentificación de la
-@@ -1769,7 +1576,6 @@ extern float   CameraPosition[3];  // DAT_083a42d4 (3 floats)
- // IDA (escribe InventoryOpened) como los gates de render del HUD (leen
- // `if (InventoryOpened)`) peguen en el mismo byte de memoria.
- 
--// Inventory/Trade panel origin coords. Mismo patrón de unificación que los flags
- // *Opened de arriba — IDA escribe/lee vía InventoryStartY..5290 y los pases de render
- // del HUD usan los nombres de C++: tienen que ser la misma memoria.
- 
-@@ -1807,8 +1613,6 @@ extern int     DAT_07e11990;       // SelectedOperate
- extern int     DAT_07e11d24;       // _CheckInventory
- // LoadingWorld already declared above (line ~553) as DWORD
- extern BYTE    DAT_00559c6d;       // UI alpha/state byte
--// g_shEventChipCount es 0x07EAA12C (GoldenArcherItemCount); mismo caso que el de arriba.
--#define DAT_07e11e1c (*(short*)&GoldenArcherItemCount)
- extern short   DAT_07e11e20;       // g_shMutoNumber[0]
- extern short   DAT_07e11e22;       // g_shMutoNumber[1]
- extern short   DAT_07e11e24;       // g_shMutoNumber[2]
-@@ -1819,7 +1623,6 @@ extern BYTE    g_byPacketSerialSend; // IDA: g_byPacketSerialSend (0x07DB8600)
- // Batch 20 — OpenNpc, MoveCamera, RenderEquipment3D, RenderItems3D, Send_ActionRequest, LookAtTarget
- // Sólo los globals realmente nuevos (los que no estaban declarados arriba):
- extern float   DAT_083a7adc[];     // CurrentCameraWalkDelta[6] (pos delta + angle delta)
--extern void*   g_LoginSceneObjects[9]; // exact CreateObject pointers for login bg: sky, 3 ships, 3 waves, banner, sun
- 
- // Batch 22 — AttackStage, CreateArrow
- extern int     g_iLimitAttackTime;       // g_iLimitAttackTime (attack frame limit counter)  [IDA 0x00559858]
-@@ -1871,9 +1674,7 @@ extern DWORD   SelectedHero;         // IDA: DAT_005616ac (0x005616AC)
- // Pool base = 0x07E016F8; stride 0x254 per entry; ~96 slots.
- // Per-slot layout:
- //   +0x000 char[24]  ID (sender name)
--//   +0x018 char[12]  guild mark string  ("[GuildName]")
- //   +0x024 char      color index
--//   +0x025 char      guild team byte
- //   +0x028 int       timer1 (tick counter for line 1)
- //   +0x02c char[256] text line 1
- //   +0x12c char[256] text line 2
-@@ -1887,20 +1688,11 @@ extern char    DAT_07e016f8[100 * (0x254 + sizeof(void*) - 4)];   // pool de bur
- // Para el port de RenderPartyHP / RenderMainFrameWindow / RenderBooleans /
- // Render_HotbarItems3D from IDA.
- //
--// Estado de party / soccer / guild war — binding mínimo para que los renderers
--// sigan funcionando antes de que se porten los sistemas completos de party/guild.
- // Los valores por defecto en 0 hacen que todos esos caminos tomen sus ramas de
- // salida temprana, así que el juego corre igual con los ports incompletos.
- extern int     PartyNumber;          // 0x07EAA0E0 — count of valid party slots
- extern int     PartyKey;             // IDA: PartyKey (0x07EAA0E4) — reiniciado por InitPartyList
- extern BYTE    Party[2048];          // 0x07E11E80 — Party struct array (stride 36, header 24)
--extern int     EnableGuildWar;       // IDA: EnableGuildWar (0x05826D30)
--extern int     EnableSoccer;         // IDA: EnableSoccer (0x05826D31) — modo fútbol de guerra de guild
--extern int     GuildWarIndex;        // IDA: GuildWarIndex (0x00559684) — fila de tabla de marks de guild enemiga
--extern int     HeroSoccerTeam;       // IDA: HeroSoccerTeam (0x05826D32) — equipo del héroe en el fútbol
--extern int     GuildWarScore[2];     // [self, enemy]
--extern char    GuildWarName[80];     // IDA: GuildWarName (0x05826BFC) — guild enemiga
--extern char    SoccerTeamName[2][80];// team names
- 
- // Float-text floating-numbers entry pool (RenderBooleans iterator).
- // Layout per entry (596 bytes = 149 dwords):
-@@ -1926,7 +1718,6 @@ extern SIZE    TextSize;             // shared scratch SIZE for text extent
- 
- // DAT_07e11d6e (flag de UI sucia) ya está declarado en la línea 620 como `char`.
- 
--
- // ─── Filas de GlobalText que el port habia partido en globals sueltos ────────
- // El pool de textos vive en `GlobalText[1000][300]` con base
- // 0x07D29D24 (verificado: 0x07D4B4B0 == GlobalText[457]).  Estos simbolos caen

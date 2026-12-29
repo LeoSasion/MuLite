@@ -1,3 +1,423 @@
+diff --git a/client/src/render/Render_PlayerEquipment.cpp b/client/src/render/Render_PlayerEquipment.cpp
+index 400e8e684b9503b7b3571d4527252df7cd38078b..3f56678f5687239d307ba86ed00edf0732968d1f 100644
+--- a/client/src/render/Render_PlayerEquipment.cpp
++++ b/client/src/render/Render_PlayerEquipment.cpp
+@@ -40,12 +40,11 @@
+ // obfuscation, no afectan render.
+ 
+ #include "stdafx.h"
+-#include "assets/model/Model_CustomAnim.h"
++#include "game/item/ArenaSupplies.h"
+ #include "render/EquipmentVisuals.h"
+ #include "platform/Text.h"
+ #include "platform/ITimer.h"
+ #include "assets/data/ContentCatalog.h"
+-#include "game/item/Skins.h"
+ #include "game/core/MapManager.h"
+ #include "globals.h"
+ #include "functions.h"
+@@ -233,31 +232,7 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
+     short Type = *(short*)v121;
+ 
+     switch (Type) {
+-        case 0x194: case 0x195: case 0x19D:
+-            WorldPosition[0] = 0.0f;
+-            WorldPosition[1] = -110.0f;
+-            WorldPosition[2] = 5.0f;
+-            TransformPos(model, boneMat, WorldPosition, v242);
+-            Equipment_AddSprite(1150, v242, 1.4f, Light, o, 0.0f, 0);
+-            break;
+-
+-        case 0x197: case 0x19A:
+-            WorldPosition[0] = 0.0f;
+-            WorldPosition[1] = -110.0f;
+-            WorldPosition[2] = 0.0f;
+-            TransformPos(model, boneMat, WorldPosition, v242);
+-            Equipment_AddSprite(1150, v242, 1.4f, Light, o, 0.0f, 0);
+-            break;
+-
+-        case 0x198: case 0x199:
+-            WorldPosition[0] = 0.0f;
+-            WorldPosition[1] = -110.0f;
+-            WorldPosition[2] = -5.0f;
+-            TransformPos(model, boneMat, WorldPosition, v242);
+-            Equipment_AddSprite(1150, v242, 1.4f, Light, o, 0.0f, 0);
+-            break;
+-
+-        case 0x19B: case 0x19E:
++        case 0x19E:
+             WorldPosition[0] = 0.0f;
+             WorldPosition[1] = -150.0f;
+             WorldPosition[2] = 0.0f;
+@@ -392,14 +367,6 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
+             break;
+         }
+ 
+-        case 0x234: { // Special weapon — single big sprite at mid-back
+-            WorldPosition[0] = 0.0f; WorldPosition[1] = -90.0f; WorldPosition[2] = 0.0f;
+-            float L2[3] = { Targetj * 0.40000001f, Targetj * 0.80000001f, Targetj * 0.60000002f };
+-            TransformPos(model, boneMat, WorldPosition, v242);
+-            Equipment_AddSprite(1231, v242, 2.0f, L2, o, 0.0f, 0);
+-            break;
+-        }
+-
+         case 0x235: { // Halo + sparks
+             float L2[3] = { Targetj * 0.40000001f, Targetj * 0.60000002f, Targetj };
+             WorldPosition[0] = 0.0f; WorldPosition[1] = -145.0f; WorldPosition[2] = 0.0f;
+@@ -568,7 +535,7 @@ static bool IsBackItem(int iType)
+ 
+ // Mano cuyo item se esta colgando (0 = Weapon[0], 1 = Weapon[1]).  La lee la
+ // tabla de poses de RenderLinkObject; equivale al `SecondWeaponFixVal` del DLL.
+-extern "C" int g_BackItemHand = 0;
++extern "C" { int g_BackItemHand = 0; }
+ 
+ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+ {
+@@ -595,10 +562,6 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+         Bind = 1;
+     else if (anim >= 93 && anim <= 124)             // PLAYER_GREETING1..SALUTE1
+         Bind = 1;
+-    // DESVIACION: los gestos de 5.2 (68..73) y los emotes propios tambien guardan el
+-    // arma en la espalda fuera de zona segura, igual que los saludos.
+-    else if ((anim >= 68 && anim <= 73) || CustomAnim_EmoteOfAction(anim) >= 0)
+-        Bind = 1;
+     else if (gMapManager.IsSwimmable(iWorld) && (anim == 21 || anim == 29))   // IDA: World == 7
+         Bind = 1;
+ 
+@@ -632,10 +595,16 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+     bool bBack = false;
+ 
+     for (int i = 0; i < 2; ++i) {
+-        const intptr_t partBase = c + (intptr_t)sizeof(PART_t) * i;
+-        int iType    = AsCharacter(partBase)->Weapon[0].Type;
+-        int iLevel   = AsCharacter(partBase)->Weapon[0].Level;
+-        int iOption1 = AsCharacter(partBase)->Weapon[0].Option1;
++        // Derive the quiver from the other hand every frame, including for
++        // remote players. Never install a synthetic item into the character.
++        const auto& hand = AsCharacter(c)->Weapon[i];
++        const auto& other = AsCharacter(c)->Weapon[i ^ 1];
++        const int ammo = hand.Type < 0 ? ArenaSupplies::Ammo(i ^ 1, other.Type - ITEM_MODEL_BASE) : -1;
++        const auto& source = ammo >= 0 ? other : hand;
++        int iType = ammo >= 0 ? ITEM_MODEL_BASE + ammo : hand.Type;
++        int iLevel = source.Level;
++        int iOption1 = source.Option1;
++        const ArenaSupplies::WeaponTint tint(ammo >= 0 ? source.Type : -1);
+ 
+         if (iType < 0)
+             continue;
+@@ -695,7 +664,7 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+         g_BackItemHand = i;      // lo lee la tabla de poses de RenderLinkObject
+         // El PART del ala hace de scratch: lleva el color del arma mientras tanto.
+         const BYTE wingGlow = AsCharacter(c)->Wing.Glow;
+-        AsCharacter(c)->Wing.Glow = AsCharacter(partBase)->Weapon[0].Glow;
++        AsCharacter(c)->Wing.Glow = source.Glow;
+         RenderLinkObject(0.0f, 0.0f, 15.0f, c, FieldAddress(c, &AsCharacter(c)->Wing.Type),
+                      iType, (char)iLevel, (unsigned int)iOption1,
+                      Link, '\x01', 0);
+@@ -778,12 +747,11 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+         }
+ 
+         // ── Bone+anim setup ─────────────────────────────────────────────────
+-        bool went_to_render = false;
+         if (v118 == 46 || v118 == 47 || v118 == 48 || v118 == 49) {
+             // Greeting/wave anims: bone 0, action[46].PlaySpeed
+             *(unsigned char*)(v121 + 5) = 0;
+             *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + ModelActionByte(740));
+-        } else if (v120 != 466) {
++        } else {
+             if (v120 == 469) {
+                 // Special weapon 469: bone 0, 2x action[1].PlaySpeed
+                 *(unsigned char*)(v121 + 5) = 0;
+@@ -804,35 +772,6 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+                 *(unsigned char*)(v121 + 5) = 0;
+                 *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + 20);
+             }
+-            went_to_render = true;
+-        }
+-        if (!went_to_render) {
+-            // v120 == 466 path
+-            if (v118 >= 0x23u && v118 <= 0x24u) {
+-                // Specific anim with weapon 466: bone 2, action[35].PlaySpeed
+-                *(unsigned char*)(v121 + 5) = 2;
+-                *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + ModelActionByte(564));
+-            } else {
+-                // Default for 466: bone 1, action[1].PlaySpeed
+-                *(unsigned char*)(v121 + 5) = 1;
+-                *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + 20);
+-            }
+-        }
+-
+-
+-        // ── DIAG: log weapon render attempt for char-select ─────────────────
+-        if (SceneFlag == 4) {
+-            int csSlot = (int)(((uintptr_t)c - (uintptr_t)CharactersClient) / CHARACTER_STRIDE);
+-            if (csSlot >= 0 && csSlot < 5) {
+-                static DWORD s_lastWP[5][2] = {{0,0},{0,0},{0,0},{0,0},{0,0}};
+-                DWORD now = Platform::GetTimer().Ticks();
+-                if (now - s_lastWP[csSlot][v234] > 1000) {
+-                    s_lastWP[csSlot][v234] = now;
+-                    BYTE linkBone = *(unsigned char*)(v121 + 4);
+-                    BYTE curAct   = *(unsigned char*)(v121 + 5);
+-                    float ps      = *(float*)(v121 + 16);
+-                }
+-            }
+         }
+ 
+         // ── Main weapon render ──────────────────────────────────────────────
+@@ -872,9 +811,7 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+ 
+         // ── Weapon-specific FX (sólo en world bajo 6 y level != 4) ──────────
+         unsigned char v126 = AsCharacter(c)->PK;
+-        // Con arma de skin los efectos son los de su skin.toml, no los del arma real.
+-        if ((SceneFlag == 4 || (v126 < 6 && *(short *)&AsCharacter(c)->Level != 4)) &&
+-            !Skins::WeaponSkinned((const void*)c, v120)) {
++        if (v126 < 6 && *(short *)&AsCharacter(c)->Level != 4) {
+             RenderWeaponFX(c, o, v121, Targetj, Light);
+         }
+         }
+diff --git a/client/src/render/Render_WorldHelpers.cpp b/client/src/render/Render_WorldHelpers.cpp
+index 17f616ba617a06033c58c2f5631f43572020bc91..9ffee42047e59938472c9498b5551f5dd2e92a67 100644
+--- a/client/src/render/Render_WorldHelpers.cpp
++++ b/client/src/render/Render_WorldHelpers.cpp
+@@ -495,7 +495,7 @@ void __cdecl ItemDrop_Render(void)
+ // NPC interaction packet helpers
+ // =============================================
+ // Wire formats per server source Mu-linux-97K/Source/MuServer/GameServer/
+-// {NpcTalk.h, ItemManager.h, Warehouse.h}.
++// {NpcTalk.h, ItemManager.h}.
+ // Cada uno sale como C1 por CNetwork (chain-XOR + MuEmu).
+ 
+ namespace {
+@@ -525,14 +525,6 @@ extern "C" void Net_SendItemSell(BYTE invSlot) {
+     SendNpcPacket(pkt, 4);
+ }
+ 
+-// 0x34 PMSG_ITEM_REPAIR_RECV — repair item
+-// Wire: [C1][05][34][slot][type]
+-//   type: 0=npc-repair, 1=self-repair
+-extern "C" void Net_SendItemRepair(BYTE invSlot, BYTE repairType) {
+-    BYTE pkt[6] = { 0xC1, 0x05, 0x34, invSlot, repairType, 0 };
+-    SendNpcPacket(pkt, 5);
+-}
+-
+ // 0x23 PMSG_ITEM_DROP_RECV — drop item to ground
+ // Wire: [C1][06][23][x][y][slot]
+ extern "C" void Net_SendItemDrop(BYTE gridX, BYTE gridY, BYTE invSlot) {
+@@ -546,37 +538,6 @@ extern "C" void Net_SendItemUse(BYTE srcSlot, BYTE tgtSlot) {
+     BYTE pkt[6] = { 0xC1, 0x05, 0x26, srcSlot, tgtSlot, 0 };
+     SendNpcPacket(pkt, 5);
+ }
+-
+-// 0x81 PMSG_WAREHOUSE_MONEY_RECV — deposit/withdraw money
+-// Wire: [C1][08][81][type][moneyL][moneyM1][moneyM2][moneyH]
+-//   type: 0=deposit, 1=withdraw
+-extern "C" void Net_SendWarehouseMoney(BYTE type, DWORD money) {
+-    BYTE pkt[10];
+-    pkt[0] = 0xC1; pkt[1] = 0x08; pkt[2] = 0x81;
+-    pkt[3] = type;
+-    pkt[4] = (BYTE)(money & 0xFF);
+-    pkt[5] = (BYTE)((money >> 8) & 0xFF);
+-    pkt[6] = (BYTE)((money >> 16) & 0xFF);
+-    pkt[7] = (BYTE)((money >> 24) & 0xFF);
+-    SendNpcPacket(pkt, 8);
+-}
+-
+-// 0x83 PMSG_WAREHOUSE_PASSWORD_RECV — set/change/verify password
+-// Wire: [C1][0F][83][type][passLow][passHigh][personalCode 10B]
+-//   type: 0=verify, 1=set, 2=change-old, 3=change-new
+-extern "C" void Net_SendWarehousePassword(BYTE type, WORD password,
+-                                           const char* personalCode) {
+-    BYTE pkt[16];
+-    pkt[0] = 0xC1; pkt[1] = 0x0F; pkt[2] = 0x83;
+-    pkt[3] = type;
+-    pkt[4] = (BYTE)(password & 0xFF);
+-    pkt[5] = (BYTE)((password >> 8) & 0xFF);
+-    for (int i = 0; i < 10; ++i) {
+-        pkt[6 + i] = personalCode ? (BYTE)personalCode[i] : 0;
+-    }
+-    SendNpcPacket(pkt, 0x0F);
+-}
+-
+ // 0x86 PMSG_CHAOS_BOX_ITEM_PROC — chaos mix execute.
+ // El cliente original 97K enviaba C1:03:86 y el servidor infería la receta.
+ // MuEmu conserva el opcode pero exige el tipo explícito: C1:04:86:<type>.
+@@ -974,10 +935,6 @@ void __cdecl EffectPool_RenderAll(void)
+             continue;
+         }
+ 
+-        // DESVIACION (agua mejorada): Tamachan en un cauce ya se dibujó antes
+-        // del agua (Entity_RenderTamachan).
+-        if (type == MODEL_TAMA && Water_TamachanLift((const char*)(v0 - 10)) > 0.0f) continue;
+-
+         // Types 182, 185, 260-263, 268, 190-268, 568: standard entity render.
+         if (type == 182 || type == 185 || type == 568 ||
+             (type >= 260 && type <= 263) || type == 268 ||
+@@ -1102,7 +1059,7 @@ static float FarPlaneToGround(float groundZ)
+ 
+ // MoveMainCamera @ 0x00524CB0 — MoveMainCamera  (port 1:1 desde IDA)
+ // Setea los parámetros de cámara que consume Camera_SetupFrustum:
+-//   CameraFOV = 35.0 (50.0 con la desviación del DLL, ver abajo)
++//   CameraFOV = 35.0 por defecto (0.97k)
+ //   CameraViewFar = 2000 (o 3200 en topview)
+ //   CameraDistance = 1000 + smoothing (CameraDistanceTarget)
+ //   CameraPosition vía AngleMatrix(CameraAngle)+VectorIRotate del offset (0,-1000,0)
+@@ -1115,9 +1072,8 @@ bool __cdecl MoveMainCamera(void) {
+     float out[3];
+     float matrix[3][4];
+ 
+-    // DESVIACION (DLL Camera3D.cpp): el binario pone 35 grados; el FOV, la
+-    // inclinación (48.5), la altura (150) y el alcance salen de gCamera3D,
+-    // que arranca con FOV 50 y permite moverlos con la cámara 3D.
++    // FOV clásico al iniciar y al restaurar con F11. El zoom usa la misma
++    // proyección para el terreno, los modelos y la selección con el ratón.
+     CameraFOV = gCamera3D.GetFov();
+     CameraAngle[0] = 0.0f;
+     CameraAngle[1] = 0.0f;
+@@ -1225,7 +1181,7 @@ void Fauna_TickSprites() {
+             }
+         }
+     }
+-    if (SceneFlag != 2 && SceneFlag != 4 && SceneFlag != 5) return;
++    if (SceneFlag != 5) return;
+     for (int i = 0; i < 10; ++i) {
+         intptr_t entity = (intptr_t)((char *)&Butterfles[i]);
+         OBJECT &o = *AsObject(entity);
+@@ -1239,7 +1195,7 @@ void Fauna_TickSprites() {
+ }
+ 
+ void EffectPool_TickRenderState() {
+-    if (SceneFlag != 4 && SceneFlag != 5) return;
++    if (SceneFlag != 5) return;
+     if (gUserSettings.GetAntilag(ANTILAG_SKILLS) || !Models) return;
+     for (int i = 0; i < kEffectPoolSize; ++i) {
+         OBJECT &o = *(OBJECT *)((char *)&Effects[i]);
+diff --git a/client/src/render/SMD_Parser.cpp b/client/src/render/SMD_Parser.cpp
+index 9a701099a9883ba560fa49703bc1bdd5647a783f..6397fe30954d20a01e4011fc0e821383f428148f 100644
+--- a/client/src/render/SMD_Parser.cpp
++++ b/client/src/render/SMD_Parser.cpp
+@@ -21,15 +21,12 @@
+ #include "render/Gfx.h"
+ #include "ui/HealthBar.h"
+ #include "ui/MoveList.h"
+-#include "ui/EventTimer.h"
+-#include "ui/GoldenArcher.h"
+ #include "game/item/ChaosMixRates.h"
+ #include "game/item/ItemDefines.h"
+ #include "globals.h"
+ #include "functions.h"
+ #include "net/Net.h"
+ #include "game/party/Party.h"
+-#include "ui/DuelWindow.h"
+ 
+ extern void __cdecl operator_delete(void* ptr);
+ 
+@@ -270,9 +267,7 @@ void __cdecl ClearCharacters(int param_1) {
+     gHealthBar.Clear();
+     // DESVIACION: cerrar las extensiones al reconstruir el mapa, sin borrar catálogos.
+     gMoveList.Close();
+-    gEventTimer.Close();
+     gChaosMixRates.Reset();
+-    GoldenArcher_ResetCharacter();
+     char* butterflesEnd = (char*)&Butterfles[10];
+     for (int i = 0; i < 400 * CHARACTER_STRIDE; i += CHARACTER_STRIDE) {
+         char* puVar1 = (char*)(i + CharactersClient);
+@@ -829,9 +824,6 @@ void __cdecl Model_SetAnimationSlots(int param_1, int param_2, int param_3, int
+ // This is deliberately a boolean predicate, despite the historical unsigned
+ // return type in functions.h.  Every caller uses it as one: the combat paths
+ // decide whether to retain a target key, and Cursor_Render selects the attack
+-// cursor.  The guild-war branch is controlled by EnableGuildWar and the
+-// entity's relation byte at +745 (2 = current war opponent), exactly as in
+-// the original client.
+ unsigned int __cdecl CheckAttack(void) {
+     if (SelectedCharacter == -1) {
+         return 0;
+@@ -847,33 +839,9 @@ unsigned int __cdecl CheckAttack(void) {
+     }
+ 
+     const BYTE targetPkLevel = AsCharacter(target)->PK;
+-    if (!EnableGuildWar) {
+-        return targetPkLevel >= 6 ||
+-               ((gUserSettings.GetPvPWithoutControl() ||   // DESVIACION (DLL, 0x0048322F)
+-                 DuelWindow::IsFighting() ||                // DESVIACION 0.97.55: el rival del duelo
+-                 ((unsigned short)Platform::GetInput().KeyState(VK_CONTROL) >> 8) == 0x80) &&
+-                target != (BYTE*)(uintptr_t)Hero);
+-    }
+-
+-    // In a war, a PK target from our own guild remains protected before the
+-    // opponent-relation test.  The original indexes the same 80-byte guild
+-    // name table used by GuildMark_AssociateEntities.
+-    if (targetPkLevel >= 6) {
+-        const short targetGuild = AsCharacter(target)->GuildMarkIndex;
+-        if (targetGuild != -1) {
+-            const short heroGuild = AsCharacter((BYTE*)(uintptr_t)Hero)->GuildMarkIndex;
+-            if (strcmp(DAT_07e919bc + 80 * heroGuild,
+-                       DAT_07e919bc + 80 * targetGuild) == 0) {
+-                return 0;
+-            }
+-        }
+-    }
+-
+-    if (AsCharacter(target)->GuildTeam == 2 && target != (BYTE*)(uintptr_t)Hero) {
+-        return 1;
+-    }
+-
+-    return targetPkLevel;
++    return target != (BYTE*)(uintptr_t)Hero && (targetPkLevel >= 6 ||
++           gUserSettings.GetPvPWithoutControl() ||
++           ((unsigned short)Platform::GetInput().KeyState(VK_CONTROL) >> 8) == 0x80);
+ }
+ // GetScreenWidth @ 0x004CB520 vive en src/render/HUD_Pass2.cpp.
+ // SecondPassword_Handler vive en src/net/SecondPassword.cpp y los hit-tests de
+diff --git a/client/src/render/Terrain_LegacyRender.cpp b/client/src/render/Terrain_LegacyRender.cpp
+index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..9ea6aa257a0a2fcf4a8b985ff68de23fcb99df93 100644
+--- a/client/src/render/Terrain_LegacyRender.cpp
++++ b/client/src/render/Terrain_LegacyRender.cpp
+@@ -4,7 +4,6 @@
+ #include "functions.h"
+ #include "structs.h"
+ 
+-extern "C" DWORD GoldenArcherOpenType;   // Golden Archer panel flag (globals.cpp)
+ extern void __cdecl operator_delete(void* ptr);
+ extern void ClearActionObject(void);
+ 
+diff --git a/client/src/render/Terrain_RenderTerrain.cpp b/client/src/render/Terrain_RenderTerrain.cpp
+index cff96cba1e73cd954b428fca2dd4f7e14979ef99..1a3fd07ff82117d7f97c685161ad033bcc4972a6 100644
+--- a/client/src/render/Terrain_RenderTerrain.cpp
++++ b/client/src/render/Terrain_RenderTerrain.cpp
+@@ -3,7 +3,6 @@
+ #include <cstdint>
+ #include "stdafx.h"
+ #include "ui/ChatListBox.h"
+-extern "C" const char* Guild_GetMarkName(int row);
+ #include "render/text/TextCore.h"
+ #include "game/party/Party.h"
+ #include "game/entity/EntityName.h"
+@@ -31,17 +30,12 @@ void Terrain_EndBatch();
+ #include "functions.h"
+ #include "net/Net.h"
+ 
+-// El rango de guild pide C1 plano (Encrypt=0).
+-extern "C" void GuildCreator_CloseFromResult(void);
+-
+ // Inventory pool bases — defined in src/render/HUD_Pass3.cpp.
+ // Lo usan los llamadores de InventoryGrid_Tick de abajo para recorrer los arrays de grilla correctos.
+ extern "C" BYTE OffsetInventoryItems[];
+ extern "C" BOOL ChaosBoxRequestClose(void);
+ extern "C" BYTE Inventory[];
+ extern "C" BYTE ShopItems[];   // pool dedicado de la tienda
+-extern "C" BYTE OffsetTradeItems[];
+-extern "C" BYTE OffsetWarehouseItems[];
+ extern "C" BYTE OffsetMixItems[];
+ 
+ // Combat_SendMovePathPacket (Send_MovePacket), Combat_DispatchHeroSkillAttack (Attack), Combat_CheckArrowRequirement (CheckArrow),
+@@ -151,7 +145,6 @@ void __cdecl RenderTerrain(char EditFlag) {
+     if (EditFlag) Terrain_EndWavePass();
+ }
+ 
+-
+ // IDA: CreateFrustrum2D (0x004F8EB0)
+ // GetScreenWidth NO es un frame counter — es GetScreenWidth(). Los
+ // constants `_DAT_00552cbc=1190.0` y `_DAT_00552cb8=540.0` son las half-widths
 diff --git a/client/src/render/Texture/Texture.cpp b/client/src/render/Texture/Texture.cpp
 index e34e47b419f9d633a9fc0d640c623e568d28175f..e9a71fc86ff3c90929e24af8c0352bd6cdf0c520 100644
 --- a/client/src/render/Texture/Texture.cpp
@@ -2217,10 +2637,10 @@ index d2061503135410e79e5873cbe70b0fecbef5776d..05cee41c1015a063e5916061bef64b1c
      { MAP_DEVIAS, 0x13, 0, false, false, 0, false, 0 },
      { MAP_DEVIAS, 0x5c, 0, false, false, 0, false, 0 },
 diff --git a/client/src/scenes/v097/Scene_Intro.cpp b/client/src/scenes/v097/Scene_Intro.cpp
-index 42a7f79caaa60ead03823519ab851ebcc05ca333..16b132331c7232347fd5f757306270eb7efdca87 100644
+index 42a7f79caaa60ead03823519ab851ebcc05ca333..16ff14c46cbeeab47af41ec206f6e500a707a620 100644
 --- a/client/src/scenes/v097/Scene_Intro.cpp
 +++ b/client/src/scenes/v097/Scene_Intro.cpp
-@@ -1,330 +1,22 @@
+@@ -1,330 +1,19 @@
 -// Scene_Intro.cpp
 -// Scene_Intro @ 0x005137A0  (230 lines, decompile completo)
 -//
@@ -2342,10 +2762,10 @@ index 42a7f79caaa60ead03823519ab851ebcc05ca333..16b132331c7232347fd5f757306270eb
  #include "assets/data/AssetList.h"
 -#include "render/Gfx.h"
  #include "scenes/v097/Scene_Intro.h"
- #include "net/ContentSync.h"
- 
--// Debug trace (defined in WinMain.cpp)
+-#include "net/ContentSync.h"
 -
+-// Debug trace (defined in WinMain.cpp)
+ 
 -// Scene_Intro @ 0x005137A0
 -// Splash: Webzen logo + ESRB badge. Transitions to Login (normal) or InGame (bypass/debug).
 -void __cdecl Scene_Intro(HDC param_1)
@@ -2445,13 +2865,11 @@ index 42a7f79caaa60ead03823519ab851ebcc05ca333..16b132331c7232347fd5f757306270eb
 -        return;
 +        OpenFont();
 +        ClearInput(1);
-+        ContentSync::Start();
      }
 -
 -    // Bypass/debug path → skip login, go straight to InGame
 -    SceneFlag = 5;    // SceneFlag = InGame
 -    EnableMainRender = 1;
-+    if (!ContentSync::Tick()) return;
 +    SceneFlag = 2;
      Scene_LoadGameAssets();
 -    OpenWorld();      // World_Load
@@ -5563,7 +5981,7 @@ index 0cecc6d3eeb8e4c4ebc4a5a10b024037b6dbe017..ea36202f187f9ee542a8e87d2f20b951
      PlayBuffer(25, 0, 0);
  }
 diff --git a/client/src/ui/OptionsMenu.cpp b/client/src/ui/OptionsMenu.cpp
-index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..713c53753145c121664920c7fffa0ef79033d02e 100644
+index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..5e8883c3a7c40d0eee91c02f7bac91f5c579b18c 100644
 --- a/client/src/ui/OptionsMenu.cpp
 +++ b/client/src/ui/OptionsMenu.cpp
 @@ -9,7 +9,6 @@
@@ -5612,7 +6030,7 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..713c53753145c121664920c7fffa0ef7
      return value ? "On" : "Off";
  }
  }
-@@ -212,31 +198,14 @@ void COptionsMenu::RenderLanguage(float y) const
+@@ -212,37 +198,20 @@ void COptionsMenu::RenderLanguage(float y) const
      const int language = gUserSettings.GetLanguage();
      const char* name = language >= 0 ? LanguageNames[language]
                                       : gClientText.Get(ClientTextId::LanguageDefault);
@@ -5646,6 +6064,14 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..713c53753145c121664920c7fffa0ef7
      OpenTextData();
      OpenDialogData();
      gContentCatalog.LanguageChanged();
+     // En el login puede estar conectado sólo el ConnectServer o todavía no
+-    // haber llegado F1/00. Recv_JoinServer enviará la selección al entrar.
+-    if (language != USER_LANG_DEFAULT && !gNetwork.IsConnectServerMode() && CurrentProtocolState != 0)
++    // haber llegado F1/00. Recv_GameHandshake enviará la selección al entrar.
++    if (language != USER_LANG_DEFAULT && CurrentProtocolState != 0)
+         Lang_Send(language);
+ }
+ 
 @@ -326,14 +295,14 @@ bool COptionsMenu::UpdateMain()
  }
  
@@ -5870,7 +6296,7 @@ index 64c0cf4b402350102cabd55fdc10f2c4dc540643..ef6f9a4bae6f9344363468b7e0256ef3
  inline constexpr Panel WindowLeft { Anchor::Izquierda, 0 };
  inline constexpr Panel WindowRight { Anchor::Derecha, 0 };
 diff --git a/client/src/ui/RenderItemInfo.cpp b/client/src/ui/RenderItemInfo.cpp
-index e1b1fa18b8be23f199fcd242a09e69c89f978188..44dc05e405260f905a407fa765304e94f304a394 100644
+index e1b1fa18b8be23f199fcd242a09e69c89f978188..ec4286697c45e33a52795c35230a37e1c16a2ec1 100644
 --- a/client/src/ui/RenderItemInfo.cpp
 +++ b/client/src/ui/RenderItemInfo.cpp
 @@ -4,6 +4,7 @@
@@ -5881,12 +6307,116 @@ index e1b1fa18b8be23f199fcd242a09e69c89f978188..44dc05e405260f905a407fa765304e94
  #include "game/item/Item_ServerValue.h"
  #include "game/item/ItemOptionTable.h"
  #include "assets/text/ClientText.h"
-@@ -524,8 +525,14 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+@@ -293,10 +294,7 @@ static void RII_FormatName(const ITEM* ip, const ITEM_ATTRIBUTE* p, short type,
+         color = 3;
+         return;
+     }
+-    if (type >= 471 && type <= 474) {
+-        snprintf(name, 100, "%s", itemName);
+-        color = 3;
+-    } else switch (type) {
++    switch (type) {
+     case 460:
+         if      (Level == 0) snprintf(name, 100, "%s", GlobalText[100]);
+         else if (Level == 1) snprintf(name, 100, "%s", GlobalText[101]);
+@@ -331,12 +329,6 @@ static void RII_FormatName(const ITEM* ip, const ITEM_ATTRIBUTE* p, short type,
+         if      (Level == 0) snprintf(name, 100, "%s", itemName);
+         else if (Level == 1) snprintf(name, 100, "%s", GlobalText[810]);
+         break;
+-    case 435:
+-        color = 3;
+-        if      (Level == 0) snprintf(name, 100, "%s", GlobalText[811]);
+-        else if (Level == 1) snprintf(name, 100, "%s", GlobalText[812]);
+-        else if (Level == 2) snprintf(name, 100, "%s", GlobalText[817]);
+-        break;
+     case 457:
+         if      (Level == 0) snprintf(name, 100, "%s", itemName);
+         else if (Level == 1) snprintf(name, 100, "%s", GlobalText[108]);
+@@ -408,7 +400,6 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+     int color;
+     switch (type) {
+     case 461: case 462: case 399: case 464: case 470:
+-    case 465: case 466: case 467: case 432: case 433:
+         color = 3; break;
+     case 170: case 19: case 146:
+         color = 6; break;
+@@ -421,7 +412,7 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+         color = (Level < 7) ? (ip->SpecialNum != 0) : 3;
+ 
+     // ── Precio (solo con la tienda abierta) ─────────────────────────────────
+-    if (type != 460 && (type < 471 || type > 474) && ShopOpened) {
++    if (type != 460 && ShopOpened) {
+         char buf[32];
+         RII_Gold(buf, Item_CalculateValue((void*)ip, Sell ? 0 : 1));
+         RII_ADD(color, 1, GlobalText[Sell ? 62 : 63], buf);
+@@ -436,59 +427,9 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+     TextNum = nameIdx + 1;
+     RII_GAP();
+ 
+-    // ── Tipo 435 (L840-1015) ────────────────────────────────────────────────
+-    if (type == 435) {
+-        RII_TXT(0, 0, 730);
+-        RII_TXT(5, 0, 815);
+-        // "\n" sin SkipNum: IDA sólo pone TextBold = 0 y avanza.
+-        sprintf(RII_Line(TextNum), "\n"); if (TextNum < 30) TextBold[TextNum] = 0; ++TextNum;
+-        int atkSpeed = 0, reqStr = 0, reqDex = 0;          // v79 / v78 / v80
+-        if (Level == 0)      { RII_ADD(0, 0, "%s: %d ~ %d", GlobalText[42], 107, 110); atkSpeed = 20; reqStr = 132; reqDex = 32; }
+-        else if (Level == 1) { RII_ADD(0, 0, "%s: %d ~ %d", GlobalText[40], 110, 120); atkSpeed = 35; reqStr = 381; reqDex = 149; }
+-        else if (Level == 2) { RII_ADD(0, 0, "%s: %d ~ %d", GlobalText[41], 120, 140); atkSpeed = 35; reqStr = 140; reqDex = 350; }
+-        // Level >= 3: el original usa un local sin inicializar (v323); queda en 0.
+-        RII_ADD(0, 0, GlobalText[64], atkSpeed);
+-        RII_ADD(0, 0, GlobalText[73], reqStr);
+-        RII_ADD(0, 0, GlobalText[75], reqDex);
+-        sprintf(RII_Line(TextNum), "\n"); if (TextNum < 30) TextBold[TextNum] = 0; ++TextNum;
+-        RII_TXT(1, 0, 87);
+-        RII_ADD(1, 0, GlobalText[94], 20);
+-        int mana = 0;
+-        if (Level == 0) {
+-            RII_ADD(1, 1, GlobalText[79], 53);
+-            RII_OPT(1, 0, 631);
+-            RII_OPT(1, 0, 632);
+-        } else if (Level == 1) {
+-            GetSkillInformation(22, 1, 0, &mana, 0, 0);
+-            RII_ADD(1, 0, GlobalText[84], mana);
+-            RII_OPT(1, 0, 629);
+-            RII_OPT(1, 0, 630);
+-        } else if (Level == 2) {
+-            GetSkillInformation(24, 1, 0, &mana, 0, 0);
+-            RII_ADD(1, 0, GlobalText[86], mana);
+-            RII_OPT(1, 0, 629);
+-            RII_OPT(1, 0, 630);
+-        }
+-        RII_OPT(1, 0, 628);               // LABEL_214
+-        RII_ADD(1, 0, GlobalText[633], 7);
+-        RII_OPT(1, 0, 634);
+-        RII_OPT(1, 0, 635);
+-    }
+-
+-    // ── Huevos 471-474 / 460 / 467 (L1016-1070) ─────────────────────────────
+-    if (type >= 471 && type <= 474) {
+-        RII_TXT(0, 0, 730);
+-        RII_TXT(2, 0, 731);
+-        RII_TXT(2, 0, 732);
+-        RII_TXT(2, 0, 733);
+-    } else if (type == 460 && Level <= 1) {
++    if (type == 460 && Level <= 1) {
+         RII_TXT(0, 0, 119);
+     }
+-    if (type == 467) {
+-        RII_TXT(0, 0, 638);
+-        RII_TXT(0, 0, 639);
+-    }
+-
+     // ── Daño / defensas / velocidades ───────────────────────────────────────
+     if (ip->DamageMin) {
+         if ((type & 0xFFF0) == 240) {
+@@ -524,9 +465,14 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
          }
      }
      if (type == 461)                RII_TXT(0, 0, 572);
 -    if (type == 462)                RII_TXT(0, 0, 573);
 -    if (type == 464)                RII_TXT(0, 0, 621);
+-    if (type == 465 || type == 466) RII_TXT(0, 0, 637);
 +    if (type == ITEM_JEWEL_SOUL || type == ITEM_JEWEL_LIFE) {
 +        const bool zh = gUserSettings.GetLanguage() == USER_LANG_CHINESE;
 +        RII_ADD(0, 0, "%s", zh ? "点取宝石，再点击装备" : "Pick up, then click gear");
@@ -5895,10 +6425,50 @@ index e1b1fa18b8be23f199fcd242a09e69c89f978188..44dc05e405260f905a407fa765304e94
 +        else
 +            RII_ADD(3, 0, "%s", zh ? "50% 追加一档，失败清空追加" : "50% chance. Failure clears option");
 +    }
-     if (type == 465 || type == 466) RII_TXT(0, 0, 637);
      if (type == 399)                RII_TXT(0, 0, 574);
      if (type == 470)                RII_TXT(0, 0, 619);
-@@ -732,8 +739,8 @@ static bool IsTooltipItem(const void* candidate)
+     // Porcentajes de alas y helpers del server (F3:FE); sin ellos, los del 0.97k.
+@@ -576,20 +522,6 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+             ++TextNum;                                // aun con Level >= 4 (linea vacia)
+             break;
+         }
+-        case 432: case 433:
+-            RII_Color(TextNum, 0);
+-            sprintf(RII_Line(TextNum), "%s", GlobalText[816]);
+-            ++TextNum;
+-            break;
+-        case 434:
+-            RII_Color(TextNum, 0);
+-            sprintf(RII_Line(TextNum), "%s", GlobalText[814]);
+-            ++TextNum;
+-            sprintf(RII_Line(TextNum), "\n");
+-            ++TextNum;
+-            RII_TXT(0, 0, 638);
+-            RII_TXT(0, 0, 639);
+-            break;
+         case 469:
+             RII_Color(TextNum, 0);
+             ++TextNum;                                // linea vacia, como el original
+@@ -621,7 +553,7 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+             (type >= 384 && type <= 390);
+         if (!hasDur && !ip->Durability) {
+             if (type == 426) RII_ADD(0, 0, GlobalText[95], ip->Durability);
+-        } else if (type >= 430 && type <= 435) {
++        } else if (type >= 430 && type <= 431) {
+             // LABEL_318: sin linea salvo el 426 (que no cae en este rango)
+         } else if ((type >= 448 && type <= 456) || type == 135 || type == 143 ||
+                    // DESVIACION (DLL ItemStack): los apilables del server muestran la cantidad.
+@@ -659,8 +591,7 @@ static void RenderItemInfo_IDA(int sx, int sy, ITEM* ip, bool Sell)
+     if (type == 395 || ip->RequireEnergy)
+         RII_RequireLine(77, ip->RequireEnergy, *(const WORD*)(CA + 26));
+ 
+-    if (type != 435)
+-        ItemHelp_RequireClass(reinterpret_cast<const BYTE*>(p));
++    ItemHelp_RequireClass(reinterpret_cast<const BYTE*>(p));
+ 
+     // ── Lineas de botas / guantes / bastones ────────────────────────────────
+     if (type >= 352 && type < 384 && Level >= 5) {
+@@ -732,8 +663,8 @@ static bool IsTooltipItem(const void* candidate)
                 (address - start) % sizeof(ITEM) == 0;
      };
      const bool known = candidate == pPickedItem ||
@@ -6067,7 +6637,7 @@ index 0000000000000000000000000000000000000000..483445dc6e14adb8b5b00a95ac9a6e5f
 +}
 +// CServerSelWin_UpdateWhileActive — implemented in src/scenes/v097/Scene_ServerSelect_Input.cpp
 diff --git a/client/src/ui/UI_InGameMenu.cpp b/client/src/ui/UI_InGameMenu.cpp
-index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155bd130043a 100644
+index f6312c93e72edac47cbc99a92279689a5e46b944..0f9f61cf64d14ef82c3adc8444c019f9653ae9f1 100644
 --- a/client/src/ui/UI_InGameMenu.cpp
 +++ b/client/src/ui/UI_InGameMenu.cpp
 @@ -12,7 +12,6 @@
@@ -6100,7 +6670,76 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
  // g_iCurrentDialogScript es un macro sobre DAT_005615dc (globals.h)
  // g_lpszDialogAnswer (globals.h): 10 x 38.
  
-@@ -183,7 +169,6 @@ void __cdecl UI_InGameMenu(void)
+@@ -46,68 +32,6 @@ extern "C" {
+ // Local helpers
+ // ---------------------------------------------------------------------------
+ 
+-// XOR login key (32 bytes), used to encrypt outbound logout/transition packets.
+-// Same key as Net/Crypto.cpp login XOR.
+-
+-// IDA: sub_50F7A0 (0x0050F7A0) -- guarda las opciones del personaje en el server.
+-//
+-// PMSG_OPTION_DATA_RECV (Protocol.h:134 del server, #pragma pack(1)), 19 bytes:
+-//   +4..13    SkillKey[10]  numero de tecla -> tipo de skill
+-//   +14       GameOption    bit0/bit1 auto-ataque on/off, bit2/bit3 susurro on/off
+-//   +15..17   QKey/WKey/EKey  BYTE(tipo_de_item) + 64, o sea tipo - 448
+-//   +18       ChatWindow    (lineas_visibles / 3) << 4 | transparencia * 10
+-// El mapa del cliente es slot -> numero (CA+215, 64 bytes por personaje); aca
+-// se invierte a numero -> skill, que es lo que el handler de entrada vuelve a
+-// dar vuelta.  El lado de la ventana de chat usa los mismos dos datos que
+-// escribe ReceiveOption (self[35] y el float en +188), asi el ida-y-vuelta es
+-// simetrico.
+-//
+-// Se descartan los numeros >= 10: en IDA los 10..14 caerian sobre los bytes de
+-// opciones y se pisan acto seguido (mismo paquete final), y >= 15 escribiria
+-// fuera del arreglo.
+-static void SaveOptionsToServer97k(void)
+-{
+-    BYTE* CA = (BYTE*)CharacterAttribute;
+-    if (!CA) return;
+-
+-    BYTE opt[15];
+-    memset(opt, 0, sizeof(opt));
+-
+-    const int hero = (int)SelectedHero;                 // SelectedHero
+-    if (hero >= 0 && hero <= 4) {
+-        const BYTE* keyMap = CA + 215 + (hero << 6);
+-        for (int slot = 0; slot < 64; ++slot) {
+-            const BYTE num = keyMap[slot];
+-            if (num != 0xFF && num < 10)
+-                opt[num] = CA[slot + 87];               // tipo de skill del slot
+-        }
+-    }
+-
+-    opt[10] |= m_bAutoAttack ? 1 : 2;                    // m_bAutoAttack
+-    opt[10] |= m_bWhisperSound ? 4 : 8;                    // m_bWhisperSound
+-    opt[11] = (BYTE)((BYTE)DAT_00559c60 + 64);          // QKey
+-    opt[12] = (BYTE)((BYTE)DAT_00559c64 + 64);          // WKey
+-    opt[13] = (BYTE)((BYTE)DAT_00559c68 + 64);          // EKey
+-
+-    int lines = 0, transp = 0;
+-    if (DAT_055c9ff0) {
+-        DWORD* cobj = (DWORD*)DAT_055c9ff0;
+-        lines  = (int)cobj[35] / 3;                     // vtable[13] getVisibleCnt
+-        transp = (int)(*(float*)((BYTE*)cobj + 188) * 10.0f);
+-    }
+-    if (!g_bUseChatListBox) lines = 0;                       // g_bUseChatListBox
+-    opt[14] = (BYTE)(transp | (16 * lines));
+-
+-    // HackPacketCheck: 0xF3 acepta cualquier frame (`*`); C1 no toca el serial.
+-    BYTE pkt[4 + sizeof(opt)] = { 0xC1, (BYTE)sizeof(pkt), 0xF3, 0x30 };
+-    memcpy(pkt + 4, opt, sizeof(opt));
+-    gNetwork.SendC1(pkt, sizeof(pkt));
+-
+-    {   // queda en el log: es el unico rastro de que las opciones se guardaron
+-    }
+-}
+-
+-// ---------------------------------------------------------------------------
+ // UI_InGameMenu — UI_InGameMenu
+ // ---------------------------------------------------------------------------
+ // IDA: UI_InGameMenu (0x00514310)
+@@ -183,7 +107,6 @@ void __cdecl UI_InGameMenu(void)
      // OK (rect 284-354 × 98-119) — no cierra directo. El cartel persiste hasta
      // el click.
      case MESSAGE_LOGIN_VERSION:
@@ -6108,7 +6747,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
      case MESSAGE_VERSION:
      case MESSAGE_SERVER_LOST:
      {
-@@ -204,24 +189,12 @@ void __cdecl UI_InGameMenu(void)
+@@ -204,24 +127,12 @@ void __cdecl UI_InGameMenu(void)
      }
  
      // ── Escape / in-game menu ────────────────────────────────────────────
@@ -6135,7 +6774,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
              for (int i = 0; i < btnCount; ++i)
              {
                  int btnY = (3 * i + 6) * 10;
-@@ -229,33 +202,10 @@ void __cdecl UI_InGameMenu(void)
+@@ -229,35 +140,11 @@ void __cdecl UI_InGameMenu(void)
                  {
                      MouseLButtonPush = 0;  // consume click
  
@@ -6168,9 +6807,11 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
 -                        // (gs==2/4) la rama de L823-825 solo cierra el socket y
 -                        // arranca el countdown — no envía nada al server.
                          if (SceneFlag == 5) {
-                             SaveOptionsToServer97k();       // IDA L610: sub_50F7A0()
+-                            SaveOptionsToServer97k();       // IDA L610: sub_50F7A0()
                              SaveMacroText(Platform::UserMacroPath());  // IDA L611
-@@ -271,89 +221,11 @@ void __cdecl UI_InGameMenu(void)
+                             BYTE pkt[8] = { 0xC1, 0x05, 0xF1, 0x02, 0x00, 0x00, 0x00, 0x00 };
+                             gNetwork.Send(pkt, 5);
+@@ -271,89 +158,11 @@ void __cdecl UI_InGameMenu(void)
                      }
                      break;
  
@@ -6262,8 +6903,13 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
                          NextErrorMessage = MESSAGE_NONE;
                          break;
                      }
-@@ -370,248 +242,8 @@ void __cdecl UI_InGameMenu(void)
-     // nivel < 40, con InputText[0] capturando el codigo personal.
+@@ -365,253 +174,10 @@ void __cdecl UI_InGameMenu(void)
+         return;
+     }
+ 
+-    // ── 114 — confirmar BORRAR PERSONAJE (char-select) ─────────────────────
+-    // Lo abre Game_EnterWorldTick (IDA 0x521D80 L479-483) para personajes de
+-    // nivel < 40, con InputText[0] capturando el codigo personal.
      // IDA UI_InGameMenu L1383: el 114 comparte el gate de 126/152 (LABEL_494),
      // Si = [323,363) -> sub_513C10; No = [373,413) o Esc -> L2183.
 -    case MESSAGE_DELETE_CHARACTER:
@@ -6511,7 +7157,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
      {
          // Hover de los dos botones de DAT_083a42f8 (5 ints: estado, x, y, w, h).
          int  clicked = -1;
-@@ -688,7 +320,7 @@ void __cdecl UI_InGameMenu(void)
+@@ -688,7 +254,7 @@ void __cdecl UI_InGameMenu(void)
          int v351 = v350 + 18 * numLines;
          if (mouseY < v351) goto tail;
          int v352 = mouseY - v351;
@@ -6520,7 +7166,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
          if (absDx < 0) absDx = -absDx;
          if (v352 < 18 * numAnswer && absDx <= 106) {
              int v353 = v352 / 18;
-@@ -842,65 +474,6 @@ void __cdecl UI_InGameMenu(void)
+@@ -842,65 +408,6 @@ void __cdecl UI_InGameMenu(void)
          return;
      }
  
@@ -6586,7 +7232,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
      // Confirmacion Si/No de ShowCheckBox (usar fruta / renombrar mascota).
      // IDA 0x514310 L1798-1824 (hit-test) + L1862-2135 (accion).
      //
-@@ -930,10 +503,7 @@ void __cdecl UI_InGameMenu(void)
+@@ -930,10 +437,7 @@ void __cdecl UI_InGameMenu(void)
          if (clickResult[0] == 0) {
              // ── SI: usar el item ────────────────────────────────────────────
              const BYTE slot = DAT_07ea5249_byte;
@@ -6598,7 +7244,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
                  EnableUse = 10;
                  // PMSG_ITEM_USE_RECV: [C1][05][26][SourceSlot][TargetSlot].
                  // El slot de inventario va +12 (los 12 wear slots van primero).
-@@ -998,10 +568,6 @@ void __cdecl UI_InGameMenu(void)
+@@ -998,10 +502,6 @@ void __cdecl UI_InGameMenu(void)
              if (okClick || enterHit) {
                  MouseLButtonPush = 0;     // consume click
                  DAT_055ca038 = '\0';  // consume Enter
@@ -6609,7 +7255,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..2bad466e45e5521d6cd7fea192fb155b
                  goto tail;            // dismiss: shift ErrorMessage + PlayBuffer(25)
              }
          }
-@@ -1014,25 +580,6 @@ void __cdecl UI_InGameMenu(void)
+@@ -1014,25 +514,6 @@ void __cdecl UI_InGameMenu(void)
      if (mouseX >= 0x175 && mouseX <= 0x185 && IsClickPushed())
      {
          MouseLButtonPush = 0;
@@ -9133,263 +9779,6 @@ index 823095171ea8b9392114955f5ec91fe2c958d42c..28aad95d169e2367d8be55e4ce5a1940
  
      // Advance MixState counter
      if (MixState > 1) {
-diff --git a/client/src/update/Installer.h b/client/src/update/Installer.h
-index 52a14bb183bf6f96961ee2a86a5c47419cb1fbdd..3fd77529a9701531f84503a3ee0c4c64a06aa094 100644
---- a/client/src/update/Installer.h
-+++ b/client/src/update/Installer.h
-@@ -49,7 +49,7 @@ struct InstallOptions
- 	unsigned backoffMaxMs = 30000;
- 	bool selfOnly = false;         // sólo el launcher (va antes que todo, ver 3.1)
- 	// Qué pedidos de este plan: con el juego cerrado primero lo obligatorio y
--	// después, ya con "Jugar" habilitado, lo opcional (música, HD).
-+	// después, ya con "Jugar" habilitado, lo opcional (HD).
- 	enum class Part { All, Required, Optional };
- 	Part part = Part::All;
- 	// Prendido: hay un cliente corriendo.  Un archivo que ya existe no se pisa
-diff --git a/client/tools/compile/compile.sh b/client/tools/compile/compile.sh
-index bd83cc579f8e49dd8afc858a9106bbbdfba8a1d4..fb29b2b118bf91e04d07f0002b7a0cd0d982d23e 100644
---- a/client/tools/compile/compile.sh
-+++ b/client/tools/compile/compile.sh
-@@ -1,5 +1,5 @@
- #!/usr/bin/env bash
--# compile.sh — arma los clientes de tu server (Windows, Linux y web) y, si
-+# compile.sh — arma los clientes de tu server (Windows y Linux) y, si
- # querés, el launcher, con la dirección y la clave de tu server, sin editar el
- # código.  Ver docs/compilar-clientes.md.
- #
-@@ -9,7 +9,7 @@
- #
- # Las respuestas quedan en client/tools/compile/compile.conf (no se versiona),
- # así la próxima vez alcanza con apretar Enter o con --yes.  Lo compilado queda
--# en dist/clientes/<versión>/{windows,linux,web}.
-+# en dist/clientes/<versión>/{windows,linux}.
- #
- # En Windows corre en la consola de Git (Git Bash) o con compile.cmd.
- 
-@@ -98,23 +98,19 @@ PKG=""
- if [ "$HOST_OS" = linux ]; then
- 	if have apt-get; then PKG=apt; elif have pacman; then PKG=pacman; elif have dnf; then PKG=dnf; fi
- fi
--PYTHON=""
--for p in python3 python; do
--	if have "$p" && "$p" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then PYTHON="$p"; break; fi
--done
- JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
- 
- # ── Respuestas guardadas ─────────────────────────────────────────────────────
- SERVER_HOST=""; CS_PORT=44405; GS_PORT=55901; SERVER_KEY=""
- CUSTOMER_NAME=""; SERVER_SERIAL=""; CLIENT_VERSION=""
--BUILD_WINDOWS=""; BUILD_LINUX=""; BUILD_WEB=""
-+BUILD_WINDOWS=""; BUILD_LINUX=""
- LAUNCHER_THEME=""; LAUNCHER_TITLE=""
- if [ -f "$CONF_FILE" ]; then
- 	# Sólo claves conocidas, sin ejecutar el archivo.
- 	while IFS='=' read -r key value; do
- 		case "$key" in
- 			SERVER_HOST|CS_PORT|GS_PORT|SERVER_KEY|CUSTOMER_NAME|SERVER_SERIAL|CLIENT_VERSION|\
--			BUILD_WINDOWS|BUILD_LINUX|BUILD_WEB|LAUNCHER_THEME|LAUNCHER_TITLE)
-+			BUILD_WINDOWS|BUILD_LINUX|LAUNCHER_THEME|LAUNCHER_TITLE)
- 				printf -v "$key" '%s' "$value" ;;
- 		esac
- 	done < <(grep -E '^[A-Z_]+=' "$CONF_FILE" | tr -d '\r')
-@@ -186,14 +182,12 @@ if [ "$DELEGATED" = 0 ]; then
- 		"  y su launcher.  El de Linux y su launcher se compilan en WSL." \
- 		"- Desde Linux: el cliente de Linux y su launcher.  El de Windows" \
- 		"  sale con MinGW: sólo Vulkan, y el launcher sin la web del server." \
--		"- El cliente web, desde cualquiera de los dos." \
- 		"" \
- 		"Para el cliente de Windows completo, correr este script desde Windows."
- 	if [ "$HOST_OS" = windows ]; then ask_default_win=s; ask_default_linux=n
- 	else ask_default_win=n; ask_default_linux=s; fi
- 	if yes_no "Windows (main.exe)" "${BUILD_WINDOWS:-$ask_default_win}"; then BUILD_WINDOWS=s; else BUILD_WINDOWS=n; fi
- 	if yes_no "Linux (main)" "${BUILD_LINUX:-$ask_default_linux}"; then BUILD_LINUX=s; else BUILD_LINUX=n; fi
--	if yes_no "Web (/jugar del sitio)" "${BUILD_WEB:-n}"; then BUILD_WEB=s; else BUILD_WEB=n; fi
- fi
- 
- title "Launcher"
-@@ -208,7 +202,7 @@ case "$LAUNCHER_THEME" in
- 	   [ -n "$SERVER_KEY" ] || die "El launcher necesita la clave pública del server: verifica con ella los parches." ;;
- esac
- 
--if [ "$BUILD_WINDOWS$BUILD_LINUX$BUILD_WEB" = nnn ] && [ "$LAUNCHER_THEME" = no ]; then
-+if [ "$BUILD_WINDOWS$BUILD_LINUX" = nn ] && [ "$LAUNCHER_THEME" = no ]; then
- 	die "No elegiste nada para compilar."
- fi
- 
-@@ -223,7 +217,6 @@ SERVER_SERIAL=$SERVER_SERIAL
- CLIENT_VERSION=$CLIENT_VERSION
- BUILD_WINDOWS=$BUILD_WINDOWS
- BUILD_LINUX=$BUILD_LINUX
--BUILD_WEB=$BUILD_WEB
- LAUNCHER_THEME=$LAUNCHER_THEME
- LAUNCHER_TITLE=$LAUNCHER_TITLE
- EOF
-@@ -263,14 +256,8 @@ else
- 	[ "$HOST_OS" = linux ] && need_pkg cmake
- fi
- if have git; then ok "Git"; else err "Falta Git"; MISSING=1; need_pkg git; fi
--if [ -n "$PYTHON" ]; then ok "Python ($PYTHON)"; else
--	err "Falta Python 3"; MISSING=1
--	[ "$HOST_OS" = windows ] && echo "      Instalalo con: winget install Python.Python.3.12"
--	need_pkg python3
--fi
- 
--# Un launcher por cada sistema con cliente elegido; con sólo el web, el del
--# sistema donde se corre.
-+# Un launcher por cada cliente elegido o sólo el del sistema local.
- LAUNCHER_WIN=0; LAUNCHER_LINUX=0
- if [ "$LAUNCHER_THEME" != no ]; then
- 	[ "$BUILD_WINDOWS" = s ] && LAUNCHER_WIN=1
-@@ -310,7 +297,7 @@ if [ "$HOST_OS" = windows ] && { [ "$BUILD_WINDOWS" = s ] || [ "$LAUNCHER_WIN" =
- 	fi
- fi
- 
--if [ "$HOST_OS" = linux ] && { [ "$NEED_LINUX_LIBS" = 1 ] || [ "$BUILD_WINDOWS" = s ] || [ "$BUILD_WEB" = s ]; }; then
-+if [ "$HOST_OS" = linux ] && { [ "$NEED_LINUX_LIBS" = 1 ] || [ "$BUILD_WINDOWS" = s ]; }; then
- 	if have ninja; then ok "Ninja"; else err "Falta Ninja"; MISSING=1; need_pkg ninja; fi
- fi
- if [ "$NEED_LINUX_LIBS" = 1 ]; then
-@@ -379,34 +366,6 @@ if [ "$NEED_VCPKG" = 1 ]; then
- 	fi
- fi
- 
--if [ "$BUILD_WEB" = s ]; then
--	if [ -z "${EMSDK:-}" ] && [ -f "$HOME/emsdk/emsdk_env.sh" ]; then
--		# shellcheck disable=SC1091
--		source "$HOME/emsdk/emsdk_env.sh" >/dev/null 2>&1 || true
--	fi
--	if [ -n "${EMSDK:-}" ] && have emcc; then
--		ok "Emscripten ($(emcc --version | head -n1 | sed 's/.*) //'))"
--	else
--		warn "Falta Emscripten (emsdk), para el cliente web"
--		if [ "$CHECK_ONLY" = 0 ] && have git && yes_no "¿Lo bajo en $HOME/emsdk?" s; then
--			git clone --depth 1 https://github.com/emscripten-core/emsdk "$HOME/emsdk"
--			(cd "$HOME/emsdk" && ./emsdk install latest && ./emsdk activate latest)
--			# shellcheck disable=SC1091
--			source "$HOME/emsdk/emsdk_env.sh" >/dev/null 2>&1
--			ok "Emscripten en $HOME/emsdk"
--		else
--			echo "      git clone https://github.com/emscripten-core/emsdk ~/emsdk && ~/emsdk/emsdk install latest && ~/emsdk/emsdk activate latest"
--			MISSING=1
--		fi
--	fi
--	if [ "$HOST_OS" = windows ] && ! have ninja; then
--		err "Falta Ninja (para el cliente web): winget install Ninja-build.Ninja"; MISSING=1
--	fi
--	if [ ! -d "$CLIENT_DIR/bin/Client/Content" ]; then
--		err "Falta client/bin/Client/Content: el cliente web lleva los archivos del juego"; MISSING=1
--	fi
--fi
--
- if [ ${#LINUX_PKGS[@]} -gt 0 ] && [ -n "$PKG" ]; then
- 	pkgs=()
- 	for p in "${LINUX_PKGS[@]}"; do
-@@ -417,7 +376,6 @@ if [ ${#LINUX_PKGS[@]} -gt 0 ] && [ -n "$PKG" ]; then
- 			apt:ninja) pkgs+=(ninja-build) ;; dnf:ninja) pkgs+=(ninja-build) ;;
- 			apt:g++) pkgs+=(build-essential) ;; pacman:g++) pkgs+=(base-devel) ;; dnf:g++) pkgs+=(gcc-c++) ;;
- 			apt:mingw) pkgs+=(g++-mingw-w64-x86-64-posix) ;; pacman:mingw) pkgs+=(mingw-w64-gcc) ;; dnf:mingw) pkgs+=(mingw64-gcc-c++) ;;
--			pacman:python3) pkgs+=(python) ;;
- 			*) pkgs+=("$p") ;;
- 		esac
- 	done
-@@ -483,15 +441,6 @@ if [ "$BUILD_LINUX" = s ] && [ "$HOST_OS" = linux ]; then
- 	build_client linux-x64-release "$DIST/linux"
- 	BUILT+=("linux/main")
- fi
--if [ "$BUILD_WEB" = s ]; then
--	title "Cliente web"
--	WEB_BUILD="$BUILD_ROOT/web-out"
--	build_client web-release "$WEB_BUILD"
--	build_client web-release-asyncify "$WEB_BUILD"
--	"$PYTHON" "$CLIENT_DIR/tools/web/stage-site.py" "$(native_path "$WEB_BUILD")" \
--		"$(native_path "$CLIENT_DIR/bin/Client")" "$(native_path "$DIST/web")"
--	BUILT+=("web/")
--fi
- 
- LAUNCHER_DEFS=(-DCMAKE_BUILD_TYPE=Release
- 	"-DMU_LAUNCHER_THEME=$LAUNCHER_THEME" "-DMU_LAUNCHER_TITLE=$LAUNCHER_TITLE"
-@@ -554,7 +503,6 @@ SERVER_SERIAL=$SERVER_SERIAL
- CLIENT_VERSION=$CLIENT_VERSION
- BUILD_WINDOWS=n
- BUILD_LINUX=$BUILD_LINUX
--BUILD_WEB=n
- LAUNCHER_THEME=$([ "$LAUNCHER_LINUX" = 1 ] && echo "$LAUNCHER_THEME" || echo no)
- LAUNCHER_TITLE=$LAUNCHER_TITLE
- EOF
-@@ -578,7 +526,6 @@ windows/main.exe         va en la carpeta del juego, junto a Content/ y System/
- windows/Launcher/        el launcher: va en Launcher/ dentro de la carpeta del juego
- linux/main               lo mismo para Linux
- linux/Launcher/launcher
--web/                     la carpeta de /jugar (MU_WEB_CLIENT_PATH del .env)
- 
- Los jugadores bajan el resto del cliente con el launcher. Para repartir los
- ejecutables como parche, ver docs/parches-del-launcher.md.
-@@ -588,7 +535,7 @@ title "Listo"
- for f in "${BUILT[@]}"; do ok "dist/clientes/$RELEASE/$f"; done
- 
- # ── En el VPS: registrar y publicar ──────────────────────────────────────────
--if [ "$DOCKER_SERVER" = 1 ] && { [ "$BUILD_WINDOWS$BUILD_LINUX" != nn ] || [ "$LAUNCHER_THEME" != no ] || [ "$BUILD_WEB" = s ]; }; then
-+if [ "$DOCKER_SERVER" = 1 ]; then
- 	title "Server de esta carpeta"
- 	STAMP="$(date +%Y%m%d-%H%M)"
- 	if [ "$BUILD_WINDOWS$BUILD_LINUX" != nn ] && yes_no "¿Registro los ejecutables en MU-Guard?" s; then
-@@ -602,8 +549,7 @@ if [ "$DOCKER_SERVER" = 1 ] && { [ "$BUILD_WINDOWS$BUILD_LINUX" != nn ] || [ "$L
- 			ok "MU-Guard: $base-$RELEASE-$STAMP$ext.guardbuild"
- 		done
- 	fi
--	if { [ "$BUILD_WINDOWS$BUILD_LINUX" != nn ] || [ "$LAUNCHER_THEME" != no ]; } && \
--		yes_no "¿Los publico como parche para el launcher?" s; then
-+	if yes_no "¿Los publico como parche para el launcher?" s; then
- 		[ "$(env_value MU_UPDATE_ENABLED)" = 1 ] || warn "MU_UPDATE_ENABLED no está en 1 en .env: el parche no se publica hasta que lo actives (docs/parches-del-launcher.md)."
- 		day="$(date +%d%m%Y)"
- 		n=1
-@@ -618,12 +564,5 @@ if [ "$DOCKER_SERVER" = 1 ] && { [ "$BUILD_WINDOWS$BUILD_LINUX" != nn ] || [ "$L
- 		compose cp "$staging" "mu-server:/opt/mu/Data/Patches/$day-$n" >/dev/null
- 		ok "Parche Data/Patches/$day-$n: el server lo publica en unos segundos"
- 	fi
--	if [ "$BUILD_WEB" = s ]; then
--		web_path="$(env_value MU_WEB_CLIENT_PATH)"; web_path="${web_path:-./web-client}"
--		if yes_no "¿Copio el cliente web a $web_path (lo que sirve /jugar)?" s; then
--			"$PYTHON" "$CLIENT_DIR/tools/web/stage-site.py" "$WEB_BUILD" "$CLIENT_DIR/bin/Client" "$(cd "$REPO_DIR" && mkdir -p "$web_path" && cd "$web_path" && pwd)"
--			ok "/jugar actualizado (la primera vez: docker compose up -d mu-server mu-web)"
--		fi
--	fi
- fi
- echo
-diff --git a/client/tools/mu-patch/README.md b/client/tools/mu-patch/README.md
-index 99ab98bde8649a4f83cac6ecbb5dab8f4bc7fb5d..97a36907d7f27240320ca5f8112ff5e55f4d2403 100644
---- a/client/tools/mu-patch/README.md
-+++ b/client/tools/mu-patch/README.md
-@@ -18,7 +18,7 @@ Range sólo los que le faltan.
- 
- | Canal | Qué trae | Firma |
- |---|---|---|
--| `mu-linux/base` | `Content/` y `System/`, sin HD ni música | clave de Release del proyecto |
-+| `mu-linux/base` | `Content/` y `System/`, sin HD ni audio descartado | clave de Release del proyecto |
- | `mu-linux/hd` | los `*-hd.*` | clave de Release del proyecto |
- | `<server>/overlay` | el ejecutable del server y sus agregados | `Data/Keys/ServerIdentity.key` del server |
- 
-@@ -50,7 +50,7 @@ mu-patch keygen --out release.key
- Base:
- 
- ```bash
--mu-patch build --channel mu-linux/base --version 0.97.50 --in client/bin/Client --out dist/base --key release.key --include 'Content/**' --include 'System/**' --exclude '**/*-hd.*' --exclude 'Content/audio/music/**'
-+mu-patch build --channel mu-linux/base --version 0.97.50 --in client/bin/Client --out dist/base --key release.key --include 'Content/**' --include 'System/**' --exclude '**/*-hd.*' --exclude 'Content/audio/music/**' --exclude 'Content/audio/sound/Dances/**'
- ```
- 
- Overlay de un server. `requires.base` sale solo del ejecutable, de la marca
-@@ -132,9 +132,9 @@ Se rechazan:
- 
- ## Releases del proyecto
- 
--El workflow `Client channels` arma la base, la música y el HD en cada Release y
-+El workflow `Client channels` arma la base y el HD en cada Release y
- los adjunta a la Release (script: `.github/scripts/client_channels.py`). Los
--assets son `mu-linux-base.manifest.json` (+ `.sig`), `mu-linux-music.*` y
-+assets son `mu-linux-base.manifest.json` (+ `.sig`) y
- `mu-linux-hd.*`, más sus zips. Los zips sin `url` están en la misma Release que
- el manifiesto.
- 
 diff --git a/client/tools/mulite_floor.cpp b/client/tools/mulite_floor.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..98d438a139d8de15340110bb2fbeef52a2541a9b
@@ -9553,42 +9942,58 @@ index 0000000000000000000000000000000000000000..ff6f120b456cf3c4efa7ccb86303a655
 +    if any(not (TOWER / "objects" / name).is_file() for name in models):
 +        raise ValueError("Missing tower model")
 +    print("Lost Tower 1 OK: 28 models, 921 objects, 7258 passable tiles")
-diff --git a/docker-compose.images.yml b/docker-compose.images.yml
-index ebd84b72facd0cc9a775fc9ab092b23d92a8abe0..8f266d1cb3c40441d0377913295d797abe3fdd5e 100644
---- a/docker-compose.images.yml
-+++ b/docker-compose.images.yml
-@@ -98,7 +98,6 @@ services:
-       GEOIP_ENABLED: ${GEOIP_ENABLED:-0}
-       GEOIP_HIDDEN_COUNTRIES: ${GEOIP_HIDDEN_COUNTRIES:-}
-       ACQUISITION_TRACKING: ${ACQUISITION_TRACKING:-0}
--      RANKINGS_RESETS_FIRST: ${RANKINGS_RESETS_FIRST:-0}
-       ADMIN_USER: ${ADMIN_USER}
-       ADMIN_PASS: ${ADMIN_PASS}
-       TRUST_PROXY: ${TRUST_PROXY}
-diff --git a/docker-compose.yml b/docker-compose.yml
-index 1fb1eeffe3897b0c314e2ce81207f964461819f0..2201e354307799c590fc6076a30d911be1d8ee5b 100644
---- a/docker-compose.yml
-+++ b/docker-compose.yml
-@@ -120,7 +120,6 @@ services:
-       GEOIP_ENABLED: ${GEOIP_ENABLED:-0}
-       GEOIP_HIDDEN_COUNTRIES: ${GEOIP_HIDDEN_COUNTRIES:-}
-       ACQUISITION_TRACKING: ${ACQUISITION_TRACKING:-0}
--      RANKINGS_RESETS_FIRST: ${RANKINGS_RESETS_FIRST:-0}
-       ADMIN_USER: ${ADMIN_USER}
-       ADMIN_PASS: ${ADMIN_PASS}
-       TRUST_PROXY: ${TRUST_PROXY}
-diff --git a/editor/server.js b/editor/server.js
-index 16fe6f401ae0cc3be2eb417c4f9b99ce94bc6b9e..0468353dd951ea8ff833cd0b59cd6d279aea88ad 100644
---- a/editor/server.js
-+++ b/editor/server.js
-@@ -793,7 +793,6 @@ app.post('/api/reload', async (req, res) => {
-       'event',
-       'eventitembag',
-       'chaosmix',
--      'skins',
-       'command',
-       'custom',
-       'character',
+diff --git a/server/CMakePresets.json b/server/CMakePresets.json
+index 047739e28e870e3115d88d466709fa0fa0263752..a67e79e84b9bf576f2b08d0725643287b948912a 100644
+--- a/server/CMakePresets.json
++++ b/server/CMakePresets.json
+@@ -41,8 +41,7 @@
+       },
+       "generator": "Visual Studio 17 2022",
+       "architecture": "x64",
+-      "toolset": "v143",
+-      "description": "MariaDB Connector/C 3.4.11 compilado por CMake (estático, SHA256 fijo)."
++      "toolset": "v143"
+     },
+     {
+       "name": "windows-x64-release",
+@@ -52,8 +51,7 @@
+       },
+       "generator": "Visual Studio 17 2022",
+       "architecture": "x64",
+-      "toolset": "v143",
+-      "description": "MariaDB Connector/C 3.4.11 compilado por CMake (estático, SHA256 fijo)."
++      "toolset": "v143"
+     },
+     {
+       "name": "mingw-x64-release",
+diff --git a/server/MuServer/Data/ChaosMix/Recipes.toml b/server/MuServer/Data/ChaosMix/Recipes.toml
+index 6cfc0636cf24efd157f63960caa990dd28c5896d..511a62d43873ae4bfbe3d8a10bb9483bab82eb26 100644
+--- a/server/MuServer/Data/ChaosMix/Recipes.toml
++++ b/server/MuServer/Data/ChaosMix/Recipes.toml
+@@ -53,23 +53,6 @@
+ # revisa con `mu-data validate <Data>` y se recarga con la configuración del
+ # Chaos, sin reiniciar el server.
+ #
+-# Ejemplo: el Pet Rudolph (el pet custom de Items/13-helpers.toml) sale de una
+-# Uniria, una Jewel of Creation y una Jewel of Chaos. No pisa al Dinorant, que
+-# lleva 10 Unirias, ni a las frutas, que llevan sólo la Creation y la Chaos.
+-
+-[[recipe]]
+-id = 20
+-name = { Eng = "Pet Rudolph Mix", Spn = "Crear Pet Rudolph", Por = "Criar Pet Rudolph" }
+-help = { Eng = ["1 Uniria, 1 Jewel of Creation", "and 1 Jewel of Chaos"], Spn = ["1 Uniria, 1 Jewel of Creation", "y 1 Jewel of Chaos"], Por = ["1 Uniria, 1 Jewel of Creation", "e 1 Jewel of Chaos"] }
+-rate = 70
+-money = 1000000
+-ingredients = [
+-  { item = [13, 2] },
+-  { item = [14, 22] },
+-  { item = [12, 15] },
+-]
+-result = { item = [13, 400] }
+-
+ [[recipe]]
+ id = 21
+ npc = 220
 diff --git a/server/MuServer/Data/Command.txt b/server/MuServer/Data/Command.txt
 index 12b8aec9e7e0e2b2a39c50c2de2f33b9a1c3bf47..c44cc1ca64180fc48f1ff2c384fa0ee3c1ceffb9 100644
 --- a/server/MuServer/Data/Command.txt
@@ -9897,7 +10302,7 @@ index 9f9617e94537bed3c0c94222af3e3867bc412892..e64ab4ad744b89985439c9cbd154d091
 +12	14,011	12	//Box of Kundun 5
 +end
 diff --git a/server/MuServer/Data/Item/Item.txt b/server/MuServer/Data/Item/Item.txt
-index 7ac38f1fa1af48cb07ada8df532389883abb2032..5e20918c26985d8c188afbc6e7374f7d1f40d83c 100644
+index 7ac38f1fa1af48cb07ada8df532389883abb2032..c051e5cb5b451390b6866b3a18218da4a5417e73 100644
 --- a/server/MuServer/Data/Item/Item.txt
 +++ b/server/MuServer/Data/Item/Item.txt
 @@ -3,22 +3,8 @@
@@ -10016,14 +10421,55 @@ index 7ac38f1fa1af48cb07ada8df532389883abb2032..5e20918c26985d8c188afbc6e7374f7d
  8	10	0	1	1	1	1	1	"Ring of Ice"					20	50	1	0	0	0	2	1	1	1	1
  9	10	0	1	1	1	1	1	"Ring of Poison"					17	50	0	1	0	0	4	1	1	1	1
  10	10	0	1	1	1	1	1	"Transformation Ring"					0	200	0	0	0	0	0	1	1	1	1
-@@ -372,6 +312,7 @@ end
- 24	-1	0	1	2	1	1	0	"Broken Sword"					0	0
- 25	-1	0	1	1	1	1	0	"Tear of Elf"					0	0
- 26	-1	0	1	1	1	1	0	"Soul Shard of Wizard"					0	0
+@@ -335,10 +275,6 @@ end
+ 13	9	0	1	1	1	1	1	"Pendant of Fire"					13	50	0	0	0	1	1	1	1	1	1
+ 14	-1	0	1	2	1	1	0	"Loch's Feather"					78	0	0	0	0	0	0	1	1	1	1
+ 15	-1	0	1	1	1	1	0	"Fruit"					0	0	0	0	0	0	0	1	1	1	1
+-16	-1	0	1	2	1	1	0	"Scroll of Archangel"					0	128	0	0	0	0	0	1	1	1	1
+-17	-1	0	1	2	1	1	0	"Blood Bone"					0	128	0	0	0	0	0	1	1	1	1
+-18	-1	0	2	2	1	1	0	"Cloak of Invisibility"					0	-1	0	0	0	0	0	1	1	1	1
+-19	-1	0	1	2	1	1	0	"Divine Weapon of Archangel"					0	-1	0	0	0	0	0	1	1	1	1
+ end
+ 
+ //=====================================
+@@ -362,16 +298,10 @@ end
+ 14	-1	0	1	1	1	1	0	"Jewel of Soul"					150	30
+ 15	-1	0	1	1	1	1	0	"Zen"					0	0
+ 16	-1	0	1	1	1	1	0	"Jewel of Life"					0	72
+-17	-1	0	1	1	1	1	0	"Devil's Eye"					0	1
+-18	-1	0	1	1	1	1	0	"Devil's Key"					0	1
+-19	-1	0	1	1	1	1	0	"Devil's Invitation"					0	0
+ 20	-1	0	1	1	1	1	0	"Remedy of Love"					0	0
+ 21	-1	0	1	1	1	1	0	"Rena"					0	0
+ 22	-1	0	1	1	1	1	0	"Jewel of Creation"					0	78
+-23	-1	0	1	1	1	1	0	"Scroll of Emperor"					0	0
+-24	-1	0	1	2	1	1	0	"Broken Sword"					0	0
+-25	-1	0	1	1	1	1	0	"Tear of Elf"					0	0
+-26	-1	0	1	1	1	1	0	"Soul Shard of Wizard"					0	0
 +31	-1	0	1	1	1	0	0	"Character Card"			0	1
  // Glow Crystals (0.97.51): tiñen el brillo de los +N en el Celestial Warden.  El
  // nivel es el color (el cliente arma el nombre y tiñe el modelo):
  //   100 +0 cian, +1 verde, +2 violeta, +3 dorado, +4 naranja, +5 rojo, +6 azul,
+diff --git a/server/MuServer/Data/Item/ItemMove.txt b/server/MuServer/Data/Item/ItemMove.txt
+index 8f4e5e3a40e1e15196b611a5ac4423a6e26313e0..5a179592c618ab9906957cae6f3ff2997237c627 100644
+--- a/server/MuServer/Data/Item/ItemMove.txt
++++ b/server/MuServer/Data/Item/ItemMove.txt
+@@ -11,14 +11,9 @@
+ 13,001	0		1		1		1		//Imp
+ 13,002	0		1		1		1		//Horn of Uniria
+ 13,003	0		1		1		1		//Horn of Dinorant
+-13,019	1		0		0		0		//Divine Weapon of Archangel
+ 14,013	0		1		1		1		//Jewel of Bless
+ 14,015	0		1		1		1		//Jewel of Soul
+ 14,016	0		1		1		1		//Jewel of Life
+ 14,021	1		1		1		1		//Rena
+ 14,022	0		1		1		1		//Jewel of Creation
+-14,023	0		1		0		0		//Scroll of Emperor
+-14,024	0		1		0		0		//Broken Sword
+-14,025	0		1		0		0		//Tear of Elf
+-14,026	0		1		0		0		//Soul shard of wizard
+ end
+\ No newline at end of file
 diff --git a/server/MuServer/Data/Item/ItemOption.txt b/server/MuServer/Data/Item/ItemOption.txt
 index 1ea7bd4f1ba9d37867fc21490f6f9dc3a814b80c..36eed53522ef8740301e5680de13048b53722439 100644
 --- a/server/MuServer/Data/Item/ItemOption.txt
@@ -10535,13 +10981,46 @@ index 102247dbeb370e6428e622191f8379f210522a42..c09572f29c634fcd2d020e66b92aef65
  glow = [255, 127, 0]
 -
 diff --git a/server/MuServer/Data/Items/13-helpers.toml b/server/MuServer/Data/Items/13-helpers.toml
-index 3e8bec0c553033d762eb436dca80de096ec48b84..7fc0fc0f797e6af094973ac6e2acbbacf8767b9e 100644
+index 3e8bec0c553033d762eb436dca80de096ec48b84..b51057ef6c8a3dfc38dbdd5617d3c8c9e681bbe3 100644
 --- a/server/MuServer/Data/Items/13-helpers.toml
 +++ b/server/MuServer/Data/Items/13-helpers.toml
-@@ -65,19 +65,3 @@ value = [
- 	{ level = 5, buy = 840000 },
- 	{ level = 6, buy = 900000 },
+@@ -32,52 +32,3 @@ value = [
+ value = [
+ 	{ buy = 33000000 },
  ]
+-
+-# Scroll of Archangel
+-[016]
+-value = [
+-	{ level = 1, buy = 15000 },
+-	{ level = 2, buy = 21000 },
+-	{ level = 3, buy = 30000 },
+-	{ level = 4, buy = 39000 },
+-	{ level = 5, buy = 48000 },
+-	{ level = 6, buy = 60000 },
+-]
+-
+-# Blood Bone
+-[017]
+-value = [
+-	{ level = 1, buy = 15000 },
+-	{ level = 2, buy = 21000 },
+-	{ level = 3, buy = 30000 },
+-	{ level = 4, buy = 39000 },
+-	{ level = 5, buy = 48000 },
+-	{ level = 6, buy = 60000 },
+-]
+-
+-# Cloak of Invisibility
+-[018]
+-value = [
+-	{ level = 1, buy = 150000 },
+-	{ level = 2, buy = 660000 },
+-	{ level = 3, buy = 720000 },
+-	{ level = 4, buy = 780000 },
+-	{ level = 5, buy = 840000 },
+-	{ level = 6, buy = 900000 },
+-]
 -
 -# Pet Rudolph: ejemplo de pet custom. El modelo sale de Item.txt.
 -# Pose del inventario del 5.2 (ZzzInventory.cpp MODEL_HELPER+67) y una línea
@@ -10559,7 +11038,7 @@ index 3e8bec0c553033d762eb436dca80de096ec48b84..7fc0fc0f797e6af094973ac6e2acbbac
 -scale = 1
 -
 diff --git a/server/MuServer/Data/Items/14-potions.toml b/server/MuServer/Data/Items/14-potions.toml
-index 3c6e13fa411508992ee6ad2175c7cee5c099b06f..10c440f6557298f76d50884be184a6614727e370 100644
+index 3c6e13fa411508992ee6ad2175c7cee5c099b06f..ae90531ce4150505f31e3e16e227d5144e04015a 100644
 --- a/server/MuServer/Data/Items/14-potions.toml
 +++ b/server/MuServer/Data/Items/14-potions.toml
 @@ -11,7 +11,7 @@
@@ -10595,6 +11074,69 @@ index 3c6e13fa411508992ee6ad2175c7cee5c099b06f..10c440f6557298f76d50884be184a661
  ]
  
  # Jewel of Bless
+@@ -96,33 +96,6 @@ value = [
+ 	{ buy = 45000000 },
+ ]
+ 
+-# Devil's Eye
+-[017]
+-value = [
+-	{ level = 1, buy = 15000 },
+-	{ level = 2, buy = 21000 },
+-	{ level = 3, buy = 30000 },
+-	{ level = 4, buy = 45000 },
+-]
+-
+-# Devil's Key
+-[018]
+-value = [
+-	{ level = 1, buy = 15000 },
+-	{ level = 2, buy = 21000 },
+-	{ level = 3, buy = 30000 },
+-	{ level = 4, buy = 45000 },
+-]
+-
+-# Devil's Invitation
+-[019]
+-value = [
+-	{ level = 1, buy = 60000 },
+-	{ level = 2, buy = 84000 },
+-	{ level = 3, buy = 120000 },
+-	{ level = 4, buy = 180000 },
+-]
+-
+ # Remedy of Love
+ [020]
+ value = [
+@@ -141,28 +114,3 @@ value = [
+ value = [
+ 	{ buy = 36000000 },
+ ]
+-
+-# Scroll of Emperor
+-[023]
+-value = [
+-	{ buy = 9000 },
+-]
+-
+-# Broken Sword
+-[024]
+-value = [
+-	{ buy = 9000 },
+-]
+-
+-# Tear of Elf
+-[025]
+-value = [
+-	{ buy = 9000 },
+-]
+-
+-# Soul Shard of Wizard
+-[026]
+-value = [
+-	{ buy = 9000 },
+-]
+-
 diff --git a/server/MuServer/Data/Maps/04-LostTower/Gates.toml b/server/MuServer/Data/Maps/04-LostTower/Gates.toml
 index 65aa8a92cf023301227866e2032211f85d83b91a..54b0b776c49319f18cb9503ed847b2b88b9ec383 100644
 --- a/server/MuServer/Data/Maps/04-LostTower/Gates.toml
@@ -12246,345 +12788,3 @@ index 19581b04b727e6edd7630b917456ac4951cb28c4..ad49b274b2ee0458d212bd4ce317d148
 -CommandWareNumber_AL2=5
 -CommandWareNumber_AL3=5
 \ No newline at end of file
-diff --git a/server/MuServer/GameServer/DATA/GameServerInfo - Common.dat b/server/MuServer/GameServer/DATA/GameServerInfo - Common.dat
-index b2cca34d1d79882c2d9f32b2cb74213726b4216a..602be39601b298bb579f545dbc9ea858568dba7c 100644
---- a/server/MuServer/GameServer/DATA/GameServerInfo - Common.dat	
-+++ b/server/MuServer/GameServer/DATA/GameServerInfo - Common.dat	
-@@ -25,12 +25,6 @@ CheckClockHackTolerance=30
- ; Segundos de cada medición.  Mínimo 30.
- CheckClockHackWindow=120
- 
--; Check Potions consumption (0 = No / 1 = Yes)
--CheckAutoPotionHack=1
--; The tolerance for consuming potions when CheckAutoPotionHack=1
--; Medido 2026-11-12: el intervalo humano más corto (tecla sostenida) es 75 ms.
--CheckAutoPotionHackTolerance=50
--
- ; Validacion del camino que manda el cliente: el inicio tiene que estar cerca
- ; de la posicion que calcula el server y ningun paso puede pisar una pared.
- ; 0 = apagada, 1 = observar (solo registra en el log de hack), 2 = aplicar
-@@ -92,15 +86,6 @@ PersonalCodeCheck=0
- ArmorSetExcellentDefense=10
- ArmorSetExcellentDefenseRate=5
- 
--;==================================================
--; Monster Settings
--;==================================================
--; Rate of life of all Monsters
--MonsterLifeRate=100
--
--; Send the monster's HP for the client's Health Bar (0 = No / 1 = Yes)
--MonsterHealthBarSwitch=1
--
- ;==================================================
- ; PK Settings
- ;==================================================
-@@ -108,7 +93,7 @@ MonsterHealthBarSwitch=1
- NonPK=0
- 
- ; Enable PKs to Move and Talk to NPCs (0 = No / 1 = Yes)
--PKLimitFree=0
-+PKLimitFree=1
- 
- ; Time to decrease the Hero status (In Seconds)
- PKDownTime1=3600
-@@ -116,71 +101,29 @@ PKDownTime1=3600
- ; Time to decrease the PK status (In Seconds)
- PKDownTime2=3600
- 
--;==================================================
--; Guild Settings
--;==================================================
--; Enable Guild Creation (0 = No / 1 = Yes)
--GuildCreateSwitch=1
--
--; Enable Guild Delete (0 = No / 1 = Yes)
--GuildDeleteSwitch=1
--
--; Min Level required to create guild
--GuildCreateMinLevel=100
--
--; Min Reset required to create guild
--GuildCreateMinReset=0
--
--; Maximum users to insert in the guild (MAX: 40)
--GuildInsertMaxUser_AL0=40
--GuildInsertMaxUser_AL1=40
--GuildInsertMaxUser_AL2=40
--GuildInsertMaxUser_AL3=40
--
--;==================================================
--; Guild War/Soccer Settings
--;==================================================
--; Score needed to win the guild war
--GuildWarWinScore=10
--
--; Score needed to win the battle soccer
--GuildWarSoccerWinScore=100
--
--; Points gained when enemy guild score is 0
--GuildWarWinPointsGain_Max=3
--
--; Points gained when enemy guild score is less than half
--GuildWarWinPointsGain_Half=2
--
--; Points gained in normal win
--GuildWarWinPointsGain_Normal=1	
--
--;==================================================
--; Experience Settings
--;==================================================
--; Experience rate gained in the server when killing monsters
--AddExperienceRate_AL0=100
--AddExperienceRate_AL1=100
--AddExperienceRate_AL2=100
--AddExperienceRate_AL3=100
--
--; Experience rate gained in events reward (Devil Square, Blood Castle)
--AddEventExperienceRate_AL0=100
--AddEventExperienceRate_AL1=100
--AddEventExperienceRate_AL2=100
--AddEventExperienceRate_AL3=100
--
- ;==================================================
- ; Item Drop Settings
- ;==================================================
- ; Time of the item on the ground (In Seconds)
- ItemDropTime=30
- 
--; Rate of the drop of the items
--ItemDropRate_AL0=100
--ItemDropRate_AL1=100
--ItemDropRate_AL2=100
--ItemDropRate_AL3=100
-+; MuLite: points belong to the guest, not the current character.
-+ArenaStartPoints=30
-+ArenaPointCap=120
-+ArenaPointInterval=10
-+ArenaPointsPerKill=12
-+ArenaKillCooldown=180
-+ArenaCardCost=30
-+ArenaMagicCardCost=90
-+ArenaRepairCost=1
-+ArenaForgeCost=12
-+ArenaUpgradeCost=1
-+ArenaHighCost=3
-+ArenaMidRate=50
-+ArenaMidLuck=25
-+ArenaTenRate=60
-+ArenaElevenRate=60
-+ArenaHighLuck=20
- 
- ;==================================================
- ; Money Drop Settings
-@@ -188,18 +131,9 @@ ItemDropRate_AL3=100
- ; Time of the money on the ground (In Seconds)
- MoneyDropTime=30
- 
--; Rate of the amount of droped zen
--MoneyAmountDropRate_AL0=50
--MoneyAmountDropRate_AL1=50
--MoneyAmountDropRate_AL2=50
--MoneyAmountDropRate_AL3=50
--
- ;==================================================
- ; Item Durability Settings
- ;==================================================
--; Enable infinity arrows (0 = No / 1 = Yes)
--ArrowsInfiniteDurability=1
--
- ; Rate of durability decrease for Weapons and Shields
- WeaponDurabilityRate=100
- 
-@@ -218,15 +152,6 @@ PendantDurabilityRate=100
- ; Rate of durability decrease for Rings
- RingDurabilityRate=100
- 
--;==================================================
--; Trade Item Block Settings
--;==================================================
--; Enable Trade (0 = No / 1 = Yes)
--TradeSwitch=1
--
--; Enable block trading Excellent Items (0 = No / 1 = Yes)
--TradeItemBlockExc=0
--
- ;==================================================
- ; Shop Item Block Settings
- ;==================================================
-@@ -236,17 +161,6 @@ ShopItemBlockSellOnMaxMoney=1
- ; Enable block selling Excellent Items (0 = No / 1 = Yes)
- ShopItemBlockExc=0
- 
--;==================================================
--; Warehouse Tax Settings
--;==================================================
--; Zen charged to take zen out of the warehouse:
--; tax = Level * Level * WarehouseTaxRate / 1000
--; (40 = the 0.97k tax; the client shows what the server charges)
--WarehouseTaxRate=40
--
--; Extra zen per character level when the warehouse is locked
--WarehouseLockTax=2
--
- ;==================================================
- ; Level Up Settings
- ;==================================================
-@@ -255,18 +169,9 @@ MaxCharacterLevel=400
- 
- ; Experience table curve exponent (range: 1.0 - 3.0, decimals allowed)
- ;   exp(level) = ((DWORD_MAX * 0.95) / MaxCharacterLevel^N) * level^N
--; N=3 is the original curve. The curve is pinned at MaxCharacterLevel, so a
--; lower N does NOT make leveling easier: it makes the first levels much slower
--; (N=1.5 needs ~700 times more experience at level 5). Raise the experience
--; rates if you lower it.
-+; Used to report the current and next level thresholds to the client.
- ExperienceExponent=3
- 
--; Maximum simultaneous levels increase per experience gained
--MaxLevelUp=1
--
--; Maximum simultaneous levels increase per experience gained in events reward (Devil Square, Blood Castle)
--MaxLevelUpEvent=1
--
- ; Maximum Character Stats
- MaxStatPoint_AL0=32767
- MaxStatPoint_AL1=32767
-@@ -279,101 +184,12 @@ DKLevelUpPoint=5
- FELevelUpPoint=5
- MGLevelUpPoint=7
- 
--; Additional points gained per reset if character is 2nd class (SM, BK, ME, MG)
--PlusStatPoint=1
--
--;==================================================
--; Create Character Settings
--;==================================================
--; Enable Character Creation (0 = No / 1 = Yes)
--CharacterCreateSwitch=1
--
--; Minimum Level required to create MG
--MGCreateLevel_AL0=220
--MGCreateLevel_AL1=220
--MGCreateLevel_AL2=220
--MGCreateLevel_AL3=220
--
--;==================================================
--; Delete Character Settings
--;==================================================
--; Enable Character Delete (0 = No / 1 = Yes)
--CharacterDeleteSwitch=1
--
--; Maximum Level to delete the character
--CharacterDeleteMaxLevel_AL0=220
--CharacterDeleteMaxLevel_AL1=220
--CharacterDeleteMaxLevel_AL2=220
--CharacterDeleteMaxLevel_AL3=220
--
- ;==================================================
- ; Party Settings
- ;==================================================
- ; Maximum Level difference to make a party
- PartyLevelDifference=130
- 
--; Time to leave the party after disconnect (In Seconds)
--PartyReconnectTime=300
--
--; Experience rate gained in the server when in party with the same class
--PartyGeneralExperience1=50
--PartyGeneralExperience2=125
--PartyGeneralExperience3=150
--PartyGeneralExperience4=175
--PartyGeneralExperience5=200
--
--; Experience rate gained in the server when in party with different class
--PartySpecialExperience1=50
--PartySpecialExperience2=125
--PartySpecialExperience3=150
--PartySpecialExperience4=175
--PartySpecialExperience5=200
--
--;==================================================
--; Potion Settings
--;==================================================
--; Rate of Life recovery with Apple
--ApplePotionRate=10
--
--; Rate of Life recovery with Small Life Potion
--SmallLifePotionRate=20
--
--; Rate of Life recovery with Middle Life Potion
--MidleLifePotionRate=30
--
--; Rate of Life recovery with Large Life Potion
--LargeLifePotionRate=40
--
--; Rate of Mana recovery with Small Mana Potion
--SmallManaPotionRate=20
--
--; Rate of Mana recovery with Middle Mana Potion
--MidleManaPotionRate=30
--
--; Rate of Mana recovery with Large Mana Potion
--LargeManaPotionRate=40
--
--;==================================================
--; Transformation Ring Settings
--;==================================================
--; Transformation ring 1 monster class (Monster index from Monster.txt)
--TransformationRing1=2
--
--; Transformation ring 2 monster class (Monster index from Monster.txt)
--TransformationRing2=7
--
--; Transformation ring 3 monster class (Monster index from Monster.txt)
--TransformationRing3=14
--
--; Transformation ring 4 monster class (Monster index from Monster.txt)
--TransformationRing4=8
--
--; Transformation ring 5 monster class (Monster index from Monster.txt)
--TransformationRing5=9
--
--; Transformation ring 6 monster class (Monster index from Monster.txt)
--TransformationRing6=41
--
- ;==================================================
- ; Jewel Settings
- ;==================================================
-diff --git a/server/MuServer/GameServer/DATA/GameServerInfo - Skill.dat b/server/MuServer/GameServer/DATA/GameServerInfo - Skill.dat
-index a01889fc024fbfb7fe7ce5f917157d1de9a08d37..2dc1afb67a90db63a8ea49f93a845f0ab57c3c85 100644
---- a/server/MuServer/GameServer/DATA/GameServerInfo - Skill.dat	
-+++ b/server/MuServer/GameServer/DATA/GameServerInfo - Skill.dat	
-@@ -62,31 +62,6 @@ GreaterDamageRateFE=100
- GreaterDamageRateMG=100
- GreaterDamageTime=60
- 
--;==================================================
--; Summon Monster Skill Settings
--;==================================================
--SummonMonster1=26
--SummonMonster2=32
--SummonMonster3=21
--SummonMonster4=20
--SummonMonster5=10
--SummonMonster6=150
--SummonMonster7=151
--; Mu-Linux: orbe de invocacion +7..+10 (Silver Valkyrie, Lizard King, Tantalos, Beam Knight)
--SummonMonster8=52
--SummonMonster9=48
--SummonMonster10=58
--SummonMonster11=61
--
--; Mu-Linux: la invocacion escala con la elfa. Rate (%) = SummonConstA + Energy / SummonConstB + Level / SummonConstC
--; + Reset * SummonResetRate, con tope SummonMaxRate. Sube vida, dano, defensas y tasas de ataque y defensa.
--; 0 en B o C desactiva ese termino. SummonResetRate (% por reset) compensa que el nivel vuelve a 1 al resetear.
--SummonConstA=0
--SummonConstB=20
--SummonConstC=2
--SummonMaxRate=300
--SummonResetRate=0
--
- ;==================================================
- ; Greater Life Skill Settings
- ; LifeRate = GreaterLifeConstA + (Player->Vitality / GreaterLifeConstB) + (Player->Energy / GreaterLifeConstC);

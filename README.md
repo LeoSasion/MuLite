@@ -1,6 +1,15 @@
-# 快餐奇迹 · MuLite V7.4.3
+# 快餐奇迹 · MuLite V7.5.0
 
 基于 [Mu-Linux](https://github.com/EmanuelCatania/Mu-Linux) 的精简原生双端实验项目，面向短时游客 PK。固定基线为 [2465ad0](https://github.com/EmanuelCatania/Mu-Linux/tree/2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06)，双端协议为 **18**。
+
+## V7.5.0 游客专版
+
+客户端直连 GameServer。双端已移除旧账号注册、密码登录、角色列表、选服跳转、JoinServer、DataServer、ConnectServer、SQL 数据访问、Web 管理端和旧发布工具。游戏服和可选的 mu-guard 均无需 MySQL 或 MariaDB。
+
+- 角色和背包随游客会话保存在内存中。物品直接保留序列号、耐久小数、磨损进度、强化和附加属性。切换角色前必须成功保存当前槽。
+- 移除血色城堡、恶魔广场和转职任务的 11 件道具，包括编号 435 的大天使任务物品。保留可装备的大天使武器。角色卡的卷轴模型及贴图独立维护。
+- 使用可选的 mu-guard 时，机器告警与机器/IP 封禁写入 `server/MuServer/Data/Guard/guest-guard.state`。该文件与游客存档分开，重启后保留。旧数据库的封禁记录不会自动迁移。需保留本服的 `MachineSalt.key`。
+- 升级时先准备新目录，备份服务器身份密钥与守护配置。请注意，替换 GameServer 进程会结束所有游客会话。
 
 ## 游戏玩法
 
@@ -20,7 +29,7 @@
 需要 Git 2.35+、Python 3.11+ 和支持 C++17 的编译器（当前验证平台为 Linux x86-64）。在全新目录执行：
 
 ```bash
-git clone https://github.com/LeoSasion/MuLite.git
+git clone --branch cleanup/guest-only-7.5.0 https://github.com/LeoSasion/MuLite.git
 cd MuLite
 python3 -B tools/prepare.py --apply
 ```
@@ -35,7 +44,7 @@ python3 -B tools/install.py --game Mu-Linux --verify
 
 ## 构建与运行
 
-准备 Linux 图形桌面、CMake 3.25+、Ninja/Make、pkg-config、C/C++ 工具链、MariaDB Connector/C 开发库及 SDL/OpenGL 相关系统开发库，中文字体建议安装 Noto CJK。具体依赖见 [固定版本上游 Linux 构建说明](https://github.com/EmanuelCatania/Mu-Linux/blob/2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06/client/README.en.md#linux-x64)。
+准备 Linux 图形桌面、CMake 3.25+、Ninja/Make、pkg-config、C/C++ 工具链及 SDL/OpenGL 相关系统开发库，中文字体建议安装 Noto CJK。具体依赖见 [固定版本上游 Linux 构建说明](https://github.com/EmanuelCatania/Mu-Linux/blob/2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06/client/README.en.md#linux-x64)。
 
 ### 1. 游戏服
 
@@ -51,7 +60,7 @@ GAME="$PWD/Mu-Linux"
 )
 ```
 
-保持运行工作目录为 GameServer，`DATA/` 与同级 `../Data/` 数据目录必须保留。只需要 GameServer 处理游客；不用启动 JoinServer、DataServer 或配置账户数据库。服务端仍保留部分兼容工具和上游构建目标，它们不是游客运行的依赖。
+从 `server/MuServer/GameServer` 启动。Linux 区分大小写，当前目录的 `DATA/` 存放启动与战斗配置，上一级的 `../Data/` 存放地图、物品等共享数据。两者都要保留。
 
 ```bash
 (
@@ -60,7 +69,7 @@ GAME="$PWD/Mu-Linux"
 )
 ```
 
-游戏端口默认为 55901。服务端可能监听所有网卡，请先在受控环境使用防火墙限制访问，不要直接开放公网。首次启动生成本服身份密钥，日志显示 `[ServerIdentity] Clave publica:` 及 64 位十六进制公钥；只将公钥交给客户端，**不得共享私钥或用户凭证**。
+游戏端口默认为 55901。服务端可能监听所有网卡，请先在受控环境使用防火墙限制访问，不要直接开放公网。首次启动生成本服身份密钥，在 `GameServer/LOG/` 的当日日志中查找 `[ServerIdentity] Clave publica:` 及 64 位十六进制公钥；只将公钥交给客户端，**不得共享私钥或用户凭证**。
 
 ### 2. 客户端
 
@@ -76,7 +85,6 @@ export MU_SERVER_KEY='REPLACE_WITH_SERVER_PUBLIC_KEY'
   set -eu
   cd "$GAME/client"
   cmake --preset linux-x64-release \
-    -DMU_CONNECT_SERVER=127.0.0.1:0 \
     -DMU_GAME_SERVER="$GAME_ADDR" \
     -DMU_SERVER_KEY="$MU_SERVER_KEY" \
     -DMU_RENDER_WEBGPU=OFF
@@ -86,7 +94,7 @@ python3 -B tools/stage_client.py "$OUT" --source "$GAME/client/bin/Client"
 MU_CLIENT_ROOT="$OUT" MU_ASSET_ROOT="$OUT" "$GAME/client/build/linux-x64-release/bin/main"
 ```
 
-客户端资源导出目录必须是新目录或空目录。发布清单含 **1,450 项，26,606,690 字节（约 25.37 MiB）**，不含客户端程序和运行库。系统字体不计入该体积。客户端可执行文件为 `client/build/linux-x64-release/bin/main`；分发时按系统配齐运行库。双开使用两份独立客户端用户目录，以避免共用游客凭证。
+客户端资源导出目录必须是新目录或空目录。发布清单含 **1,421 项，26,446,428 字节（约 25.22 MiB）**，不含客户端程序和运行库。系统字体不计入该体积。客户端可执行文件为 `client/build/linux-x64-release/bin/main`；分发时按系统配齐运行库。双开使用两份独立客户端用户目录，以避免共用游客凭证。
 
 ## 仓库结构与维护
 
@@ -100,9 +108,9 @@ MU_CLIENT_ROOT="$OUT" MU_ASSET_ROOT="$OUT" "$GAME/client/build/linux-x64-release
 | `tools/stage_client.py` | 以清单导出客户端资源 |
 | `docs/GAMEPLAY.md` | 游戏设计与默认数值 |
 
-本次合并保留 455 项源码或配置变更，移除 5,150 项上游文件（含退役测试与 CI 入口），迁移 18 项仍被引用的共有素材。清单和补丁不包含联调专用装备注入、测试角色、录像、截图、可执行程序、构建缓存或生成资源。旧的版本记录仍保留于 Git 历史中。
+相对固定上游，本版包含 400 项源码和配置变更，移除 6,330 个上游文件，迁移 20 项共用资源。补丁中不含测试角色、注入代码、运行密钥、录像、可执行程序或构建缓存。
 
-本次整合在本地固定上游对象上完成了干净安装、文件校验、资源导出，以及 Linux x86-64 原生客户端和 GameServer 的完整编译链接。文件校验确认仅有塔一、两名 NPC、235 项物品（含 28 件武器）、双端地形一致及完整资源清单。整合前回归验证覆盖游客、角色卡、铁匠、PK 死亡和收益、补给、宝石、视角及 F4 聊天切换。校验命令不启动游戏，不会修改数据。
+本版在 Linux x86-64 上验证了全新安装、资源导出、原生客户端和服务端构建。安装校验覆盖塔一双端地形、两名 NPC、224 项物品、28 件武器、角色卡模型、配方引用和发布清单。服务端回归覆盖三槽切换、嵌套角色卡、换连接重进、装备耐久与属性、共享余额及离线回收。校验命令只执行静态检查，运行时回归需单独进行。
 
 ## 许可
 
