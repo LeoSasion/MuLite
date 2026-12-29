@@ -54,10 +54,10 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..6fcbcd541bca76699fcda1b11f7a86c8
          Block &block=blocks[i];
          if (!block.valid) continue;
 diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
-index 01a416b967413642bf3b28a2be212e531ffe57fb..4ef5e83ae70a36939f07622455d2f3c3cc43d1ce 100644
+index 01a416b967413642bf3b28a2be212e531ffe57fb..7d0836dbc026309addacd3682eb4c7df825f6f3d 100644
 --- a/client/src/game/frame/RenderFxSnapshots.cpp
 +++ b/client/src/game/frame/RenderFxSnapshots.cpp
-@@ -1,7 +1,8 @@
+@@ -1,8 +1,10 @@
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
 -#include "game/core/RenderDerivedState.h"
@@ -67,16 +67,47 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..4ef5e83ae70a36939f07622455d2f3c3
 +#include "game/frame/RenderDerivedState.h"
 +#include "game/terrain/Tower.h"
  #include <cstdint>
++#include <cstring>
  #include <vector>
  
-@@ -26,20 +27,17 @@ struct Pool {
+ namespace {
+@@ -10,6 +12,7 @@ struct Identity {
+     std::uint64_t generation=0, epoch=0;
+     unsigned int type=0, subtype=0, owner=0;
+     bool live=false;
++    std::uint16_t sample=0; // dense index in the corresponding frame, not a pool slot
+ };
+ struct Pool {
+     unsigned char *base;
+@@ -22,24 +25,37 @@ struct Pool {
+     Pool(void *value, std::size_t stride, int size, int type, int width, int sub, int owner):
+         base((unsigned char *)value), bytes(stride), count(size), typeOffset(type),
+         typeBytes(width), subtypeOffset(sub), ownerOffset(owner),
+-        previous(stride*size), current(stride*size), before(size), after(size),
++        before(size), after(size),
          generations(size), continuous(size,false) {}
++
++    // Flat slot identities preserve owner lookup and generation checks. The
++    // large payloads (especially JOINT tails) only need storage for live slots.
++    // Grow geometrically to each frame's high-water mark, never past the pool.
++    void Capture(std::vector<unsigned char>& data, Identity& id, int index, int& used) {
++        if (data.size() < (used + 1) * bytes) {
++            const int next = used == 0 ? 1 : used * 2;
++            const auto target = (next < count ? next : count) * bytes;
++            data.reserve(target); // avoid implicit doubling beyond the final slot
++            data.resize(target);
++        }
++        id.sample = static_cast<std::uint16_t>(used++);
++        std::memcpy(data.data() + id.sample * bytes, base + index * bytes, bytes);
++    }
  };
  Pool *Pools() {
 -    // IDA: OBJECT 0x1BC; JOINT 0x9D8; partículas/hojas 0x70; blur 0x2F0.
 +    // IDA: OBJECT 0x1BC; JOINT 0x9D8; partículas 0x70; blur 0x2F0.
      // Los offsets se toman de los creadores/lectores activos, no de los anclajes
      // históricos DAT que pueden apuntar al interior del primer slot.
++    static_assert(kEffectPoolSize <= UINT16_MAX && kJointPoolSize <= UINT16_MAX &&
++                  kParticlePoolSize <= UINT16_MAX && TowerBatCount <= UINT16_MAX);
      static Pool pools[] = {
          {(unsigned char *)Effects,OBJECT_STRIDE,kEffectPoolSize,2,2,4,0xfc},
          {(unsigned char *)Joints,JOINT_STRIDE,kJointPoolSize,4,4,8,0x40},
@@ -92,7 +123,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..4ef5e83ae70a36939f07622455d2f3c3
      };
      static_assert(sizeof(pools)/sizeof(pools[0])==(int)RenderFxPool::Count,"Pools FX");
      return pools;
-@@ -49,12 +47,10 @@ intptr_t models=0;
+@@ -49,12 +65,10 @@ intptr_t models=0;
  std::uint64_t epoch=0;
  bool published=false;
  bool Ready() {
@@ -107,8 +138,18 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..4ef5e83ae70a36939f07622455d2f3c3
  }
  Identity ReadIdentity(const Pool& pool, int index) {
      Identity id;
-@@ -85,7 +81,7 @@ void RenderFxSnapshots_BeginStep() {
-             if (id.live) memcpy(pool.previous.data()+index*pool.bytes,pool.base+index*pool.bytes,pool.bytes);
+@@ -78,24 +92,26 @@ void RenderFxSnapshots_BeginStep() {
+     const bool context=published && Context();
+     for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+         Pool &pool=Pools()[domain];
++        int used=0;
+         for (int index=0;index<pool.count;++index) {
+-            const Identity id=ReadIdentity(pool,index);
++            Identity id=ReadIdentity(pool,index);
+             pool.continuous[index]=context && Same(pool.after[index],id);
++            if (pool.continuous[index]) pool.Capture(pool.previous,id,index,used);
+             pool.before[index]=id;
+-            if (id.live) memcpy(pool.previous.data()+index*pool.bytes,pool.base+index*pool.bytes,pool.bytes);
          }
      }
 -    scene=SceneFlag; world=gMapManager.GetCurrentMap(); models=Models;
@@ -116,6 +157,50 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..4ef5e83ae70a36939f07622455d2f3c3
  }
  void RenderFxSnapshots_EndStep() {
      const bool context=Context();
+     for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+         Pool &pool=Pools()[domain];
++        int used=0;
+         for (int index=0;index<pool.count;++index) {
+-            const Identity id=ReadIdentity(pool,index);
++            Identity id=ReadIdentity(pool,index);
+             pool.continuous[index]=pool.continuous[index] && context && Same(pool.before[index],id);
++            if (id.live) pool.Capture(pool.current,id,index,used);
+             pool.after[index]=id;
+-            if (id.live) memcpy(pool.current.data()+index*pool.bytes,pool.base+index*pool.bytes,pool.bytes);
+         }
+     }
+     published=context;
+@@ -112,7 +128,16 @@ void RenderFxSnapshots_New(const void *slot) {
+         }
+     }
+ }
+-void RenderFxSnapshots_Reset() { ++epoch; published=false; RenderDerivedState_Cancel(); }
++void RenderFxSnapshots_Reset() {
++    ++epoch;
++    published=false;
++    RenderDerivedState_Cancel();
++    for (int i=0; i<static_cast<int>(RenderFxPool::Count); ++i) {
++        auto& pool=Pools()[i];
++        std::vector<unsigned char>().swap(pool.previous);
++        std::vector<unsigned char>().swap(pool.current);
++    }
++}
+ int RenderFxSnapshots_Count(RenderFxPool domain) {
+     const int index=(int)domain;
+     return index>=0 && index<(int)RenderFxPool::Count ? Pools()[index].count : 0;
+@@ -127,10 +152,10 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+     out.bytes=pool.bytes;
+     out.previous=out.current=pool.base+index*pool.bytes;
+     if (!published || !Context() || !Same(pool.after[index],live)) return true;
+-    out.current=pool.current.data()+index*pool.bytes;
++    out.current=pool.current.data()+pool.after[index].sample*pool.bytes;
+     out.continuous=pool.continuous[index];
+     // Un alta sólo tiene muestra actual; no exponer bytes viejos como previo.
+-    out.previous=out.continuous ? pool.previous.data()+index*pool.bytes : out.current;
++    out.previous=out.continuous ? pool.previous.data()+pool.before[index].sample*pool.bytes : out.current;
+     return true;
+ }
+ 
 diff --git a/client/src/game/frame/RenderFxSnapshots.h b/client/src/game/frame/RenderFxSnapshots.h
 index f700f5b729b2f490db556f4fc19161367cc3ada6..13a7b777a3267f8b71240b99d0b71523b1552716 100644
 --- a/client/src/game/frame/RenderFxSnapshots.h
@@ -283,10 +368,10 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..b9b9c9d930d80abdef6bd33fd247bdd2
      float square=0;
      for (int axis=0;axis<3;++axis) {
 diff --git a/client/src/game/frame/SimulationPreparation.cpp b/client/src/game/frame/SimulationPreparation.cpp
-index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b63a038eb 100644
+index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..f655e57b6d6060ac31a6e0cd44f1afed6111e1cd 100644
 --- a/client/src/game/frame/SimulationPreparation.cpp
 +++ b/client/src/game/frame/SimulationPreparation.cpp
-@@ -1,23 +1,22 @@
+@@ -1,25 +1,23 @@
  #include "stdafx.h"
 -#include "game/core/RenderDerivedState.h"
 -#include "game/core/RenderSnapshots.h"
@@ -321,9 +406,11 @@ index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b
 +#include "render/world/WorldEffects.h"
 +#include "render/effects/Particle_Render.h"
  
- void Sprite_ReplayStep();
+-void Sprite_ReplayStep();
  void Fauna_TickSprites();
-@@ -53,7 +52,7 @@ void ApplyPose(const CameraPose &pose) {
+ void EffectPool_TickRenderState();
+ 
+@@ -53,7 +51,7 @@ void ApplyPose(const CameraPose &pose) {
  
  void CaptureCamera() {
      camera.valid = true;
@@ -332,7 +419,7 @@ index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b
      memcpy(camera.matrix, CameraMatrix, sizeof(camera.matrix));
      memcpy(camera.origin, CameraRayOriginX_arr, sizeof(camera.origin));
      memcpy(camera.target, &DAT_083a4110, sizeof(camera.target));
-@@ -78,10 +77,6 @@ void PrepareCamera() {
+@@ -78,10 +76,6 @@ void PrepareCamera() {
          GL_EndOpenGL();
          const bool full = CameraTopViewEnabled || gUserSettings.GetAntilag(ANTILAG_INTERFACE) || gWindow.IsWide();
          GL_BeginViewport(0, 0, width, full ? 480 : 432);
@@ -343,7 +430,7 @@ index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b
      }
      // Se reutiliza la preparación GL/CPU existente, sin comandos de dibujo.
      // Los pushes se balancean aquí; no queda una pasada abierta entre ticks.
-@@ -132,28 +127,19 @@ void PrepareCharacter(CHARACTER &c) {
+@@ -132,28 +126,19 @@ void PrepareCharacter(CHARACTER &c) {
      memcpy(context, model, sizeof(context));
      if ((void *)&c == (void *)Hero && SceneFlag == 5) o.Visible = 1;
      ObjectPose_PrepareSimulation(AsObject(&c), 1);
@@ -373,7 +460,7 @@ index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b
          for (int part = 0; part < 6; ++part) {
              PART_t &piece = c.BodyPart[part];
              if (piece.Type == -1) continue;
-@@ -170,15 +156,13 @@ void PrepareCharacter(CHARACTER &c) {
+@@ -170,15 +155,13 @@ void PrepareCharacter(CHARACTER &c) {
  }
  
  bool SceneReady() {
@@ -390,7 +477,7 @@ index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b
      memcpy(out.position,camera.position,sizeof(out.position));
      memcpy(out.angle,camera.angles,sizeof(out.angle));
      out.fov=camera.fov; out.farPlane=camera.farPlane; out.distance=camera.distance;
-@@ -193,10 +177,8 @@ void Simulation_PrepareStep()
+@@ -193,10 +176,8 @@ void Simulation_PrepareStep()
      MaterialVisuals_BeginStep();
      Equipment_BeginStep();
      WorldEffects_BeginStep();
@@ -401,7 +488,7 @@ index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b
      PrepareCamera();
      // BMD_Animation usa estos temporales compartidos; la publicación SIM sólo
      // conserva sus matrices de salida, sin filtrar contexto a otros callers.
-@@ -207,7 +189,6 @@ void Simulation_PrepareStep()
+@@ -207,7 +188,6 @@ void Simulation_PrepareStep()
      memcpy(bonesScratch, g_BoneScratch, sizeof(bonesScratch));
      memcpy(root, &DAT_06989c9c, sizeof(root));
      const float lod = _DAT_005597c8;
@@ -409,7 +496,7 @@ index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b
      Terrain_PrepareSimulation();
      if (SceneFlag == 5) Particle_PrepareRender();
      Fauna_TickSprites();
-@@ -217,14 +198,6 @@ void Simulation_PrepareStep()
+@@ -217,14 +197,6 @@ void Simulation_PrepareStep()
          if (!o.Live || (!o.Visible && !((void *)&c == (void *)Hero && SceneFlag == 5))) continue;
          PrepareCharacter(c);
      }
@@ -424,7 +511,7 @@ index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b
      // IDA: la pasada de picking del editor sigue a los personajes.
      if (SceneFlag == 5 && EditFlag != 0) RenderTerrain(1);
      EffectPool_TickRenderState();
-@@ -235,13 +208,13 @@ void Simulation_PrepareStep()
+@@ -235,13 +207,13 @@ void Simulation_PrepareStep()
      PrepareItems();
      // DESVIACION: selección una vez tras cada paso, también al recuperar
      // demoras. El input siguiente consume estos targets con la latencia previa.
@@ -440,7 +527,7 @@ index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b
      memcpy(CameraMatrix, camera.matrix, sizeof(camera.matrix));
      memcpy(CameraRayOriginX_arr, camera.origin, sizeof(camera.origin));
      memcpy(&DAT_083a4110, camera.target, sizeof(camera.target));
-@@ -264,7 +237,7 @@ void Simulation_BeginRender()
+@@ -264,7 +236,7 @@ void Simulation_BeginRender()
      // tick no debe consumirlos ni dejar la pose del preview como estado lógico.
      CapturePose(renderCamera);
      Simulation_RestorePickingCamera();

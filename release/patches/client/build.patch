@@ -1151,10 +1151,10 @@ index c9073e791f7c26f5642895a6e1f4e71aba07233e..944f81e3fc563dd40f215c8fcf301e67
  set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
 diff --git a/client/cmake/sources/Client.cmake b/client/cmake/sources/Client.cmake
 new file mode 100644
-index 0000000000000000000000000000000000000000..856b61ea966dd386c24b43cad511a3fd669063e4
+index 0000000000000000000000000000000000000000..b7b459696c0e192bc09f624cb837daffa988d015
 --- /dev/null
 +++ b/client/cmake/sources/Client.cmake
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,214 @@
 +# Explicit target inventory. Keep platform filters in CMakeLists.txt.
 +
 +# base
@@ -1222,6 +1222,7 @@ index 0000000000000000000000000000000000000000..856b61ea966dd386c24b43cad511a3fd
 +    src/assets/data/ContentCatalog.h
 +    src/assets/data/TomlLines.h
 +    src/assets/model/BMDFileTypes.h
++    src/assets/model/CompactModel.h
 +    src/assets/model/MeshBudget.h
 +    src/assets/model/ModelTypes.h
 +    src/assets/text/ClientText.h
@@ -2114,14 +2115,243 @@ index 0000000000000000000000000000000000000000..0adb7599c5fd5f66e725251d3382e2d8
 +    except (OSError, ValueError, KeyError, TypeError, IndexError, struct.error) as exc:
 +        sys.exit(f"Lost Tower validation failed: {exc}")
 diff --git a/client/tools/skin/bmdfile.py b/client/tools/skin/bmdfile.py
-index 841514cfe8ab4a8a29c406fe62e22cef7361e2a2..f59b80515ee6b9188c45176eead123e80dff8df8 100644
+index 841514cfe8ab4a8a29c406fe62e22cef7361e2a2..4e29e7a7031e071021ec8da0819203a6dbd864dc 100644
 --- a/client/tools/skin/bmdfile.py
 +++ b/client/tools/skin/bmdfile.py
 @@ -1,6 +1,6 @@
  """Lectura y escritura de .bmd de MU 0.97 (formato v10 sin cifrar, v12 cifrado).
  
 -Layout (render/BMD_Load.cpp, assets/model/BMDFileTypes.h):
-+Layout (render/model/BMD_Load.cpp, assets/model/BMDFileTypes.h):
++Entrada original (MLB1 usa índices de 18 bytes, ver model_stream.py):
    "BMD" version name[32] meshes bones actions
    por malla: header(10) + vértices(16) + normales(20) + uv(8) + triángulos(64) + textura[32]
    por acción: frames, lock (+ posiciones si lock)
+@@ -8,6 +8,11 @@ Layout (render/BMD_Load.cpp, assets/model/BMDFileTypes.h):
+ """
+ import struct
+ 
++if __package__:
++    from . import model_stream
++else:
++    import model_stream
++
+ _KEY = bytes([0xD1, 0x73, 0x52, 0xF6, 0xD2, 0x9A, 0xCB, 0x27,
+               0x3E, 0xAF, 0x59, 0x31, 0x37, 0xB3, 0xE7, 0xA2])
+ 
+@@ -24,8 +29,11 @@ def _cstr(raw):
+     return raw.split(b'\0', 1)[0].decode('latin-1')
+ 
+ 
+-def read(path):
+-    data = open(path, 'rb').read()
++def payload(path):
++    with open(path, 'rb') as source:
++        data = source.read()
++    if data.startswith(model_stream.MAGIC):
++        return data
+     if data[:3] != b'BMD':
+         raise ValueError('%s no es un BMD' % path)
+     if data[3] == 0x0C:
+@@ -33,6 +41,14 @@ def read(path):
+         data = data[:4] + _decrypt(data[8:8 + size])
+     elif data[3] != 0x0A:
+         raise ValueError('versión de BMD no soportada: %d' % data[3])
++    return data
++
++
++def read(path):
++    data = payload(path)
++    compact = data.startswith(model_stream.MAGIC)
++    if compact:
++        data = model_stream.unpack(data)
+     name = _cstr(data[4:36])
+     nm, nb, na = struct.unpack_from('<hhh', data, 36)
+     p = 42
+@@ -42,7 +58,14 @@ def read(path):
+         verts = [struct.unpack_from('<h2x3f', data, p + 16 * k) for k in range(nv)]; p += 16 * nv
+         norms = [struct.unpack_from('<h2x3fh2x', data, p + 20 * k) for k in range(nn)]; p += 20 * nn
+         uvs = [struct.unpack_from('<2f', data, p + 8 * k) for k in range(nt)]; p += 8 * nt
+-        tris = [data[p + 64 * k:p + 64 * (k + 1)] for k in range(ntri)]; p += 64 * ntri
++        if compact:
++            tris = []
++            for _ in range(ntri):
++                indices = struct.unpack_from('<9h', data, p)
++                tris.append(triangle(3, indices[:3], indices[3:6], indices[6:]))
++                p += 18
++        else:
++            tris = [data[p + 64 * k:p + 64 * (k + 1)] for k in range(ntri)]; p += 64 * ntri
+         texname = _cstr(data[p:p + 32]); p += 32
+         meshes.append(dict(texture_index=tex, vertices=[(v[0], v[1:4]) for v in verts],
+                            normals=[(n[0], n[1:4], n[4]) for n in norms], uvs=uvs,
+@@ -60,7 +83,12 @@ def read(path):
+         if dummy:
+             bones.append(None)
+             continue
+-        bname = _cstr(data[p:p + 32]); parent = struct.unpack_from('<h', data, p + 32)[0]; p += 34
++        bname = ''
++        if not compact:
++            bname = _cstr(data[p:p + 32])
++            p += 32
++        parent = struct.unpack_from('<h', data, p)[0]
++        p += 2
+         keys = []
+         for a in actions:
+             f = a['frames']
+diff --git a/client/tools/skin/model_stream.py b/client/tools/skin/model_stream.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..0de43df27af60b5d7f1a58028deae42b052483be
+--- /dev/null
++++ b/client/tools/skin/model_stream.py
+@@ -0,0 +1,152 @@
++"""MLB1 converter for the shipped models. Mirrors assets/model/CompactModel.h."""
++import struct
++
++MAGIC = b'MLB1'
++LIMIT = 4 * 1024 * 1024
++
++
++def _convert(data, encode):
++    # References are relative to the logical expanded stream (18-byte faces).
++    pos = 0
++    raw = bytearray()
++    packed = bytearray(MAGIC + bytes(4))
++    tracks = {}
++
++    def take(n):
++        nonlocal pos
++        if n < 0 or pos + n > len(data):
++            raise ValueError('truncated model')
++        pos += n
++        return data[pos-n:pos]
++
++    def copy(n):
++        block = take(n)
++        raw.extend(block)
++        if encode:
++            packed.extend(block)
++        return block
++
++    def lanes(n, width):
++        if not n:
++            return
++        if n < 0 or len(raw) + n*width > LIMIT:
++            raise ValueError('invalid mesh size')
++        if encode:
++            if width == 18:
++                faces = bytearray()
++                for _ in range(n):
++                    t = take(64)
++                    if t[0] != 3:
++                        raise ValueError('MLB1 requires triangles')
++                    faces.extend(t[2:8] + t[10:16] + t[18:24])
++                block = faces
++            else:
++                block = take(n*width)
++            raw.extend(block)
++            mask = 0
++            start = len(packed)
++            packed.extend(bytes(4))
++            for i in range(width):
++                lane = block[i::width]
++                if lane == lane[:1] * n:
++                    mask |= 1 << i
++                    lane = lane[:1]
++                packed.extend(lane)
++            struct.pack_into('<I', packed, start, mask)
++        else:
++            mask, = struct.unpack('<I', take(4))
++            if mask >> width:
++                raise ValueError('invalid lane mask')
++            block = bytearray(n*width)
++            for i in range(width):
++                block[i::width] = take(1) * n if mask & (1 << i) else take(n)
++            raw.extend(block)
++
++    def channel(n):
++        count = 12 * n
++        if len(raw) + count > LIMIT:
++            raise ValueError('invalid animation size')
++        if encode:
++            seq = take(count)
++            if seq in tracks:
++                packed.extend(struct.pack('<BI', 2, tracks[seq]))
++            else:
++                tracks[seq] = len(raw)
++                if n > 1 and seq == seq[:12] * n:
++                    packed.extend(b'\x01' + seq[:12])
++                else:
++                    packed.extend(b'\x00' + seq)
++        else:
++            tag = take(1)[0]
++            if tag == 0:
++                seq = take(count)
++            elif tag == 1:
++                seq = take(12) * n
++            elif tag == 2:
++                offset, = struct.unpack('<I', take(4))
++                if offset + count > len(raw):
++                    raise ValueError('invalid animation reference')
++                seq = raw[offset:offset + count]
++            else:
++                raise ValueError('invalid animation tag')
++        raw.extend(seq)
++
++    if not encode:
++        magic, length = struct.unpack('<4sI', take(8))
++        if magic != MAGIC or not 42 <= length <= LIMIT:
++            raise ValueError('invalid MLB1 header')
++    header = copy(42)
++    meshes, bones, actions = struct.unpack_from('<3h', header, 36)
++    if header[:4] not in (b'BMD\x0a', b'BMD\x0c') or not (
++            0 <= meshes <= 32 and 0 <= bones <= 512 and 0 <= actions <= 512):
++        raise ValueError('invalid BMD header')
++    for index in range(meshes):
++        counts = struct.unpack('<5h', copy(10))
++        if counts[4] != index:
++            raise ValueError('unexpected texture order')
++        for n, width in zip(counts, (16, 20, 8, 18)):
++            lanes(n, width)
++        name = copy(32).split(b'\0', 1)[0]
++        if len(name) == 32:
++            raise ValueError('unterminated texture name')
++        # Keep the catalog compatible with the inline material flag.
++        suffix = name.partition(b'_')[2][:4].split(b'.', 1)[0]
++        if suffix and not suffix.strip(b'RHSN') and suffix != b'R':
++            raise ValueError('unsupported material script')
++    frames = []
++    for _ in range(actions):
++        n, lock = struct.unpack('<hB', copy(3))
++        if n <= 0:
++            raise ValueError('invalid animation length')
++        frames.append(n)
++        if lock:
++            copy(n*12)
++    for index in range(bones):
++        if copy(1)[0]:
++            continue
++        if encode:
++            take(32)  # editor-only bone label, joints are addressed by number
++        parent, = struct.unpack('<h', copy(2))
++        if parent < -1 or parent >= index:
++            raise ValueError('invalid bone parent')
++        for n in frames:
++            channel(n)
++            channel(n)
++    if encode:
++        if max(len(raw), len(packed)) > LIMIT:
++            raise ValueError('oversized model')
++        struct.pack_into('<I', packed, 4, len(raw))
++        if unpack(packed) != raw:
++            raise ValueError('MLB1 round trip failed')
++        return bytes(packed)
++    if len(raw) != length or pos != len(data):
++        raise ValueError('invalid MLB1 length')
++    return bytes(raw)
++
++
++def pack(payload):
++    return _convert(payload, True)
++
++
++def unpack(data):
++    return _convert(data, False)

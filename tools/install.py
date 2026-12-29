@@ -52,9 +52,9 @@ def verify(game):
         if (game / p).exists() or (game / p).is_symlink():
             raise ValueError(f"仍存在已退役文件 {p}")
     for p, src in M["copies"].items():
-        # Copied JPEG textures are compacted after import. verify_client below
-        # checks the final hashes of all files, including the migrated images.
-        if not p.lower().endswith(".ozj"):
+        # Copied models and JPEG textures are compacted after import. verify_client below
+        # checks the final hashes of all files, including the converted assets.
+        if not p.lower().endswith((".ozj", ".bmd")):
             check(game / p, M["inputs"][src])
     for p, info in M["generated"].items():
         check(game / p, info)
@@ -119,11 +119,28 @@ for i in range(len(a)):
             raise ValueError('Bone mismatch '+str(i))
 print(len(a))
 """, str(game / MODEL), str(player)], cwd=work, text=True).splitlines()[-1])
-    check(player, M["generated"][MODEL.as_posix()])
+    check(player, M["source_player"])
     shutil.copyfile(player, game / MODEL)
+    return count
+
+
+def compact_models(game, count):
+    # Import only the verified converter from the prepared checkout. Text.bmd
+    # and retired source models must never be included in the shipping list.
+    names = [p for p in load_manifest() if p.lower().endswith(".bmd")]
+    subprocess.run([sys.executable, "-I", "-S", "-B", "-c", """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from skin import bmdfile, model_stream
+root = Path(sys.argv[2])
+for name in json.load(sys.stdin):
+    path = root / name
+    path.write_bytes(model_stream.pack(bmdfile.payload(path)))
+""", str(game / "client/tools"), str(game / ASSETS)], input=json.dumps(names).encode(), check=True)
     out = game / RECEIPT
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(dict(player=record(player),slots=[68,69,70,71,73],actions=count),indent=2)+"\n","utf-8")
+    out.write_text(json.dumps(dict(player=record(game / MODEL),slots=[68,69,70,71,73],actions=count),indent=2)+"\n","utf-8")
 
 
 def generate_floor(game, work):
@@ -178,7 +195,8 @@ def apply_fresh(game):
             shutil.copyfile(game / src, dest)
         compact_audio(game / ASSETS / "Content/audio/sound")
         generate_text(game / ASSETS / "Content/text/eng/Text.bmd")
-        generate_player(game, work)
+        actions = generate_player(game, work)
+        compact_models(game, actions)
         generate_floor(game, work)
     # Only touch shipped textures. Conversion inputs awaiting removal must
     # remain byte-identical to the pinned checkout for the checks below.

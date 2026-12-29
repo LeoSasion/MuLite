@@ -13,7 +13,7 @@ index ffe8d0e98fccd96eccbc5362d81b9f6e9ff81a6f..b80cc8e054542ee2916d6a9fe6c891c8
  
  // Funciones de las capas de dibujo que implementa cada backend. La misma lista
 diff --git a/client/src/rhi/GL/MeshDraw.cpp b/client/src/rhi/GL/MeshDraw.cpp
-index bfb8c87713a36af21c28943e4ca2b4eba44cce27..a32eedfe8218fd44092123016068dd362e0e6810 100644
+index bfb8c87713a36af21c28943e4ca2b4eba44cce27..56e8aeb8dd55bafeb9d3af5755f2eb69badf0064 100644
 --- a/client/src/rhi/GL/MeshDraw.cpp
 +++ b/client/src/rhi/GL/MeshDraw.cpp
 @@ -16,10 +16,10 @@
@@ -30,6 +30,49 @@ index bfb8c87713a36af21c28943e4ca2b4eba44cce27..a32eedfe8218fd44092123016068dd36
  #include "render/RenderState.h"
  #include "game/physics/ClothTypes.h"
  #include <algorithm>
+@@ -34,6 +34,7 @@ namespace {
+ // Buffers GL de cada malla. La topología y los vértices residentes son comunes
+ // (MeshTopology); acá se rehacen cuando cambia su revisión.
+ struct Mesh {
++    std::vector<int> positions,normals;
+     GLuint array=0,buffer=0,elements=0;std::uint64_t revision=0;
+     GLuint residentArray=0,residentBuffer=0;std::uint64_t residentRevision=0;
+ };
+@@ -53,6 +54,7 @@ void Delete(Mesh& m) {
+     if(m.array) glDeleteVertexArrays(1,&m.array);
+     if(m.buffer) glDeleteBuffers(1,&m.buffer);
+     if(m.elements) glDeleteBuffers(1,&m.elements);
++    m.positions.clear();m.normals.clear();
+     m.array=m.buffer=m.elements=0;m.revision=0;
+     DeleteResident(m);
+ }
+@@ -64,7 +66,8 @@ bool Resident(Mesh& m,MeshTopology::Mesh& t,const Input& input) {
+     GLint array,buffer;glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&array);glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&buffer);
+     glGenVertexArrays(1,&m.residentArray);glGenBuffers(1,&m.residentBuffer);
+     glBindVertexArray(m.residentArray);glBindBuffer(GL_ARRAY_BUFFER,m.residentBuffer);
+-    glBufferData(GL_ARRAY_BUFFER,t.resident.size()*sizeof(Skinning::StaticVertex),t.resident.data(),GL_STATIC_DRAW);
++    const auto upload=MeshTopology::UploadVertices(t,input);
++    glBufferData(GL_ARRAY_BUFFER,upload.size()*sizeof(Skinning::StaticVertex),upload.data(),GL_STATIC_DRAW);
+     Skinning::ResidentLayout(m.residentBuffer);
+     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,m.elements);
+     glBindVertexArray(array);glBindBuffer(GL_ARRAY_BUFFER,buffer);
+@@ -192,7 +195,15 @@ bool Draw(const Input& input) {
+     }
+     // DESVIACION: skinning rígido BMD por hueso en el shader, con respaldo
+     // para datos CPU deformados o una pose que no corresponde al dibujo.
+-    if(Skinning::Draw(input.model,input.key,gl.elements,vertices.data(),mesh.positions.data(),mesh.normals.data(),
++    if (gl.positions.empty()) {
++        gl.positions.reserve(mesh.corners.size());
++        gl.normals.reserve(mesh.corners.size());
++        for (const auto& c:mesh.corners) {
++            gl.positions.push_back(c.position);
++            gl.normals.push_back(c.normal);
++        }
++    }
++    if(Skinning::Draw(input.model,input.key,gl.elements,vertices.data(),gl.positions.data(),gl.normals.data(),
+         vertices.size(),mesh.indices.size(),input.positions,input.positionCount,input.colors,lit,input.bodyLight)) {
+         const auto& last=vertices[mesh.indices.back()];SetCurrent(last.color,last.uv);return true;
+     }
 diff --git a/client/src/rhi/GL/ShadowMap.cpp b/client/src/rhi/GL/ShadowMap.cpp
 index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..e7be7e79334c268c5b25d9a90cb68f65b7343204 100644
 --- a/client/src/rhi/GL/ShadowMap.cpp
@@ -375,7 +418,7 @@ index c1cd68d095f4b3cb9a513623ce0c98e7832316c8..a005afd08781ec6ef5958f1f7ab0ce11
      DropFrame();
      wgpuInstanceProcessEvents(g.instance);
 diff --git a/client/src/rhi/WebGPU/MeshDraw.cpp b/client/src/rhi/WebGPU/MeshDraw.cpp
-index 43a539e4d491bbc02262f06aa566ff29215dcd0d..8cced1570f51fde66c0eda8e727da946e00c6a9c 100644
+index 43a539e4d491bbc02262f06aa566ff29215dcd0d..aa6322122e9d5a2e2027243273f40742715ca0ed 100644
 --- a/client/src/rhi/WebGPU/MeshDraw.cpp
 +++ b/client/src/rhi/WebGPU/MeshDraw.cpp
 @@ -4,7 +4,7 @@
@@ -387,8 +430,26 @@ index 43a539e4d491bbc02262f06aa566ff29215dcd0d..8cced1570f51fde66c0eda8e727da946
  #include "render/RenderState.h"
  #include "game/physics/ClothTypes.h"
  #include <algorithm>
+@@ -41,7 +41,7 @@ bool DrawShadow(const void* model,const char* meshRecord,const float* world,cons
+     Skinning::ResidentDraw draw{model,input.key,0,mesh->indices.size(),mesh->maxBone,
+         world,input.positionCount,nullptr,input.normalCount,false,false,noLight,current.color,current.uv,0.f,0.f};
+     draw.shadow=true;draw.shadowOrigin=origin;
+-    return ::WebGPU::DrawResidentMesh(input.key,*mesh,draw);
++    return ::WebGPU::DrawResidentMesh(input,*mesh,draw);
+ }
+ void ToggleResident() {
+     BufferedDraw::Suspend();::WebGPU::SetResident(!::WebGPU::ResidentEnabled());
+@@ -75,7 +75,7 @@ bool Draw(const Input& input) {
+         input.positions,input.positionCount,input.colors,input.normalCount,lit,texture,input.bodyLight,color,uv,
+         offset?input.u:0.f,offset?input.v:0.f};
+     if(chrome) draw.chromeMap=input.chromeMap;
+-    if(!::WebGPU::DrawResidentMesh(input.key,*found,draw)) return false;
++    if(!::WebGPU::DrawResidentMesh(input,*found,draw)) return false;
+     // Mismo contrato que la ruta CPU: el color y la UV actuales quedan en los
+     // de la última esquina emitida.
+     const auto& c=mesh.corners[mesh.indices.back()];
 diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
-index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2ded4fd830c 100644
+index 4c9f64402d33290280b9734b921f36c0f22eed9d..2481a287134fd622ffbae73b011e9fdbee919644 100644
 --- a/client/src/rhi/WebGPU/Renderer.cpp
 +++ b/client/src/rhi/WebGPU/Renderer.cpp
 @@ -10,10 +10,10 @@
@@ -723,7 +784,35 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
      if (g.shadowGroup) wgpuBindGroupRelease(g.shadowGroup);
      if (g.casterGroup) wgpuBindGroupRelease(g.casterGroup);
      if (g.shadowBuffer) wgpuBufferRelease(g.shadowBuffer);
-@@ -1318,7 +1232,6 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+@@ -1268,7 +1182,7 @@ void RetireMesh(GpuMesh& mesh, bool vertices) {
+ 
+ // Graba una malla residente con la pose capturada. false si la pose no
+ // corresponde al dibujo: el caller dibuja por el camino de referencia.
+-bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinning::ResidentDraw& d) {
++bool DrawResidentMesh(const MeshDraw::Input& input, MeshTopology::Mesh& topology, const Skinning::ResidentDraw& d) {
+     if (!g.ready) return false;
+     const Skinning::Pose::Mesh* pose = Skinning::Pose::Find(d.model, d.key, d.world, d.positionCount);
+     if (!pose) return false;
+@@ -1277,7 +1191,7 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+     if (d.lit && !Skinning::Pose::LightMatches(*pose, d.colors, d.normalCount, d.bodyLight)) return false;
+     BufferedDraw::Flush();
+ 
+-    GpuMesh& mesh = g.meshes[key];
++    GpuMesh& mesh = g.meshes[input.key];
+     if (!mesh.indices || mesh.revision != topology.revision) {
+         RetireMesh(mesh, false); RetireMesh(mesh, true);
+         mesh.indices = UploadBuffer(topology.indices.data(), topology.indices.size() * sizeof(unsigned), WGPUBufferUsage_Index);
+@@ -1285,7 +1199,8 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+     }
+     if (!mesh.vertices || mesh.residentRevision != topology.residentRevision) {
+         RetireMesh(mesh, true);
+-        mesh.vertices = UploadBuffer(topology.resident.data(), topology.resident.size() * sizeof(Skinning::StaticVertex), WGPUBufferUsage_Vertex);
++        const auto upload = MeshTopology::UploadVertices(topology, input);
++        mesh.vertices = UploadBuffer(upload.data(), upload.size() * sizeof(Skinning::StaticVertex), WGPUBufferUsage_Vertex);
+         mesh.residentRevision = topology.residentRevision;
+     }
+     mesh.usedFrame = g.frame;
+@@ -1318,7 +1233,6 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
      const PipelineKey residentKey = StateKey(uint8_t(WGPUPrimitiveTopology_TriangleList | (Resident << 4)));
      draw.pipeline = Pipeline(residentKey);
      draw.caster = Caster(residentKey) && !d.shadow;   // la sombra plana no proyecta
@@ -731,7 +820,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
      draw.textureGroup = TextureGroup(slot);
      slot.usedFrame = g.frame;
      draw.uniformOffset = UniformOffset();
-@@ -1341,9 +1254,7 @@ void ReleaseMeshes() {
+@@ -1341,9 +1255,7 @@ void ReleaseMeshes() {
  
  namespace {
  const char* const PostShader = R"WGSL(
@@ -742,7 +831,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  @group(0) @binding(0) var src: texture_2d<f32>;
  @group(0) @binding(1) var<uniform> post: Post;
  @group(0) @binding(2) var smp: sampler;
-@@ -1371,27 +1282,6 @@ fn at(p: vec2i) -> vec3f {
+@@ -1371,27 +1283,6 @@ fn at(p: vec2i) -> vec3f {
  }
  fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.299, 0.587, 0.114)); }
  fn sampleAt(uv: vec2f) -> vec3f { return textureSampleLevel(src, smp, uv, 0.0).rgb; }
@@ -770,7 +859,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  // FXAA (versión de consola de Timothy Lottes).
  @fragment fn fs_fxaa(@builtin(position) position: vec4f) -> @location(0) vec4f {
      let texel = 1.0 / vec2f(textureDimensions(src, 0));
-@@ -1469,10 +1359,8 @@ bool EnsurePost(unsigned width, unsigned height) {
+@@ -1469,10 +1360,8 @@ bool EnsurePost(unsigned width, unsigned height) {
      if (!g.postPipeline || g.postFormat != format) {
          if (g.postPipeline) wgpuRenderPipelineRelease(g.postPipeline);
          if (g.fxaaPipeline) wgpuRenderPipelineRelease(g.fxaaPipeline);
@@ -781,7 +870,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
          g.postFormat = format;
          if (g.postGroup) { wgpuBindGroupRelease(g.postGroup); g.postGroup = nullptr; }
          if (g.postView) { wgpuTextureViewRelease(g.postView); g.postView = nullptr; }
-@@ -1499,7 +1387,7 @@ bool EnsurePost(unsigned width, unsigned height) {
+@@ -1499,7 +1388,7 @@ bool EnsurePost(unsigned width, unsigned height) {
          d.layout = g.postLayout; d.entryCount = 3; d.entries = entries;
          g.postGroup = wgpuDeviceCreateBindGroup(GetDevice(), &d);
      }
@@ -790,7 +879,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  }
  
  // ── Bloom ───────────────────────────────────────────────────────────────────
-@@ -1630,10 +1518,6 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
+@@ -1630,10 +1519,6 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
      const float* fx = pass.fx;
      const float uniform[PostUniformSize / 4] = {
          pass.sharpen, 0, 0, 0,
@@ -801,7 +890,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
      };
      wgpuQueueWriteBuffer(GetQueue(), g.postUniform, 0, uniform, sizeof(uniform));
      auto copyFrame = [&]() {
-@@ -1660,10 +1544,9 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
+@@ -1660,10 +1545,9 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
          wgpuRenderPassEncoderEnd(p);
          wgpuRenderPassEncoderRelease(p);
      };
@@ -813,7 +902,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
          wgpuQueueWriteBuffer(GetQueue(), g.bloomUniform, 0, bloom, sizeof(bloom));
          const float qw = float(g.bloomWidth), qh = float(g.bloomHeight);
          fullscreen(g.bloomExtract, g.bloomGroup[2], g.bloomView[0], 0, 0, qw, qh);
-@@ -1697,8 +1580,7 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
+@@ -1697,8 +1581,7 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
  // niebla en dos pasadas (multiplicar por la transmitancia y sumar el color),
  // sin copiar la imagen.
  const char* const AtmosphereShader = R"WGSL(
@@ -823,7 +912,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  @group(0) @binding(0) var depth: DEPTH_TYPE;
  @group(0) @binding(1) var<uniform> a: Atmosphere;
  @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-@@ -1709,8 +1591,7 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
+@@ -1709,8 +1592,7 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
  fn transmittance(position: vec4f) -> vec3f {
      let d = textureLoad(depth, vec2i(position.xy), 0);
      if (d >= 1.0) {
@@ -833,7 +922,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
      }
      let ndc = vec2f((position.x - a.viewport.x) / a.viewport.z * 2.0 - 1.0,
                      1.0 - (position.y - a.viewport.y) / a.viewport.w * 2.0);
-@@ -1723,10 +1604,6 @@ fn transmittance(position: vec4f) -> vec3f {
+@@ -1723,10 +1605,6 @@ fn transmittance(position: vec4f) -> vec3f {
      // juegan pegados al borde no tiene que verse.
      let border = min(min(world.x, world.y), min(25600.0 - world.x, 25600.0 - world.y));
      let edge = 1.0 - (1.0 - smoothstep(0.0, 300.0, border)) * smoothstep(0.0, 1000.0, distance);
@@ -844,7 +933,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
      let x = distance * a.params.y;
      return vec3f(exp(-x * x)) * edge;
  }
-@@ -1736,45 +1613,6 @@ fn transmittance(position: vec4f) -> vec3f {
+@@ -1736,45 +1614,6 @@ fn transmittance(position: vec4f) -> vec3f {
  @fragment fn fs_add(@builtin(position) position: vec4f) -> @location(0) vec4f {
      return vec4f(a.color.rgb * (vec3f(1.0) - transmittance(position)), 0.0);
  }
@@ -890,7 +979,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  )WGSL";
  bool EnsureAtmosphere() {
      const WGPUTextureFormat format = SurfaceFormat();
-@@ -1782,11 +1620,10 @@ bool EnsureAtmosphere() {
+@@ -1782,11 +1621,10 @@ bool EnsureAtmosphere() {
      if (g.atmosphereMultiply && g.atmosphereFormat == format && g.atmosphereSamples == samples) return true;
      if (g.atmosphereMultiply) wgpuRenderPipelineRelease(g.atmosphereMultiply);
      if (g.atmosphereAdd) wgpuRenderPipelineRelease(g.atmosphereAdd);
@@ -903,7 +992,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
      std::string code = AtmosphereShader;
      const char* type = samples > 1 ? "texture_depth_multisampled_2d" : "texture_depth_2d";
      code.replace(code.find("DEPTH_TYPE"), 10, type);
-@@ -1836,9 +1673,8 @@ bool EnsureAtmosphere() {
+@@ -1836,9 +1674,8 @@ bool EnsureAtmosphere() {
      };
      g.atmosphereMultiply = pipeline("fs_multiply", WGPUBlendFactor_Zero, WGPUBlendFactor_Src);
      g.atmosphereAdd = pipeline("fs_add", WGPUBlendFactor_One, WGPUBlendFactor_One);
@@ -914,7 +1003,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  }
  void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned height) {
      if (!g.depthView || !EnsureAtmosphere()) return;
-@@ -1869,10 +1705,6 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
+@@ -1869,10 +1706,6 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
      WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
      wgpuRenderPassEncoderSetViewport(pass, x, y, w, h, 0, 1);
      wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
@@ -925,7 +1014,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
      if (g.atmosphere.params[0] > 0.5f) {
          wgpuRenderPassEncoderSetPipeline(pass, g.atmosphereMultiply);
          wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-@@ -1884,1030 +1716,6 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
+@@ -1884,1030 +1717,6 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
      g.retiredGroups.push_back(group);
  }
  
@@ -1956,7 +2045,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  // Pase de sombras: los dibujos marcados como proyectores, vistos desde la luz.
  void EncodeShadows(WGPUCommandEncoder encoder) {
      WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
-@@ -3071,7 +1879,6 @@ void EncodePasses() {
+@@ -3071,7 +1880,6 @@ void EncodePasses() {
      if (g.shadowFrame && g.uniformGroup) EncodeShadows(encoder);
      for (const auto& pass : g.passes) {
          if (pass.atmosphere) EncodeAtmosphere(encoder, width, height);
@@ -1964,7 +2053,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
          if (pass.Post()) EncodePost(encoder, pass, width, height);
          WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
          ColorTarget(color);
-@@ -3266,7 +2073,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3266,7 +2074,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      g.matrixRevision = ~0ull;   // los uniforms siguientes cambian el flag de receptor
      if (!begin) {
          // Niebla y cielo: una pasada nueva que se aplica antes de lo que siga.
@@ -1973,7 +2062,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
              g.passes.emplace_back();
              g.passes.back().atmosphere = true;
          }
-@@ -3276,10 +2083,8 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3276,10 +2084,8 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      g.shadowScene = focus != nullptr;
      g.shadowCasting = true;
      g.atmosphere.params[0] = 0.0f;
@@ -1984,7 +2073,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
      if (!g.shadowScene) return;
      if (!ShadowLight::Invert(RenderState::Top(Gfx::Matrix::ModelView), g.shadow.inverseView)) { g.shadowScene = false; return; }
      // Para la niebla: inversa de proyección x vista, cámara y viewport.
-@@ -3302,82 +2107,24 @@ void Atmosphere(int mode, const float* color, float density, float start) {
+@@ -3302,82 +2108,24 @@ void Atmosphere(int mode, const float* color, float density, float start) {
      g.atmosphere.params[2] = start;
      if (color) std::memcpy(g.atmosphere.color, color, 3 * sizeof(float));
  }
@@ -2071,7 +2160,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  // El posproceso abre una pasada: al codificarla se aplica antes de sus dibujos.
  void PostProcess(bool antialias, float sharpen) {
      if (!g.ready) return;
-@@ -3423,9 +2170,7 @@ void TexImage2D(int, int width, int height, Format format, const void* pixels) {
+@@ -3423,9 +2171,7 @@ void TexImage2D(int, int width, int height, Format format, const void* pixels) {
          slot->view = wgpuTextureCreateView(slot->texture, nullptr);
          slot->width = width; slot->height = height;
      }
@@ -2082,7 +2171,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  }
  void TexSubImage2D(int x, int y, int width, int height, Format format, const void* pixels) {
      if (!g.ready || width <= 0 || height <= 0) return;
-@@ -3433,7 +2178,7 @@ void TexSubImage2D(int x, int y, int width, int height, Format format, const voi
+@@ -3433,7 +2179,7 @@ void TexSubImage2D(int x, int y, int width, int height, Format format, const voi
      if (!slot || !slot->texture || x < 0 || y < 0 || x + width > slot->width || y + height > slot->height) return;
      // Sólo el nivel 0: las texturas que se actualizan por partes (texto,
      // marcas) usan filtro nítido, que no muestrea los mipmaps.
@@ -2091,7 +2180,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
  }
  void TexParameter(TexParam parameter, TexValue value) {
      auto it = g.textures.find(RenderState::Get().texture);
-@@ -3485,7 +2230,6 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
+@@ -3485,7 +2231,6 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
      draw.firstVertex = uint32_t(g.vertices.size());
      draw.quads = quads;
      draw.caster = ::WebGPU::Caster(key);
@@ -2099,7 +2188,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
      draw.topology = uint8_t(topology);
      std::memcpy(draw.viewport, s.viewport, sizeof(draw.viewport));
      std::memcpy(draw.clip, s.clip, sizeof(draw.clip));
-@@ -3500,7 +2244,6 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
+@@ -3500,7 +2245,6 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
          auto& last = draws.back();
          if (!last.vertexBuffer && last.pipeline == draw.pipeline && last.textureGroup == draw.textureGroup &&
              last.uniformOffset == draw.uniformOffset && last.quads == draw.quads && last.caster == draw.caster &&
@@ -2108,7 +2197,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..d23096870fe62deb92fcfb2833cec2de
              !std::memcmp(last.viewport, draw.viewport, sizeof(draw.viewport)) &&
              !std::memcmp(last.clip, draw.clip, sizeof(draw.clip))) {
 diff --git a/client/src/rhi/WebGPU/Renderer.h b/client/src/rhi/WebGPU/Renderer.h
-index bc5351a96bcef94edd1d75441de389ea7dd39571..ccea879616027440640376d65f05d514018380d7 100644
+index bc5351a96bcef94edd1d75441de389ea7dd39571..8aaf5db37cd973b523d8c64d44ea53fdebd451a1 100644
 --- a/client/src/rhi/WebGPU/Renderer.h
 +++ b/client/src/rhi/WebGPU/Renderer.h
 @@ -1,6 +1,6 @@
@@ -2120,3 +2209,12 @@ index bc5351a96bcef94edd1d75441de389ea7dd39571..ccea879616027440640376d65f05d514
  
  namespace WebGPU {
  // Envía lo grabado en el cuadro (pasadas y lotes de BufferedDraw) y presenta.
+@@ -9,7 +9,7 @@ void SubmitFrame();
+ void ReadPixels(int x, int y, int width, int height, void* out);
+ // Graba una malla residente con la pose capturada; false si la pose no
+ // corresponde (el caller dibuja por el camino de referencia).
+-bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinning::ResidentDraw& draw);
++bool DrawResidentMesh(const MeshDraw::Input& input, MeshTopology::Mesh& topology, const Skinning::ResidentDraw& draw);
+ void SetResident(bool enabled);
+ bool ResidentEnabled();
+ void ReleaseMeshes();

@@ -3190,12 +3190,14 @@ index d2e22863f3ec6eb409a5dbb049552bedd0eafa97..95cdc8aec00eac5675d8ab9b743cf02b
      *pfVar2 = 0.0;
      pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\0';
 diff --git a/client/src/render/effects/MoveEffect.cpp b/client/src/render/effects/MoveEffect.cpp
-index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc086f876f 100644
+index 91ba9f34dc808067b6c32b5198c9ba5302938608..61914cd81d2e49cfd7e97cdb4fe3f4c5d5d41083 100644
 --- a/client/src/render/effects/MoveEffect.cpp
 +++ b/client/src/render/effects/MoveEffect.cpp
-@@ -86,8 +86,7 @@ static bool IsEffectOwner(const void* owner)
+@@ -84,10 +84,8 @@ static bool IsEffectOwner(const void* owner)
+         SceneObjects::IsSlot(owner, (void*)characters, 400 * CHARACTER_STRIDE, CHARACTER_STRIDE)) return true;
+     return SceneObjects::Contains(owner) ||
          SceneObjects::IsSlot(owner, Effects, sizeof(Effects), OBJECT_STRIDE) ||
-         SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Sprites), sizeof(Sprites), OBJECT_STRIDE) ||
+-        SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Sprites), sizeof(Sprites), OBJECT_STRIDE) ||
          SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Planes), sizeof(Planes), OBJECT_STRIDE) ||
 -        SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Butterfles), sizeof(Butterfles), OBJECT_STRIDE) ||
 -        SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Fishs), sizeof(Fishs), OBJECT_STRIDE);
@@ -3203,7 +3205,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
  }
  
  // IDA: MoveEffect (0x00466AD0), desvanecimiento 247/248/250/251.
-@@ -95,142 +94,9 @@ struct EffectFadePreset { int DescentThreshold; const float* AlphaFactor; };
+@@ -95,142 +93,9 @@ struct EffectFadePreset { int DescentThreshold; const float* AlphaFactor; };
  constexpr EffectFadePreset EffectFadePresets[] = {
      { 13, &_DAT_00552a00 }, { 10, &_DAT_005529d4 },
  };
@@ -3346,7 +3348,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
  // ── Handlers de MoveEffect (T9c) ──────────────────────────────────────────────
  // Cada case limpio del switch principal (sin goto, labels ni continue) vive en
  // su propia función.  Reciben por referencia las locales de MoveEffect que usan
-@@ -249,13 +115,6 @@ static void EffectGlow(const void* source, Gfx::LightKind kind, const float at[3
+@@ -249,13 +114,6 @@ static void EffectGlow(const void* source, Gfx::LightKind kind, const float at[3
    Gfx::SourceLight(source, kind, position, color, radius);
  }
  
@@ -3360,7 +3362,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
  // IDA: MoveEffect (0x00466AD0), case 194, MODEL_MAGIC_CAPSULE2.
  template <class VO>
  static bool MoveEffect_Type194(float *& param_1, intptr_t& __owner_fVar13, float& fVar4, float& fVar5, const void* const& owner, const VO& validOwner)
-@@ -293,7 +152,7 @@ static bool MoveEffect_Magic2(float *& param_1, const intptr_t& __cnt, intptr_t&
+@@ -293,7 +151,7 @@ static bool MoveEffect_Magic2(float *& param_1, const intptr_t& __cnt, intptr_t&
    local_368 = local_36c * 0.3f;
    local_360 = local_36c;
    local_364 = local_36c * 0.6f;
@@ -3369,7 +3371,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    if (AsObject(param_1)->SubType == 2) {
      local_334 = *pfVar10;
      local_330 = AsObject(param_1)->Angle[1];
-@@ -369,7 +228,7 @@ static bool MoveEffect_Storm(float *& param_1, const intptr_t& __cnt, bool& bVar
+@@ -369,7 +227,7 @@ static bool MoveEffect_Storm(float *& param_1, const intptr_t& __cnt, bool& bVar
    local_368 = local_36c * (-0.4f);
    local_364 = local_36c * (-0.3f);
    local_360 = local_36c * (-0.2f);
@@ -3378,7 +3380,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    if (((AsObject(param_1)->LifeTime) % 0xf == 0) && ((char *)(intptr_t)AsObject(param_1)->Owner == Hero)) {
      Entity_FindNearby_SendPacket((uint)AsObject(param_1)->Skill,pfVar15,150.0,*(byte *)(param_1 + 0x22),
                   AsObject(param_1)->PKKey);
-@@ -377,35 +236,14 @@ static bool MoveEffect_Storm(float *& param_1, const intptr_t& __cnt, bool& bVar
+@@ -377,35 +235,14 @@ static bool MoveEffect_Storm(float *& param_1, const intptr_t& __cnt, bool& bVar
    return false;
  }
  
@@ -3421,7 +3423,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
  }
  
  // IDA: MoveEffect (0x00466AD0), case MODEL_ARROW.
-@@ -414,7 +252,8 @@ static bool MoveEffect_Arrow(float *& param_1, float& fVar13, float10& fVar17, f
+@@ -414,7 +251,8 @@ static bool MoveEffect_Arrow(float *& param_1, float& fVar13, float10& fVar17, f
    local_368 = local_36c * 0.8f;
    local_364 = local_36c * 0.5f;
    local_360 = local_36c * 0.2f;
@@ -3431,7 +3433,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    pfVar10 = param_1 + 7;
    Particle_Spawn(BITMAP_FIRE,AsObject(param_1)->Position,pfVar10,&local_368,0,1.0,0);
    Effect_CollisionCheck((intptr_t)param_1);
-@@ -501,6 +340,7 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
+@@ -501,6 +339,7 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
      local_368 = 1.0;
      local_364 = 0.6f;
      local_360 = 0.4f;
@@ -3439,7 +3441,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
      pfVar10 = param_1 + 4;
      uVar29 = 0;
      lVar19 = (longlong)WorldTime;   // IDA: (std::int64_t)WorldTime * 0.1
-@@ -538,7 +378,8 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
+@@ -538,7 +377,8 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
    local_368 = local_36c * 0.6f;
    local_364 = local_36c * 0.8f;
    local_360 = local_364;
@@ -3449,7 +3451,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    Effect_CollisionCheck((intptr_t)param_1);
    return false;
  }
-@@ -611,7 +452,7 @@ static bool MoveEffect_MagicCircle1(float *& param_1, intptr_t& __owner_fVar13,
+@@ -611,7 +451,7 @@ static bool MoveEffect_MagicCircle1(float *& param_1, intptr_t& __owner_fVar13,
      AsObject(param_1)->Scale = AsObject(param_1)->Scale + 0.01f;
      local_364 = 0.0;
      local_360 = 0.0;
@@ -3458,7 +3460,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
      AsObject(param_1)->BlendMeshLight = (float)(AsObject(param_1)->LifeTime) * 0.1f;
    }
    else {
-@@ -669,7 +510,7 @@ static bool MoveEffect_Type239(float *& param_1, intptr_t& __owner_fVar13, bool&
+@@ -669,7 +509,7 @@ static bool MoveEffect_Type239(float *& param_1, intptr_t& __owner_fVar13, bool&
    local_368 = local_36c * 0.3f;
    local_364 = local_368;
    local_360 = local_368;
@@ -3467,7 +3469,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    local_368 = 1.0;
    local_364 = 1.0;
    local_360 = 1.0;
-@@ -765,7 +606,7 @@ static bool MoveEffect_SkillBlast(float *& param_1, bool& bVar16, byte& bVar28,
+@@ -765,7 +605,7 @@ static bool MoveEffect_SkillBlast(float *& param_1, bool& bVar16, byte& bVar28,
    local_368 = local_36c * 0.2f;
    local_360 = local_36c;
    local_364 = local_36c * 0.4f;
@@ -3476,7 +3478,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -782,7 +623,8 @@ static bool MoveEffect_ArrowDouble(float *& param_1, float& fVar13, float& local
+@@ -782,7 +622,8 @@ static bool MoveEffect_ArrowDouble(float *& param_1, float& fVar13, float& local
    param_1[0x11] = local_348;
    local_368 = local_36c * 0.2f;
    local_364 = local_36c * 0.4f;
@@ -3486,7 +3488,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    Effect_CollisionCheck((intptr_t)param_1);
    return false;
  }
-@@ -794,7 +636,8 @@ static bool MoveEffect_Type243(float *& param_1, float& local_360, float& local_
+@@ -794,7 +635,8 @@ static bool MoveEffect_Type243(float *& param_1, float& local_360, float& local_
    AsObject(param_1)->Angle[1] = AsObject(param_1)->Angle[1] + 30.0f;
    local_368 = local_36c * 0.2f;
    local_364 = local_36c * 0.4f;
@@ -3496,7 +3498,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    if (*(float *)&AsObject(param_1)->SubType != 0.0) {
      if (AsObject(param_1)->LifeTime == 13) {
        CreateEffect(MODEL_PIERCING,AsObject(param_1)->Position,AsObject(param_1)->Angle,AsObject(param_1)->Light,(float *)0x0,param_1,
-@@ -1108,7 +951,7 @@ static bool MoveEffect_Earthquake8(float *& param_1, const intptr_t& __cnt, floa
+@@ -1108,7 +950,7 @@ static bool MoveEffect_Earthquake8(float *& param_1, const intptr_t& __cnt, floa
    AsObject(param_1)->BlendMeshTexCoordU = (float)(AsObject(param_1)->LifeTime) * (-0.01f);
    local_364 = 0.0;
    local_360 = 0.0;
@@ -3505,7 +3507,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -1179,7 +1022,7 @@ static bool MoveEffect_Type256(float *& param_1, bool& bVar16, float& local_360,
+@@ -1179,7 +1021,7 @@ static bool MoveEffect_Type256(float *& param_1, bool& bVar16, float& local_360,
    local_368 = local_36c * 0.6f;
    local_364 = local_36c * 0.8f;
    local_360 = local_364;
@@ -3514,7 +3516,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -1212,7 +1055,7 @@ static bool MoveEffect_Ice(float *& param_1, intptr_t& __owner_fVar13, bool& bVa
+@@ -1212,7 +1054,7 @@ static bool MoveEffect_Ice(float *& param_1, intptr_t& __owner_fVar13, bool& bVa
      local_364 = local_36c * (-0.3f);
      local_360 = local_36c * (-0.2f);
      iVar9 = 2;
@@ -3523,7 +3525,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
      return false;
    }
    if (((*(int*)&fVar13) < 1) || (2 < (*(int*)&fVar13))) return false;
-@@ -1423,7 +1266,7 @@ LAB_00469a2f:
+@@ -1423,7 +1265,7 @@ LAB_00469a2f:
      *(float *)&AsObject(param_1)->HiddenMesh = 0.0;
      AsObject(param_1)->BlendMeshLight = 0.0;
      local_360 = 0.0;
@@ -3532,7 +3534,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
      iVar9 = _rand();
      if (iVar9 % 5 != 0) {
        Particle_Spawn(BITMAP_POUNDING_BALL,AsObject(param_1)->Position,AsObject(param_1)->Angle,&local_368,0,1.0,0);
-@@ -1454,7 +1297,7 @@ LAB_00469ab9:
+@@ -1454,7 +1296,7 @@ LAB_00469ab9:
      }
      pfVar10 = param_1 + 4;
      local_360 = 0.0;
@@ -3541,7 +3543,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
      if (AsObject(param_1)->SubType == 6) {
        Particle_Spawn(BITMAP_FIRE,pfVar10,AsObject(param_1)->Angle,&local_368,5,1.0,0);
        Particle_Spawn(BITMAP_FIRE,pfVar10,AsObject(param_1)->Angle,&local_368,0,1.0,0);
-@@ -1499,7 +1342,7 @@ static bool MoveEffect_Poison(float *& param_1, const intptr_t& __cnt, float& fV
+@@ -1499,7 +1341,7 @@ static bool MoveEffect_Poison(float *& param_1, const intptr_t& __cnt, float& fV
    local_368 = local_36c * 0.3f;
    local_360 = local_36c * 0.6f;
    iVar9 = 2;
@@ -3550,7 +3552,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -1549,7 +1392,7 @@ static bool MoveEffect_CircleLight(float *& param_1, bool& bVar16, byte& bVar28,
+@@ -1549,7 +1391,7 @@ static bool MoveEffect_CircleLight(float *& param_1, bool& bVar16, byte& bVar28,
    iVar9 = 4;
    local_360 = local_36c * 0.2f;
    local_368 = local_36c;
@@ -3559,7 +3561,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -1594,7 +1437,7 @@ LAB_00466e5e:
+@@ -1594,7 +1436,7 @@ LAB_00466e5e:
    iVar9 = 5;
    local_364 = local_368;
    local_360 = local_368;
@@ -3568,7 +3570,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -1647,7 +1490,7 @@ static bool MoveEffect_Earthquake2(float *& param_1, byte& bVar28, intptr_t& iVa
+@@ -1647,7 +1489,7 @@ static bool MoveEffect_Earthquake2(float *& param_1, byte& bVar28, intptr_t& iVa
    iVar9 = 1;
    AsObject(param_1)->BlendMeshTexCoordU = (float)(AsObject(param_1)->LifeTime) * (-0.01f);
    local_368 = local_36c;
@@ -3577,7 +3579,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -1696,7 +1539,7 @@ static bool MoveEffect_Earthquake5(float *& param_1, const intptr_t& __cnt, byte
+@@ -1696,7 +1538,7 @@ static bool MoveEffect_Earthquake5(float *& param_1, const intptr_t& __cnt, byte
    iVar9 = 1;
    AsObject(param_1)->BlendMeshTexCoordU = (float)(AsObject(param_1)->LifeTime) * (-0.01f);
    local_368 = local_36c;
@@ -3586,7 +3588,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -1718,7 +1561,7 @@ static bool MoveEffect_Wave(float *& param_1, const intptr_t& __cnt, intptr_t& i
+@@ -1718,7 +1560,7 @@ static bool MoveEffect_Wave(float *& param_1, const intptr_t& __cnt, intptr_t& i
    iVar9 = 5;
    local_364 = local_368;
    local_360 = local_368;
@@ -3595,7 +3597,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -1737,7 +1580,7 @@ static CaseExit MoveEffect_Type202(float *& param_1, intptr_t& __owner_fVar4, fl
+@@ -1737,7 +1579,7 @@ static CaseExit MoveEffect_Type202(float *& param_1, intptr_t& __owner_fVar4, fl
    return CaseExit::Next;
  }
  
@@ -3604,7 +3606,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
  template <class VO>
  static CaseExit MoveEffect_Type197(float *& param_1, const void* const& owner, char*& pcVar11, const VO& validOwner)
  {
-@@ -1752,24 +1595,6 @@ static CaseExit MoveEffect_Type197(float *& param_1, const void* const& owner, c
+@@ -1752,24 +1594,6 @@ static CaseExit MoveEffect_Type197(float *& param_1, const void* const& owner, c
    return CaseExit::Next;
  }
  
@@ -3629,7 +3631,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
  // IDA: MoveEffect (0x00466AD0), case MODEL_ICE_SMALL, 231, 232, 237.
  static bool MoveEffect_IceSmall(float *& param_1, float& fVar13, float10& fVar17, intptr_t& iVar12, intptr_t& iVar9, float (&local_1a4)[18], float& local_34c, float& local_350, float& local_354, float*& pfVar10, short& sVar3)
  {
-@@ -1837,121 +1662,6 @@ static bool MoveEffect_Earthquake3(float *& param_1, const intptr_t& __cnt, intp
+@@ -1837,121 +1661,6 @@ static bool MoveEffect_Earthquake3(float *& param_1, const intptr_t& __cnt, intp
    return false;
  }
  
@@ -3751,7 +3753,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
  // IDA: MoveEffect (0x00466AD0), case 1264, 1265.
  static bool MoveEffect_Type1264(float *& param_1)
  {
-@@ -2167,7 +1877,7 @@ static bool MoveEffect_Type1382(float *& param_1, intptr_t& iVar9, float (&local
+@@ -2167,7 +1876,7 @@ static bool MoveEffect_Type1382(float *& param_1, intptr_t& iVar9, float (&local
    pfVar10 = param_1 + 4;
    local_360 = local_36c * 0.8f;
    local_364 = local_368;
@@ -3760,7 +3762,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    local_334 = AsObject(param_1)->Angle[0];
    local_330 = AsObject(param_1)->Angle[1];
    local_32c = AsObject(param_1)->Angle[2] + 90.0f;
-@@ -2229,7 +1939,7 @@ static bool MoveEffect_Energy(float *& param_1, const intptr_t& __cnt, float& fV
+@@ -2229,7 +1938,7 @@ static bool MoveEffect_Energy(float *& param_1, const intptr_t& __cnt, float& fV
    {
      // DESVIACION (iluminación mejorada): su luz por píxel es la de un skill chico.
      const Gfx::SmallLightScope smallLight;
@@ -3769,7 +3771,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    }
    Effect_SpawnProximityHit((intptr_t)param_1);
    return false;
-@@ -2242,7 +1952,7 @@ static bool MoveEffect_Type1191(float *& param_1, const intptr_t& __cnt, intptr_
+@@ -2242,7 +1951,7 @@ static bool MoveEffect_Type1191(float *& param_1, const intptr_t& __cnt, intptr_
    local_368 = local_360 * 0.2f;
    local_364 = local_360 * 0.5f;
    iVar9 = 2;
@@ -3778,7 +3780,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return false;
  }
  
-@@ -2263,7 +1973,7 @@ static CaseExit MoveEffect_Type1196(float *& param_1, float& local_360, float& l
+@@ -2263,7 +1972,7 @@ static CaseExit MoveEffect_Type1196(float *& param_1, float& local_360, float& l
    local_364 = local_36c * 0.6f;
    local_368 = local_36c;
    local_360 = local_36c * 0.3f;
@@ -3787,7 +3789,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
    return CaseExit::Next;
  }
  
-@@ -2510,7 +2220,7 @@ void MoveEffect(float *param_1, int param_2)
+@@ -2510,7 +2219,7 @@ void MoveEffect(float *param_1, int param_2)
            local_364 = local_36c * 0.4f;
            local_368 = local_36c;
            local_360 = 0.0;
@@ -3796,7 +3798,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
            if (((char *)(intptr_t)AsObject(param_1)->Owner == Hero) && ((AsObject(param_1)->LifeTime) % 0x14 == 0)) {
              Entity_FindNearby_SendPacket((uint)AsObject(param_1)->Skill,pfVar10,150.0,
                           *(byte *)(param_1 + 0x22),AsObject(param_1)->PKKey);
-@@ -2617,7 +2327,7 @@ void MoveEffect(float *param_1, int param_2)
+@@ -2617,7 +2326,7 @@ void MoveEffect(float *param_1, int param_2)
                local_368 = local_36c * 0.2f;
                local_360 = local_36c;
                local_364 = local_36c * 0.4f;
@@ -3805,7 +3807,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
              }
            }
            else if ((iVar9 == 0x490) && (*(int*)&fVar13 == 30)) {
-@@ -2650,12 +2360,6 @@ void MoveEffect(float *param_1, int param_2)
+@@ -2650,12 +2359,6 @@ void MoveEffect(float *param_1, int param_2)
  // SECTION_2
        else {
          switch(iVar9) {
@@ -3818,7 +3820,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
          case BITMAP_MAGIC + 1:
          case BITMAP_MAGIC + 2:
            if (MoveEffect_Type1264(param_1)) return;
-@@ -2669,7 +2373,7 @@ void MoveEffect(float *param_1, int param_2)
+@@ -2669,7 +2372,7 @@ void MoveEffect(float *param_1, int param_2)
          case BITMAP_SKULL:
            if (MoveEffect_Skull(param_1, __cnt, __owner_fVar4, fVar13, fVar17, fVar18, fVar5, local_1a4, local_1ec, local_1f0, local_1f4, local_258, local_25c, local_260, local_35c, local_368, owner, pfVar10, validOwner)) return;
            break;
@@ -3827,7 +3829,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
            if (MoveEffect_Type1382(param_1, iVar9, local_1a4, local_314, local_318, local_31c, local_32c, local_330, local_334, local_34c, local_350, local_354, local_360, local_364, local_368, local_36c, pfVar10, pfVar15)) return;
            break;
          case 0x596:
-@@ -2701,9 +2405,6 @@ void MoveEffect(float *param_1, int param_2)
+@@ -2701,9 +2404,6 @@ void MoveEffect(float *param_1, int param_2)
        }
      }
      else switch(iVar9) {
@@ -3837,7 +3839,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
      case MODEL_ICE:
        if (MoveEffect_Ice(param_1, __owner_fVar13, bVar16, bVar28, fVar13, fVar17, fVar4, iVar9, local_1a4, local_1c8, local_1cc, local_1d0, local_314, local_318, local_31c, local_34c, local_350, local_354, local_360, local_364, local_368, local_36c, owner, pcVar11, uVar8, validOwner)) return;
        break;
-@@ -2734,39 +2435,20 @@ void MoveEffect(float *param_1, int param_2)
+@@ -2734,39 +2434,20 @@ void MoveEffect(float *param_1, int param_2)
      case MODEL_STORM:
        if (MoveEffect_Storm(param_1, __cnt, bVar16, bVar28, fVar17, local_32c, local_330, local_334, local_34c, local_350, local_354, local_360, local_364, local_368, local_36c, pfVar10, pfVar14, pfVar15, pfVar21, pfVar22, pfVar23, pfVar25, pfVar27, uVar8)) return;
        break;
@@ -3877,7 +3879,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
      case MODEL_ARROW:
        if (MoveEffect_Arrow(param_1, fVar13, fVar17, fVar18, iVar9, lVar19, lVar20, local_360, local_364, local_368, local_36c, pfVar10)) return;
        break;
-@@ -2840,23 +2522,12 @@ void MoveEffect(float *param_1, int param_2)
+@@ -2840,23 +2521,12 @@ void MoveEffect(float *param_1, int param_2)
      case 0x100:
        if (MoveEffect_Type256(param_1, bVar16, local_360, local_364, local_368, local_36c, pfVar10, uVar8)) return;
        break;
@@ -3902,7 +3904,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc
          pvVar1 = (void *)(Models + sVar3 * BMD_STRIDE);
          fVar13 = AsObject(param_1)->Velocity;
          *(undefined1 *)((intptr_t)pvVar1 + 0xa0 + BMD_FIELD_SHIFT) = AsObject(param_1)->CurrentAction;
-@@ -2875,7 +2546,7 @@ void MoveEffect(float *param_1, int param_2)
+@@ -2875,7 +2545,7 @@ void MoveEffect(float *param_1, int param_2)
            AsObject(param_1)->StartPosition[2] = local_234 + AsObject(param_1)->StartPosition[2];
          }
          else {
@@ -4032,6 +4034,93 @@ index 12c203d5cd50b338f3469bbdf2e034b982215383..325d492c1668ca026973b3a027941628
  
          float step[3] = { 0.0f, -AsJoint(param_1)->Velocity, 0.0f };
          Vector_Rotate(step, matrix, rotated);
+diff --git a/client/src/render/effects/Particle.cpp b/client/src/render/effects/Particle.cpp
+index da1369e568d344786aba93ed353a2de8259717e5..85c91f509f4823cce175541944b5494378df31bb 100644
+--- a/client/src/render/effects/Particle.cpp
++++ b/client/src/render/effects/Particle.cpp
+@@ -1,8 +1,6 @@
+ #include <cstdint>
+ // Particle.cpp
+ #include "stdafx.h"
+-#include "platform/Text.h"
+-extern "C" { void DbgLogPublic(const char* msg); }
+ // IDA: Alpha (0x0043E5C0)
+ // Particle_PathUpdate @ 0x0043e680  — Particle_PathUpdate
+ // SetAction @ 0x0043e820  — Particle_SetAnimation
+@@ -139,73 +137,3 @@ void __cdecl Particle_PathUpdate(OBJECT* object, int param_2, const void* table,
+ // SetAction @ 0x0043E820 — definicion unica en Entity/Entity_ActionLegacy.cpp.
+ // No agregar otra con firma distinta: C++ las trata como sobrecargas y cada
+ // caller elegiria una segun el tipo de sus argumentos.
+-
+-
+-// IDA: CreateSprite (0x004795C0)
+-//
+-// Effect_Spawn — allocates a free slot in the effect pool and initialises it.
+-//
+-// Scans the effect pool starting at Sprites (stride 0x1bc = 444 bytes)
+-// for the first inactive slot (byte 0 == 0).  On finding one, fills fields:
+-//   +0x02 (short) = param_1 (effect type)
+-//   +0x04        = param_7
+-//   +0xfc        = param_5 (flags)
+-//   +0x0c        = param_3 (sub-type)
+-//   +0x24        = param_6 (scale)
+-//   +0x00        = 1 (mark active)
+-//   +0x108..10b  = 0x3f800000 (1.0f alpha)
+-//   +0x10..18    = position (param_2)
+-//   +0x170..178  = prev position (param_2 copy)
+-//   +0xe8..f0    = direction (param_4)
+-// Returns slot index (0-based), or 0 if pool is full.
+-//
+-// Globals:
+-//   Sprites — effect pool base (stride 0x1bc, ends at 0x7cf1ef0)
+-
+-int __cdecl
+-CreateSprite(unsigned short param_1, float *param_2, float param_3, float *param_4,
+-             intptr_t param_5, float param_6, int param_7)
+-{
+-  // El pool Sprites (kSpritePoolSize slots; IDA: 1002) se itera por índice acotado, no
+-  // por la dirección absoluta del binario.
+-
+-  // DESVIACION: guard de NULL en param_2 (pos) y param_4 (dir); el binario no lo
+-  // tiene. Algún caller del char-select pasaba NULL. Se loguea una vez y se
+-  // devuelve 0 (slot inválido).
+-  if (!param_2 || !param_4) {
+-    static bool s_logged = false;
+-    if (!s_logged) {
+-      s_logged = true;
+-      char b[256];
+-      Platform::TextFormatTruncated(b, sizeof(b), Platform::TruncateText,
+-        "CreateSprite NULL-arg: type=0x%x scale=%.3f param_2=%p param_4=%p param_5=%d param_7=%d",
+-        param_1, param_3, param_2, param_4, param_5, param_7);
+-      DbgLogPublic(b);
+-    }
+-    return 0;
+-  }
+-  const int kPoolSlots = kSpritePoolSize;
+-  char *pcVar2 = reinterpret_cast<char*>(Sprites);
+-  for (int iVar1 = 0; iVar1 < kPoolSlots; ++iVar1, pcVar2 += OBJECT_STRIDE) {
+-    if (*pcVar2 == '\0') {
+-      *(unsigned short *)(pcVar2 + 2) = param_1;
+-      *(int *)(pcVar2 + 4) = param_7;
+-      *(OBJECT**)&((OBJECT*)(uintptr_t)(pcVar2))->Owner = (OBJECT*)param_5;
+-      *(float *)(pcVar2 + 0xc) = param_3;
+-      *(float *)(pcVar2 + 0x24) = param_6;
+-      *pcVar2 = '\x01';
+-      AsObject(pcVar2)->AnimationFrame = 1.0f;   // 00 00 80 3F
+-      *(float *)(pcVar2 + 0x10) = param_2[0];
+-      *(float *)(pcVar2 + 0x14) = param_2[1];
+-      *(float *)(pcVar2 + 0x18) = param_2[2];
+-      *(float *)&((OBJECT*)(uintptr_t)(pcVar2))->StartPosition[0] = param_2[0];
+-      *(float *)&((OBJECT*)(uintptr_t)(pcVar2))->StartPosition[1] = param_2[1];
+-      *(float *)&((OBJECT*)(uintptr_t)(pcVar2))->StartPosition[2] = param_2[2];
+-      *(float *)(pcVar2 + 0xe8) = param_4[0];
+-      *(float *)(pcVar2 + 0xec) = param_4[1];
+-      *(float *)(pcVar2 + 0xf0) = param_4[2];
+-      return iVar1;
+-    }
+-  }
+-  return 0;  // pool full
+-}
 diff --git a/client/src/render/effects/Particle_Draw.cpp b/client/src/render/effects/Particle_Draw.cpp
 index b235d66941232e61bdefab4291514d5a3e4e60d3..6d3bec8caeaa4cc4309f88ae020aefb58bca3768 100644
 --- a/client/src/render/effects/Particle_Draw.cpp
@@ -4355,7 +4444,7 @@ index 37366a91d8c8f6d15e78b5ed76318004d33e6270..b6425f90aa38fe6db78bd0e283685c55
          return iVar6;
      case 0x598:
 diff --git a/client/src/render/entity/Entity_AnimationLegacy.cpp b/client/src/render/entity/Entity_AnimationLegacy.cpp
-index 960db83996a2e2a07d48b33779e9199446cbe5c5..c27dedaab29787a8879329661c80b8d407eb9407 100644
+index 960db83996a2e2a07d48b33779e9199446cbe5c5..b849b5d81f2aeaa74d8085bd91a1cdf69955e8f0 100644
 --- a/client/src/render/entity/Entity_AnimationLegacy.cpp
 +++ b/client/src/render/entity/Entity_AnimationLegacy.cpp
 @@ -10,7 +10,7 @@
@@ -4436,7 +4525,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..c27dedaab29787a8879329661c80b8d4
 -// Particle_Spawn — implemented in src/render/Particle_Spawn.cpp (Particle_Spawn)
 -// CreateSprite — implemented in src/render/Particle.cpp (Effect_Spawn, returns int)
 +// Particle_Spawn — implemented in src/render/effects/Particle_Spawn.cpp (Particle_Spawn)
-+// CreateSprite — implemented in src/render/effects/Particle.cpp (Effect_Spawn, returns int)
++// CreateSprite — implemented in src/render/world/WorldSprites.cpp
  // PressKey — implemented in src/platform/input/Input.cpp
  // UIChatLogWindow_AddText — UIChatLogWindow_AddText — implemented above as UIChatLogWindow_AddText
  // TestFrustrum2D — implemented in src/game/terrain/Terrain_Utils.cpp
@@ -7471,33 +7560,74 @@ index 57bd2061071ab3f1e4071e64c09406418ceabd45..24f9ae6d4c9c00db797a129e7684b4eb
  namespace BMDDevice {
  enum class Pass { Color, ColorAnimated, Surface, Chrome, Blend, Metal, Glow, Exit, ShadowBlend, Shadow, ShadowExit };
 diff --git a/client/src/render/model/BMD_Collision.cpp b/client/src/render/model/BMD_Collision.cpp
-index 0331e99c38cdf5022fe43d80dc8b69416407752d..c0485f49589670eda06e5469db31a22844c67880 100644
+index 0331e99c38cdf5022fe43d80dc8b69416407752d..3b3f705632b152cb75e8c33bcaa8bb017d9f36e8 100644
 --- a/client/src/render/model/BMD_Collision.cpp
 +++ b/client/src/render/model/BMD_Collision.cpp
-@@ -26,7 +26,7 @@ bool __cdecl BMD__CollisionDetectLineToMesh(BMD* pThis, float Position[3], float
-     //   +0x06: short vertIndex2
-     //   +0x08: short vertIndex3
+@@ -21,12 +21,9 @@ bool __cdecl BMD__CollisionDetectLineToMesh(BMD* pThis, float Position[3], float
+     //   +0x1C: int*  TriangleArray (pointer to triangle data)
+     // Each triangle (stride 0x24 = 36 bytes):
+     //   +0x00: char  Polygon (cantidad de vértices)
+-    //   +0x02: short vertIndex0
+-    //   +0x04: short vertIndex1
+-    //   +0x06: short vertIndex2
+-    //   +0x08: short vertIndex3
++    // Each face stores three position, normal and UV indices.
      // Vertex buffer: DAT_0584621c (float[3] per entry, stride 12 bytes)
 -    // Each mesh adds 15000 to the vertex base index offset.
 +    // Each mesh adds MeshBudget::Elements to the vertex base index offset.
  
  
      auto* meshes = reinterpret_cast<const ClothModelMesh*>(pThis->Meshs);
-@@ -40,7 +40,7 @@ bool __cdecl BMD__CollisionDetectLineToMesh(BMD* pThis, float Position[3], float
+@@ -35,18 +32,15 @@ bool __cdecl BMD__CollisionDetectLineToMesh(BMD* pThis, float Position[3], float
+         for (int triangle = 0; triangle < entry.TriangleCount; ++triangle) {
+             // IDA: omitir sólo la pareja completa, no una malla o cara por separado.
+             if (mesh == Mesh && triangle == Triangle) continue;
+-            const auto* indices = reinterpret_cast<const short*>(entry.Triangles +
+-                triangle * sizeof(ModelRuntimeTriangle) + 2);
++            const auto* indices = reinterpret_cast<const ModelRuntimeTriangle*>(entry.Triangles)[triangle].VertexIndex;
              auto* worldVertices = reinterpret_cast<float*>(&DAT_0584621c);
-             float* corners[4];
-             for (int corner = 0; corner < 4; ++corner)
+-            float* corners[4];
+-            for (int corner = 0; corner < 4; ++corner)
 -                corners[corner] = worldVertices + (mesh * 15000 + indices[corner]) * 3;
++            float* corners[3];
++            for (int corner = 0; corner < 3; ++corner)
 +                corners[corner] = worldVertices + (mesh * MeshBudget::Elements + indices[corner]) * 3;
              float normal[3];
              FaceNormalize(corners[0], corners[1], corners[2], normal);
-             const char polygon = *reinterpret_cast<const char*>(entry.Triangles +
+-            const char polygon = *reinterpret_cast<const char*>(entry.Triangles +
+-                triangle * sizeof(ModelRuntimeTriangle));
+-            if (CollisionDetectLineToFace(Position, Target, polygon,
+-                    corners[0], corners[1], corners[2], corners[3], normal, (char)Collision))
++            if (CollisionDetectLineToFace(Position, Target, 3,
++                    corners[0], corners[1], corners[2], corners[2], normal, (char)Collision))
+                 return true;
+         }
+     }
 diff --git a/client/src/render/model/BMD_DrawMesh.cpp b/client/src/render/model/BMD_DrawMesh.cpp
-index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..97aa914ca8ce3450fc01e4571d1c0a86b8151684 100644
+index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..330588d7767b9a1d8fe5918a3675707adc32bd5d 100644
 --- a/client/src/render/model/BMD_DrawMesh.cpp
 +++ b/client/src/render/model/BMD_DrawMesh.cpp
-@@ -42,7 +42,7 @@
- //       vertex[i][4]  = texcoord index
+@@ -25,24 +25,11 @@
+ //   +0x98 = Skin index (char)
+ //   +0x99 = HideSkin flag (char)
+ //
+-// Mesh_t offsets (stride 0x28):
+-//   +0x00 = flags/active (char)
+-//   +0x02 = Texture index (short) → IndexTexture lookup
+-//   +0x06 = NumNormals (short)
+-//   +0x0a = NumTriangles (short)
+-//   +0x18 = TexCoords ptr  (UV array, float[2] per entry)
+-//   +0x1c = Triangles ptr  (Triangle_t array, stride 0x24)
+-//   +0x24 = SubMesh ptr (optional, checked for NULL)
+-//
+-// Triangle_t offsets (stride 0x24):
+-//   +0x00 = vertex count (char)
+-//   +0x0a = first vertex record (shorts)
+-//       vertex[i][-4] = bone/vertex position index (sVar3)
+-//       vertex[i][0]  = light vertex index
+-//       vertex[i][4]  = texcoord index
++// ClothModelMesh owns three position, normal and UV indices per face.
++// The additive material flag is stored directly on the mesh.
  //
  // Global buffers:
 -//   DAT_077e298c = IntensityTransform[meshIdx * 15000] (float per normal)
@@ -7505,7 +7635,7 @@ index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..97aa914ca8ce3450fc01e4571d1c0a86
  //   DAT_060db65c = LightTransform RGB [vertex * 12 bytes = float R,G,B]
  //   DAT_0584621c = BoneVertex world positions [vertex * 3 floats]
  //   DAT_05828d5c = Chrome UV array [packed: U0,V0,U1,V1,...] (floats)
-@@ -73,14 +73,14 @@
+@@ -73,14 +60,14 @@
  
  #include "stdafx.h"
  #include "render/BufferedDraw.h"
@@ -7525,7 +7655,32 @@ index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..97aa914ca8ce3450fc01e4571d1c0a86
  
  // Additional globals used by this function
  // DAT_060db65c defined via macro in globals.h (backed by g_BoneLightBuf).
-@@ -233,9 +233,9 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+@@ -130,8 +117,6 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+     float *pfVar10;
+     float fVar11;
+     int iVar12;
+-    char *pcVar13;
+-    short *psVar14;
+     unsigned int local_10;
+     int meshIndex = DecodeMeshIndex(meshIdx);
+     // IDA sub_440D50: a5 (BlendMesh) es un ENTERO -- indice de malla o -1.
+@@ -208,14 +193,8 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+     bVar5 = false;
+     // StreamMesh index
+     int streamMeshIndex = (int)bmd->StreamMesh;  // StreamMesh
+-    int waveMeshIndex = streamMeshIndex;
+-
+-    // Check blend sub-mesh activation
+-    if ((mesh->TextureFlags != 0) && (static_cast<const char*>(mesh->TextureFlags)[2] != '\0'))
+-        waveMeshIndex = meshIndex;
+-
+     // Enable blend wave if both conditions
+-    if (((meshIndex == blendMeshIndex) || (meshIndex == waveMeshIndex)) &&
++    if (((meshIndex == blendMeshIndex) || (meshIndex == streamMeshIndex)) &&
+         ((uvU != 0.0f || (uvV != 0.0f))))
+         bVar5 = true;
+ 
+@@ -233,9 +212,9 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
          BufferedDraw::Color3fv(bmd->BodyLight);
          param_2_b0 = '\0';
      } else if ((param_2_b0 != '\0') && (iVar12 = 0, 0 < mesh->NormalCount)) {
@@ -7538,7 +7693,28 @@ index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..97aa914ca8ce3450fc01e4571d1c0a86
          do {
              iVar12++;
              pfVar10[-1] = *pfVar8 * bmd->BodyLight[0];  // R
-@@ -311,11 +311,8 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+@@ -254,7 +233,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+     // usa; se aplica sólo a los modelos dinámicos para no tocar el vanilla.
+     const bool brightMesh =
+         ((int)(((uintptr_t)bmd_obj - (uintptr_t)Models) / sizeof(BMD)) >= MODEL_MAX_VANILLA) &&
+-        mesh->TextureFlags != 0 && static_cast<const char*>(mesh->TextureFlags)[0] != 0;
++        mesh->Additive;
+ 
+     if ((bVar4 & 1) == 1) {
+         // RENDER_COLOR: flat color, disable texture
+@@ -272,10 +251,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+         uVar7 = uVar6 & 4;
+         if (((uVar7 == 4) || ((bVar4 & 8) == 8)) || ((uVar6 & 0x200) == 0x200)) {
+             // RENDER_CHROME / OIL / OBJ: compute wavy texcoords
+-            if ((mesh->TextureFlags != 0) && (static_cast<const char*>(mesh->TextureFlags)[3] != '\0')) {
+-                return;
+-            }
+-            if (static_cast<char>(mesh->Unknown0[0]) != '\0') {
++            if (mesh->SkipChrome) {
+                 return;
+             }
+ 
+@@ -311,11 +287,8 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
                  // Con la base en d58, pfVar10[-1] escribiría en DAT_05828d54 y *pfVar10 en
                  // DAT_05828d58, que es el puntero base a la tabla de modelos (g_Models).
                  pfVar10 = ((float *)&DAT_05828d5c) + 1;   // = &DAT_05828d60 (V0 slot)
@@ -7552,7 +7728,7 @@ index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..97aa914ca8ce3450fc01e4571d1c0a86
                  do {
                      if ((uVar6 & 0x200) == 0x200) {
                          // OIL mode
-@@ -439,8 +436,8 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+@@ -439,8 +412,8 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
      const MeshDraw::Input meshInput{
          mesh,reinterpret_cast<const unsigned char*>(mesh->Triangles),
          mesh->TriangleCount,mesh->VertexCount,mesh->NormalCount,mesh->TexCoordCount,
@@ -7563,7 +7739,7 @@ index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..97aa914ca8ce3450fc01e4571d1c0a86
          reinterpret_cast<const float*>(mesh->TexCoords),&DAT_05828d5c,
          renderMode,param_2_b0!='\0',bVar5!=0,alpha,uvU,uvV,
          bmd->BodyLight,bmd_obj,&attributes,
-@@ -448,37 +445,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+@@ -448,37 +421,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
          hasChromeMap?chromeMap:nullptr
      };
      // DESVIACION: el destello del trueno de Icarus (efecto 182 = modelo 182,
@@ -7602,19 +7778,87 @@ index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..97aa914ca8ce3450fc01e4571d1c0a86
          BMDDevice::Select({BMDDevice::Pass::Exit});
          return;
      }
-@@ -508,7 +475,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
-                             BufferedDraw::TexCoord2f(*pfVar8, pfVar8[1]);
-                         }
-                         if (param_2_b0 != '\0') {
+@@ -486,79 +429,59 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
+     // Enviarlo al primer vértice conserva también el estado si no hay caras.
+     bool chromeColorSent = false;
+     BufferedDraw::Begin(BufferedDraw::Primitive::Triangles);
+-    texOverride = 0;
+-
+-    if (0 < mesh->TriangleCount) {
+-        std::size_t faceOffset = 0;  // Avance por registros de ejecución.
+-        do {
+-            pcVar13 = reinterpret_cast<char*>(mesh->Triangles + faceOffset);
+-            iVar12 = 0;
+-            if ('\0' < *pcVar13) {
+-                psVar14 = (short *)(pcVar13 + 10);
+-                do {
+-                    sVar3 = psVar14[-4];  // bone/position index
+-
+-                    if (renderMode == MODE_TEXTURE) {
+-                        // Standard UV from texcoord table
+-                        pfVar8 = static_cast<float*>(mesh->TexCoords) + psVar14[4] * 2;
+-                        if (bVar5) {
+-                            // Blend wave offset
+-                            BufferedDraw::TexCoord2f(*pfVar8 + uvU, pfVar8[1] + uvV);
+-                        } else {
+-                            BufferedDraw::TexCoord2f(*pfVar8, pfVar8[1]);
+-                        }
+-                        if (param_2_b0 != '\0') {
 -                            iVar2 = meshIndex * 15000 + (int)*psVar14;
-+                            iVar2 = meshIndex * MeshBudget::Elements + (int)*psVar14;
-                             if (alpha < 0.99f) {
-                                 BufferedDraw::Color4f(*(float *)(&DAT_060db65c + iVar2 * 12),
-                                           *(float *)(&DAT_060db65c + iVar2 * 12 + 4),
-@@ -541,14 +508,7 @@ void __cdecl BMD__RenderMesh(void *bmd_obj, float meshIdx, int flags,
- 
-                     // Emit vertex from BoneVertex buffer
-                     {
+-                            if (alpha < 0.99f) {
+-                                BufferedDraw::Color4f(*(float *)(&DAT_060db65c + iVar2 * 12),
+-                                          *(float *)(&DAT_060db65c + iVar2 * 12 + 4),
+-                                          *(float *)(&DAT_060db65c + iVar2 * 12 + 8), alpha);
+-                            } else {
+-                                BufferedDraw::Color3fv((const float *)(&DAT_060db65c + iVar2 * 12));
+-                            }
+-                        }
+-                    } else if (renderMode == MODE_CHROME) {
+-                        // Chrome UV from precomputed chrome table
+-                        if (!chromeColorSent) {
+-                            if (alpha < 0.99f) {
+-                                BufferedDraw::Color4f(bmd->BodyLight[0],
+-                                          bmd->BodyLight[1],
+-                                          bmd->BodyLight[2], alpha);
+-                            } else {
+-                                BufferedDraw::Color3fv(bmd->BodyLight);
+-                            }
+-                            chromeColorSent = true;
+-                        }
+-                        // Ghidra emitió `(&DAT_05828d5c + 4)[idx*2]`, que es aritmética float*
+-                        // (+4 = +16 bytes) y leería V de d6c+idx*8 en vez de d60+idx*8.
+-                        // Disasm @ 0x004413bd-c4:
+-                        //   MOV ECX,[EAX*0x8 + 0x5828d60]   ; V
+-                        //   MOV EDX,[EAX*0x8 + 0x5828d5c]   ; U
+-                        // El array es {U,V,U,V,...} contiguo desde d5c → V está en idx*2+1.
+-                        BufferedDraw::TexCoord2f((&DAT_05828d5c)[*psVar14 * 2 + 0],
+-                                     (&DAT_05828d5c)[*psVar14 * 2 + 1]);
++    const auto* faces = reinterpret_cast<const ModelRuntimeTriangle*>(mesh->Triangles);
++    for (int face = 0; face < mesh->TriangleCount; ++face) {
++        for (int corner = 0; corner < 3; ++corner) {
++            sVar3 = faces[face].VertexIndex[corner];
++            const int normal = faces[face].NormalIndex[corner];
++            if (renderMode == MODE_TEXTURE) {
++                // Standard UV from texcoord table
++                pfVar8 = static_cast<float*>(mesh->TexCoords) + faces[face].TexCoordIndex[corner] * 2;
++                if (bVar5) {
++                    // Blend wave offset
++                    BufferedDraw::TexCoord2f(*pfVar8 + uvU, pfVar8[1] + uvV);
++                } else {
++                    BufferedDraw::TexCoord2f(*pfVar8, pfVar8[1]);
++                }
++                if (param_2_b0 != '\0') {
++                    iVar2 = meshIndex * MeshBudget::Elements + (int)normal;
++                    if (alpha < 0.99f) {
++                        BufferedDraw::Color4f(*(float *)(&DAT_060db65c + iVar2 * 12),
++                                  *(float *)(&DAT_060db65c + iVar2 * 12 + 4),
++                                  *(float *)(&DAT_060db65c + iVar2 * 12 + 8), alpha);
++                    } else {
++                        BufferedDraw::Color3fv((const float *)(&DAT_060db65c + iVar2 * 12));
+                     }
+-
+-                    // Emit vertex from BoneVertex buffer
+-                    {
 -                        const float *_v = (const float*)(&DAT_0584621c + ((int)sVar3 + meshIndex * 15000) * 3);
 -                        if (thunderFlash) {
 -                            float d2 = 0.0f;
@@ -7623,12 +7867,48 @@ index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..97aa914ca8ce3450fc01e4571d1c0a86
 -                            if (f < 0.0f) f = 0.0f;
 -                            BufferedDraw::Color3f(flashColor[0] * f, flashColor[1] * f, flashColor[2] * f);
 -                        }
-+                        const float *_v = (const float*)(&DAT_0584621c + ((int)sVar3 + meshIndex * MeshBudget::Elements) * 3);
-                         BufferedDraw::Vertex3fv((const float *)_v);
+-                        BufferedDraw::Vertex3fv((const float *)_v);
++                }
++            } else if (renderMode == MODE_CHROME) {
++                // Chrome UV from precomputed chrome table
++                if (!chromeColorSent) {
++                    if (alpha < 0.99f) {
++                        BufferedDraw::Color4f(bmd->BodyLight[0],
++                                  bmd->BodyLight[1],
++                                  bmd->BodyLight[2], alpha);
++                    } else {
++                        BufferedDraw::Color3fv(bmd->BodyLight);
                      }
++                    chromeColorSent = true;
++                }
++                // Ghidra emitió `(&DAT_05828d5c + 4)[idx*2]`, que es aritmética float*
++                // (+4 = +16 bytes) y leería V de d6c+idx*8 en vez de d60+idx*8.
++                // Disasm @ 0x004413bd-c4:
++                //   MOV ECX,[EAX*0x8 + 0x5828d60]   ; V
++                //   MOV EDX,[EAX*0x8 + 0x5828d5c]   ; U
++                // El array es {U,V,U,V,...} contiguo desde d5c → V está en idx*2+1.
++                BufferedDraw::TexCoord2f((&DAT_05828d5c)[normal * 2 + 0],
++                             (&DAT_05828d5c)[normal * 2 + 1]);
++            }
  
+-                    iVar12++;
+-                    psVar14++;
+-                } while (iVar12 < *pcVar13);
++            // Emit vertex from BoneVertex buffer
++            {
++                const float *_v = (const float*)(&DAT_0584621c + ((int)sVar3 + meshIndex * MeshBudget::Elements) * 3);
++                BufferedDraw::Vertex3fv((const float *)_v);
+             }
+-            texOverride++;
+-            faceOffset += sizeof(ModelRuntimeTriangle);
+-        } while ((int)texOverride < (int)mesh->TriangleCount);
++
++        }
+     }
+     BufferedDraw::End();
+     // Restaurar el depth-mask al salir: el path chrome (flag&0x40) llama
 diff --git a/client/src/render/model/BMD_LegacyDraw.cpp b/client/src/render/model/BMD_LegacyDraw.cpp
-index 027884cd5275e05190fffa7f4aabf2a9801dce5a..53b4a34eeda98d0e3d29922cb551ced00b641804 100644
+index 027884cd5275e05190fffa7f4aabf2a9801dce5a..1b96e12a5fbb55a55666a9036b4aeeb25aa5f8e6 100644
 --- a/client/src/render/model/BMD_LegacyDraw.cpp
 +++ b/client/src/render/model/BMD_LegacyDraw.cpp
 @@ -5,11 +5,11 @@
@@ -7648,7 +7928,25 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..53b4a34eeda98d0e3d29922cb551ced0
  #include "platform/ITimer.h"
  #include <array>
  #include "assets/data/ContentCatalog.h"
-@@ -67,8 +67,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -46,16 +46,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+     const int blendMesh = f4;
+     const float *bodyLight = bmd->BodyLight;
+ 
+-    // UV animadas (LOBYTE(a11) de IDA): la malla es la de BlendMesh o la de
+-    // StreamMesh (model+0x88, o la propia si el script de la malla lo pide),
+-    // y hay algun desplazamiento de UV.
+     const int streamMesh = static_cast<signed char>(bmd->StreamMesh);
+-    int waveMesh = streamMesh;
+-    {
+-        const auto* script = static_cast<const char*>(mesh->TextureFlags);
+-        if (script && script[2]) waveMesh = meshIdx;
+-    }
+-    const bool uvAnim = (meshIdx == blendMesh || meshIdx == waveMesh) &&
++    const bool uvAnim = (meshIdx == blendMesh || meshIdx == streamMesh) &&
+                         (f5 != 0.0f || f6 != 0.0f);
+ 
+     // v58: LightEnable del modelo.  Con StreamMesh el color es plano; si no,
+@@ -67,8 +59,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
          lightEnable = 0;
      } else if (lightEnable) {
          const int nNormals = mesh->NormalCount;
@@ -7659,12 +7957,26 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..53b4a34eeda98d0e3d29922cb551ced0
          for (int i = 0; i < nNormals; ++i) {
              dst[i * 3 + 0] = src[i] * bodyLight[0];
              dst[i * 3 + 1] = src[i] * bodyLight[1];
-@@ -120,20 +120,20 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -110,30 +102,28 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+     BufferedDraw::Begin(BufferedDraw::Primitive::Triangles);
+     const int polyCount = mesh->TriangleCount;
+     for (int poly = 0; poly < polyCount; ++poly) {
+-        const char *tri = reinterpret_cast<const char*>(mesh->Triangles + poly * sizeof(ModelRuntimeTriangle));
+-        const int nv = *tri;
+-        const short *idx = (const short *)(tri + 10);
+-        for (int vi = 0; vi < nv; ++vi, ++idx) {
+-            const int vtx = idx[-4];                          // indice de vertice
++        const auto& tri = reinterpret_cast<const ModelRuntimeTriangle*>(mesh->Triangles)[poly];
++        for (int vi = 0; vi < 3; ++vi) {
++            const int vtx = tri.VertexIndex[vi];
+             if (mode == 2) {
+-                const float *uv = static_cast<const float*>(mesh->TexCoords) + idx[4] * 2;
++                const float *uv = static_cast<const float*>(mesh->TexCoords) + tri.TexCoordIndex[vi] * 2;
                  if (uvAnim) BufferedDraw::TexCoord2f(f5 + uv[0], f6 + uv[1]);
                  else        BufferedDraw::TexCoord2f(uv[0], uv[1]);
                  if (lightEnable) {
 -                    const float *c = (const float *)(&DAT_060db65c + ((int)idx[0] + meshIdx * 15000) * 12);
-+                    const float *c = (const float *)(&DAT_060db65c + ((int)idx[0] + meshIdx * MeshBudget::Elements) * 12);
++                    const float *c = (const float *)(&DAT_060db65c + ((int)tri.NormalIndex[vi] + meshIdx * MeshBudget::Elements) * 12);
                      if (f3 < 0.99f) BufferedDraw::Color4f(c[0], c[1], c[2], f3);
                      else                    BufferedDraw::Color3fv(c);
                  }
@@ -7679,11 +7991,11 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..53b4a34eeda98d0e3d29922cb551ced0
                  const int phase = (int)(long long)WorldTime + 0x3a3 * vtx;
                  const float sn = (float)sin((double)phase * (double)0.007f);
 -                const float *nrm = (const float *)(&DAT_06f433bc + ((int)idx[0] + meshIdx * 15000) * 12);
-+                const float *nrm = (const float *)(&DAT_06f433bc + ((int)idx[0] + meshIdx * MeshBudget::Elements) * 12);
++                const float *nrm = (const float *)(&DAT_06f433bc + ((int)tri.NormalIndex[vi] + meshIdx * MeshBudget::Elements) * 12);
                  for (int k = 0; k < 3; ++k)
                      moved[k] = sn * nrm[k] * 28.0f + pos[k];
                  pos = moved;
-@@ -145,7 +145,6 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -145,7 +135,6 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
  }
  
  // IDA: RenderObjectScreen (0x004E13A0).
@@ -7692,7 +8004,7 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..53b4a34eeda98d0e3d29922cb551ced0
  // BMD_Animation + RenderPartObject.
  void __cdecl RenderObjectScreen(int Type, unsigned int ItemLevel, unsigned char Option1,
 diff --git a/client/src/render/model/BMD_LegacyEffects.cpp b/client/src/render/model/BMD_LegacyEffects.cpp
-index e055e266fb90553788ef33ec1d36e6f716a638d0..628fcb424cad6d51a6809d97facc6e64094a6da8 100644
+index e055e266fb90553788ef33ec1d36e6f716a638d0..52e06815f9d827359ed04d579e1df9955bfeac84 100644
 --- a/client/src/render/model/BMD_LegacyEffects.cpp
 +++ b/client/src/render/model/BMD_LegacyEffects.cpp
 @@ -1,13 +1,9 @@
@@ -7772,8 +8084,21 @@ index e055e266fb90553788ef33ec1d36e6f716a638d0..628fcb424cad6d51a6809d97facc6e64
          if (meshIdx == param_2) continue;              // v5 != a3
  
          const auto* mesh = reinterpret_cast<const ClothModelMesh*>(bmd->Meshs) + meshIdx;
+@@ -118,10 +71,8 @@ void __cdecl BMD__RenderBodyShadow(void *model, int param_1, int param_2)
+             continue;
+         BufferedDraw::Begin(BufferedDraw::Primitive::Triangles);
+         for (int polyIdx = 0; polyIdx < polyCount; polyIdx++) {
+-            const auto* poly = reinterpret_cast<const char*>(mesh->Triangles + polyIdx * sizeof(ModelRuntimeTriangle));
+-            const int numVerts = (int)*(signed char*)poly;   // char en +0
+-            const short *idx = (const short*)(poly + 2);     // indices en +2
+-            for (int k = 0; k < numVerts; k++) {
++            const auto* idx = reinterpret_cast<const ModelRuntimeTriangle*>(mesh->Triangles)[polyIdx].VertexIndex;
++            for (int k = 0; k < 3; k++) {
+                 const float *vp =
+                     (const float*)((char*)&DAT_0584621c + (vertBase + idx[k]) * 3 * 4);
+ 
 diff --git a/client/src/render/model/BMD_LegacyLoading.cpp b/client/src/render/model/BMD_LegacyLoading.cpp
-index 38ab4bd9af080da56ee447f9210542bf377e7ba1..6d53c2b6fb3705495c9ecfb9c787ed45d1bc959b 100644
+index 38ab4bd9af080da56ee447f9210542bf377e7ba1..286cf57f90774a6cc9492f4b3fb099df0b8ce7bf 100644
 --- a/client/src/render/model/BMD_LegacyLoading.cpp
 +++ b/client/src/render/model/BMD_LegacyLoading.cpp
 @@ -1,10 +1,5 @@
@@ -7787,17 +8112,22 @@ index 38ab4bd9af080da56ee447f9210542bf377e7ba1..6d53c2b6fb3705495c9ecfb9c787ed45
  #include "render/ResourceTables.h"
  #include "platform/Text.h"
  #include "platform/IWindow.h"
-@@ -14,146 +9,12 @@
+@@ -12,268 +7,35 @@
+ #include "functions.h"
+ #include "net/Net.h"
  
- extern void __cdecl operator_delete(void* ptr);
+-extern void __cdecl operator_delete(void* ptr);
++#include <cstdio>
  
 -// Monster_LoadScriptTable — implemented in src/assets/data/Monster_Data.cpp
 -// Monster_ParseSetBase2 — implemented in src/assets/data/Monster_Data.cpp
- // IDA: SetMaxTextures (0x00505BD0)
- // SetMaxTextures / Model_SetSlotIndex(index): sets active model slot index.
- void __cdecl SetMaxTextures(int param_1) {
+-// IDA: SetMaxTextures (0x00505BD0)
+-// SetMaxTextures / Model_SetSlotIndex(index): sets active model slot index.
+-void __cdecl SetMaxTextures(int param_1) {
++void __cdecl SetMaxTextures(int first) {
      TextureBegin = 0;
-     TextureCurrent = param_1;
+-    TextureCurrent = param_1;
++    TextureCurrent = first;
  }
 -// IDA: OpenModel (0x00505E90)
 -// OpenModel(Type, Dir, ModelFileName, ...).
@@ -7859,7 +8189,7 @@ index 38ab4bd9af080da56ee447f9210542bf377e7ba1..6d53c2b6fb3705495c9ecfb9c787ed45
 -
 -    cha = fgetc(fp);
 -    if ((char)cha == (char)0xFF || cha == EOF) return 2;
--
+ 
 -    // Skip comments (// … \n) and whitespace
 -    while (1) {
 -        if ((char)cha == '/') {
@@ -7929,15 +8259,154 @@ index 38ab4bd9af080da56ee447f9210542bf377e7ba1..6d53c2b6fb3705495c9ecfb9c787ed45
 -        }
 -    }
 -    return result;
++void __cdecl AccessModel(int id, const char* directory, const char* name, int index) {
++    if (id < 0) return;
++    ResourceTables::EnsureModels(std::size_t(id) + 1);
++    // Drain events and the socket without dispatching gameplay during loading.
++    static unsigned loads = 0;
++    if ((loads++ & 7) == 0) Platform::GetWindow().ServiceLoadingEvents(16);
++
++    char file[64];
++    const int n = index == -1 ? std::snprintf(file, sizeof(file), "%s.bmd", name)
++                              : std::snprintf(file, sizeof(file), "%s%02d.bmd", name, index);
++    if (n < 0 || std::size_t(n) >= sizeof(file)) return;
++    BMD__Open(AsModel(Models) + id, directory, file, 0);
+ }
+ 
+-// crt_fwrite @ 0x005430F0 — fwrite wrapper (with lock).
+-uint __cdecl crt_fwrite(char *buf, uint size, uint count, int *fp) {
+-    return (uint)fwrite(buf, size, count, (FILE *)fp);
 -}
+-// AccessModel @ 0x005060B0 — Model_LoadBMD_ByIdx(slot, dir, basename, idx): loads BMD file at slot.
+-// Construye leafname "basename.bmd" (idx==-1), "basename0N.bmd" (idx<10) o
+-// "basenameNN.bmd" (idx>=10), usando param_3 (BASENAME) — NO param_2 (directorio).
+-// param_2 (directorio "Data/Logo/") se pasa aparte al loader BMD.
+-// BUG PREVIO: el sprintf pasaba param_2 en vez de param_3 → el filename quedaba
+-// "Data/Logo/01.bmd" en vez de "Logo01.bmd", los modelos de login/select nunca
+-// cargaban y el fondo 3D del server select quedaba vacío.
+-void __cdecl AccessModel(int param_1, const char *param_2, const char *param_3, int param_4) {
+-    ResourceTables::EnsureModels(std::size_t(param_1)+1);
+-    // DESVIACION: se bombea la message queue cada N llamadas para que OpenWorld
+-    // (que llama esta función cientos de veces) no bloquee el message pump por
+-    // 2+ segundos: el server MuEmu kickea por backpressure si no se consumen los
+-    // packets que envía después del JoinMapServer.
+-    {
+-        static int s_pumpCounter = 0;
+-        if ((s_pumpCounter++ & 0x07) == 0) {  // cada 8 BMDs
+-            // ServiceEvents bombea SDL y drena el socket por poll; g_WorldLoading sigue
+-            // difiriendo el despacho de paquetes hasta crear al héroe.
+-            Platform::GetWindow().ServiceLoadingEvents(16);
+-        }
+-    }
 -
- // crt_fwrite @ 0x005430F0 — fwrite wrapper (with lock).
- uint __cdecl crt_fwrite(char *buf, uint size, uint count, int *fp) {
-     return (uint)fwrite(buf, size, count, (FILE *)fp);
-@@ -360,63 +221,7 @@ void __cdecl OpenTexture(int Model, const char* SubFolder, int Type, char Check)
+-    char local_40[64];
+-    if (param_4 == -1) {
+-        crt_sprintf(local_40, "%s.bmd", param_3);
+-    } else {
+-        const char *pcVar1 = (param_4 < 10) ? "%s0%d.bmd" : "%s%d.bmd";
+-        crt_sprintf(local_40, pcVar1, param_3, param_4);
+-    }
+-    BMD* model = AsModel(Models) + param_1;
+-    int numBonesInSlot = model->NumBones;
+-    if (DAT_0055a7c4 == '\0') {
+-        // HQ path original: si el SMD ya cargó bones, BMD__Save agrega la anim BMD.
+-        // DESVIACION: los .smd no existen en el cliente distribuido (ver OpenModel), así
+-        // que si el slot no tiene bones se cae al loader completo BMD__Open para traer
+-        // la geometría BMD.
+-        if (numBonesInSlot > 0)
+-            BMD__Save((intptr_t)model, (char*)param_2, local_40);
+-        else
+-            BMD__Open(model, param_2, local_40, 0);
+-    } else {
+-        BMD__Open(model, param_2, local_40, 0);
+-    }
+-
+-    // Post-load defensive init: ensure bodyLight is (1,1,1) even if the BMD
+-    // load path bypassed BMD::Open (e.g. SMD-first HQ path). Without this the
+-    // login-scene slots retain the 0xF5F5F5F5 pool-fill garbage pattern at
+-    // +0x50, which manifests as white/yellow/corrupt triangles on Ship/Logos.
+-    {
+-        model->BodyLight[0] = 1.0f;
+-        model->BodyLight[1] = 1.0f;
+-        model->BodyLight[2] = 1.0f;
+-    }
+-}
+-// Forward-declare FindTextureByName (implementada en src/app/core/Runtime_Medium.cpp).
+-int __cdecl FindTextureByName(char *Name, char **dwTexture);
++int __cdecl FindTextureByName(char* name, char** slot);
+ 
+-// IDA: OpenTexture (0x00505C80)
+-// ── OpenTexture (Model_LoadTextures) ────────────────────────────────────────
+-// Para cada mesh del modelo en slot [Model]:
+-//   1) Lee el nombre de textura (32 bytes) desde pBMD->Data[+0x34] + i*0x20.
+-//   2) FindTextureByName — si ya está cargada, reusa e incrementa ref-count.
+-//   3) Si no: construye "SubFolder + name", llama OpenTGA (.t*) u OpenJPG (.*),
+-//      copia el nombre al slot de Bitmaps, e incrementa TextureCurrent.
+-//   4) Guarda el slot resuelto en pBMD->Data[+0x38] + i*2 (IndexTexture[i]).
+-//   5) Overrides por prefijo de filename: "ski*"/"level*" → 0x12d (BITMAP_SKIN),
+-//      "hid*" → 300 (BITMAP_HIDE).
+-//
+-// Sin esta función, IndexTexture queda sin inicializar (0xCDCD en MSVC Debug)
+-// y BMD_DrawMesh hace BindTexture con un id basura → naves/logos aparecen
+-// blancos o con textura corrupta. Verificado via debug.log (tex=0xffffcdcd).
+-//
+-// Globals:
+-//   Models            = DAT_05828d58 (BMD table, stride 0xBC; Data ptr at +0x00)
+-//   TextureBegin      = TextureBegin (int, lower bound del scan)
+-//   TextureCurrent    = TextureCurrent (int, next-free slot)
+-//   Bitmaps[]         = g_BitmapsRaw (stride 0x38; filename en [+0x00..+0x1F])
+-//   DAT_0055a7a4      = base path "Data2\"   (Data2/pak mode)
+-//   DAT_0055a79c      = base path "Data\"    (Data mode)
+ void __cdecl OpenTexture(int Model, const char* SubFolder, int Type, char Check) {
+-    // El Model slot ES la estructura BMD completa (stride 0xBC), NO un puntero a
+-    // datos. Los primeros 32 bytes del slot son el Name (string), no un data ptr.
+-    // Los contadores y tablas están inline:
+-    //    slot +0x24 short  numMeshes
+-    //    slot +0x34 char*  texNameTable (char[n][0x20])
+-    //    slot +0x38 short* indexTexture (short[n])
+-    // Verificado en BMD__Open (BMD::Open): this[0x24]=numMeshes,
+-    // this[0x34]=texName[] y this[0x38]=indexTex[] se asignan directamente.
+-    char* slot = (char*)(Models + Model * BMD_STRIDE);
+-    short numMeshes = *(short*)(slot + 0x24);
+-    // DIAG-canary inconditional: confirmar que llegamos a la función para Ship/Logo
+-    {
+-        static int s_oc_any = 0;
+-        if (s_oc_any < 8) {
+-            s_oc_any++;
+-        }
+-    }
+-    // DIAG: log ENTRY for login-scene slots (Ship=0x3c, Logos=0xa0..0xa3).
+-    {
+-        static int s_oc = 0;
+-        bool isLoginSlot = (Model == 0x3c || (Model >= 0xa0 && Model <= 0xa3));
+-        if (isLoginSlot && s_oc < 20) {
+-            char* texNameTable0 = *(char**)&((BMD*)(uintptr_t)(slot))->Textures;
+-            short* indexTexture0 = *(short**)&((BMD*)(uintptr_t)(slot))->IndexTexture;
+-            char firstName[33] = {0};
+-            if (texNameTable0 && numMeshes > 0) {
+-                memcpy(firstName, texNameTable0, 32);
+-                firstName[32] = 0;
+-            }
+-            s_oc++;
+-        }
+-    }
+-    if (numMeshes <= 0) return;
+-
+-    char* texNameTable  = *(char**)&((BMD*)(uintptr_t)(slot))->Textures;
+-    short* indexTexture = *(short**)&((BMD*)(uintptr_t)(slot))->IndexTexture;
++    if (Model < 0 || std::size_t(Model) >= ResourceTables::ModelCount()) return;
++    const auto& model = AsModel(Models)[Model];
++    const int numMeshes = model.NumMeshs;
++    auto* texNameTable = reinterpret_cast<char*>(model.Textures);
++    auto* indexTexture = model.IndexTexture;
+     if (!texNameTable || !indexTexture) return;
+ 
+     for (int i = 0; i < numMeshes; i++) {
+@@ -359,64 +121,6 @@ void __cdecl OpenTexture(int Model, const char* SubFolder, int Type, char Check)
+         } else if (c0 == 'h' && c1 == 'i' && c2 == 'd') {
              indexTexture[i] = 300;     // BITMAP_HIDE
          }
- 
+-
 -        // DIAG: log Ship (0x3c) mesh→texture mapping so we can see
 -        // which mesh gets which texture slot and whether the BMD's texture
 -        // name matched an existing slot or triggered a disk load.
@@ -7951,16 +8420,16 @@ index 38ab4bd9af080da56ee447f9210542bf377e7ba1..6d53c2b6fb3705495c9ecfb9c787ed45
 -            }
 -            BITMAP_t* b = &Bitmaps[indexTexture[i]];
 -        }
--    }
--}
--
+     }
+ }
+ 
 -// Forward decls de la cadena de parseo SMD (definidas más abajo; los archivos
 -// no existen en el filesystem, retornan false; mantienen la estructura del binario).
 -extern "C" bool __cdecl OpenSMDFile(const char* FileName, int Type, char Flip);
 -extern "C" void __cdecl FixupSMD(void);
 -extern "C" void __cdecl SMD2BMDModel(int ID, int Actions);
 -extern "C" void __cdecl SMD2BMDAnimation(int ID, char LockPosition);
- 
+-
 -// OpenSMDModel @ 0x0040b280 — OpenSMDModel(ID, FileName, Actions, Flip)
 -// Port FIEL del IDA (raw 0x40B280):
 -//   if (Models[id].numMesh <= 0) {
@@ -7981,9 +8450,8 @@ index 38ab4bd9af080da56ee447f9210542bf377e7ba1..6d53c2b6fb3705495c9ecfb9c787ed45
 -    slot->Version = 10;
 -    FixupSMD();
 -    SMD2BMDModel(ID, Actions);
-+    }
- }
- 
+-}
+-
 -// OpenSMDAnimation @ 0x0040b310 — OpenSMDAnimation(ID, FileName, LockPosition)
 -// Port FIEL del IDA (raw 0x40B310):
 -//   if (Models[id].numAnims > 0) {
@@ -8000,49 +8468,304 @@ index 38ab4bd9af080da56ee447f9210542bf377e7ba1..6d53c2b6fb3705495c9ecfb9c787ed45
 -    SMD2BMDAnimation(ID, LockPosition);
 -}
 diff --git a/client/src/render/model/BMD_Load.cpp b/client/src/render/model/BMD_Load.cpp
-index fdadedd57780ace7104e13e4b25e16eed348274f..249af1b48c16318d015bc76f2c62d6094a21f3b2 100644
+index fdadedd57780ace7104e13e4b25e16eed348274f..7b08fa1a3a217deb2946261c72b52baea2850ee0 100644
 --- a/client/src/render/model/BMD_Load.cpp
 +++ b/client/src/render/model/BMD_Load.cpp
-@@ -13,7 +13,6 @@
+@@ -1,217 +1,176 @@
+-// BMD_Load.cpp
+-//
+-// BMD (Mu Online 3D model format) loaders:
+-//   BMD__Open (BMD::Open)              — load compressed BMD file into model slot
+-//   BMD__FindTriangleForEdge (BMD_BuildAdjacentFaceTable)
+-//   BMD__FindNearTriangle (BMD_InitAdjFaceTable)
+-//   BMD_CreateBoundingBox (BMD_ComputeBounds)
+-//   BMD__Init (BMD_ResetAnimState)
+-//   BMD__Save (BMD_SaveToFile)
+-
+ #include "stdafx.h"
+ #include "platform/Text.h"
  #include "globals.h"
  #include "functions.h"
- #include "assets/model/BMDFileTypes.h"
+-#include "assets/model/BMDFileTypes.h"
 -#include "render/Texture/Texture.h"
++#include "assets/model/CompactModel.h"
++#include "render/model/MeshTopology.h"
++#include <cstdio>
++#include <string>
++#include <string_view>
++#include <unordered_map>
++#include <vector>
  
  extern "C" void DbgLogPublic(const char* msg);
  
-@@ -39,17 +38,7 @@ void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, i
-     char local_4c[64];
-     crt_sprintf(local_4c, "%s%s", path, filename);
- 
+-// ── BMD loaders ──────────────────────────────────────────────────────────────
+-// BMD::Open @0x004423E0: archivo normalizado con mallas(+36), huesos(+38), acciones(+40).
+-// Cabeceras de disco sin punteros; tablas de ejecución con tipos nativos.
+-// Se conservan v10/v12 y las inicializaciones defensivas del port existente.
+-void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, int param_4)
++namespace {
++// Input has already passed the model stream checks. Deduplicate only complete,
++// byte-identical tracks within a model, retaining all action and frame indices.
++// No live data points to the temporary source file or another model.
++BYTE* BuildAnimationTracks(const BYTE* src, int count, int actionCount,
++                           const ModelAnimationAction* actions)
+ {
+-    (void)param_4;
+-    BMD* model = param_1;
+-    void* thisPtr = model;
+-    const char *path     = param_2;
+-    const char *filename = param_3;
+-
+-    // VERY-EARLY defensive BodyLight init: done BEFORE fopen so even if file
+-    // can't be opened the slot has sane (1,1,1) instead of the pre-existing
+-    // garbage pattern (0xF5F5F5F5 from the random model pool offset).
+-    model->BodyLight[0] = 1.0f;
+-    model->BodyLight[1] = 1.0f;
+-    model->BodyLight[2] = 1.0f;
+-
+-    char local_4c[64];
+-    crt_sprintf(local_4c, "%s%s", path, filename);
+-
 -    // Unconditional entry log for Logo/Ship so we can confirm we actually
 -    // reach this function for those slots and know what thisPtr they use.
 -    {
 -        if (strstr(local_4c, "Logo") || strstr(local_4c, "Ship")) {
--        }
--    }
--
++    if (!count) return nullptr;
++    struct Channel { std::size_t offset; std::uint16_t stride; };
++    struct Key { Channel position, rotation; };
++    std::vector<ModelAnimationBone> bones(count);
++    std::vector<Key> keys;
++    std::vector<float> samples;
++    // Separate dictionaries for XYZ positions, quaternions, and rotations
++    // that also need the original Euler components for aiming.
++    std::unordered_map<std::string_view, std::size_t> known[3];
++    auto channel = [&](int frames, int layout) -> Channel {
++        const auto* data = src;
++        const auto bytes = std::size_t(frames) * BmdFile::VectorBytes;
++        src += bytes;
++        const bool fixed = frames == 1 ||
++            std::memcmp(data, data + BmdFile::VectorBytes, bytes - BmdFile::VectorBytes) == 0;
++        const int n = fixed ? 1 : frames;
++        const int width = layout == 0 ? 3 : layout == 1 ? 4 : 7;
++        const std::string_view raw(reinterpret_cast<const char*>(data), n * BmdFile::VectorBytes);
++        const auto record = known[layout].emplace(raw, samples.size());
++        const auto offset = record.first->second;
++        if (record.second) {
++            samples.resize(offset + n * width);
++            float* dst = samples.data() + offset;
++            if (layout == 0) {
++                std::memcpy(dst, data, raw.size());
++            } else {
++                for (int i = 0; i < n; ++i) {
++                    float euler[3];
++                    std::memcpy(euler, data + i * sizeof(euler), sizeof(euler));
++                    EulerToQuat(euler, dst, 0, 0);
++                    if (layout == 2) std::memcpy(dst + 4, euler, sizeof(euler));
++                    dst += width;
++                }
++            }
++        }
++        return {offset, static_cast<std::uint16_t>(fixed ? 0 : width)};
++    };
++
++    for (int i = 0; i < count; ++i) {
++        auto& bone = bones[i];
++        bone.Dummy = *src++;
++        if (bone.Dummy) {
++            // Joint effects also read Parent for dummy bones without keyframes.
++            bone.Parent = -1;
++            continue;
++        }
++        BmdFile::BoneHeader header;
++        std::memcpy(&header, src, sizeof(header));
++        src += sizeof(header);
++        bone.Parent = header.Parent;
++        for (int a = 0; a < actionCount; ++a) {
++            const int frames = actions[a].FrameCount;
++            const int layout = i == ModelAnimationKeys::PlayerHead ? 2 : 1;
++            keys.push_back({channel(frames, 0), channel(frames, layout)});
+         }
+     }
+ 
 -    // DESVIACION: con la opción de alta definición, "modelo-hd.bmd" al lado
 -    // del original lo reemplaza. Ver Texture_HDAssetPath.
 -    char hdPath[300];
 -    FILE *fp = crt_fopen(Texture_HDAssetPath(local_4c, hdPath, sizeof(hdPath)), DAT_005580ac);
-+    FILE *fp = crt_fopen(local_4c, DAT_005580ac);
-     if (!fp) {
+-    if (!fp) {
+-        return;
+-    }
+-
+-    fseek(fp, 0, SEEK_END);
+-    int fileSize = (int)ftell(fp);
+-    fseek(fp, 0, SEEK_SET);
++    // Single lifetime for descriptors, key table and sample data. The two
++    // packed record sizes are multiples of four on both native and wasm.
++    const auto boneBytes = bones.size() * sizeof(ModelAnimationBone);
++    const auto keyBytes = keys.size() * sizeof(ModelAnimationKeys);
++    const auto dataBytes = samples.size() * sizeof(float);
++    auto* block = static_cast<BYTE*>(operator_new(boneBytes + keyBytes + dataBytes));
++    auto* table = reinterpret_cast<ModelAnimationKeys*>(block + boneBytes);
++    auto* values = reinterpret_cast<float*>(block + boneBytes + keyBytes);
++    if (dataBytes) std::memcpy(values, samples.data(), dataBytes);
++    for (std::size_t i = 0; i < keys.size(); ++i) {
++        const auto& k = keys[i];
++        table[i] = {values + k.position.offset, values + k.rotation.offset,
++                    k.position.stride, k.rotation.stride};
++    }
++    for (auto& bone : bones) {
++        if (bone.Dummy || actionCount == 0) continue;
++        bone.Keys = table;
++        table += actionCount;
++    }
++    std::memcpy(block, bones.data(), boneBytes);
++    return block;
++}
++} // namespace
+ 
+-    if (fileSize < 0x2a) {
+-        char diag[200];
+-        Platform::TextFormatTruncated(diag, sizeof(diag), Platform::TruncateText, "BMD::Open too-small: %s size=%d", local_4c, fileSize);
+-        DbgLogPublic(diag);
+-        fclose(fp);
+-        return;
+-    }
+-    unsigned char *Buffer = (unsigned char *)operator_new(fileSize);
+-    if (!Buffer) { fclose(fp); return; }
+-    if (fread(Buffer, 1, fileSize, fp) != (size_t)fileSize) {
+-        char diag[200];
+-        Platform::TextFormatTruncated(diag, sizeof(diag), Platform::TruncateText, "BMD::Open lectura incompleta: %s", local_4c);
+-        DbgLogPublic(diag);
+-        operator_delete(Buffer);
+-        fclose(fp);
++void __cdecl BMD__Open(BMD* model, const char* dir, const char* filename, int)
++{
++    model->BodyLight[0] = model->BodyLight[1] = model->BodyLight[2] = 1.f;
++    const std::string path = std::string(dir) + filename;
++    FILE* file = crt_fopen(path.c_str(), DAT_005580ac);
++    if (!file) return;
++    const long size = std::fseek(file, 0, SEEK_END) ? -1L : std::ftell(file);
++    if (size < 8 || size > static_cast<long>(BmdFile::MaxBytes) || std::fseek(file, 0, SEEK_SET)) {
++        std::fclose(file);
          return;
      }
-@@ -163,7 +152,7 @@ void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, i
-     const short numActions = fileHeader.ActionCount;
- 
-     // Sanity check: counts razonables
+-    fclose(fp);
+-
+-    // --- header ---
+-    // BMD v10: "BMD\x0A" + plain payload (97k original format)
+-    // BMD v12: "BMD\x0C" + [long encSize] + encrypted payload (XOR+sub).
+-    //   Clave XOR de 16 bytes + running byte sub; ver MapFileDecrypt abajo.
+-    //   Al descifrar, el payload queda idéntico a v10: name[32], counts,
+-    //   mesh/bone/action blobs. Por eso, tras descifrar, normalizamos el
+-    //   Buffer reconstruyendo el header "BMD\x0C" + payload descifrado,
+-    //   de modo que el resto del parser (name en Buffer+4, counts en
+-    //   Buffer+0x24..) funciona sin cambios.
+-    unsigned char verByte = Buffer[3];
+-    if (Buffer[0] != 'B' || Buffer[1] != 'M' || Buffer[2] != 'D' ||
+-        (verByte != 0x0A && verByte != 0x0C))
++    std::vector<unsigned char> data;
+     {
+-        char line[160];
+-        Platform::TextFormatTruncated(line, sizeof(line), Platform::TruncateText,
+-            "BMD skip (unsupported): %s ver=0x%02x size=%d",
+-            local_4c, verByte, fileSize);
+-        DbgLogPublic(line);
+-        operator_delete(Buffer);
+-        return;
+-    }
+-
+-    if (verByte == 0x0C) {
+-        if (fileSize < 0x2a + 4) {
+-            char line[160];
+-            Platform::TextFormatTruncated(line, sizeof(line), Platform::TruncateText,
+-                "BMD v12 too-small: %s size=%d", local_4c, fileSize);
+-            DbgLogPublic(line);
+-            operator_delete(Buffer);
+-            return;
+-        }
+-        std::int32_t encSize;
+-        memcpy(&encSize, Buffer + 4, sizeof(encSize));
+-        if (encSize <= 0 || encSize > fileSize - 8) {
+-            char line[160];
+-            Platform::TextFormatTruncated(line, sizeof(line), Platform::TruncateText,
+-                "BMD v12 bad encSize: %s encSize=%d file=%d",
+-                local_4c, encSize, fileSize);
+-            DbgLogPublic(line);
+-            operator_delete(Buffer);
++        std::vector<unsigned char> packed(size);
++        const bool ok = std::fread(packed.data(), 1, packed.size(), file) == packed.size();
++        std::fclose(file);
++        if (!ok || !BmdFile::Reader::Unpack(packed.data(), packed.size(), data)) {
++            DbgLogPublic(("Invalid MLB1 model: " + path).c_str());
+             return;
+         }
+-        unsigned char *decBuf = (unsigned char *)operator_new(encSize + 4);
+-        if (!decBuf) {
+-            operator_delete(Buffer);
+-            return;
+-        }
+-        // Reconstruir header para mantener layout v10 en el resto del parser.
+-        decBuf[0] = 'B'; decBuf[1] = 'M'; decBuf[2] = 'D'; decBuf[3] = 0x0C;
+-        // MapFileDecrypt: XOR rotativo + substracción con key derivada del
+-        // byte cifrado anterior. Inicial wMapKey = 0x5E.
+-        static const unsigned char bmdMapXorKey[16] = {
+-            0xD1, 0x73, 0x52, 0xF6, 0xD2, 0x9A, 0xCB, 0x27,
+-            0x3E, 0xAF, 0x59, 0x31, 0x37, 0xB3, 0xE7, 0xA2
+-        };
+-        unsigned char wMapKey = 0x5E;
+-        const unsigned char *enc = Buffer + 8;
+-        for (int i = 0; i < encSize; i++) {
+-            unsigned char src = enc[i];
+-            decBuf[4 + i] = (unsigned char)((src ^ bmdMapXorKey[i & 0xF]) - wMapKey);
+-            wMapKey = (unsigned char)(src + 0x3D);
+-        }
+-        operator_delete(Buffer);
+-        Buffer = decBuf;
+-        fileSize = encSize + 4;
+     }
+-
++    auto* Buffer = data.data();
+     BmdFile::Header fileHeader;
+-    memcpy(&fileHeader, Buffer, sizeof(fileHeader));
++    std::memcpy(&fileHeader, Buffer, sizeof(fileHeader));
+     model->Version = fileHeader.Version;
+-    // El nombre se lee de Buffer+4 (Ghidra: puVar7+1 antes del body).
+-    memcpy(model->Name, fileHeader.Name, sizeof(fileHeader.Name));
+-
+-    // EARLY defensive BodyLight init: write (1,1,1) BEFORE any parsing path that
+-    // could early-return. Any subsequent type-specific caller will overwrite as
+-    // needed (BMD_SetupRender, Entity_DrawByType), but the slot never holds the
+-    // uninitialized CD/FD pattern that manifested as -1.695e+37 garbage on Logo01.
+-    model->BodyLight[0] = 1.0f;
+-    model->BodyLight[1] = 1.0f;
+-    model->BodyLight[2] = 1.0f;
+-
+-    const short numMeshes = fileHeader.MeshCount;
+-    const short numBones = fileHeader.BoneCount;
+-    const short numActions = fileHeader.ActionCount;
+-
+-    // Sanity check: counts razonables
 -    if (numMeshes < 0 || numMeshes > 512 ||
-+    if (!MeshBudget::Fits(Buffer, fileSize, numMeshes) ||
-         numBones < 0 || numBones > 512 ||
-         numActions  < 0 || numActions  > 512) {
-         model->NumBones = 0;
-@@ -185,17 +174,6 @@ void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, i
-         return;
-     }
- 
+-        numBones < 0 || numBones > 512 ||
+-        numActions  < 0 || numActions  > 512) {
+-        model->NumBones = 0;
+-        model->NumMeshs = 0;
+-        model->NumActions = 0;
+-        model->Meshs = nullptr;
+-        model->Bones = nullptr;
+-        model->Actions = nullptr;
+-        model->Textures = nullptr;
+-        model->IndexTexture = nullptr;
+-        {
+-            char line[200];
+-            Platform::TextFormatTruncated(line, sizeof(line), Platform::TruncateText,
+-                "BMD_SanityFail: %s nMesh=%d nAction=%d nBone=%d  thisPtr=%p",
+-                local_4c, (int)numMeshes, (int)numBones, (int)numActions, thisPtr);
+-            DbgLogPublic(line);
+-        }
+-        operator_delete(Buffer);
+-        return;
+-    }
+-
 -    {
 -        // Filter: log only non-Player models (skip the noisy ArmorClass/BootClass
 -        // spam to reserve counter slots for login-scene models like Logos/Ship).
@@ -8054,9 +8777,438 @@ index fdadedd57780ace7104e13e4b25e16eed348274f..249af1b48c16318d015bc76f2c62d609
 -        }
 -    }
 -
++    std::memcpy(model->Name, fileHeader.Name, sizeof(fileHeader.Name));
++    model->Name[31] = 0;
++    const int numMeshes = fileHeader.MeshCount;
++    const int numBones = fileHeader.BoneCount;
++    const int numActions = fileHeader.ActionCount;
      model->NumMeshs = numMeshes;
      model->NumBones = numBones;
      model->NumActions = numActions;
+ 
+-    // Reservas de ejecución, separadas de las cabeceras de archivo.
+-    const int nM = numMeshes > 0 ? numMeshes : 1;
+-    const int nB = numBones > 0 ? numBones : 1;
+-    const int nA = numActions > 0 ? numActions : 1;
+-    model->Meshs = static_cast<BYTE*>(operator_new(nM * sizeof(ClothModelMesh)));
+-    model->Bones = static_cast<BYTE*>(operator_new(nB * sizeof(ModelAnimationBone)));
+-    model->Actions = static_cast<BYTE*>(operator_new(nA * sizeof(ModelAnimationAction)));
+-    model->Textures = static_cast<BYTE*>(operator_new(nM * 32));
+-    model->IndexTexture = static_cast<short*>(operator_new(nM * sizeof(std::int16_t)));
++    // Size the persistent tables from the already validated stream. Mesh
++    // geometry and locked motion start at a four-byte boundary even after
++    // an odd number of 18-byte triangles. IndexTexture occupies the tail.
++    constexpr auto aligned = [](std::size_t n) { return (n + 3) & ~std::size_t(3); };
++    const auto meshBytes = numMeshes * sizeof(ClothModelMesh);
++    const auto actionBytes = numActions * sizeof(ModelAnimationAction);
++    const auto tableBytes = meshBytes + actionBytes + numMeshes * 32;
++    std::size_t bytes = tableBytes;
++    const auto* scan = Buffer + sizeof(fileHeader);
++    for (int m = 0; m < numMeshes; ++m) {
++        BmdFile::MeshHeader h;
++        std::memcpy(&h, scan, sizeof(h));
++        const auto geometry = h.VertexCount * BmdFile::VertexBytes +
++            h.NormalCount * BmdFile::NormalBytes + h.TexCoordCount * BmdFile::TexCoordBytes +
++            h.TriangleCount * BmdFile::TriangleBytes;
++        bytes += aligned(geometry);
++        scan += sizeof(h) + geometry + 32;
++    }
++    for (int a = 0; a < numActions; ++a) {
++        BmdFile::ActionHeader h;
++        std::memcpy(&h, scan, sizeof(h));
++        const auto motion = h.LockPositions ? h.FrameCount * BmdFile::VectorBytes : 0;
++        bytes += motion;
++        scan += sizeof(h) + motion;
++    }
++    const auto sizeBytes = bytes + numMeshes * sizeof(short);
++    auto* arena = static_cast<BYTE*>(operator_new(sizeBytes));
++    model->Meshs = arena;
++    model->Actions = arena + meshBytes;
++    model->Textures = model->Actions + actionBytes;
++    model->IndexTexture = reinterpret_cast<short*>(arena + bytes);
++    std::memset(arena, 0, tableBytes);
++    std::memset(arena + bytes, 0xff, numMeshes * sizeof(short));
++    auto* next = arena + tableBytes;
+     int cursor = sizeof(BmdFile::Header);
+ 
+-    // Caras de archivo: 64 bytes; vista de ejecución: 36 bytes.
++    static_assert(sizeof(ModelRuntimeTriangle) == BmdFile::TriangleBytes);
+     for (int m = 0; m < numMeshes; ++m) {
+         auto* mesh = reinterpret_cast<ClothModelMesh*>(model->Meshs) + m;
+         BmdFile::MeshHeader header;
+@@ -221,62 +180,26 @@ void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, i
+         mesh->TexCoordCount = header.TexCoordCount;
+         mesh->TriangleCount = header.TriangleCount;
+         mesh->TextureIndex = header.TextureIndex;
+-        mesh->Unknown0[0] = 0;
+-        const int vertexBytes = header.VertexCount * BmdFile::VertexBytes;
+-        const int normalBytes = header.NormalCount * BmdFile::NormalBytes;
+-        const int texCoordBytes = header.TexCoordCount * BmdFile::TexCoordBytes;
+-        mesh->Vertices = static_cast<BYTE*>(operator_new(vertexBytes));
+-        mesh->Normals = operator_new(normalBytes);
+-        mesh->TexCoords = operator_new(texCoordBytes);
+-        mesh->Triangles = static_cast<BYTE*>(operator_new(header.TriangleCount * sizeof(ModelRuntimeTriangle)));
+-        memcpy(mesh->Vertices, Buffer + cursor, vertexBytes); cursor += vertexBytes;
+-        memcpy(mesh->Normals, Buffer + cursor, normalBytes); cursor += normalBytes;
+-        memcpy(mesh->TexCoords, Buffer + cursor, texCoordBytes); cursor += texCoordBytes;
+-        for (int f = 0; f < header.TriangleCount; ++f) {
+-            memcpy(mesh->Triangles + f * sizeof(ModelRuntimeTriangle), Buffer + cursor, sizeof(ModelRuntimeTriangle));
+-            cursor += BmdFile::TriangleBytes;
+-        }
++        const auto vertexBytes = header.VertexCount * BmdFile::VertexBytes;
++        const auto normalBytes = header.NormalCount * BmdFile::NormalBytes;
++        const auto texCoordBytes = header.TexCoordCount * BmdFile::TexCoordBytes;
++        const auto triangleBytes = header.TriangleCount * BmdFile::TriangleBytes;
++        const auto geometry = vertexBytes + normalBytes + texCoordBytes + triangleBytes;
++        mesh->Vertices = next;
++        mesh->Normals = next + vertexBytes;
++        mesh->TexCoords = next + vertexBytes + normalBytes;
++        mesh->Triangles = next + vertexBytes + normalBytes + texCoordBytes;
++        std::memcpy(next, Buffer + cursor, geometry);
++        cursor += geometry;
++        next += aligned(geometry);
+         char* texSlot = reinterpret_cast<char*>(model->Textures) + m * 32;
+         memcpy(texSlot, Buffer + cursor, 32); cursor += 32;
+-        // TextureScript parse (BMD::Open + parsingTScript @ 0x40C190, fiel a IDA).
+-        // El nombre de textura puede llevar un marcador `_XYZ` (tras '_') con chars
+-        // R/H/S/N que activan flags de render por-mesh:
+-        //   R→script[0] (blend aditivo/glow)   H→script[1] (hidden)
+-        //   S→script[2] (wave/scroll)          N→script[3] (no-depth)
+-        // parsingTScript aborta (sin script) si tras '_' hay algún char no R/H/S/N.
+-        {
+-            unsigned char ts0 = 0, ts1 = 0, ts2 = 0, ts3 = 0, ts4 = 0;
+-            char nameCopy[33];
+-            memcpy(nameCopy, texSlot, 32);
+-            nameCopy[32] = '\0';
+-            char *us = strchr(nameCopy, '_');
+-            if (us) {
+-                bool valid = true;
+-                int count = 0;
+-                for (int k = 1; k <= 4; k++) {
+-                    char c = us[k];
+-                    if (c == '.' || c == '\0') break;
+-                    if      (c == 'R') ts0 = 1;
+-                    else if (c == 'H') ts1 = 1;
+-                    else if (c == 'S') ts2 = 1;
+-                    else if (c == 'N') ts3 = 1;
+-                    else { valid = false; break; }   // char inválido → aborta (IDA: return 0)
+-                    count++;
+-                }
+-                if (valid && count > 0) ts4 = 1;
+-            }
+-            if (ts4) {
+-                char *strObj = (char *)operator_new(4);
+-                if (strObj) { strObj[0] = ts0; strObj[1] = ts1; strObj[2] = ts2; strObj[3] = ts3; }
+-                mesh->TextureFlags = strObj;
+-            } else {
+-                mesh->TextureFlags = nullptr;
+-            }
+-        }
++        // The shipping catalog uses only the additive _R material flag.
++        texSlot[31] = 0;
++        const auto* suffix = std::strchr(texSlot, '_');
++        mesh->Additive = suffix && suffix[1] == 'R' && (!suffix[2] || suffix[2] == '.');
+     }
+ 
+-    BMD__FindNearTriangle(thisPtr);
+-
+     // Acciones: cabeceras de archivo de tres bytes, sin punteros.
+     auto* actions = reinterpret_cast<ModelAnimationAction*>(model->Actions);
+     for (int action = 0; action < numActions; ++action) {
+@@ -287,268 +210,43 @@ void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, i
+         actions[action].LockPositions = header.LockPositions;
+         if (header.LockPositions != 0) {
+             const int bytes = header.FrameCount * BmdFile::VectorBytes;
+-            actions[action].Positions = static_cast<float*>(operator_new(bytes));
++            actions[action].Positions = reinterpret_cast<float*>(next);
++            next += bytes;
+             memcpy(actions[action].Positions, Buffer + cursor, bytes); cursor += bytes;
+         }
+     }
+-    // Huesos y claves: mismo orden de lectura y de reservas que en x86.
+-    auto* bones = reinterpret_cast<ModelAnimationBone*>(model->Bones);
+-    for (int bone = 0; bone < numBones; ++bone) {
+-        bones[bone].Dummy = Buffer[cursor++];
+-        if (bones[bone].Dummy == 0) {
+-            BmdFile::BoneHeader header;
+-            memcpy(&header, Buffer + cursor, sizeof(header)); cursor += sizeof(header);
+-            memcpy(bones[bone].Name, header.Name, sizeof(header.Name));
+-            bones[bone].Parent = header.Parent;
+-            bones[bone].Keys = static_cast<ModelAnimationKeys*>(operator_new(numActions * sizeof(ModelAnimationKeys)));
+-            for (int action = 0; action < numActions; ++action) {
+-                auto& entry = bones[bone].Keys[action];
+-                const int frames = actions[action].FrameCount;
+-                const int bytes = frames * BmdFile::VectorBytes;
+-                entry.Positions = static_cast<float*>(operator_new(bytes));
+-                entry.EulerAngles = static_cast<float*>(operator_new(bytes));
+-                entry.Quaternions = static_cast<float*>(operator_new(frames * 4 * sizeof(float)));
+-                memcpy(entry.Positions, Buffer + cursor, bytes); cursor += bytes;
+-                memcpy(entry.EulerAngles, Buffer + cursor, bytes); cursor += bytes;
+-                for (int frame = 0; frame < frames; ++frame)
+-                    EulerToQuat(entry.EulerAngles + frame * 3, entry.Quaternions + frame * 4, 0, 0);
+-            }
+-        }
+-    }
+-
+-    // Defensive BodyLight init: BMD_SetupRenderByType's default path calls
+-    // BMD__RenderBody without writing +0x48..+0x50, so they'd read whatever was
+-    // left in memory (observed: R=1.0, G/B=-1.69e37 garbage → negative alpha
+-    // triangles). Default to white (1,1,1) so BMD_DrawMesh reads sane color
+-    // for models that never go through a type-specific colorization branch
+-    // (ships, logos, UI items, etc.). Callers that need colored models will
+-    // overwrite these fields before BMD__RenderBody as in BMD_SetupRender.cpp.
+-    model->BodyLight[0] = 1.0f;
+-    model->BodyLight[1] = 1.0f;
+-    model->BodyLight[2] = 1.0f;
+-
+-    // DIAG: log any non-Player BMD that finishes parsing + the actual values
+-    // persisted at +0x48..+0x50 after defensive init. This tells us if Logo01
+-    // (v=0x0c) really reaches here — vs being intercepted by some other write.
+-    {
+-        bool isPlayer = (strstr(local_4c, "Player\\") != NULL) ||
+-                        (strstr(local_4c, "Player/") != NULL);
+-        bool isLoginScene = (strstr(local_4c, "Logo") != NULL) ||
+-                            (strstr(local_4c, "Ship") != NULL);
+-        static int s_end = 0;
+-        // Always log Logo/Ship (login scene) even if 30-cap reached.
+-        if (isLoginScene || (!isPlayer && s_end < 30)) {
+-            float r = model->BodyLight[0];
+-            float g = model->BodyLight[1];
+-            float b = model->BodyLight[2];
+-            s_end++;
+-        }
+-    }
+-
+-    operator_delete(Buffer);
+-    BMD__Init(thisPtr, '\0');
+-}
+-
+-// BMD__FindTriangleForEdge @ 0x004422F0 — BMD_BuildAdjacentFaceTable
+-// For each face in bone param_1, and each edge param_3 (0-2): finds the adjacent face sharing
+-// the flipped edge and stores the adjacency index in psVar1[faceIdx*0x12 + edgeIdx + 0xd].
+-void __cdecl BMD__FindTriangleForEdge(void *pThis, int meshIndex, int faceIndex, int edge)
+-{
+-    auto* model = AsModel(pThis);
+-    auto& mesh = reinterpret_cast<ClothModelMesh*>(model->Meshs)[meshIndex];
+-    auto* triangles = reinterpret_cast<ModelRuntimeTriangle*>(mesh.Triangles);
+-    auto& face = triangles[faceIndex];
+-    if (face.Adjacent[edge] != -1) return;
+-    for (int other = 0; other < mesh.TriangleCount; ++other) {
+-        if (other == faceIndex) continue;
+-        auto& candidate = triangles[other];
+-        for (int candidateEdge = 0; candidateEdge < 3; ++candidateEdge) {
+-            if (candidate.Adjacent[candidateEdge] == -1 &&
+-                face.VertexIndex[edge] == candidate.VertexIndex[(candidateEdge + 1) % 3] &&
+-                face.VertexIndex[(edge + 1) % 3] == candidate.VertexIndex[candidateEdge]) {
+-                face.Adjacent[edge] = static_cast<short>(other);
+-                candidate.Adjacent[candidateEdge] = static_cast<short>(faceIndex);
+-                return;
+-            }
+-        }
+-    }
+-}
+-
+-// BMD__FindNearTriangle @ 0x00442260 — BMD_InitAdjFaceTable
+-// For each action/bone, resets adjacency table to -1, then calls BMD__FindTriangleForEdge on each face×edge.
+-void __cdecl BMD__FindNearTriangle(void *pThis)
+-{
+-    auto* model = AsModel(pThis);
+-    auto* meshes = reinterpret_cast<ClothModelMesh*>(model->Meshs);
+-    for (int m = 0; m < model->NumMeshs; ++m) {
+-        if (meshes[m].TriangleCount <= 0) continue;
+-        auto* triangles = reinterpret_cast<ModelRuntimeTriangle*>(meshes[m].Triangles);
+-        for (int f = 0; f < meshes[m].TriangleCount; ++f)
+-            for (int edge = 0; edge < 3; ++edge) triangles[f].Adjacent[edge] = -1;
+-        for (int f = 0; f < meshes[m].TriangleCount; ++f)
+-            for (int edge = 0; edge < 3; ++edge) BMD__FindTriangleForEdge(pThis, m, f, edge);
+-    }
+-}
++    // The decoded BMD stream remains valid while channel keys point into it.
++    model->Bones = BuildAnimationTracks(Buffer + cursor, numBones, numActions, actions);
+ 
+-// BMD_CreateBoundingBox @ 0x00442E60 — BMD_ComputeBounds
+-// Computes per-bone bounding boxes by scanning vertex positions; stores into bbox arrays.
+-void __cdecl BMD_CreateBoundingBox(BMD* model)
+-{
+-    // IDA 0x00442E60: conservar centinelas, comparaciones y contador de 16 bits.
+-    auto* counts = reinterpret_cast<std::uint16_t*>(DAT_077d87fc);
+-    float* maximum = DAT_05827a98;
+-    float* minimum = DAT_06f42a5c;
+-    constexpr std::uint32_t lowerBits = 0xc61c3c00, upperBits = 0x461c3c00;
+-    for (int b = 0; b < model->NumBones; ++b) {
+-        counts[b] = 0;
+-        for (int axis = 0; axis < 3; ++axis) {
+-            memcpy(maximum + b * 3 + axis, &lowerBits, sizeof(float));
+-            memcpy(minimum + b * 3 + axis, &upperBits, sizeof(float));
+-        }
+-    }
+-    const ClothModelMesh* meshes = model->NumMeshs > 0 ? reinterpret_cast<const ClothModelMesh*>(model->Meshs) : nullptr;
+-    for (int m = 0; m < model->NumMeshs; ++m) {
+-        if (meshes[m].VertexCount <= 0) continue;
+-        const auto* vertices = reinterpret_cast<const ModelRuntimeVertex*>(meshes[m].Vertices);
+-        for (int v = 0; v < meshes[m].VertexCount; ++v) {
+-            const auto& vertex = vertices[v];
+-            for (int axis = 0; axis < 3; ++axis) {
+-                const int index = vertex.Bone * 3 + axis;
+-                if (vertex.Position[axis] < minimum[index]) minimum[index] = vertex.Position[axis];
+-                if (maximum[index] < vertex.Position[axis]) maximum[index] = vertex.Position[axis];
+-            }
+-            ++counts[vertex.Bone];
+-        }
+-    }
+-    auto* bones = model->NumBones > 0 ? reinterpret_cast<ModelAnimationBone*>(model->Bones) : nullptr;
+-    constexpr unsigned corners[8] = {7, 3, 5, 1, 6, 2, 4, 0};
+-    for (int b = 0; b < model->NumBones; ++b) {
+-        bones[b].BoundingBoxEnabled = counts[b] == 0 ? 0 : 1;
+-        for (int corner = 0; corner < 8; ++corner)
+-            for (int axis = 0; axis < 3; ++axis) {
+-                const float* source = (corners[corner] & (1u << axis)) ? maximum : minimum;
+-                // El original copia DWORD: conservar cargas NaN y ceros con signo.
+-                memcpy(&bones[b].BoundingBox[corner][axis], source + b * 3 + axis, sizeof(float));
+-            }
+-    }
++    BMD__Init(model, '\0');
+ }
+ 
+-// BMD__Init @ 0x00442E00 — BMD_ResetAnimState
+-// If flag!=0: scan action array (stride 0x8c), mark entries Du/non-Du;
+-// then reset frame index and call BMD_CreateBoundingBox (BMD_ComputeBounds).
+-void __cdecl BMD__Init(void *pThis, char flag)
++// Dummy flags come directly from the BMD. Bounds for picking and collision
++// are computed on the transformed mesh, not from per-bone boxes.
++void __cdecl BMD__Init(void *pThis, char)
+ {
+     auto* model = AsModel(pThis);
+-    if (flag != 0 && model->NumBones > 0) {
+-        auto* bones = reinterpret_cast<ModelAnimationBone*>(model->Bones);
+-        for (int b = 0; b < model->NumBones; ++b)
+-            bones[b].Dummy = bones[b].Name[0] == 'D' && bones[b].Name[1] == 'u' ? 1 : 0;
+-    }
+     model->BoneHead = -1;
+     const BYTE unset = 0xff;
+     memcpy(&model->StreamMesh, &unset, sizeof(unset));
+-    BMD_CreateBoundingBox(model);
+ }
+ 
+-// BMD__Save @ 0x00442A60 — BMD_SaveToFile
+-// Writes BMD model structure to binary file param_1+param_2 (concatenated paths).
+-// Writes header 'B'/'M'/'D', then mesh/bone/action data via crt_fwrite (fwrite).
+-undefined4 __cdecl BMD__Save(intptr_t thisModel, char *param_1, char *param_2)
+-{
+-    char local_40[64];
+-    // concatenate param_1 + param_2
+-    strncpy(local_40, param_1, sizeof(local_40)-1); local_40[63] = '\0';
+-    size_t len1 = strlen(local_40);
+-    strncpy(local_40 + len1, param_2, sizeof(local_40)-len1-1);
+-    local_40[63] = '\0';
+-
+-    FILE *pFVar4 = (FILE *)crt_fopen(local_40, &DAT_005597d4);
+-    if (!pFVar4) return 0;
+-
+-    putc(0x42, (int *)pFVar4);  // 'B'
+-    putc(0x4d, (int *)pFVar4);  // 'M'
+-    putc(0x44, (int *)pFVar4);  // 'D'
+-    crt_fwrite((char *)(thisModel + 0x20), 1, 1, (int *)pFVar4);
+-    crt_fwrite((char *)thisModel, 0x20, 1, (int *)pFVar4);
+-    crt_fwrite((char *)(thisModel + 0x24), 2, 1, (int *)pFVar4);
+-    crt_fwrite((char *)(thisModel + 0x22), 2, 1, (int *)pFVar4);
+-    crt_fwrite((char *)(thisModel + 0x26), 2, 1, (int *)pFVar4);
+-
+-    // Write mesh data
+-    int param_1i = 0;
+-    if (0 < AsModel(thisModel)->NumMeshs) {
+-        int local_50 = 0, local_48 = 0;
+-        do {
+-            intptr_t iVar8 = (intptr_t)AsModel(thisModel)->Meshs + local_50;
+-            crt_fwrite((char *)(iVar8 + 4), 2, 1, (int *)pFVar4);
+-            crt_fwrite((char *)(iVar8 + 6), 2, 1, (int *)pFVar4);
+-            crt_fwrite((char *)(iVar8 + 8), 2, 1, (int *)pFVar4);
+-            short *psVar1 = (short *)(iVar8 + 10);
+-            crt_fwrite((char *)psVar1, 2, 1, (int *)pFVar4);
+-            crt_fwrite((char *)(iVar8 + 2), 2, 1, (int *)pFVar4);
+-            crt_fwrite(*(char **)(iVar8 + 0x10), (int)*(short *)(iVar8 + 4) << 4, 1, (int *)pFVar4);
+-            crt_fwrite(*(char **)(iVar8 + 0x14), *(short *)(iVar8 + 6) * 0x14, 1, (int *)pFVar4);
+-            crt_fwrite(*(char **)(iVar8 + 0x18), (int)*(short *)(iVar8 + 8) << 3, 1, (int *)pFVar4);
+-            int local_4c = 0;
+-            if (0 < *psVar1) {
+-                char *param_2p = (char *)0;
+-                do {
+-                    // IDA 0x442A60: archivo64/runtime36. Los28 bytes restantes
+-                    // no existen en este registro; no leer la cara vecina ni el heap.
+-                    char fileFace[64] = {};
+-                    memcpy(fileFace, param_2p + *(int *)(iVar8 + 0x1c), 36);
+-                    crt_fwrite(fileFace, sizeof(fileFace), 1, (int *)pFVar4);
+-                    param_2p += 0x24;
+-                    local_4c++;
+-                } while (local_4c < *psVar1);
+-            }
+-            crt_fwrite((char *)((intptr_t)AsModel(thisModel)->Textures + local_48), 0x20, 1, (int *)pFVar4);
+-            local_50 += 0x28;
+-            param_1i++;
+-            local_48 += 0x20;
+-        } while (param_1i < (int)AsModel(thisModel)->NumMeshs);
+-    }
+-    // Write action data
+-    param_1i = 0;
+-    if (0 < AsModel(thisModel)->NumActions) {
+-        char *param_2p = (char *)0;
+-        do {
+-            intptr_t iVar8 = (intptr_t)AsModel(thisModel)->Actions;
+-            crt_fwrite(param_2p + iVar8 + 8, 2, 1, (int *)pFVar4);
+-            crt_fwrite(param_2p + iVar8 + 10, 1, 1, (int *)pFVar4);
+-            if (*(param_2p + iVar8 + 10) != '\0')
+-                crt_fwrite(*(char **)(param_2p + iVar8 + 0xc), *(short *)(param_2p + iVar8 + 8) * 0xc, 1, (int *)pFVar4);
+-            param_1i++;
+-            param_2p += 0x10;
+-        } while (param_1i < (int)AsModel(thisModel)->NumActions);
+-    }
+-    // Write bone data
+-    param_1i = 0;
+-    if (0 < AsModel(thisModel)->NumBones) {
+-        intptr_t local_50 = 0;
+-        do {
+-            char *pcVar11 = (char *)(local_50 + (intptr_t)AsModel(thisModel)->Bones);
+-            crt_fwrite(pcVar11 + 0x22, 1, 1, (int *)pFVar4);
+-            if (pcVar11[0x22] == '\0') {
+-                crt_fwrite(pcVar11, 0x20, 1, (int *)pFVar4);
+-                crt_fwrite(pcVar11 + 0x20, 2, 1, (int *)pFVar4);
+-                int iVar8 = 0, local_48 = 0;
+-                if (0 < AsModel(thisModel)->NumActions) {
+-                    char *param_2p = (char *)0;
+-                    do {
+-                        int iVar3 = *(int *)(pcVar11 + 0x24);
+-                        crt_fwrite(*(char **)(param_2p + iVar3), *(short *)((intptr_t)AsModel(thisModel)->Actions + 8 + iVar8) * 0xc, 1, (int *)pFVar4);
+-                        crt_fwrite(*(char **)(param_2p + iVar3 + 4), *(short *)((intptr_t)AsModel(thisModel)->Actions + 8 + iVar8) * 0xc, 1, (int *)pFVar4);
+-                        param_2p += 0xc;
+-                        local_48++;
+-                        iVar8 += 0x10;
+-                    } while (local_48 < AsModel(thisModel)->NumActions);
+-                }
+-            }
+-            local_50 += 0x8c;
+-            param_1i++;
+-        } while (param_1i < (int)AsModel(thisModel)->NumBones);
++void __cdecl BMD__Release(BMD* model) {
++    auto* meshes = reinterpret_cast<ClothModelMesh*>(model->Meshs);
++    for (int mi = 0; mi < model->NumMeshs; ++mi) {
++        const auto& mesh = meshes[mi];
++        MeshTopology::Forget(&mesh);
++        if (mesh.TextureIndex >= 0 && mesh.TextureIndex < model->NumMeshs) {
++            const int texture = model->IndexTexture[mesh.TextureIndex];
++            if (texture >= 0 && texture != 0x12d) UnloadImage(texture);
++        }
+     }
+-    crt_fclose(pFVar4);
+-    return 1;
++    // Each pointer here owns one block, including its nested arrays.
++    ::operator delete(model->Bones);
++    ::operator delete(model->Meshs);
++    model->Bones = model->Meshs = model->Actions = model->Textures = nullptr;
++    model->IndexTexture = nullptr;
++    model->NumBones = 0;
++    model->NumActions = 0;
++    model->NumMeshs = 0;
+ }
 diff --git a/client/src/render/model/BMD_SetupRender.cpp b/client/src/render/model/BMD_SetupRender.cpp
 index 55c49d0881b9341efd952a7265fba735c1645ac7..d96f79b957e8f88cf891d4c93ec05b8180c103f2 100644
 --- a/client/src/render/model/BMD_SetupRender.cpp
@@ -8085,18 +9237,138 @@ index 9eaa898fa1a50875a7d86d4225d3ab3fc04cbe90..3127b1efe09d33a99ef07e35f55ccb38
  
  namespace MeshDraw {
 diff --git a/client/src/render/model/MeshTopology.cpp b/client/src/render/model/MeshTopology.cpp
-index 06b8d137216dcc9261ec9bc5d3d53f8b19139ab1..ec7b73e848cf67494badcf836d99062fc3ef9fd4 100644
+index 06b8d137216dcc9261ec9bc5d3d53f8b19139ab1..7776e91bde93a066306164fa02443c06962b637b 100644
 --- a/client/src/render/model/MeshTopology.cpp
 +++ b/client/src/render/model/MeshTopology.cpp
-@@ -1,5 +1,5 @@
+@@ -1,5 +1,6 @@
  // Topología de las mallas BMD, común a los backends (ver MeshTopology.h).
 -#include "render/MeshTopology.h"
 +#include "render/model/MeshTopology.h"
++#include "assets/model/BMDFileTypes.h"
  #include <algorithm>
  #include <cstring>
  #include <unordered_map>
+@@ -8,36 +9,25 @@ namespace MeshTopology {
+ namespace {
+ std::unordered_map<const void*,Mesh> meshes;
+ std::uint64_t nextRevision=1;
++constexpr auto FaceSize = BmdFile::TriangleBytes;
+ short ReadShort(const unsigned char* p) { short value;std::memcpy(&value,p,sizeof(value));return value; }
+-std::uint32_t FacesSample(const unsigned char* faces,std::size_t size) {
+-    // FNV-1a de la primera y la última cara: barato y suficiente para
+-    // reconocer un modelo recargado en la misma dirección.
+-    std::uint32_t hash=2166136261u;
+-    auto mix=[&](const unsigned char* p,std::size_t n){ for(std::size_t i=0;i<n;++i){hash^=p[i];hash*=16777619u;} };
+-    mix(faces,std::min<std::size_t>(size,36));if(size>36) mix(faces+size-36,36);
+-    return hash;
+-}
+-void Clear(Mesh& m) {
+-    m.corners.clear();m.indices.clear();m.faces.clear();m.positions.clear();m.normals.clear();
+-    m.facesSource=nullptr;m.facesSample=0;
+-    m.residentVertices=nullptr;m.residentTried=false;m.maxBone=-1;m.resident.clear();
+-}
+ }
++void Forget(const void* key) { meshes.erase(key); }
++
+ Mesh* Get(const MeshDraw::Input& input) {
++    if (!input.key || !input.faces || input.faceCount <= 0) return nullptr;
+     auto& m=meshes[input.key];
+-    const std::size_t size=std::size_t(input.faceCount)*36;
+-    const std::uint32_t sample=FacesSample(input.faces,size);
+-    if(m.facesSource==input.faces && m.faces.size()==size && m.facesSample==sample) return &m;
+-    if(m.faces.size()==size && !std::memcmp(m.faces.data(),input.faces,size)) {
+-        m.facesSource=input.faces;m.facesSample=sample;return &m;
+-    }
+-    Clear(m);m.revision=nextRevision++;
++    if (m.facesSource==input.faces && m.faceCount==input.faceCount) return &m;
++    m=Mesh{};
++    m.revision=nextRevision++;
++    m.facesSource=input.faces;
++    m.faceCount=input.faceCount;
++    m.indices.reserve(std::size_t(input.faceCount)*3);
+     std::unordered_map<std::uint64_t,unsigned> unique;
+     for(int f=0;f<input.faceCount;++f) {
+-        const auto* face=input.faces+f*36;const int n=static_cast<signed char>(*face);
+-        if(n>4) { Clear(m);return nullptr; }
+-        for(int v=0;v<n;++v) {
+-            const Corner c{ReadShort(face+2+v*2),ReadShort(face+10+v*2),ReadShort(face+18+v*2)};
++        const auto* face=input.faces+f*FaceSize;
++        for(int v=0;v<3;++v) {
++            const Corner c{ReadShort(face+v*2),ReadShort(face+6+v*2),ReadShort(face+12+v*2)};
+             const auto key=std::uint64_t(std::uint16_t(c.position)) |
+                 (std::uint64_t(std::uint16_t(c.normal))<<16) | (std::uint64_t(std::uint16_t(c.uv))<<32);
+             const auto entry=unique.emplace(key,static_cast<unsigned>(m.corners.size()));
+@@ -45,45 +35,54 @@ Mesh* Get(const MeshDraw::Input& input) {
+             m.indices.push_back(entry.first->second);
+         }
+     }
+-    if(m.corners.empty()) { Clear(m);return nullptr; }
+-    for(const auto& c:m.corners) { m.positions.push_back(c.position);m.normals.push_back(c.normal); }
++    m.corners.shrink_to_fit();
+     m.minimum=m.maximum=m.corners.front();
+     for(const auto& c:m.corners) {
+         m.minimum.position=std::min(m.minimum.position,c.position);m.maximum.position=std::max(m.maximum.position,c.position);
+         m.minimum.normal=std::min(m.minimum.normal,c.normal);m.maximum.normal=std::max(m.maximum.normal,c.normal);
+         m.minimum.uv=std::min(m.minimum.uv,c.uv);m.maximum.uv=std::max(m.maximum.uv,c.uv);
+     }
+-    m.faces.assign(input.faces,input.faces+size);m.facesSource=input.faces;m.facesSample=sample;
+     return &m;
+ }
+ // DESVIACION: los datos fijos de cada esquina (posición y normal en el
+ // espacio del hueso, hueso y UV) se suben una vez por malla. Por cuadro sólo
+ // viaja la paleta de huesos; el color y el desplazamiento de UV son uniformes.
+ bool Resident(Mesh& m,const MeshDraw::Input& input) {
+-    if(!m.resident.empty() && m.residentVertices==input.rawVertices) return true;
+-    if(m.residentTried && m.residentVertices==input.rawVertices) return false;
+-    m.resident.clear();m.residentTried=true;m.residentVertices=input.rawVertices;m.maxBone=-1;
+-    if(!input.rawVertices) return false;
++    if (m.residentTried && m.residentVertices==input.rawVertices) return m.residentRevision!=0;
++    m.residentTried=true;
++    m.residentVertices=input.rawVertices;
++    m.residentRevision=0;
++    m.maxBone=-1;
++    if (!input.rawVertices) return false;
++    for (const auto& c : m.corners) {
++        const int bone=ReadShort(input.rawVertices+c.position*16);
++        if (bone<0) return false;
++        m.maxBone=std::max(m.maxBone,bone);
++        if (input.rawNormals && c.normal>=0 && c.normal<input.normalCount) {
++            const int normalBone=ReadShort(input.rawNormals+c.normal*20);
++            if (normalBone<0) return false;
++            m.maxBone=std::max(m.maxBone,normalBone);
++        }
++    }
++    m.residentRevision=nextRevision++;
++    return true;
++}
++
++std::vector<Skinning::StaticVertex> UploadVertices(const Mesh& m,const MeshDraw::Input& input) {
+     std::vector<Skinning::StaticVertex> data(m.corners.size());
+-    int maxBone=-1;
+     for(std::size_t i=0;i<m.corners.size();++i) {
+         const auto& c=m.corners[i];auto& v=data[i];
+         short bone;std::memcpy(&bone,input.rawVertices+c.position*16,2);
+-        if(bone<0) return false;
+         std::memcpy(v.position,input.rawVertices+c.position*16+4,sizeof(v.position));v.bone=float(bone);
+-        maxBone=std::max(maxBone,int(bone));
+         v.normal[0]=v.normal[1]=v.normal[2]=v.normal[3]=0;
+         if(input.rawNormals && c.normal>=0 && c.normal<input.normalCount) {
+             short normalBone;std::memcpy(&normalBone,input.rawNormals+c.normal*20,2);
+-            if(normalBone<0) return false;
+             std::memcpy(v.normal,input.rawNormals+c.normal*20+4,3*sizeof(float));v.normal[3]=float(normalBone);
+-            maxBone=std::max(maxBone,int(normalBone));
+         }
+         v.uv[0]=v.uv[1]=0;
+         if(input.uv && c.uv>=0 && c.uv<input.uvCount) { v.uv[0]=input.uv[c.uv*2];v.uv[1]=input.uv[c.uv*2+1]; }
+     }
+-    m.resident=std::move(data);m.maxBone=maxBone;m.residentRevision=nextRevision++;
+-    return true;
++    return data;
+ }
+ void Release() { meshes.clear(); }
+ }
 diff --git a/client/src/render/model/MeshTopology.h b/client/src/render/model/MeshTopology.h
-index 4c15d74e60e061de126800adce522ab7fc318ee8..846c13fd47d37d9ee37f44a1601a56149c4c9d4a 100644
+index 4c15d74e60e061de126800adce522ab7fc318ee8..3ed66b50d01cb2e75aa4e01fd8fe2a87ad0459fa 100644
 --- a/client/src/render/model/MeshTopology.h
 +++ b/client/src/render/model/MeshTopology.h
 @@ -1,6 +1,6 @@
@@ -8108,18 +9380,53 @@ index 4c15d74e60e061de126800adce522ab7fc318ee8..846c13fd47d37d9ee37f44a1601a5614
  #include <cstdint>
  #include <vector>
  
+@@ -9,27 +9,26 @@
+ // del hueso para dibujarlas residentes en la GPU. Cada backend crea sus
+ // buffers a partir de esto y los rehace cuando cambia la revisión.
+ namespace MeshTopology {
+-struct Corner { int position,normal,uv; };
++struct Corner { std::int16_t position,normal,uv; };
+ struct Mesh {
+-    std::vector<unsigned char> faces;
+-    // Origen y muestra de las caras ya verificadas: si coinciden, el modelo
+-    // no cambió y se evita comparar todas las caras en cada envío.
+-    const unsigned char* facesSource=nullptr;std::uint32_t facesSample=0;
++    // Faces are immutable until BMD__Release explicitly retires this key.
++    const unsigned char* facesSource=nullptr;
++    int faceCount=0;
+     std::vector<Corner> corners;
+     std::vector<unsigned> indices;
+     Corner minimum{},maximum{};
+-    std::vector<int> positions,normals;
+     std::uint64_t revision=0;           // cambia cada vez que se rearma
+     // Malla residente (Skinning::StaticVertex), armada a pedido.
+     const unsigned char* residentVertices=nullptr;
+     bool residentTried=false;
+     int maxBone=-1;
+-    std::vector<Skinning::StaticVertex> resident;
+     std::uint64_t residentRevision=0;
+ };
+ // La malla de input.key, rearmada si las caras cambiaron; nula si no sirve.
+ Mesh* Get(const MeshDraw::Input& input);
+-// Vértices residentes de la malla (Mesh::resident); false si no admite el camino.
++// Validate skinning once per source. Only an actual GPU upload needs vertices.
+ bool Resident(Mesh& mesh,const MeshDraw::Input& input);
++std::vector<Skinning::StaticVertex> UploadVertices(const Mesh& mesh,const MeshDraw::Input& input);
++void Forget(const void* key);
+ void Release();
+ }
 diff --git a/client/src/render/model/SMD_Parser.cpp b/client/src/render/model/SMD_Parser.cpp
-index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a983c99bc 100644
+index 9a701099a9883ba560fa49703bc1bdd5647a783f..b63a456ceb91b6998766c3965a948819035b023e 100644
 --- a/client/src/render/model/SMD_Parser.cpp
 +++ b/client/src/render/model/SMD_Parser.cpp
-@@ -2,14 +2,13 @@
- //
- // Módulo heterogéneo: puente OpenSMDFile, OpenModels y helpers de render/red.
- // El importador y los conversores SMD viven en SMD_Legacy.cpp.
+@@ -1,15 +1,7 @@
+-// SMD_Parser.cpp
+-//
+-// Módulo heterogéneo: puente OpenSMDFile, OpenModels y helpers de render/red.
+-// El importador y los conversores SMD viven en SMD_Legacy.cpp.
 -// (ClearCharacters, Effect_CollisionCheck, AddTerrainLight, Joint_SegmentTick,
-+// (ClearCharacters, Effect_CollisionCheck, Joint_SegmentTick,
- // MoveHumming, BMD__RenderBody, CheckAttack, Net_Connect, ...).
- 
+-// MoveHumming, BMD__RenderBody, CheckAttack, Net_Connect, ...).
+-
  #include "stdafx.h"
 -#include "assets/model/SmdImport.h"
 -#include "render/JointTypes.h"
@@ -8130,7 +9437,7 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a
  #include "render/BufferedDraw.h"
  #include "render/ResourceTables.h"
  #include "platform/IWindow.h"
-@@ -19,40 +18,15 @@
+@@ -19,40 +11,12 @@
  #include "platform/IFileSystem.h"
  #include "app/config/UserSettings.h"
  #include "render/Gfx.h"
@@ -8146,9 +9453,9 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a
  #include "net/Net.h"
  #include "game/party/Party.h"
 -#include "ui/DuelWindow.h"
- 
- extern void __cdecl operator_delete(void* ptr);
- 
+-
+-extern void __cdecl operator_delete(void* ptr);
+-
 -// Puente C hacia el importador SMD. La firma externa conserva char*.
 -extern bool __cdecl OpenSMDFile(char *FileName, int Type, bool Flip);  // impl C++ en Core/Runtime_Medium.cpp
 -extern "C" bool __cdecl OpenSMDFile(const char* FileName, int Type, char Flip) {
@@ -8172,15 +9479,73 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a
  
  // CRT file helpers
  FILE* __cdecl crt_fopen(const char* path, const void* mode) {
-@@ -153,7 +127,6 @@ void __cdecl crt_fprintf(void* param_1, void* param_2) {
- // Frees all bone mesh/action/texture data from a model slot at param_1.
- // Bones: stride 0x8c, sub-meshes: stride 0x28, actions: stride 0x10, textures via Texture_Unload.
- void __cdecl BMD__Release(BMD* model) {
+@@ -61,10 +25,6 @@ FILE* __cdecl crt_fopen(const char* path, const void* mode) {
+ void __cdecl crt_fclose(FILE* f) {
+     if (f) fclose(f);
+ }
+-void __cdecl putc(int ch, int *fp) {
+-    if (fp) fputc(ch, (FILE*)fp);
+-}
+-
+ // OpenJPG (Texture_Load OZJ), OpenTGA (OpenTGA), UnloadImage (Texture_FreeSlot)
+ // viven en src/render/Texture/Texture.cpp.
+ 
+@@ -149,54 +109,6 @@ void __cdecl crt_fprintf(void* param_1, void* param_2) {
+     fprintf((FILE*)param_1, "%s", (const char*)param_2);
+ }
+ 
+-// BMD__Release @ 0x00442090 — BMD_FreeModel(model_ptr)
+-// Frees all bone mesh/action/texture data from a model slot at param_1.
+-// Bones: stride 0x8c, sub-meshes: stride 0x28, actions: stride 0x10, textures via Texture_Unload.
+-void __cdecl BMD__Release(BMD* model) {
 -    Smd::Forget(model);
-     // IDA 0x00442090: el cero de NumBones corta incluso si quedan otras tablas.
-     const short numBones = model->NumBones;
-     const short numActions = model->NumActions;
-@@ -225,30 +198,7 @@ void __cdecl DeleteObjects(void) {
+-    // IDA 0x00442090: el cero de NumBones corta incluso si quedan otras tablas.
+-    const short numBones = model->NumBones;
+-    const short numActions = model->NumActions;
+-    const short numMeshes = model->NumMeshs;
+-    if (numBones == 0) return;
+-    auto* bones = reinterpret_cast<ModelAnimationBone*>(model->Bones);
+-    for (int bi = 0; bi < numBones; ++bi) {
+-        if (bones[bi].Dummy == 0) {
+-            for (int ai = 0; ai < numActions; ++ai) {
+-                operator_delete(bones[bi].Keys[ai].Positions);
+-                operator_delete(bones[bi].Keys[ai].EulerAngles);
+-                operator_delete(bones[bi].Keys[ai].Quaternions);
+-            }
+-            operator_delete(bones[bi].Keys);
+-        }
+-    }
+-    auto* actions = reinterpret_cast<ModelAnimationAction*>(model->Actions);
+-    for (int ai = 0; ai < numActions; ++ai)
+-        if (actions[ai].LockPositions != 0) operator_delete(actions[ai].Positions);
+-    auto* meshes = reinterpret_cast<ClothModelMesh*>(model->Meshs);
+-    for (int mi = 0; mi < numMeshes; ++mi) {
+-        auto& mesh = meshes[mi];
+-        operator_delete(mesh.Vertices);
+-        operator_delete(mesh.Normals);
+-        operator_delete(mesh.TexCoords);
+-        operator_delete(mesh.Triangles);
+-        if (mesh.TextureFlags != nullptr) {
+-            operator_delete(mesh.TextureFlags);
+-            mesh.TextureFlags = nullptr;
+-        }
+-        const int texture = model->IndexTexture[mesh.TextureIndex];
+-        if (texture != 0x12d) UnloadImage(texture);
+-    }
+-    if (model->Meshs != nullptr) { operator_delete(model->Meshs); model->Meshs = nullptr; }
+-    if (model->Bones != nullptr) { operator_delete(model->Bones); model->Bones = nullptr; }
+-    if (model->Actions != nullptr) { operator_delete(model->Actions); model->Actions = nullptr; }
+-    if (model->Textures != nullptr) { operator_delete(model->Textures); model->Textures = nullptr; }
+-    if (model->IndexTexture != nullptr) { operator_delete(model->IndexTexture); model->IndexTexture = nullptr; }
+-    model->NumBones = 0;
+-    model->NumActions = 0;
+-    model->NumMeshs = 0;
+-}
+-
+ // DeleteObjects @ 0x004FFD50 — Terrain_ResetObjects
+ // Calls BMD_FreeModel on every model slot (stride 0xbc, count 0x7580/0xbc).
+ // Then walks the 16x16 scene-entity grid (DAT_083a0218, stride 0x10) freeing nodes via Entity_GridUnlink.
+@@ -225,31 +137,8 @@ void __cdecl DeleteObjects(void) {
          if (puVar5 == gridEnd) {
              // unload tile textures
              for (int ti = 0x23; ti < 0x68; ti++) UnloadImage(ti);
@@ -8208,11 +9573,13 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a
 -            // Atlans e Icarus el tick sólo recorre los primeros), sin moverse ni
 -            // morir, y RenderBoids los seguia dibujando con el modelo que hubiera
 -            // en su slot en el mapa nuevo: peces o rocas flotando en Devias.
+-            for (OBJECT& o : Sprites) o.Live = 0;
 +            // Clear transient entities and damage numbers when the scene closes.
-             for (OBJECT& o : Sprites) o.Live = 0;
++            ClearWorldSprites();
              for (OBJECT& o : Boids) o.Live = 0;
              memset(DAT_07c80110, 0, sizeof(DAT_07c80110));
-@@ -269,10 +219,6 @@ void __cdecl DeleteObjects(void) {
+             return;
+@@ -269,10 +158,6 @@ void __cdecl DeleteObjects(void) {
  void __cdecl ClearCharacters(int param_1) {
      gHealthBar.Clear();
      // DESVIACION: cerrar las extensiones al reconstruir el mapa, sin borrar catálogos.
@@ -8223,7 +9590,7 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a
      char* butterflesEnd = (char*)&Butterfles[10];
      for (int i = 0; i < 400 * CHARACTER_STRIDE; i += CHARACTER_STRIDE) {
          char* puVar1 = (char*)(i + CharactersClient);
-@@ -485,47 +431,6 @@ void __cdecl Joint_BoneOffsetApply(BYTE* param_1, int param_2) {
+@@ -485,47 +370,6 @@ void __cdecl Joint_BoneOffsetApply(BYTE* param_1, int param_2) {
      }
  }
  
@@ -8271,7 +9638,7 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a
  // Entity_FindNearby_SendPacket @ 0x0045FEC0 — Entity_FindNearby_SendPacket
  // Scans up to 400 entities for those within radius param_3 of world pos param_2.
  // Collects up to kMaxMultiSkillTargets entity IDs matching type/team filter (IDA: 5).
-@@ -588,11 +493,7 @@ float* __cdecl Entity_FindNearby_SendPacket(unsigned int param_1, float* param_2
+@@ -588,11 +432,7 @@ float* __cdecl Entity_FindNearby_SendPacket(unsigned int param_1, float* param_2
  
          // IDA L173-180: marca de AOE para los grupos de skill 8 y 9.
          if ((uVar19 == 8) || (uVar19 == 9)) {
@@ -8284,7 +9651,45 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a
          }
  
          nearbyIds[count++] = sKey;                         // IDA L181
-@@ -829,9 +730,6 @@ void __cdecl Model_SetAnimationSlots(int param_1, int param_2, int param_3, int
+@@ -759,10 +599,6 @@ float __cdecl MoveHumming(float *param_1, float *param_2, float *param_3, float
+ // BMD__RenderBody @ 0x00441E00 — BMD::RenderBodyTranslate
+ // Signature IDA: __thiscall(this, Flag, Alpha, BlendMesh, BlendMeshLight,
+ //                           BlendMeshTexCoordU, BlendMeshTexCoordV, HiddenMesh, Texture8)
+-// Port parcial: valida el modelo, hace BMD__BeginRender y fija el color
+-// (glColor4f si Alpha < 0.99); NO recorre ni dibuja las mallas.  En IDA el
+-// loop de mallas hace `if (NULL && i != HiddenMesh) goto render;`, con la
+-// comparación `i != HiddenMesh` como INT (no float).
+ void __cdecl BMD__RenderBody(void *model, int flags, float f1, int f2, float f3, float f4, float f5, int f6, int rgba) {
+     // Valida un slot completo del pool real, no una dirección virtual de Windows.
+     // Linux ELF32 puede reservar este pool por encima de 2 GB.
+@@ -786,23 +622,9 @@ void __cdecl BMD__RenderBody(void *model, int flags, float f1, int f2, float f3,
+     int HiddenMesh = f6;
+     int numMesh = (int)bmd->NumMeshs;
+     for (int i = 0; i < numMesh; i++) {
+-        const char* pcVar1 = static_cast<const char*>(meshBase[i].TextureFlags);
+-        int fVar3 = f2;  // BlendMesh (entero, como el a4 de IDA)
+-        bool render = false;
+-        if (pcVar1 == nullptr) {
+-            // IDA: NULL && i != HiddenMesh → render
+-            if (i != HiddenMesh) render = true;
+-        }
+-        else if ((pcVar1[1] == '\0') && (i != HiddenMesh)) {
+-            // IDA sub_441E00: `if (*v12) v11 = v10;` -- el indice de malla
+-            // pisa el BlendMesh recibido.
+-            if (*pcVar1 != 0) fVar3 = i;
+-            render = true;
+-        }
+-        // else: skip (mesh marked hidden or has [1]!='\0')
+-        if (render) {
+-            BMD__RenderMesh(model, (float)i, flags, f1, fVar3, f3, f4, f5, (unsigned int)rgba);
+-        }
++        if (i == HiddenMesh) continue;
++        const int blend = meshBase[i].Additive ? i : f2;
++        BMD__RenderMesh(model, (float)i, flags, f1, blend, f3, f4, f5, (unsigned int)rgba);
+     }
+     BMDDevice::EndModel();
+ }
+@@ -829,9 +651,6 @@ void __cdecl Model_SetAnimationSlots(int param_1, int param_2, int param_3, int
  // This is deliberately a boolean predicate, despite the historical unsigned
  // return type in functions.h.  Every caller uses it as one: the combat paths
  // decide whether to retain a target key, and Cursor_Render selects the attack
@@ -8294,7 +9699,7 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a
  unsigned int __cdecl CheckAttack(void) {
      if (SelectedCharacter == -1) {
          return 0;
-@@ -847,35 +745,11 @@ unsigned int __cdecl CheckAttack(void) {
+@@ -847,35 +666,11 @@ unsigned int __cdecl CheckAttack(void) {
      }
  
      const BYTE targetPkLevel = AsCharacter(target)->PK;
@@ -11009,26 +12414,104 @@ index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..039e9ff0bc140f18e0982cd8ebf4b0d0
  }
 diff --git a/client/src/render/world/WorldSprites.cpp b/client/src/render/world/WorldSprites.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..b9b63d6c5c7f5e417beab31d8bfd2dadeb11268e
+index 0000000000000000000000000000000000000000..e9c893b2a31c58f7cc476be189db2c8d646bd02e
 --- /dev/null
 +++ b/client/src/render/world/WorldSprites.cpp
-@@ -0,0 +1,19 @@
-+#include <cstdint>
-+
+@@ -0,0 +1,97 @@
 +#include "stdafx.h"
-+#include "render/Gfx.h"
-+#include "assets/model/ModelTypes.h"
-+#include "game/frame/RenderFxSnapshots.h"
++#include "app/config/UserSettings.h"
++#include "game/frame/RenderInterpolation.h"
++#include <algorithm>
 +
-+// CheckSprites @ 0x00479790 — Effect_UpdateAll
-+// Marca todos los slots activos del pool de personajes/efectos (Sprites, stride 0x1BC)
-+// para el tick de render, poniendo el byte [+0x160] = 1 en cada entrada activa (flag de activo distinto de cero).
-+// Se llama una vez por frame antes del loop de render, para que cada slot se procese exactamente una vez.
-+void CheckSprites(void)
++namespace {
++// Billboards are emitted in order, consumed as a batch, and never used as
++// OBJECT owners. Keep the slot's visibility until CheckSprites marks it again.
++struct Billboard {
++    const void* owner;
++    float position[3], light[3], scale, angle;
++    int blend;
++    unsigned short texture;
++    bool visible;
++};
++Billboard sprites[kSpritePoolSize], captured[kSpritePoolSize];
++int count = 0, capturedCount = 0;
++
++void Draw(Billboard& sprite)
 +{
-+    char *pcVar1 = reinterpret_cast<char*>(Sprites);
-+    for (int i = 0; i < kSpritePoolSize; ++i, pcVar1 += OBJECT_STRIDE) {
-+        if (*pcVar1 != '\0')
-+            FieldAs(pcVar1, AsObject(pcVar1)->Visible) = '\x01';
++    if (gUserSettings.GetAntilag(ANTILAG_STATIC_EFFECTS)) return;
++    const float scale = (sprite.visible ? 1.f : .9f) * sprite.scale;
++    const auto& bitmap = Bitmaps[sprite.texture];
++    RenderSprite_0(sprite.texture, sprite.position, scale * bitmap.Width, scale * bitmap.Height,
++                   sprite.light, sprite.angle, 0.f, 0.f, 1.f, 1.f);
++}
++} // namespace
++
++int __cdecl CreateSprite(unsigned short texture, float* position, float scale, float* light,
++                         intptr_t owner, float angle, int blend)
++{
++    if (!position || !light || count == kSpritePoolSize) return 0;
++    Billboard& sprite = sprites[count];
++    sprite.texture = texture;
++    sprite.owner = reinterpret_cast<const void*>(owner);
++    sprite.angle = angle;
++    sprite.scale = scale;
++    sprite.blend = blend;
++    std::copy_n(position, 3, sprite.position);
++    std::copy_n(light, 3, sprite.light);
++    return count++;
++}
++
++void ClearWorldSprites()
++{
++    count = capturedCount = 0;
++}
++
++void CheckSprites()
++{
++    for (int i = 0; i < count; ++i) sprites[i].visible = true;
++}
++
++void Sprite_CaptureStep()
++{
++    capturedCount = count;
++    std::copy_n(sprites, count, captured);
++    count = 0;
++}
++
++void Sprite_ReplayStep()
++{
++    // Replaying several frames must never accumulate the owner's offset.
++    for (int i = 0; i < capturedCount && count < kSpritePoolSize; ++i) {
++        Billboard& sprite = sprites[count++];
++        sprite = captured[i];
++        float offset[3];
++        if (RenderInterpolation_OwnerOffset(sprite.owner, offset))
++            for (int axis = 0; axis < 3; ++axis) sprite.position[axis] += offset[axis];
 +    }
++}
++
++void __cdecl Render_DrawSpritePool()
++{
++    // Only adjacent additive sprites may be grouped by texture. Sort pointers
++    // so that slot visibility and emission order are unchanged in the next frame.
++    static Billboard* run[kSpritePoolSize];
++    int i = 0;
++    while (i < count) {
++        if (sprites[i].blend != 0) {
++            if (sprites[i].blend == 1) GL_SetBlendSrcAlpha();
++            else if (sprites[i].blend == 2) GL_SetBlendSrcOver(1);
++            Draw(sprites[i++]);
++            continue;
++        }
++        int n = 0;
++        while (i < count && sprites[i].blend == 0) run[n++] = &sprites[i++];
++        std::stable_sort(run, run + n, [](const Billboard* a, const Billboard* b) {
++            return a->texture < b->texture;
++        });
++        for (int j = 0; j < n; ++j) {
++            GL_SetBlendAdditive();
++            Draw(*run[j]);
++        }
++    }
++    count = 0;
 +}

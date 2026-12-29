@@ -30,7 +30,7 @@ index 7cd153462b216471ff8fce1e9f29d879b04a1016..6d1a30ebb954b796404635d677eadf2f
  inline void TextureList_Load(const char* section)
  {
 diff --git a/client/src/assets/data/ContentCatalog.cpp b/client/src/assets/data/ContentCatalog.cpp
-index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473da61d5334 100644
+index b8f9e9e34bb51ce36b54502a665faef7593ef621..a55f94d6564e62ef88e230e4672c84ee3d17fb13 100644
 --- a/client/src/assets/data/ContentCatalog.cpp
 +++ b/client/src/assets/data/ContentCatalog.cpp
 @@ -1,19 +1,19 @@
@@ -189,7 +189,19 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  std::map<std::string, int> s_LoadedModels;   // ruta -> slot
  std::map<int, int> s_DynamicModelItem;        // slot dinámico -> primer item que lo usa
  std::map<int, unsigned int> s_TwoSidedMeshes;  // slot -> bits de las mallas de dos caras
-@@ -331,27 +261,27 @@ bool ReadSection(PendingSection& section, const BYTE* msg, int size)
+@@ -241,8 +171,9 @@ unsigned int FindTwoSidedMeshes(const BYTE* model)
+         if (!verts || !norms || !faces) continue;
+         int inverted = 0;
+         for (int f = 0; f < fCount; ++f) {
+-            const short* vi = (const short*)(faces + f * 0x24 + 2);
+-            const short* ni = (const short*)(faces + f * 0x24 + 10);
++            const auto& tri = reinterpret_cast<const ModelRuntimeTriangle*>(faces)[f];
++            const auto* vi = tri.VertexIndex;
++            const auto* ni = tri.NormalIndex;
+             bool valid = true;
+             for (int k = 0; k < 3; ++k)
+                 if (vi[k] < 0 || vi[k] >= vCount || ni[k] < 0 || ni[k] >= nCount) valid = false;
+@@ -331,27 +262,27 @@ bool ReadSection(PendingSection& section, const BYTE* msg, int size)
      return true;
  }
  
@@ -234,7 +246,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  }
  
  // ---- Caché en disco ----------------------------------------------------
-@@ -376,7 +306,7 @@ SectionHash HashOf(std::uint16_t recordSize, const std::vector<BYTE>& records)
+@@ -376,7 +307,7 @@ SectionHash HashOf(std::uint16_t recordSize, const std::vector<BYTE>& records)
      return hash;
  }
  
@@ -243,7 +255,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  std::string s_CacheDir;                   // "Cache/<ip>_<puerto>", vacío = sin caché
  std::map<int, SectionHash> s_SyncHash;    // hash de cada sección del último F3:F6
  
-@@ -462,11 +392,7 @@ PendingSection* PendingFor(BYTE subh)
+@@ -462,11 +393,7 @@ PendingSection* PendingFor(BYTE subh)
          case 0xEF: return &s_PendingTooltips;
          case 0xF3: return &s_PendingGates;
          case 0xF4: return &s_PendingSkills;
@@ -255,7 +267,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
          case 0xFD: return &s_PendingItemOptions;
          case 0xFE: return &s_PendingCombatRates;
          default:   return nullptr;
-@@ -506,65 +432,7 @@ void CContentCatalog::ReceiveTooltips(const BYTE* msg, int size)
+@@ -506,65 +433,7 @@ void CContentCatalog::ReceiveTooltips(const BYTE* msg, int size)
  
  void CContentCatalog::ReceiveGates(const BYTE* msg, int size)
  {
@@ -322,7 +334,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  }
  
  void CContentCatalog::ReceiveItemStacks(const BYTE* msg, int size)
-@@ -572,51 +440,18 @@ void CContentCatalog::ReceiveItemStacks(const BYTE* msg, int size)
+@@ -572,51 +441,18 @@ void CContentCatalog::ReceiveItemStacks(const BYTE* msg, int size)
      if (ReceiveSection(s_PendingItemStacks, 0xF8, msg, size)) ApplyItemStacks();
  }
  
@@ -375,7 +387,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  
  void CContentCatalog::ReceiveItemOptions(const BYTE* msg, int size)
  {
-@@ -693,41 +528,6 @@ void CContentCatalog::ApplySkills()
+@@ -693,41 +529,6 @@ void CContentCatalog::ApplySkills()
      Log("ContentCatalog: %d skills", count);
  }
  
@@ -417,7 +429,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  std::string CContentCatalog::CacheId(const char* ip, unsigned int port)
  {
      std::string id;
-@@ -891,13 +691,9 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
+@@ -891,13 +692,9 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
          section->recordSize = head.RecordSize;
          section->received = 1;
          section->total = 1;
@@ -432,7 +444,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
          if (entry.subh == 0xFD) ApplyItemOptions();
          if (entry.subh == 0xFE) ApplyCombatRates();
          ++loaded;
-@@ -908,12 +704,6 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
+@@ -908,12 +705,6 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
      Log("ContentCatalog: F3/F6 %d secciones, %d desde la caché", count, loaded);
  }
  
@@ -445,7 +457,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  namespace {
  char* SkillName(char* table, int index) { return table + index * 0x28; }
  
-@@ -951,9 +741,10 @@ std::vector<std::string> FormatSpecifiers(const char* text)
+@@ -951,9 +742,10 @@ std::vector<std::string> FormatSpecifiers(const char* text)
      return specs;
  }
  
@@ -457,7 +469,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      for (const auto& row : s_VanillaGlobalText)
          Platform::TextCopySecure(GlobalText[row.first], sizeof(GlobalText[row.first]), row.second.c_str(), sizeof(GlobalText[row.first]) - 1);
      const bool changed = !s_VanillaGlobalText.empty();
-@@ -963,7 +754,7 @@ void RestoreGlobalText()
+@@ -963,7 +755,7 @@ void RestoreGlobalText()
  
  // Reemplaza una fila de GlobalText.  Muchas filas son formatos de printf: la
  // traducción tiene que traer los mismos %d/%s, en el mismo orden, que la fila
@@ -466,7 +478,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  bool ApplyGlobalText(int index, const std::string& text)
  {
      if (index < 0 || index >= GLOBALTEXT_ROWS) return false;
-@@ -974,10 +765,11 @@ bool ApplyGlobalText(int index, const std::string& text)
+@@ -974,10 +766,11 @@ bool ApplyGlobalText(int index, const std::string& text)
      const auto saved = s_VanillaGlobalText.find(index);
      if (saved != s_VanillaGlobalText.end()) original = saved->second.c_str();
      if (FormatSpecifiers(row) != FormatSpecifiers(original)) {
@@ -480,7 +492,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      Platform::TextCopySecure(GlobalText[index], sizeof(GlobalText[index]), row, sizeof(GlobalText[index]) - 1);
      return true;
  }
-@@ -989,7 +781,7 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
+@@ -989,7 +782,7 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
  {
      RestoreGlobalText();
      ClearSkillNames();
@@ -489,7 +501,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      s_TooltipTexts.clear();
      s_LongItemNames.clear();
      s_ItemLevelTexts.clear();
-@@ -1032,8 +824,8 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
+@@ -1032,8 +825,8 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
              s_ItemLevelTexts[(row.Index << 8) | row.Reserved] = LongName(text);
              break;
          case Proto::CATALOG_TEXT_MONSTER:
@@ -500,7 +512,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
              break;
          case Proto::CATALOG_TEXT_SKILL:
              if (row.Index >= MAX_SKILL_NAME) continue;
-@@ -1090,7 +882,7 @@ void CContentCatalog::ReceiveEnd(const BYTE* msg, int size)
+@@ -1090,7 +883,7 @@ void CContentCatalog::ReceiveEnd(const BYTE* msg, int size)
      }
      Publish();
      s_SyncHash.clear();
@@ -509,7 +521,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  }
  
  void CContentCatalog::Clear()
-@@ -1100,8 +892,8 @@ void CContentCatalog::Clear()
+@@ -1100,8 +893,8 @@ void CContentCatalog::Clear()
      memset(SkillAttribute.Raw, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
      if (DAT_07cf1ff8) memset(DAT_07cf1ff8, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
      for (ItemExtraData& item : s_Items) item = ItemExtraData();
@@ -520,7 +532,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      s_PendingItems = PendingSection();
      s_PendingMonsters = PendingSection();
      s_PendingFog = PendingSection();
-@@ -1117,25 +909,15 @@ void CContentCatalog::Clear()
+@@ -1117,25 +910,15 @@ void CContentCatalog::Clear()
      s_LongSkillNames.clear();
      s_SyncHash.clear();
      s_PendingGates = PendingSection();
@@ -547,7 +559,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      // Los modelos y texturas ya cargados se conservan: si el server vuelve a
      // mandar las mismas rutas se reusan sin volver a leer el disco.
      m_Loaded = false;
-@@ -1192,6 +974,7 @@ void RestoreItemNames(ITEM_ATTRIBUTE* attr)
+@@ -1192,6 +975,7 @@ void RestoreItemNames(ITEM_ATTRIBUTE* attr)
  // valen: hasta que llegue su reenvío se ven los propios del cliente.
  void CContentCatalog::LanguageChanged()
  {
@@ -555,7 +567,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      s_VanillaGlobalText.clear();
      gClientText.ClearServerTexts();
  }
-@@ -1226,34 +1009,25 @@ void CContentCatalog::Publish()
+@@ -1226,34 +1010,25 @@ void CContentCatalog::Publish()
      for (size_t off = 0; off + itemSize <= s_PendingItems.records.size(); off += itemSize)
          ApplyItem(&s_PendingItems.records[off], itemSize);
  
@@ -599,7 +611,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
          fog.Present = true;
          for (int c = 0; c < 3; ++c) {
              fog.Day[c] = row.DayRGB[c] / 255.0f;
-@@ -1264,8 +1038,7 @@ void CContentCatalog::Publish()
+@@ -1264,8 +1039,7 @@ void CContentCatalog::Publish()
          fog.Start = range ? row.Start : 2000.0f;
          fog.End = range ? row.End : 2700.0f;
      }
@@ -609,7 +621,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  
      // Textos traducidos: sección opcional.
      ApplyTexts(attr);
-@@ -1300,7 +1073,7 @@ void CContentCatalog::Publish()
+@@ -1300,7 +1074,7 @@ void CContentCatalog::Publish()
              s_Effects[data.Item].push_back(effect);
          }
      }
@@ -618,7 +630,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      m_Loaded = true;
  }
  
-@@ -1335,8 +1108,6 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
+@@ -1335,8 +1109,6 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
      attr->RequireAgility = row.RequireDexterity;
      attr->RequireEnergy = ClampByte(row.RequireEnergy);
      attr->RequireLevel = ClampByte(row.RequireLevel);
@@ -627,7 +639,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      memcpy(attr->RequireClass, row.RequireClass, sizeof(attr->RequireClass));
      memcpy(attr->Resistance, row.Resistance, sizeof(attr->Resistance));
  
-@@ -1367,7 +1138,10 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
+@@ -1367,7 +1139,10 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
          if (extra.EntityModel >= MODEL_MAX_VANILLA && !s_DynamicModelItem.count(extra.EntityModel))
              s_DynamicModelItem[extra.EntityModel] = row.Index;
      }
@@ -639,7 +651,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
          row.ModelFolder[sizeof(row.ModelFolder) - 1] = 0;
          row.ModelName[sizeof(row.ModelName) - 1] = 0;
          // Un vanilla (o un índice libre por debajo de 512) usa su slot de
-@@ -1546,29 +1320,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
+@@ -1546,29 +1321,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
  
  void CContentCatalog::RunEquippedEffects(const void* c, int model, void* modelPtr) const
  {
@@ -669,7 +681,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
  void CContentCatalog::RunGroundEffects(const void* object, int model, void* modelPtr) const
  {
      if (s_Effects.empty()) return;
-@@ -1577,10 +1332,6 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
+@@ -1577,10 +1333,6 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
  
  void CContentCatalog::RunInventoryEffects(int model, void* modelPtr, float scale) const
  {
@@ -680,7 +692,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      if (s_Effects.empty()) return;
      RunItemEffects(s_Effects, GetModelItemType(model), EffectPlace::Inventory, nullptr, modelPtr, scale);
  }
-@@ -1651,6 +1402,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
+@@ -1651,6 +1403,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
  const char* CContentCatalog::GetItemLevelTooltip(int type, int level, int line) const
  {
      if (type < 0 || level < 0 || level > 15 || line < -1 || line > 14) return nullptr;
@@ -699,7 +711,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
      const std::map<int, std::string>::const_iterator it = s_ItemLevelTexts.find((type << 8) | ((line + 1) << 4) | level);
      return it != s_ItemLevelTexts.end() ? it->second.c_str() : nullptr;
  }
-@@ -1684,42 +1447,36 @@ const char* CContentCatalog::GetSkillName(int index) const
+@@ -1684,42 +1448,36 @@ const char* CContentCatalog::GetSkillName(int index) const
      return memchr(name, 0, SKILL_NAME_SIZE) ? name : "";
  }
  
@@ -758,7 +770,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473d
          const auto time = Platform::GetTimer().LocalTime();
          const float minute = time.wMinute / 60.0f;
          float t = 0.0f;
-@@ -1775,23 +1532,6 @@ void CContentCatalog::ClearEntityParts(const void* c)
+@@ -1775,23 +1533,6 @@ void CContentCatalog::ClearEntityParts(const void* c)
      for (EntityPart& part : s_EntityParts[idx]) part = { -1, -1 };
  }
  
@@ -965,6 +977,167 @@ index 21144d2b683febef5a0b192b0e7e12dd27cd9d2d..7032ea447da70dad9fb07e0fa829eaeb
      std::string text, section;
      int number = 0, entries = 0, entry = 0;
      while (std::getline(file, text)) {
+diff --git a/client/src/assets/model/BMDFileTypes.h b/client/src/assets/model/BMDFileTypes.h
+index 7f338f54f8dd7e0dea63e35b690f6458b1d37f08..ea34e920c29db9d74cb81b50451a4437ec0ce753 100644
+--- a/client/src/assets/model/BMDFileTypes.h
++++ b/client/src/assets/model/BMDFileTypes.h
+@@ -23,7 +23,6 @@ struct ActionHeader {
+     std::uint8_t LockPositions;
+ };
+ struct BoneHeader {
+-    char Name[32];
+     std::int16_t Parent;
+ };
+ #pragma pack(pop)
+@@ -31,11 +30,11 @@ static_assert(sizeof(Header) == 42 && offsetof(Header, Name) == 4);
+ static_assert(offsetof(Header, MeshCount) == 36 && offsetof(Header, BoneCount) == 38 && offsetof(Header, ActionCount) == 40);
+ static_assert(sizeof(MeshHeader) == 10 && offsetof(MeshHeader, TextureIndex) == 8);
+ static_assert(sizeof(ActionHeader) == 3 && offsetof(ActionHeader, LockPositions) == 2);
+-static_assert(sizeof(BoneHeader) == 34 && offsetof(BoneHeader, Parent) == 32);
++static_assert(sizeof(BoneHeader) == 2 && offsetof(BoneHeader, Parent) == 0);
+ static_assert(alignof(Header) == 1 && alignof(MeshHeader) == 1 && alignof(ActionHeader) == 1 && alignof(BoneHeader) == 1);
+ static_assert(std::is_standard_layout_v<Header> && std::is_trivially_copyable_v<Header>);
+ static_assert(std::is_standard_layout_v<MeshHeader> && std::is_trivially_copyable_v<MeshHeader>);
+ static_assert(std::is_standard_layout_v<ActionHeader> && std::is_trivially_copyable_v<ActionHeader>);
+ static_assert(std::is_standard_layout_v<BoneHeader> && std::is_trivially_copyable_v<BoneHeader>);
+-inline constexpr std::size_t VectorBytes = 12, VertexBytes = 16, NormalBytes = 20, TexCoordBytes = 8, TriangleBytes = 64;
++inline constexpr std::size_t VectorBytes = 12, VertexBytes = 16, NormalBytes = 20, TexCoordBytes = 8, TriangleBytes = 18;
+ }
+diff --git a/client/src/assets/model/CompactModel.h b/client/src/assets/model/CompactModel.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..11ca008b1494d2e501d31418d8aae47eee694dce
+--- /dev/null
++++ b/client/src/assets/model/CompactModel.h
+@@ -0,0 +1,129 @@
++#pragma once
++#include "MeshBudget.h"
++#include <vector>
++
++// MLB1. All counts remain in the original model's index space. The unpacked
++// buffer uses three position, normal and UV indices per triangle. No fourth
++// corner, file-only lightmap fields or per-edge adjacency table survives.
++namespace BmdFile {
++constexpr std::size_t MaxBytes = 4 * 1024 * 1024;
++
++class Reader {
++    const unsigned char* src;
++    std::size_t remaining;
++    unsigned char* dst;
++    std::size_t capacity;
++    std::size_t used = 0;
++
++    template<class T> bool read(T& value) {
++        if (remaining < sizeof(value)) return false;
++        std::memcpy(&value, src, sizeof(value));
++        remaining -= sizeof(value);
++        src += sizeof(value);
++        return true;
++    }
++
++    bool copy(std::size_t n) {
++        if (n > remaining || n > capacity - used) return false;
++        std::memcpy(dst + used, src, n);
++        used += n;
++        src += n;
++        remaining -= n;
++        return true;
++    }
++
++    template<class T> bool record(T& value) {
++        if (!copy(sizeof(value))) return false;
++        std::memcpy(&value, dst + used - sizeof(value), sizeof(value));
++        return true;
++    }
++
++    // Each bit marks a byte lane that is constant across all records.
++    bool lanes(int count, unsigned stride) {
++        if (!count) return true;
++        std::uint32_t mask;
++        if (count < 0 || !read(mask) || mask >> stride ||
++            std::size_t(count) * stride > capacity - used) return false;
++        for (unsigned j = 0; j < stride; ++j) {
++            const bool fixed = (mask >> j) & 1;
++            const std::size_t span = fixed ? 1 : count;
++            if (remaining < span) return false;
++            for (int i = 0; i < count; ++i)
++                dst[used + i * stride + j] = src[fixed ? 0 : i];
++            src += span;
++            remaining -= span;
++        }
++        used += count * stride;
++        return true;
++    }
++
++    bool channel(int frames) {
++        const auto bytes = frames * VectorBytes;
++        unsigned char tag;
++        if (!read(tag) || bytes > capacity - used) return false;
++        if (!tag) return copy(bytes);
++        if (tag == 1) {
++            if (!copy(VectorBytes)) return false;
++            for (int f = 1; f < frames; ++f) {
++                std::memcpy(dst + used, dst + used - VectorBytes, VectorBytes);
++                used += VectorBytes;
++            }
++            return true;
++        }
++        std::uint32_t offset;
++        if (tag != 2 || !read(offset) || offset > used || bytes > used - offset) return false;
++        std::memcpy(dst + used, dst + offset, bytes);
++        used += bytes;
++        return true;
++    }
++
++    bool decode() {
++        Header h;
++        if (!record(h) || std::memcmp(h.Signature, "BMD", 3) ||
++            (h.Version != 10 && h.Version != 12) ||
++            h.MeshCount < 0 || h.MeshCount > MeshBudget::Meshes ||
++            h.BoneCount < 0 || h.BoneCount > 512 ||
++            h.ActionCount < 0 || h.ActionCount > 512) return false;
++        for (int m = 0; m < h.MeshCount; ++m) {
++            MeshHeader mesh;
++            if (!record(mesh) || mesh.TextureIndex != m || !lanes(mesh.VertexCount, VertexBytes) ||
++                !lanes(mesh.NormalCount, NormalBytes) || !lanes(mesh.TexCoordCount, TexCoordBytes) ||
++                !lanes(mesh.TriangleCount, TriangleBytes) || !copy(32)) return false;
++        }
++        if (!MeshBudget::Fits(dst, used, h.MeshCount)) return false;
++        ActionHeader actions[512];
++        for (int i = 0; i < h.ActionCount; ++i) {
++            auto& a = actions[i];
++            if (!record(a) || a.FrameCount <= 0 ||
++                (a.LockPositions && !copy(a.FrameCount * VectorBytes))) return false;
++        }
++        for (int i = 0; i < h.BoneCount; ++i) {
++            unsigned char dummy;
++            if (!record(dummy)) return false;
++            if (dummy) continue;
++            BoneHeader bone;
++            if (!record(bone) || bone.Parent < -1 || bone.Parent >= i) return false;
++            for (int a = 0; a < h.ActionCount; ++a)
++                if (!channel(actions[a].FrameCount) || !channel(actions[a].FrameCount)) return false;
++        }
++        return used == capacity && remaining == 0;
++    }
++
++public:
++    static bool Unpack(const unsigned char* data, std::size_t size, std::vector<unsigned char>& result) {
++        if (size < 8 || size > MaxBytes || std::memcmp(data, "MLB1", 4)) return false;
++        std::uint32_t length;
++        std::memcpy(&length, data + 4, 4);
++        if (length < sizeof(Header) || length > MaxBytes) return false;
++        std::vector<unsigned char> raw(length);
++        Reader reader(data + 8, size - 8, raw.data(), length);
++        if (!reader.decode()) return false;
++        result.swap(raw);
++        return true;
++    }
++
++private:
++    Reader(const unsigned char* data, std::size_t n, unsigned char* out, std::size_t length)
++        : src(data), remaining(n), dst(out), capacity(length) {}
++};
++}
 diff --git a/client/src/assets/model/ItemModels.cpp b/client/src/assets/model/ItemModels.cpp
 index c0967d438ab466482737549e6f952e15863928e5..9a111001c6ddd8bd218bfb45114eaecedfb4a90b 100644
 --- a/client/src/assets/model/ItemModels.cpp
@@ -988,10 +1161,10 @@ index c0967d438ab466482737549e6f952e15863928e5..9a111001c6ddd8bd218bfb45114eaece
          m = AsModel(Models + BMD_STRIDE * 956)->Meshs; if (m) m[sizeof(ClothModelMesh) * 1] = 1;
 diff --git a/client/src/assets/model/MeshBudget.h b/client/src/assets/model/MeshBudget.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..c59b1557ef29416f575f592ac1a14c491d23fab3
+index 0000000000000000000000000000000000000000..0486d6c9f33da1e6dc6c13b07ce9c5679f4a1435
 --- /dev/null
 +++ b/client/src/assets/model/MeshBudget.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,44 @@
 +#pragma once
 +#include "BMDFileTypes.h"
 +#include <cstring>
@@ -1005,8 +1178,7 @@ index 0000000000000000000000000000000000000000..c59b1557ef29416f575f592ac1a14c49
 +inline constexpr int VectorBytes = VectorFloats * sizeof(float);
 +static_assert(sizeof(float) == 4);
 +
-+// Check the mesh stream before allocating any runtime slots. BMD triangles
-+// store four indices per attribute, of which the renderer uses three.
++// The compact stream contains three indices per attribute.
 +inline bool Fits(const unsigned char* bytes, std::size_t size, int count)
 +{
 +    if (count < 0 || count > Meshes || size < sizeof(BmdFile::Header)) return false;
@@ -1025,22 +1197,113 @@ index 0000000000000000000000000000000000000000..c59b1557ef29416f575f592ac1a14c49
 +        if (size - pos < geometry + h.TriangleCount * BmdFile::TriangleBytes + 32) return false;
 +        pos += geometry;
 +        for (int f = 0; f < h.TriangleCount; ++f, pos += BmdFile::TriangleBytes) {
-+            if (bytes[pos] != 3) return false;
-+            std::int16_t indices[12];
-+            std::memcpy(indices, bytes + pos + 2, sizeof(indices));
-+            for (int j = 0; j < 3; ++j) {
++            std::int16_t indices[9];
++            std::memcpy(indices, bytes + pos, sizeof(indices));
++            for (int j = 0; j < 3; ++j)
 +                if (indices[j] < 0 || indices[j] >= h.VertexCount ||
-+                    indices[4+j] < 0 || indices[4+j] >= h.NormalCount ||
-+                    indices[8+j] < 0 || indices[8+j] >= h.TexCoordCount) return false;
-+            }
++                    indices[3+j] < 0 || indices[3+j] >= h.NormalCount ||
++                    indices[6+j] < 0 || indices[6+j] >= h.TexCoordCount) return false;
 +        }
 +        pos += 32; // texture file name
 +    }
 +    return true;
 +}
 +}
+diff --git a/client/src/assets/model/ModelTypes.h b/client/src/assets/model/ModelTypes.h
+index d71f633e844c3cae6e674334254e454a5521e874..5bdc996530b45733408a0cd7dba5c6efe1de6544 100644
+--- a/client/src/assets/model/ModelTypes.h
++++ b/client/src/assets/model/ModelTypes.h
+@@ -15,20 +15,24 @@
+ #pragma pack(push, 1)
+ // Registros de ejecución consumidos por BMD_Animation (IDA 0x00440060).
+ // No son cabeceras de archivo: el cargador debe decodificar sus datos por separado.
++// Immutable per-model tracks. Zero stride denotes a constant channel.
++// Rotations contain a quaternion and, for the player head, the three
++// original Euler components required for aim adjustments.
+ struct ModelAnimationKeys {
+-    float* Positions;
+-    float* EulerAngles;
+-    float* Quaternions;
++    static constexpr int PlayerHead = 20;
++    const float* Positions;
++    const float* Rotations;
++    std::uint16_t PositionStride;
++    std::uint16_t RotationStride;
++
++    const float* Position(int frame) const { return Positions + frame * PositionStride; }
++    const float* Rotation(int frame) const { return Rotations + frame * RotationStride; }
+ };
+ struct ModelAnimationBone {
+-    char Name[32];
+     std::int16_t Parent;
+     std::uint8_t Dummy;
+-    std::uint8_t Padding35;
+-    ModelAnimationKeys* Keys;
+-    std::uint8_t BoundingBoxEnabled;
+-    std::uint8_t BoundingBoxPadding[3];
+-    float BoundingBox[8][3];
++    std::uint8_t Reserved;
++    const ModelAnimationKeys* Keys;
+ };
+ struct ModelAnimationAction {
+     std::uint8_t Unknown0[8];
+@@ -37,17 +41,12 @@ struct ModelAnimationAction {
+     std::uint8_t Padding11;
+     float* Positions;
+ };
+-static_assert(sizeof(ModelAnimationKeys) == 3 * sizeof(void*));
++static_assert(sizeof(ModelAnimationKeys) == 2 * sizeof(void*) + 4);
+ static_assert(alignof(ModelAnimationKeys) == 1 && alignof(ModelAnimationBone) == 1 && alignof(ModelAnimationAction) == 1);
+ static_assert(std::is_standard_layout_v<ModelAnimationKeys> && std::is_trivially_copyable_v<ModelAnimationKeys>);
+ static_assert(std::is_standard_layout_v<ModelAnimationBone> && std::is_trivially_copyable_v<ModelAnimationBone>);
+ static_assert(std::is_standard_layout_v<ModelAnimationAction> && std::is_trivially_copyable_v<ModelAnimationAction>);
+-static_assert(offsetof(ModelAnimationKeys, EulerAngles) == sizeof(void*));
+-static_assert(offsetof(ModelAnimationKeys, Quaternions) == 2 * sizeof(void*));
+-static_assert(sizeof(ModelAnimationBone) == 136 + sizeof(void*));
+-static_assert(offsetof(ModelAnimationBone, Parent) == 32);
+-static_assert(offsetof(ModelAnimationBone, Dummy) == 34);
+-static_assert(offsetof(ModelAnimationBone, Keys) == 36);
++static_assert(sizeof(ModelAnimationBone) == 4 + sizeof(void*));
+ static_assert(sizeof(ModelAnimationAction) == 12 + sizeof(void*));
+ static_assert(offsetof(ModelAnimationAction, FrameCount) == 8);
+ static_assert(offsetof(ModelAnimationAction, LockPositions) == 10);
+@@ -60,21 +59,15 @@ struct ModelRuntimeVertex {
+     float Position[3];
+ };
+ struct ModelRuntimeTriangle {
+-    std::uint8_t Unknown0[2];
+-    std::int16_t VertexIndex[3];
+-    std::uint8_t Unknown8[18];
+-    std::int16_t Adjacent[3];
+-    std::uint8_t Unknown32[4];
++    std::int16_t VertexIndex[3], NormalIndex[3], TexCoordIndex[3];
+ };
+ static_assert(sizeof(ModelRuntimeVertex) == 16 && offsetof(ModelRuntimeVertex, Position) == 4);
+-static_assert(sizeof(ModelRuntimeTriangle) == 36);
++static_assert(sizeof(ModelRuntimeTriangle) == 18);
+ static_assert(alignof(ModelRuntimeVertex) == 1 && alignof(ModelRuntimeTriangle) == 1);
+ static_assert(std::is_standard_layout_v<ModelRuntimeVertex> && std::is_trivially_copyable_v<ModelRuntimeVertex>);
+ static_assert(std::is_standard_layout_v<ModelRuntimeTriangle> && std::is_trivially_copyable_v<ModelRuntimeTriangle>);
+-static_assert(offsetof(ModelRuntimeTriangle, VertexIndex) == 2);
+-static_assert(offsetof(ModelRuntimeTriangle, Adjacent) == 26);
+-static_assert(offsetof(ModelAnimationBone, BoundingBoxEnabled) == 36 + sizeof(void*));
+-static_assert(offsetof(ModelAnimationBone, BoundingBox) == 40 + sizeof(void*));
++static_assert(offsetof(ModelRuntimeTriangle, NormalIndex) == 6);
++static_assert(offsetof(ModelRuntimeTriangle, TexCoordIndex) == 12);
+ 
+ // Las anotaciones siguientes son del x86 original; los asserts también verifican x64.
+ struct BMD {
+@@ -85,7 +78,7 @@ struct BMD {
+     short    NumMeshs;              // 0x24
+     short    NumActions;            // 0x26
+     std::uint8_t*    Meshs;                 // 0x28  Mesh_t[NumMeshs], 40 bytes cada uno
+-    std::uint8_t*    Bones;                 // 0x2C  Bone_t[NumBones], 140 bytes cada uno
++    std::uint8_t*    Bones;                 // 0x2C  ModelAnimationBone[NumBones] + shared tracks
+     std::uint8_t*    Actions;               // 0x30  Action_t[NumActions], 16 bytes cada uno
+     std::uint8_t*    Textures;              // 0x34  Texture_t[NumMeshs], 32 bytes cada uno
+     short*   IndexTexture;          // 0x38  en el 0.97k son shorts (new 2 * NumMeshs)
 diff --git a/client/src/assets/model/PlayerModels.cpp b/client/src/assets/model/PlayerModels.cpp
-index 2e8aa966c70703f20006cedaccce92c6ba5614b7..84cda1ef6b07433753ccccff991f8ec53610b191 100644
+index 2e8aa966c70703f20006cedaccce92c6ba5614b7..d618d9d877c31c12ea9e581f900cf1b11e3b5178 100644
 --- a/client/src/assets/model/PlayerModels.cpp
 +++ b/client/src/assets/model/PlayerModels.cpp
 @@ -5,12 +5,11 @@
@@ -1058,6 +1321,15 @@ index 2e8aa966c70703f20006cedaccce92c6ba5614b7..84cda1ef6b07433753ccccff991f8ec5
  
  // Model_LoadItems — loads player body + all equipment model slots.
  // Called once from OpenWorld (Map_LoadResources) during startup.
+@@ -40,7 +39,7 @@ void __cdecl Model_LoadPlayerAndItemMeshes(void)
+     {
+         BYTE* playerModelBase = (BYTE*)(uintptr_t)Models;
+         // Aux fields del struct player (no son acciones; offsets internos del modelo)
+-        *(DWORD*)(playerModelBase + BMD_STRIDE * 390 + 0x54 + BMD_FIELD_SHIFT) = 20;
++        AsModel(playerModelBase + BMD_STRIDE * 390)->BoneHead = ModelAnimationKeys::PlayerHead;
+         *(DWORD*)(playerModelBase + BMD_STRIDE * 390 + 0x58 + BMD_FIELD_SHIFT) = 6;
+         *(DWORD*)(playerModelBase + BMD_STRIDE * 390 + 0x5c + BMD_FIELD_SHIFT) = 13;
+ 
 @@ -106,8 +105,6 @@ void __cdecl Model_LoadPlayerAndItemMeshes(void)
          }
      }

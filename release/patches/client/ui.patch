@@ -7603,10 +7603,10 @@ index c695099367335d5885a7c7a916f5762f8099aba2..4b900b99a65841ba54486fb19fac83f7
      void Set(WORD index, BYTE type, BYTE rateHP);
      const Proto::PMSG_HEALTH_BAR* Find(WORD index, BYTE type) const;
 diff --git a/client/src/ui/hud/MiniMap.cpp b/client/src/ui/hud/MiniMap.cpp
-index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..0fe08a846e8d8dd344839f104177d46418c723d5 100644
+index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536d0b45bba 100644
 --- a/client/src/ui/hud/MiniMap.cpp
 +++ b/client/src/ui/hud/MiniMap.cpp
-@@ -1,18 +1,17 @@
+@@ -1,26 +1,26 @@
  #include "stdafx.h"
 +#include "game/terrain/TowerConfig.h"
 +#include "game/terrain/LiteMaps.h"
@@ -7629,8 +7629,9 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..0fe08a846e8d8dd344839f104177d464
 +#include "game/path/AutoWalk.h"
  #include "assets/text/ClientText.h"
  #include <math.h>
++#include <vector>
  
-@@ -20,7 +19,7 @@ CMiniMap gMiniMap;
+ CMiniMap gMiniMap;
  
  namespace {
  // DLL MiniMap.h / Defines.h.
@@ -7639,7 +7640,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..0fe08a846e8d8dd344839f104177d464
  constexpr float MaxSize = 640.0f;             // lado del mapa en el layout de 640
  constexpr float CenterX = 320.0f - 320.0f + MaxSize * 0.5f;
  constexpr float CenterY = 192.0f - 240.0f + MaxSize * 0.5f;
-@@ -158,10 +157,8 @@ int CenterTextY(const char* text, int centerY)
+@@ -158,10 +158,8 @@ int CenterTextY(const char* text, int centerY)
  
  bool CMiniMap::Available() const
  {
@@ -7652,7 +7653,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..0fe08a846e8d8dd344839f104177d464
  }
  
  void CMiniMap::Toggle()
-@@ -170,8 +167,6 @@ void CMiniMap::Toggle()
+@@ -170,8 +168,6 @@ void CMiniMap::Toggle()
      if (UIState::HasTextInput()) return;
      if (UIState::HasRightPanel()) { m_Open = false; return; }
      // DLL MiniMap.cpp Toggle: comparte la pantalla con los paneles H y M.
@@ -7661,7 +7662,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..0fe08a846e8d8dd344839f104177d464
      m_Open = !m_Open;
      DAT_083a4299 = 0;   // un doble click viejo no tiene que caminar al abrir
      PlayBuffer(25, 0, 0);
-@@ -223,6 +218,7 @@ void CMiniMap::WalkOnDoubleClick()
+@@ -223,6 +219,7 @@ void CMiniMap::WalkOnDoubleClick()
      ScreenToTile(v, gx, gy);
      if (gx < 0.0f || gy < 0.0f || gx >= 256.0f || gy >= 256.0f) return;
      if (fabsf(gx - v.charX) > v.range || fabsf(gy - v.charY) > v.range) return;
@@ -7669,7 +7670,30 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..0fe08a846e8d8dd344839f104177d464
      if (gAutoWalk.Start((int)gx, (int)gy)) PlayBuffer(25, 0, 0);
  }
  
-@@ -274,7 +270,7 @@ void CMiniMap::BuildTexture()
+@@ -230,10 +227,10 @@ void CMiniMap::WalkOnDoubleClick()
+ // oscuro y semitransparente; el borde contra tiles no caminables, claro.
+ void CMiniMap::BuildTexture()
+ {
+-    static BYTE pixels[MapSize * MapSize * 4];
+-    memset(pixels, 0, sizeof(pixels));
++    // Keep the map projection and upload size. No CPU copy after TexImage2D.
++    std::vector<BYTE> pixels(MapSize * MapSize * 4);
+     auto wall = [](int sx, int sy) { return TerrainWall[(TerrainSize - 1 - sy) * TerrainSize + sx]; };
+-    auto put = [](int px, int py, BYTE r, BYTE g, BYTE b, BYTE a) {
++    auto put = [&pixels](int px, int py, BYTE r, BYTE g, BYTE b, BYTE a) {
+         BYTE* d = &pixels[(py * MapSize + px) * 4];
+         d[0] = r; d[1] = g; d[2] = b; d[3] = a;
+     };
+@@ -266,7 +263,7 @@ void CMiniMap::BuildTexture()
+     }
+     if (!m_Texture) m_Texture = Gfx::CreateTexture();
+     Gfx::BindTexture(m_Texture);
+-    Gfx::TexImage2D(4, MapSize, MapSize, Gfx::Format::RGBA, pixels);
++    Gfx::TexImage2D(4, MapSize, MapSize, Gfx::Format::RGBA, pixels.data());
+     Gfx::TexParameter(Gfx::TexParam::MagFilter, Gfx::TexValue::Nearest);
+     Gfx::TexParameter(Gfx::TexParam::MinFilter, Gfx::TexValue::Nearest);
+     Gfx::TexParameter(Gfx::TexParam::WrapS, Gfx::TexValue::Clamp);
+@@ -274,7 +271,7 @@ void CMiniMap::BuildTexture()
      const float border[] = { 0.0f, 0.0f, 0.0f, 0.0f };
      Gfx::TexBorderColor(border);
      CachTexture = 0xFFFFFFFF;   // la caché de BindTexture ya no vale
@@ -7678,7 +7702,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..0fe08a846e8d8dd344839f104177d464
  }
  
  void CMiniMap::RenderBackground() const
-@@ -296,8 +292,11 @@ void CMiniMap::RenderMarkers() const
+@@ -296,8 +293,11 @@ void CMiniMap::RenderMarkers() const
      for (int i = 0; i < 400; ++i) {
          const BYTE* c = base + i * CHARACTER_STRIDE;
          if (!c[0]) continue;
@@ -7692,7 +7716,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..0fe08a846e8d8dd344839f104177d464
          const BYTE kind = c[0x84];
          float r, g, b, size = 7.0f;
          const char* tooltip = nullptr;
-@@ -320,30 +319,6 @@ void CMiniMap::RenderMarkers() const
+@@ -320,30 +320,6 @@ void CMiniMap::RenderMarkers() const
      }
  }
  
@@ -7723,7 +7747,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..0fe08a846e8d8dd344839f104177d464
  // Destino de la caminata del doble click, en rojo.
  void CMiniMap::RenderWalkTarget() const
  {
-@@ -401,10 +376,9 @@ void CMiniMap::Render()
+@@ -401,10 +377,9 @@ void CMiniMap::Render()
          m_Zoom = gUserSettings.GetMiniMapZoom();
          m_Loaded = true;
      }

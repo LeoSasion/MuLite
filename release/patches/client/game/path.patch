@@ -1,5 +1,5 @@
 diff --git a/client/src/game/path/AutoWalk.cpp b/client/src/game/path/AutoWalk.cpp
-index 4b92f01292d708eb02982f0575457cf3062c755b..be824e3c2ba09b386cd8662e21c08fb65bcf8b8b 100644
+index 4b92f01292d708eb02982f0575457cf3062c755b..1d9388f4633c89ea5961d04337216c818f2198fb 100644
 --- a/client/src/game/path/AutoWalk.cpp
 +++ b/client/src/game/path/AutoWalk.cpp
 @@ -1,6 +1,6 @@
@@ -11,7 +11,76 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..be824e3c2ba09b386cd8662e21c08fb6
  #include "globals.h"
  #include "functions.h"
  #include "platform/ITimer.h"
-@@ -117,7 +117,7 @@ bool CAutoWalk::Start(int x, int y)
+@@ -34,7 +34,7 @@ constexpr unsigned int MinSendInterval = 200;
+ // (ACTION) no bloquea; sólo se pasa con atributo 0 o 1 (zona segura).
+ bool Walkable(int x, int y)
+ {
+-    if (x < 0 || x > 255 || y < 0 || y > 255) return false;
++    if (!TowerGrid::Contains(x, y)) return false;
+     unsigned int a = TerrainWall[y * 256 + x];
+     if (a & 0x20) a -= 0x20;
+     return a < 2;
+@@ -46,8 +46,11 @@ int TileOf(float pos) { return (int)(pos * 0.01f); }
+ bool CAutoWalk::BuildPath(int sx, int sy)
+ {
+     // A* de 8 vecinos sobre el mapa entero, sin cortar esquinas (como PF_AStar).
+-    static unsigned char  cameDir[65536];
+-    static unsigned int   gScore[65536];
++    if (!TowerGrid::Contains(sx, sy) || !TowerGrid::Contains(m_TargetX, m_TargetY)) return false;
++    // The queue keeps wire indices for the original tie order. Only the scratch
++    // tables use dense offsets into the tower rectangle.
++    static unsigned char  cameDir[TowerGrid::Count];
++    static unsigned int   gScore[TowerGrid::Count];
+     static const int DX[8] = { 1, 1, 1, 0, -1, -1, -1,  0 };
+     static const int DY[8] = {-1, 0, 1, 1,  1,  0, -1, -1 };
+     static const int COST[8] = { 14, 10, 14, 10, 14, 10, 14, 10 };
+@@ -63,8 +66,8 @@ bool CAutoWalk::BuildPath(int sx, int sy)
+     typedef std::pair<unsigned int, int> Node;   // (f, índice)
+     std::priority_queue<Node, std::vector<Node>, std::greater<Node>> open;
+     const int start = sy * 256 + sx, goal = ty * 256 + tx;
+-    gScore[start] = 0;
+-    cameDir[start] = 0xFE;
++    gScore[TowerGrid::Index(sx, sy)] = 0;
++    cameDir[TowerGrid::Index(sx, sy)] = 0xFE;
+     open.push(Node((unsigned int)heuristic(sx, sy), start));
+     bool found = false;
+     while (!open.empty()) {
+@@ -72,29 +75,29 @@ bool CAutoWalk::BuildPath(int sx, int sy)
+         open.pop();
+         if (cur.second == goal) { found = true; break; }
+         const int cx = cur.second & 0xFF, cy = cur.second >> 8;
+-        const unsigned int g = gScore[cur.second];
++        const unsigned int g = gScore[TowerGrid::Index(cx, cy)];
+         if (cur.first > g + (unsigned int)heuristic(cx, cy)) continue;   // entrada vieja
+         for (int d = 0; d < 8; ++d) {
+             const int nx = cx + DX[d], ny = cy + DY[d];
+             if (!Walkable(nx, ny)) continue;
+             if ((d & 1) == 0 && !Walkable(cx + DX[d], cy) && !Walkable(cx, cy + DY[d])) continue;
+-            const int n = ny * 256 + nx;
++            const int n = TowerGrid::Index(nx, ny);
+             const unsigned int ng = g + COST[d];
+             if (ng >= gScore[n]) continue;
+             gScore[n] = ng;
+             cameDir[n] = (unsigned char)d;
+-            open.push(Node(ng + (unsigned int)heuristic(nx, ny), n));
++            open.push(Node(ng + (unsigned int)heuristic(nx, ny), ny * 256 + nx));
+         }
+     }
+     if (!found) return false;
+ 
+     // De atrás para adelante y después se da vuelta.
+     int count = 0;
+-    for (int idx = goal; idx != start && count < 65536;) {
++    for (int idx = goal; idx != start && count < TowerGrid::Count;) {
+         m_PathX[count] = (unsigned char)(idx & 0xFF);
+         m_PathY[count] = (unsigned char)(idx >> 8);
+         ++count;
+-        const unsigned char d = cameDir[idx];
++        const unsigned char d = cameDir[TowerGrid::Index(idx & 0xFF, idx >> 8)];
+         if (d > 7) return false;
+         idx = ((idx >> 8) - DY[d]) * 256 + ((idx & 0xFF) - DX[d]);
+     }
+@@ -117,7 +120,7 @@ bool CAutoWalk::Start(int x, int y)
      m_TargetX = x;
      m_TargetY = y;
      if (!BuildPath(sx, sy)) return false;
@@ -20,7 +89,7 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..be824e3c2ba09b386cd8662e21c08fb6
      m_LastSend = Platform::GetTimer().Ticks();   // el primer click del doble ya mandó un 0x10
      m_Retries = 0;
      m_Active = true;
-@@ -127,7 +127,7 @@ bool CAutoWalk::Start(int x, int y)
+@@ -127,7 +130,7 @@ bool CAutoWalk::Start(int x, int y)
  void CAutoWalk::Tick()
  {
      if (!m_Active) return;
@@ -29,6 +98,25 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..be824e3c2ba09b386cd8662e21c08fb6
      unsigned char* ent = (unsigned char*)Hero;
      CHARACTER* hero = AsCharacter(ent);
      if (hero->Dead != 0 || EditFlag != 0) { m_Active = false; return; }
+diff --git a/client/src/game/path/AutoWalk.h b/client/src/game/path/AutoWalk.h
+index 4a65dc4c1fd5c1be2e418ccbcb6ceb4d5283de19..5c5e64abbff77390b6865ec7041161cc9ccbfb6d 100644
+--- a/client/src/game/path/AutoWalk.h
++++ b/client/src/game/path/AutoWalk.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "game/terrain/TowerGrid.h"
+ // AutoWalk.h — caminar solo hasta una casilla lejana.
+ //
+ // DESVIACION 0.97.54: el 0.97k no tiene caminata automática.  Con doble click en
+@@ -30,7 +31,7 @@ private:
+     unsigned int m_LastSend = 0;   // Ticks() del último 0x10
+     int  m_Retries = 0;        // recálculos seguidos sin avanzar
+     int  m_Count = 0;
+-    unsigned char m_PathX[65536], m_PathY[65536];
++    unsigned char m_PathX[TowerGrid::Count], m_PathY[TowerGrid::Count];
+ };
+ 
+ extern CAutoWalk gAutoWalk;
 diff --git a/client/src/game/path/Movement.cpp b/client/src/game/path/Movement.cpp
 index bee204437d92e32064e384cd6e0ac4b48feef527..84b530642d49135b43e4d3c08ab3c931f51dd3a7 100644
 --- a/client/src/game/path/Movement.cpp
@@ -56,19 +144,107 @@ index 608fd2230968738a9051b3cf5871312555baff73..a0782efac0233e261a6a217cfd2ee7f6
  
  // 8-directional movement table: pairs of (dx, dy) for grid traversal.
 diff --git a/client/src/game/path/Path_Legacy.cpp b/client/src/game/path/Path_Legacy.cpp
-index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..2f1038c13414d656589504c54a129834ea888b41 100644
+index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252d75121cc 100644
 --- a/client/src/game/path/Path_Legacy.cpp
 +++ b/client/src/game/path/Path_Legacy.cpp
-@@ -1,7 +1,7 @@
+@@ -1,7 +1,8 @@
  // Path_Legacy.cpp
  
  #include "stdafx.h"
 -#include "game/core/PathContext.h"
 +#include "game/path/PathContext.h"
++#include "game/terrain/TowerGrid.h"
  #include "platform/Text.h"
  void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
  void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
-@@ -286,7 +286,7 @@ unsigned int __cdecl Path_FindRoute(int sx, int sy, int tx, int ty,
+@@ -60,13 +61,14 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+ {
+     const unsigned char* attr = TerrainWall;
+ 
+-    if (sx < 0 || sx >= 256 || sy < 0 || sy >= 256 ||
++    // Keep off-floor targets for ranged skills and closest-reachable paths.
++    if (!TowerGrid::Contains(sx, sy) ||
+         tx < 0 || tx >= 256 || ty < 0 || ty >= 256) return 0;
+     if (sx == tx && sy == ty) return 0;
+ 
+     // Bloqueo por comparación numérica, igual que el binario.
+     auto walkable = [&](int x, int y) -> bool {
+-        if (x < 0 || x >= 256 || y < 0 || y >= 256) return false;
++        if (!TowerGrid::Contains(x, y)) return false;
+         unsigned int a = attr[y * 256 + x];
+         if ((a & 0x20) == 0x20) a -= 0x20;
+         return (int)a < iWall;
+@@ -106,8 +108,8 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+         if ((int)aDst >= iWall && (aDst & 0x20) != 0x20) return 0;
+     }
+ 
+-    static unsigned char  s_cameDir[65536];
+-    static unsigned short s_gScore[65536];
++    static unsigned char  s_cameDir[TowerGrid::Count];
++    static unsigned short s_gScore[TowerGrid::Count];
+     struct AstarNode { unsigned short f; unsigned short idx; };
+     const int HEAP_CAP = 8192;
+     static AstarNode s_heap[HEAP_CAP];
+@@ -117,7 +119,7 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+     const int MAX_NODES = bErrorCheck ? 500 : 50;
+ 
+     memset(s_cameDir, 0xFF, sizeof(s_cameDir));
+-    for (int i = 0; i < 65536; ++i) s_gScore[i] = 0xFFFF;
++    for (int i = 0; i < TowerGrid::Count; ++i) s_gScore[i] = 0xFFFF;
+     int heapSize = 0;
+ 
+     auto heapPush = [&](AstarNode n) {
+@@ -155,8 +157,8 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+ 
+     int sIdx = sy * 256 + sx;
+     int tIdx = ty * 256 + tx;
+-    s_gScore[sIdx] = 0;
+-    s_cameDir[sIdx] = 0xFE;               // marca visitado (ni 0..7 ni 0xFF)
++    s_gScore[TowerGrid::Index(sx, sy)] = 0;
++    s_cameDir[TowerGrid::Index(sx, sy)] = 0xFE;               // marca visitado (ni 0..7 ni 0xFF)
+     heapPush(AstarNode{ (unsigned short)heuristic(sx, sy), (unsigned short)sIdx });
+ 
+     const int DX[8] = { 1, 1, 1, 0, -1, -1, -1,  0 };
+@@ -174,7 +176,7 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+         if (isGoal(cx0, cy0)) { found = true; goalIdx = cur.idx; break; }
+         int cx = cur.idx & 0xFF;
+         int cy = cur.idx >> 8;
+-        int curG = s_gScore[cur.idx];
++        int curG = s_gScore[TowerGrid::Index(cx, cy)];
+         ++explored;
+         if (!bErrorCheck) {                // mejor esfuerzo, como el original
+             int c = origCost(cx, cy);
+@@ -188,13 +190,13 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+                 if (!walkable(cx + DX[d], cy) && !walkable(cx, cy + DY[d])) continue;
+             }
+             int newG = curG + COST[d];
+-            int nIdx = ny * 256 + nx;
++            const int nIdx = TowerGrid::Index(nx, ny);
+             if (newG < s_gScore[nIdx]) {
+                 s_gScore[nIdx] = (unsigned short)(newG > 0xFFFF ? 0xFFFF : newG);
+                 s_cameDir[nIdx] = (unsigned char)d;
+                 int f = newG + heuristic(nx, ny);
+                 if (f > 0xFFFF) f = 0xFFFF;
+-                heapPush(AstarNode{ (unsigned short)f, (unsigned short)nIdx });
++                heapPush(AstarNode{ (unsigned short)f, (unsigned short)(ny * 256 + nx) });
+             }
+         }
+     }
+@@ -232,11 +234,11 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+         wpX[wpCount] = (unsigned char)(curIdx & 0xFF);
+         wpY[wpCount] = (unsigned char)(curIdx >> 8);
+         ++wpCount;
+-        unsigned char dir = s_cameDir[curIdx];
++        unsigned char dir = s_cameDir[TowerGrid::Index(curIdx & 0xFF, curIdx >> 8)];
+         if (dir > 7) break;                // 0xFE (origen) o 0xFF (no visitado)
+         int prevX = (curIdx & 0xFF) - DX[dir];
+         int prevY = (curIdx >> 8)   - DY[dir];
+-        if (prevX < 0 || prevX >= 256 || prevY < 0 || prevY >= 256) break;
++        if (!TowerGrid::Contains(prevX, prevY)) break;
+         curIdx = prevY * 256 + prevX;
+     }
+ 
+@@ -286,7 +288,7 @@ unsigned int __cdecl Path_FindRoute(int sx, int sy, int tx, int ty,
      //   PATH_FindPath(DAT_05826df4, id, t, x, y, 1, 2, t)
      PathContext* pfCtx = DAT_05826df4;
  

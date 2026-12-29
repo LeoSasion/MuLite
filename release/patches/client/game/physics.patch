@@ -1,5 +1,37 @@
+diff --git a/client/src/game/physics/ClothTypes.h b/client/src/game/physics/ClothTypes.h
+index 646c87c535452c9ac13524b846101311042b8a58..4b2521a892b30d0249667f2c84a091daf966f912 100644
+--- a/client/src/game/physics/ClothTypes.h
++++ b/client/src/game/physics/ClothTypes.h
+@@ -69,7 +69,8 @@ struct ClothMeshWidget {
+ // Vista de ejecución que consume SpringMesh_Create (IDA 0x4093E0).
+ // No se usa para leer bytes de .bmd; el lector de assets tiene contrato propio.
+ struct ClothModelMesh {
+-    std::uint8_t Unknown0[2];
++    std::uint8_t SkipChrome;
++    std::uint8_t Additive;
+     std::int16_t TextureIndex;
+     std::int16_t VertexCount;
+     std::int16_t NormalCount;
+@@ -80,8 +81,6 @@ struct ClothModelMesh {
+     void* Normals;
+     void* TexCoords;
+     std::uint8_t* Triangles;
+-    std::uint8_t Unknown32[4];
+-    void* TextureFlags;
+ };
+ #pragma pack(pop)
+ 
+@@ -91,7 +90,7 @@ static_assert(sizeof(ClothLink) == 3 * sizeof(void*));
+ static_assert(sizeof(ClothSpring) == 16);
+ static_assert(sizeof(ClothWidget) == 60 + 6 * sizeof(void*));
+ static_assert(sizeof(ClothMeshWidget) == sizeof(ClothWidget) + 12);
+-static_assert(sizeof(ClothModelMesh) == 20 + 5 * sizeof(void*));
++static_assert(sizeof(ClothModelMesh) == 16 + 4 * sizeof(void*));
+ static_assert(offsetof(ClothModelMesh, TextureIndex) == 2);
+ static_assert(offsetof(ClothModelMesh, Vertices) == 16);
+ static_assert(offsetof(ClothModelMesh, Triangles) == 16 + 3 * sizeof(void*));
 diff --git a/client/src/game/physics/Cloth_Simulation.cpp b/client/src/game/physics/Cloth_Simulation.cpp
-index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..8cd9eef5a896eed13112505a00bb1f8780b1056e 100644
+index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..4b2da9de4b018b13b9b9f627094e52d6684ea2c2 100644
 --- a/client/src/game/physics/Cloth_Simulation.cpp
 +++ b/client/src/game/physics/Cloth_Simulation.cpp
 @@ -3,8 +3,8 @@
@@ -22,7 +54,26 @@ index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..8cd9eef5a896eed13112505a00bb1f87
  }
  
  inline float Length(const Vec3 &a) { return sqrtf(a.x * a.x + a.y * a.y + a.z * a.z); }
-@@ -783,7 +783,7 @@ bool Create(MeshCloth &c, void *model, const float *bones) {
+@@ -729,15 +729,13 @@ void Destroy(MeshCloth &c) {
+     memset(&c, 0, sizeof(c));
+ }
+ 
+-// Mesh_t en memoria (BMD_Load): +4 NumVertices, +10 NumTriangles,
+-// +0x10 Vertices (stride 0x10, Node en +0), +0x1c Triangles (stride 0x24,
+-// VertexIndex[4] en +2).
++// Triples of vertex indices in ModelRuntimeTriangle.
+ inline char* MeshPtr(void *model, intptr_t mesh) {
+-    // El layout legado conserva el puntero de tabla en 32 bits hasta B2.
+     return reinterpret_cast<char*>(reinterpret_cast<ClothModelMesh*>(AsModel(model)->Meshs) + mesh);
+ }
+ inline short TriVertex(char *mesh, int tri, int i) {
+-    return *(short *)(reinterpret_cast<ClothModelMesh*>(mesh)->Triangles + tri * 0x24 + 2 + i * 2);
++    const auto* faces = reinterpret_cast<const ModelRuntimeTriangle*>(reinterpret_cast<ClothModelMesh*>(mesh)->Triangles);
++    return faces[tri].VertexIndex[i];
+ }
+ 
+ int FindMatchVertex(char *mesh, int v1, int v2, int v3) {
+@@ -783,7 +781,7 @@ bool Create(MeshCloth &c, void *model, const float *bones) {
      char *mesh = MeshPtr(model, kSkirtMesh);
      const int nV   = *(short *)(mesh + 4);
      const int nTri = *(short *)(mesh + 10);
