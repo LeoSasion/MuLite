@@ -2323,10 +2323,20 @@ index 80ec84ff4b876263c860f8272c859da0cc80a1a5..08234a08213d18cc74b4d7ee04ae0ec9
  void ItemMaterials_PrepareEquipmentUi();
 -void ItemMaterials_PrepareQuestUi();
 diff --git a/client/src/render/MoveEffect.cpp b/client/src/render/MoveEffect.cpp
-index 91ba9f34dc808067b6c32b5198c9ba5302938608..80a967cd98fcf1c84326d744feadfefcc1b900b5 100644
+index 91ba9f34dc808067b6c32b5198c9ba5302938608..cbfc65a966ded43147ae66d7b61742fe8b036801 100644
 --- a/client/src/render/MoveEffect.cpp
 +++ b/client/src/render/MoveEffect.cpp
-@@ -103,134 +103,6 @@ constexpr EffectBouncePreset EffectBouncePresets[] = {
+@@ -86,8 +86,7 @@ static bool IsEffectOwner(const void* owner)
+         SceneObjects::IsSlot(owner, Effects, sizeof(Effects), OBJECT_STRIDE) ||
+         SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Sprites), sizeof(Sprites), OBJECT_STRIDE) ||
+         SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Planes), sizeof(Planes), OBJECT_STRIDE) ||
+-        SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Butterfles), sizeof(Butterfles), OBJECT_STRIDE) ||
+-        SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Fishs), sizeof(Fishs), OBJECT_STRIDE);
++        SceneObjects::IsSlot(owner, reinterpret_cast<char*>(Butterfles), sizeof(Butterfles), OBJECT_STRIDE);
+ }
+ 
+ // IDA: MoveEffect (0x00466AD0), desvanecimiento 247/248/250/251.
+@@ -103,134 +102,6 @@ constexpr EffectBouncePreset EffectBouncePresets[] = {
  constexpr float EffectTrailAlpha[] = { 0.6f, 0.5f, 0.4f, 0.3f };
  } // namespace
  
@@ -2461,7 +2471,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..80a967cd98fcf1c84326d744feadfefc
  // ── Handlers de MoveEffect (T9c) ──────────────────────────────────────────────
  // Cada case limpio del switch principal (sin goto, labels ni continue) vive en
  // su propia función.  Reciben por referencia las locales de MoveEffect que usan
-@@ -249,13 +121,6 @@ static void EffectGlow(const void* source, Gfx::LightKind kind, const float at[3
+@@ -249,13 +120,6 @@ static void EffectGlow(const void* source, Gfx::LightKind kind, const float at[3
    Gfx::SourceLight(source, kind, position, color, radius);
  }
  
@@ -2475,7 +2485,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..80a967cd98fcf1c84326d744feadfefc
  // IDA: MoveEffect (0x00466AD0), case 194, MODEL_MAGIC_CAPSULE2.
  template <class VO>
  static bool MoveEffect_Type194(float *& param_1, intptr_t& __owner_fVar13, float& fVar4, float& fVar5, const void* const& owner, const VO& validOwner)
-@@ -408,12 +273,23 @@ static bool MoveEffect_Type215(float *& param_1, float& fVar13, float10& fVar17)
+@@ -408,12 +272,23 @@ static bool MoveEffect_Type215(float *& param_1, float& fVar13, float10& fVar17)
    return false;
  }
  
@@ -2499,7 +2509,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..80a967cd98fcf1c84326d744feadfefc
    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
    pfVar10 = param_1 + 7;
    Particle_Spawn(BITMAP_FIRE,AsObject(param_1)->Position,pfVar10,&local_368,0,1.0,0);
-@@ -501,6 +377,7 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
+@@ -501,6 +376,7 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
      local_368 = 1.0;
      local_364 = 0.6f;
      local_360 = 0.4f;
@@ -2507,7 +2517,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..80a967cd98fcf1c84326d744feadfefc
      pfVar10 = param_1 + 4;
      uVar29 = 0;
      lVar19 = (longlong)WorldTime;   // IDA: (std::int64_t)WorldTime * 0.1
-@@ -538,6 +415,7 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
+@@ -538,6 +414,7 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
    local_368 = local_36c * 0.6f;
    local_364 = local_36c * 0.8f;
    local_360 = local_364;
@@ -2515,7 +2525,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..80a967cd98fcf1c84326d744feadfefc
    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
    Effect_CollisionCheck((intptr_t)param_1);
    return false;
-@@ -782,6 +660,7 @@ static bool MoveEffect_ArrowDouble(float *& param_1, float& fVar13, float& local
+@@ -782,6 +659,7 @@ static bool MoveEffect_ArrowDouble(float *& param_1, float& fVar13, float& local
    param_1[0x11] = local_348;
    local_368 = local_36c * 0.2f;
    local_364 = local_36c * 0.4f;
@@ -2523,7 +2533,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..80a967cd98fcf1c84326d744feadfefc
    AddTerrainLight(local_344,local_348, (float*)&local_368,2, (float*)DAT_081cb608);
    Effect_CollisionCheck((intptr_t)param_1);
    return false;
-@@ -794,6 +673,7 @@ static bool MoveEffect_Type243(float *& param_1, float& local_360, float& local_
+@@ -794,6 +672,7 @@ static bool MoveEffect_Type243(float *& param_1, float& local_360, float& local_
    AsObject(param_1)->Angle[1] = AsObject(param_1)->Angle[1] + 30.0f;
    local_368 = local_36c * 0.2f;
    local_364 = local_36c * 0.4f;
@@ -2531,7 +2541,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..80a967cd98fcf1c84326d744feadfefc
    AddTerrainLight(AsObject(param_1)->StartPosition[0],AsObject(param_1)->StartPosition[1], (float*)&local_368,2, (float*)DAT_081cb608);
    if (*(float *)&AsObject(param_1)->SubType != 0.0) {
      if (AsObject(param_1)->LifeTime == 13) {
-@@ -1932,7 +1812,6 @@ static bool MoveEffect_Firecracker(float *& param_1, float& fVar13, intptr_t& iV
+@@ -1932,7 +1811,6 @@ static bool MoveEffect_Firecracker(float *& param_1, float& fVar13, intptr_t& iV
        Particle_Spawn(BITMAP_FIRECRACKER,AsObject(param_1)->Position,AsObject(param_1)->Angle,&local_368,iVar9 % 0x1e,1.0,0);
        iVar12 = iVar12 + -1;
      } while (iVar12 != 0);
@@ -2539,7 +2549,7 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..80a967cd98fcf1c84326d744feadfefc
    }
    Particle_Spawn(BITMAP_FIRECRACKER,AsObject(param_1)->Position,AsObject(param_1)->Angle,AsObject(param_1)->Light,-1,1.0,0);
    local_368 = local_36c * 0.4f;
-@@ -2701,9 +2580,6 @@ void MoveEffect(float *param_1, int param_2)
+@@ -2701,9 +2579,6 @@ void MoveEffect(float *param_1, int param_2)
        }
      }
      else switch(iVar9) {
@@ -2688,10 +2698,31 @@ index b896cafd9729ce67913d75bd2e9ecaff8c49432c..55c64a244300ca013314ebd7b251d7d1
  
      // ── 2. bone position resolution ───────────────────────────────────────────
 diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
-index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06226d927b 100644
+index ee231fe578f6b7e650c47478e9a4752fe403b736..cc4a33d9498d0c8dfe24f3f4de35c18464c83883 100644
 --- a/client/src/render/Render_Frame.cpp
 +++ b/client/src/render/Render_Frame.cpp
-@@ -147,13 +147,11 @@
+@@ -70,12 +70,10 @@
+ //   Entity_RenderAll_3D()    → Entity_RenderAll_3D()      — geometría 3D chars/NPCs
+ //   if EditFlag:    RenderTerrain('\x01')       → GL_DepthTest(true)
+ //   if !debug_view:     Entity_Render()             → Entity_Render_Sprites() (billboards)
+-//   RenderFishs()    → Entity_PrepareVisibleList() — proyecta world→screen, cull off-screen
+ //                         itera DAT_083a2e92; llama TestFrustrum2D (frustum cull);
+ //                         si visible: Entity_PrepareRender(); glColor4f(shadow)
+ //   RenderBugs()    → NPC_UpdateVisibleList()    — misma lógica para pool DAT_083a1378
+ //                         tipo 0x186 o sub-state 0x330; rand() para variación
+-//   FUN_0046cb70()    → SkillEffect_Render()       — proyectiles/efectos de habilidad
+ //   FUN_00473710()    → ItemDrop_Render()           — items en el suelo
+ //   RenderEffects()    → MapEffect_RenderAll()      — efectos de mapa (pool DAT_07b11698)
+ //                         itera stride variable; Frustum_TestSphere(pos, 400.0) = cull a 400u
+@@ -87,7 +85,6 @@
+ //   CheckSprites()    → Portal_Render()             — portales / warp pads
+ //   GL_BeginSprite()    → Render_Flush()              — 1 instrucción, posiblemente glFlush
+ //   if World == 2 && HeroTile not in {3, >=10}:
+-//     FUN_0046cb70()  → SkillEffect_Render() again  — segunda pasada en in-world state
+ //   Render_DrawSpritePool()    → Sigil_RenderAll()           — círculos de invocación/sigils
+ //                         itera DAT_07c85894 stride 0x1bc; tipos 0/1/2 → blend distinto
+ //                         llama Render_DrawSprite (Sigil_Draw) + resetea active flag
+@@ -147,13 +144,11 @@
  //     004BBfe4: [0x005522C4]  → render callback function pointer
  //     004BBFEA: GL_SetBlendAdditive  → — (counter/timer update)
  //     004BC044: FUN_005128C0  → SwapBuffers / Present
@@ -2705,7 +2736,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  //     004BC0D9: FUN_004BD090  → Render_FloatingText()
  //     004BC0DE: FUN_004F5820  → Render_QuickButtons()
  //     004BC0EE: FUN_004BD2B0  → Render_BottomHUD()
-@@ -163,7 +161,6 @@
+@@ -163,7 +158,6 @@
  //     004BC102: FUN_004BCD20  → AntiTamper_D()
  //     004BC107: Render_Scene3D @ 0x004BFDE0
  //     004BC10C: FUN_004F6050  → — post-process?
@@ -2713,7 +2744,17 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  //
  // ── FUNCTION CROSS-REFERENCE ─────────────────────────────────────────────────
  //
-@@ -220,12 +217,12 @@
+@@ -177,9 +171,7 @@
+ //   RenderBoids  → Entity_UpdatePositions()       — timer/pos update pool DAT_0839be18
+ //   Entity_RenderAll_3D  → Entity_RenderAll_3D()
+ //   Entity_Render  → Entity_Render_Sprites()        — billboards 2D-in-3D
+-//   RenderFishs  → Entity_PrepareVisibleList()    — frustum cull + PrepareRender
+ //   RenderBugs  → NPC_UpdateVisibleList()        — cull NPCs pool DAT_083a1378
+-//   FUN_0046cb70  → SkillEffect_Render()
+ //   FUN_00473710  → ItemDrop_Render()
+ //   RenderEffects  → MapEffect_RenderAll()          — efectos mapa pool DAT_07b11698
+ //   FUN_00475110  → Player_Render()
+@@ -220,12 +212,12 @@
  #include "app/config/UserSettings.h"
  #include "render/Camera3D.h"
  #include "ui/HealthBar.h"
@@ -2727,7 +2768,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  void Render_HPBars(void);
  void Render_CharPartyInfo(void);
  extern "C" bool __cdecl RenderNumArrow_(void);
-@@ -233,7 +230,6 @@ extern "C" int  __cdecl RenderEquipedHelperLife_(bool a2);
+@@ -233,7 +225,6 @@ extern "C" int  __cdecl RenderEquipedHelperLife_(bool a2);
  extern "C" void __cdecl RenderBrokenItem_(int a1);
  void Render_CharNameTags(void);
  void Render_MacroTimer(void);
@@ -2735,7 +2776,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  void Render_FloatingText(void);
  void Render_QuickButtons(void);
  void Render_BottomHUD(void);
-@@ -244,7 +240,6 @@ void AntiTamper_HashMaintain_C(void);
+@@ -244,7 +235,6 @@ void AntiTamper_HashMaintain_C(void);
  void AntiTamper_HashMaintain_D(void);
  void Render_HotbarItems3D(void);
  void Render_HudPass_4F6050(void);
@@ -2743,7 +2784,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  
  unsigned int Game_RenderTick(void)
  {
-@@ -276,13 +271,11 @@ unsigned int Game_RenderTick(void)
+@@ -276,13 +266,11 @@ unsigned int Game_RenderTick(void)
  // IDA verified call order (off + name + size in bytes):
  //   if (World==8) { swirling-water bg via RenderBitmapUV }
  //   glColor3f(1,1,1)
@@ -2757,7 +2798,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  //   RenderBooleans                           floating-numbers/booleans (0x4BD090, 534 b)
  //   sub_4F5820   Render_QuickButtons
  //   (*dword_55C9FF0 + 0x10)(self)            chat scroll listbox render
-@@ -293,7 +286,6 @@ unsigned int Game_RenderTick(void)
+@@ -293,7 +281,6 @@ unsigned int Game_RenderTick(void)
  //   sub_4BCD20                               HUD pass D (867 b — was misnamed D)
  //   sub_4BFDE0                               3D-projected hotbar items (434 b)
  //   sub_4F6050                               HUD pass (973 b, HUD_Pass3.cpp)
@@ -2765,7 +2806,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  
  static inline float ConvertX_RF(float x) { return x * (float)((double)gWindow.GetRealWidth() / 640.0); }
  static inline float ConvertY_RF(float y) { return y * (float)((double)gWindow.GetHeight() / 480.0); }
-@@ -361,7 +353,6 @@ void Render_GameFrame(void)
+@@ -361,7 +348,6 @@ void Render_GameFrame(void)
  
      BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
  
@@ -2773,7 +2814,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
      Render_HPBars();                // RenderPartyHP @ 0x4BCA20
      gHealthBar.DrawViewport();       // DLL HealthBar.cpp, después de las barras de party
      // IDA Render_GameFrame L26-28: cada indicador de arriba a la derecha baja
-@@ -372,15 +363,17 @@ void Render_GameFrame(void)
+@@ -372,15 +358,17 @@ void Render_GameFrame(void)
          RenderBrokenItem_(helperY);                            // 0x4BE710
      }
      Render_MacroTimer();            // sub_4BF090
@@ -2793,7 +2834,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
          DWORD* obj = (DWORD*)DAT_055c9ff0;
          void** vt  = ChatWidget_GetVTable(obj);
          if (vt) {
-@@ -396,10 +389,8 @@ void Render_GameFrame(void)
+@@ -396,10 +384,8 @@ void Render_GameFrame(void)
      AntiTamper_HashMaintain_D();    // sub_4BCD20 (240L HUD pass — NOT anti-tamper)
      Render_HotbarItems3D();         // sub_4BFDE0 (3D hotbar items)
      Render_HudPass_4F6050();        // sub_4F6050
@@ -2804,7 +2845,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  // src/render/HUD_Pass2.cpp.  Old comments (claiming "char info panel")
  // were misleading — IDA shows it's the guild-war / soccer score banner.
  
-@@ -418,7 +409,6 @@ void Render_GameFrame(void)
+@@ -418,7 +404,6 @@ void Render_GameFrame(void)
  // was wrong — IDA shows it's the equipped-item durability warning.
  
  // Render_MacroTimer  (sub_4BF090) is implemented in src/render/HUD_Pass4.cpp.
@@ -2812,7 +2853,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  // Render_FloatingText (RenderBooleans @ 0x4BD090) iterator is in HUD_Pass1.cpp;
  //   the per-entry RenderBoolean (FUN_00480e00) is in HUD_Pass3.cpp.
  // Render_QuickButtons (sub_4F5820) is implemented in src/render/HUD_Pass4.cpp.
-@@ -449,7 +439,6 @@ void Render_GameFrame(void)
+@@ -449,7 +434,6 @@ void Render_GameFrame(void)
  
  // Render_HotbarItems3D (sub_4BFDE0) is implemented in HUD_Pass1.cpp.
  // Render_HudPass_4F6050 (sub_4F6050) is implemented in HUD_Pass3.cpp.
@@ -2820,7 +2861,20 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
  
  // ── Game_RenderTick / RenderMainScene @ 0x00525A00 ──────────────────────────
  // Port directo del IDA. Sin esto el InGame state=5 mostraba pantalla negra
-@@ -609,7 +598,6 @@ void Render_Scene3D(void)
+@@ -467,12 +451,9 @@ void Render_GameFrame(void)
+ //   Entity_RenderAll_3D  → Entity_RenderAll_3D / RenderCharactersClient
+ //   Entity_Render  → RenderItems / Entity_Render_Sprites
+ //   RenderBugs  → RenderBoids / NPC_UpdateVisibleList
+-//   FUN_005022f0  → RenderFishs
+ //   FUN_00500e40  → RenderBugs
+-//   FUN_004ffeb0  → RenderLeaves (?)
+ //   FUN_00473710  → RenderJoints
+ //   RenderEffects  → RenderEffects
+-//   FUN_0046cb70  → RenderPlanes / SkillEffect_Render
+ //   FUN_0046c3e0  → RenderBlurs / Particle_Render
+ //   RenderParticles  → RenderParticles (effect pool)
+ //   Render_DrawSpritePool  → RenderSprites
+@@ -609,7 +590,6 @@ void Render_Scene3D(void)
      // personajes y los efectos se dibujan después, encima.
      if (Gfx::WaterEnabled()) {
          Entity_RenderSwimmers();
@@ -2828,7 +2882,32 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..39470966046fbc0fa30216a811117b06
          static unsigned char waterMask[256 * 256 * 4];
          Gfx::WaterLook look;
          if (WaterProfiles::Current(worldId, waterMask, look))
-@@ -733,6 +721,10 @@ void Render_Scene3D(void)
+@@ -635,11 +615,10 @@ void Render_Scene3D(void)
+     if (!topView) {                              // if (!CameraTopViewEnable) Entity_Render()
+         Entity_Render();                          // Entity_Render (sprites)
+     }
+-    // RenderFishs + RenderBugs — IDA Game_RenderTick:124-125. Fauna decorativa
+-    // (peces, mariposas).
+-    RenderFishs(0, 0, 0, 0);                    // RenderFishs
+     RenderBugs();                              // RenderBugs
+-    SkillEffects_RenderAll();
++    // Preserve the Lost Tower draw state before items and combat effects.
++    GL_SetBlendSrcOver('\x01');
++    Gfx::Color3f(1.0f, 1.0f, 1.0f);
+     ItemDrop_Render();
+     EffectPool_RenderAll();
+     Player_Render();                             // Player_Render
+@@ -686,9 +665,6 @@ void Render_Scene3D(void)
+     Gfx::EndShadowScene();                       // los sprites no usan la vista de la cámara
+ 
+     GL_BeginSprite();                              // BeginSprite (push + identity)
+-    if (worldId == MAP_DEVIAS && !gMapManager.Info(worldId).IsIndoor(HeroTile)) {
+-        SkillEffects_RenderAll();
+-    }
+     Render_DrawSpritePool();                              // RenderSprites
+     RenderParticles();                              // RenderParticles (effect pool)
+     // Números de daño flotantes (IDA Game_RenderTick:139). Va entre
+@@ -733,6 +709,10 @@ void Render_Scene3D(void)
      // Y/global and ended up hiding the whole HUD whenever certain windows or
      // temporary states were open.
      if (!noInterface) Render_GameFrame();        // full HUD render
@@ -3135,7 +3214,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..3f56678f5687239d307ba86ed00edf07
          }
          }
 diff --git a/client/src/render/Render_WorldHelpers.cpp b/client/src/render/Render_WorldHelpers.cpp
-index 17f616ba617a06033c58c2f5631f43572020bc91..c421ec636b8bce9e24959f9add769448f5fbe2a2 100644
+index 17f616ba617a06033c58c2f5631f43572020bc91..911aa908d449ffd58f295f8a5cb80f280765d399 100644
 --- a/client/src/render/Render_WorldHelpers.cpp
 +++ b/client/src/render/Render_WorldHelpers.cpp
 @@ -163,15 +163,12 @@ void __cdecl RenderBoids(void)
@@ -3341,7 +3420,75 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..c421ec636b8bce9e24959f9add769448
  // RenderMonsterName @ 0x004CB6F0 — Target_Render (sub_4CB6F0)
  // Renderiza el nombre del target hovered (NPC/mob/item) sobre la HUD 2D.
  //
-@@ -974,10 +823,6 @@ void __cdecl EffectPool_RenderAll(void)
+@@ -757,67 +606,6 @@ void __cdecl RenderMonsterName(int /*unused*/, int /*unused*/, int /*unused*/, i
+     }
+ }
+ 
+-// RenderFishs @ 0x00502200 — RenderFishs
+-// Renderiza peces decorativos (Lorencia ponds, Devias mountains, etc).
+-// Pool: Fishs (10 entries × 0x1BC bytes = 4440 bytes total).
+-// Cada slot:
+-//   +0     active flag (byte)
+-//   +2     type code (WORD)
+-//   +16    pos.x (float)
+-//   +20    pos.y (float)
+-//   +36    rotation (float, accumulated +90/-90 per frame)
+-//   +352   visible flag (byte, set by frustum test)
+-//
+-// Logic:
+-//   1. Increment rotation +90 (then -90 at end → net 0, but used by render)
+-//   2. If active, test frustum at pos
+-//   3. If visible: PrepareRender, then if type != 188/189 and World != 10:
+-//      enable alpha test, set black alpha=0.2 color, sync model render slot
+-//      to pos with terrain height, call sub_441F00 (shadow render).
+-void __cdecl RenderFishs(int /*unused*/, int /*unused*/, int /*unused*/, int /*unused*/)
+-{
+-    char* base = (char*)Fishs;
+-    for (int i = 0; i < 10; ++i) {
+-        char* slot = base + i * OBJECT_STRIDE;
+-        // Increment rotation +90 (per IDA, applied unconditionally).
+-        *(float*)(slot + 36) += 90.0f;
+-
+-        if (slot[0] != 0) {
+-            float posX = *(float*)(slot + 16);
+-            float posY = *(float*)(slot + 20);
+-            float xGrid = posX * 0.01f;
+-            float yGrid = posY * 0.01f;
+-            // Wrapper compatible: TestFrustrum2D returns short (visible flag).
+-            // IDA's TestFrustrum2D returns bool.
+-            unsigned short vis = TestFrustrum2D(xGrid, yGrid, -20.0f);
+-            FieldAs(slot, AsObject(slot)->Visible) = (char)(vis != 0);
+-            if (vis) {
+-                Entity_PrepareRender((unsigned char*)slot, 0u, 0, 0);
+-                short typeCode = *(short*)(slot + 2);
+-                const int __world = (int)gMapManager.GetCurrentMap();   // `World` es macro de World: nombrar
+-                                                        // la local `World` la volvia una
+-                                                        // auto-inicializacion con basura.
+-                if (typeCode >= 0 && (size_t)typeCode < ResourceTables::ModelCount() &&
+-                    typeCode != 188 && typeCode != 189 && __world != 10) {
+-                    GL_SetBlendSrcOver('\x01');                  // EnableAlphaTest(1)
+-                    BufferedDraw::Color4f(0.0f, 0.0f, 0.0f, 0.2f);     // shadow color
+-                    float* modelData = (float*)(Models + BMD_STRIDE * (int)typeCode);
+-                    if (modelData) {
+-                        AsModel(modelData)->BodyOrigin[2] = RequestTerrainHeight(posX, posY);  // height
+-                        AsModel(modelData)->BodyOrigin[0] = posX;
+-                        AsModel(modelData)->BodyOrigin[1] = posY;
+-                        BMD__RenderBodyShadow((void*)modelData, -1, -1);    // shadow draw
+-                    }
+-                }
+-            }
+-        }
+-        // IDA does v0 += 222 then writes v0[-205] = rot - 90 — i.e. restore
+-        // rotation to net 0 in NEXT slot's offset. In our cleaner walker we
+-        // just decrement back here.
+-        *(float*)(slot + 36) -= 90.0f;
+-    }
+-}
+-
+ // RenderEffects @ 0x0046BBA0 — RenderEffects
+ // Port FIEL del IDA: itera HeadAngle pool stride 111 floats (444 bytes).
+ // Dispatcher por type code para spell effects, weapon glow, gates.
+@@ -974,10 +762,6 @@ void __cdecl EffectPool_RenderAll(void)
              continue;
          }
  
@@ -3352,7 +3499,26 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..c421ec636b8bce9e24959f9add769448
          // Types 182, 185, 260-263, 268, 190-268, 568: standard entity render.
          if (type == 182 || type == 185 || type == 568 ||
              (type >= 260 && type <= 263) || type == 268 ||
-@@ -1102,7 +947,7 @@ static float FarPlaneToGround(float groundZ)
+@@ -1055,18 +839,6 @@ void __cdecl EffectPool_RenderAll(void)
+     }
+ }
+ 
+-// FUN_0046cb70 @ 0x0046CB70 — SkillEffect_Render (48 lines IDA).
+-//   Real implementation lives in src/render/SkillEffect_Render.cpp::SkillEffect_Render.
+-//   Wrapper here so functions.h declaration matches a definition.
+-extern void SkillEffect_Render(void);
+-// IDA: FUN_0046cb70
+-// DESVIACION (antilag propio): sin hojas, lluvia ni nieve.
+-void __cdecl SkillEffects_RenderAll(void)
+-{
+-    if (gUserSettings.GetAntilag(ANTILAG_WEATHER)) return;
+-    SkillEffect_Render();
+-}
+-
+ // DESVIACION: cuánto hay que estirar el plano lejano para que las esquinas de
+ // arriba del cuadro lleguen al suelo. Con pantalla ancha (y el FOV de 50) los
+ // rayos de esas esquinas cortan el suelo más allá del alcance fijo y quedaba un
+@@ -1102,7 +874,7 @@ static float FarPlaneToGround(float groundZ)
  
  // MoveMainCamera @ 0x00524CB0 — MoveMainCamera  (port 1:1 desde IDA)
  // Setea los parámetros de cámara que consume Camera_SetupFrustum:
@@ -3361,7 +3527,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..c421ec636b8bce9e24959f9add769448
  //   CameraViewFar = 2000 (o 3200 en topview)
  //   CameraDistance = 1000 + smoothing (CameraDistanceTarget)
  //   CameraPosition vía AngleMatrix(CameraAngle)+VectorIRotate del offset (0,-1000,0)
-@@ -1115,9 +960,8 @@ bool __cdecl MoveMainCamera(void) {
+@@ -1115,9 +887,8 @@ bool __cdecl MoveMainCamera(void) {
      float out[3];
      float matrix[3][4];
  
@@ -3373,7 +3539,15 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..c421ec636b8bce9e24959f9add769448
      CameraFOV = gCamera3D.GetFov();
      CameraAngle[0] = 0.0f;
      CameraAngle[1] = 0.0f;
-@@ -1225,7 +1069,7 @@ void Fauna_TickSprites() {
+@@ -1178,7 +949,6 @@ void __cdecl StopBuffer(int Buffer, int /*Object*/) { Sound_StopBuffer(Buffer);
+ // SaveMonsters (Monster_SaveSetBase) — implemented in src/game/entity/Entity_Init.cpp
+ // Effect_TickAll (IDA: MoveEffects) — implemented in src/render/Effect_Tick.cpp
+ // FUN_0046c3e0 — implemented in src/render/Joint_Render.cpp
+-// WeatherParticles_Update (IDA: MoveLeaves) — implemented in src/render/Weather_Particles.cpp
+ // Joint_TickAll (IDA: MoveJoints) — implemented in src/render/Effect_Tick.cpp
+ // Effect_DrawRing — implemented in src/render/Effect_Tick.cpp
+ // RenderPlane — implemented in src/render/Effect_Tick.cpp
+@@ -1225,7 +995,7 @@ void Fauna_TickSprites() {
              }
          }
      }
@@ -3382,7 +3556,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..c421ec636b8bce9e24959f9add769448
      for (int i = 0; i < 10; ++i) {
          intptr_t entity = (intptr_t)((char *)&Butterfles[i]);
          OBJECT &o = *AsObject(entity);
-@@ -1239,7 +1083,7 @@ void Fauna_TickSprites() {
+@@ -1239,7 +1009,7 @@ void Fauna_TickSprites() {
  }
  
  void EffectPool_TickRenderState() {
@@ -3906,38 +4080,211 @@ index fb93e5f5623bf6b5d13247640389d302523ac1e8..409fb1c2d06de0f8e22b0e01049f9733
  void  __cdecl Texture_Draw2D(int id, float x, float y, float w, float h,
                                float u0, float v0, float u1, float v1,
 diff --git a/client/src/render/Weather.cpp b/client/src/render/Weather.cpp
-index e3572a0057a612dad96a0ac5b4961a9d8ac422bd..c14323ece4fff8670e19b3aca76f5bb31829bbda 100644
+index e3572a0057a612dad96a0ac5b4961a9d8ac422bd..779842d3eeb1ae88634850560f9b9de7998d7ce4 100644
 --- a/client/src/render/Weather.cpp
 +++ b/client/src/render/Weather.cpp
-@@ -15,8 +15,6 @@
- //   0xb7  = snow variant B
- //   0xb8  = tree leaves / debris
- //   0x10a = firefly / butterfly (circular orbit with sin/cos)
+@@ -1,103 +1,9 @@
+ #include <cstdint>
+ // Weather.cpp
+ // IDA: Weather_Update (0x00500E80)
+-//
+-// Weather_Update — per-frame weather particle system update (846 lines).
+-//
+-// Manages 40 weather object slots at DAT_0839bcb0 (stride 0x1bc = 444 bytes).
+-// Also uses HashTable anti-tamper pattern around MoveSceneFrame.
+-//
+-// Weather types (short @ slot+2):
+-//   0xae  = falling cloud / puff (LoginScene)
+-//   0xaf  = snow flake
+-//   0xb0  = rain drop
+-//   0xb6  = snow variant A (World==7)
+-//   0xb7  = snow variant B
+-//   0xb8  = tree leaves / debris
+-//   0x10a = firefly / butterfly (circular orbit with sin/cos)
 -//   0x12d = thunder cloud (EnableEvent == rain-mode)
 -//   0x1f  = thunder sound (played via OpenMonsterModel)
- //
- // Slot layout (all offsets relative to iVar14, stride=0x1bc):
- //   pcVar3         = &DAT_0839bcb0 + iVar14*0x1bc  — slot base
-@@ -96,7 +94,6 @@
- //   AddTerrainLight   — spawn ground ripple
- //   Matrix_BuildFromEuler   — Vec3_Normalize or direction update
- //   Vector_Rotate   — Vec3_Scale (multiply direction by speed)
+-//
+-// Slot layout (all offsets relative to iVar14, stride=0x1bc):
+-//   pcVar3         = &DAT_0839bcb0 + iVar14*0x1bc  — slot base
+-//   pcVar3[0]      — active flag (char)
+-//   iVar2          = iVar14 * 0x1bc                — byte offset
+-//   (&DAT_0839bcb2)[iVar14 * (OBJECT_STRIDE / 2)] — type (short, stride=0xde*2=0x1bc/1)
+-//   Boids[i].SubType (+0x04) — contador de modo (DWORD)
+-//   (&DAT_0839bcbc)[iVar14*(OBJECT_STRIDE / 4)] — angular speed (float)
+-//   (&DAT_0839bcc0)[iVar14*(OBJECT_STRIDE / 4)] — pos_x (float)
+-//   (&DAT_0839bcc4)[iVar14*(OBJECT_STRIDE / 4)] — pos_y (float)
+-//   (&DAT_0839bcc8)[iVar14*(OBJECT_STRIDE / 4)] — pos_z / altitude (float)
+-//   (&DAT_0839bccc)[iVar14*(OBJECT_STRIDE / 4)] — vel_x (float)
+-//   (&DAT_0839bcd0)[iVar14*(OBJECT_STRIDE / 4)] — vel_y (float)
+-//   (&DAT_0839bcd4)[iVar14*(OBJECT_STRIDE / 4)] — phase angle (float)
+-//   (&DAT_0839bd08)[iVar14*(OBJECT_STRIDE / 4)] — color R or -1
+-//   (&DAT_0839bd14)[iVar14*(OBJECT_STRIDE / 4)] — color G or -1
+-//   (&DAT_0839bd30)[iVar14*(OBJECT_STRIDE / 4)] — rotation angle (float)
+-//   (&DAT_0839bd40+iVar2)        — direction vector (float[3])
+-//   (&DAT_0839bd70+iVar2)        — cached head pos X (float)
+-//   (&DAT_0839bd74+iVar2)        — cached head pos Y (float)
+-//   (&DAT_0839bd78+iVar2)        — velocity Z (float)
+-//   (&DAT_0839bd7c)[iVar14*(OBJECT_STRIDE / 4)] — scale (float)
+-//   (&DAT_0839bd84+iVar2)        — size (float)
+-//   (&DAT_0839bd88+iVar2)        — altitude limit (float)
+-//   (&DAT_0839bd8c)[iVar14*(OBJECT_STRIDE / 4)] — render flag (char)
+-//   (&DAT_0839bd98+iVar2)        — color R (float)
+-//   (&DAT_0839bd9c+iVar2)        — color G (float)
+-//   (&DAT_0839bda0+iVar2)        — color B (float)
+-//   (&DAT_0839bdb4)[iVar14*1]    — state byte (cloud life phase 0..3)
+-//   (&DAT_0839bdb5)[iVar14*1]    — blend mode
+-//   (&DAT_0839bdb6+iVar2)        — ???
+-//   (&DAT_0839bdb8+iVar2)        — rotation float
+-//   (&DAT_0839bdbc+iVar2)        — ???
+-//   (&DAT_0839be11)[iVar2]       — something_byte
+-//   (&DAT_0839be14)[iVar14*(OBJECT_STRIDE / 4)] — alpha fade
+-//   (&DAT_0839be18)[iVar14*(OBJECT_STRIDE / 4)] — alpha start
+-//
+-// Cloud life phases (state byte at bdb4):
+-//   0 = rising:   check distance, set altitude
+-//   1 = hovering: bob up/down via altitude offset
+-//   2 = descending: wait for player anim then transition
+-//   3 = falling away: reduce scale until gone
+-//
+-// Firefly/butterfly (0x10a) orbit logic:
+-//   pos_x += sin(phase) * scale
+-//   pos_y -= cos(phase) * scale
+-//   phase += cos(sin(...) * angle_increment)
+-//   Kill if > max_dist from player or random 1/5120 chance
+-//
+-// Globals:
+-//   DAT_0839bcb0   — weather slot table base (40 slots × 0x1bc bytes)
+-//   DAT_05828d58   — particle model table base (stride 0xbc, indexed by type)
+-//   DAT_07abf5d8   — local player entity ptr
+-//   EnableEvent   — weather mode (0=sun/clear, 1=rain, 2=snow, 3=storm)
+-//   TerrainWall   — per-tile terrain attribute array
+-//   World   — World
+-//   MAIN_HASH_CLASS   — HashTable context (anti-tamper)
+-//   MoveSceneFrame   — anti-tamper key
+-//   _DAT_005524f0  — world grid scale
+-//   _DAT_005524f4  — PI/180
+-//   _DAT_005524f8  — grid unit
+-//   _DAT_00552464  — particle speed scale
+-//   _DAT_005526e4  — frame delta time
+-//   _DAT_00552874  — angle increment
+-//   _DAT_00552900  — altitude_max
+-//   _DAT_00552914  — scale step
+-//   _DAT_00552940  — scale decay
+-//   _DAT_0055285c  — min altitude
+-//   _DAT_00552850  — max altitude
+-//   _DAT_00552ab4  — near distance (sound trigger)
+-//   _DAT_00552d24  — far distance (despawn)
+-//   _DAT_00552d28  — orbit angle step
+-//   Alpha   — commit particle / advance state
+-//   Particle_PathUpdate   — particle path update
+-//   SetAction   — set particle animation
+-//   BMD__PlayAnimation   — BMD_Animation tick
+-//   AddTerrainLight   — spawn ground ripple
+-//   Matrix_BuildFromEuler   — Vec3_Normalize or direction update
+-//   Vector_Rotate   — Vec3_Scale (multiply direction by speed)
 -//   OpenMonsterModel   — play thunder sound
- //   Math_Fabs   — terrain height at angle
+-//   Math_Fabs   — terrain height at angle
++
++// Lost Tower uses five ambient bats (model 176 in maps.toml). Keep the
++// per-frame bookkeeping and event effects separate from bat movement.
  
  #include "stdafx.h"
-@@ -134,7 +131,6 @@ uint __cdecl Weather_Update(void)
+ #include "game/core/RenderFxSnapshots.h"
+@@ -109,15 +15,6 @@
+ // Decompilation artifacts: suppress truncation/conversion/uninitialized warnings
+ #pragma warning(disable: 4244 4305 4309 4700)
+ 
+-
+-// Accesor de los campos DWORD del slot de clima: fija el paso en 0x1bc bytes
+-// y el ancho en 4, que es lo que el binario hace (`0x6f * 4 == 0x1bc`).
+-// No indexar con el tipo declarado del simbolo: `(&DAT_0839bd8c)[iVar2]`
+-// (unsigned int) multiplica el offset en bytes por 4 y escribe fuera del pool
+-// -- encima del pool de joints, que esta justo despues --, y
+-// `(&DAT_0839bcb4)[iVar14*(OBJECT_STRIDE / 4)]` (char) deja el paso en 0x6f y pisa los slots
+-// vecinos (el campo +0x04 tambien es un DWORD: es un contador, `(int)... + 1`,
+-// `if (1 < (int)...)`).
+ uint __cdecl Weather_Update(void)
+ {
+     float  *pfVar1;
+@@ -129,30 +26,26 @@ uint __cdecl Weather_Update(void)
+     intptr_t    uVar8;
+     void   *pvVar9;
+     DWORD  *puVar10;
+-    int     iVar11, iVar12;
++    int     iVar12;
+     uint    uVar13;
      int     iVar14;
      const unsigned char* puVar16;
      unsigned char *pbVar17, *pbVar18;
 -    char   *pcVar19;
      bool    bVar20, bVar21;
-     float10 fVar22, fVar23;
-     long long lVar24;
-@@ -316,70 +312,7 @@ LAB_00501064:
+-    float10 fVar22, fVar23;
+-    long long lVar24;
++    float10 fVar22;
+     float   fVar25;
+     uint    uStack_48;
+     DWORD *puStack_44;
+     DWORD *local_40;
+-    int     iStack_3c;
+-    // Los doce fStack_* son slots CONSECUTIVOS del frame original
++    // Los fStack_* son slots CONSECUTIVOS del frame original
+     // (ebp-0x38 .. ebp-0x0c, de 4 en 4) y el codigo los pasa por direccion como
+     // vectores de 3 floats: `&fStack_38`, `&fStack_2c`, `&fStack_20`.
+     // Declarados como escalares sueltos MSVC no garantiza que queden contiguos
+     // ni en ese orden, asi que el callee leia los componentes 1 y 2 de otro lado.
+-    float   __fr[12] = { 0.0f };
++    float   __fr[9] = { 0.0f };
+     float  &fStack_38 = __fr[0],  &fStack_34 = __fr[1],  &fStack_30 = __fr[2];
+     float  &fStack_2c = __fr[3],  &fStack_28 = __fr[4],  &fStack_24 = __fr[5];
+     float  &fStack_20 = __fr[6],  &fStack_1c = __fr[7],  &fStack_18 = __fr[8];
+-    float  &fStack_14 = __fr[9],  &fStack_10 = __fr[10], &fStack_c  = __fr[11];
+ 
+     // ── Anti-tamper: HashTable reference-count increment for MoveSceneFrame ─────
+     local_40 = &MoveSceneFrame;
+@@ -279,555 +172,109 @@ LAB_00501064:
+         AddTerrainLight(*(const float *)(rainHero + 0x10), *(const float *)(rainHero + 0x14), (float*)&fStack_38, 0x10, (float*)&DAT_081cb608[0]);
+     }
+ 
+-    // ── World == 10: spawn distant lightning clouds ─────────────────
+-    if ((gMapManager.GetCurrentMap() == MAP_ICARUS) && (_rand() % 10 == 0)) {
+-        iVar12 = _rand();
+-        const int cloudOffsetX = iVar12 % 5000 - 2500;
+-        fStack_38 = (float)cloudOffsetX + *(float *)(Hero + 0x10);
+-        iVar12 = _rand();
+-        const int cloudOffsetY = iVar12 % 5000 - 2500;
+-        fStack_34 = (float)cloudOffsetY + *(float *)(Hero + 0x14);
+-        fStack_30 = *(float *)(Hero + 0x18) - 1000.0f;
+-        fStack_20 = 1.0f; fStack_1c = 1.0f; fStack_18 = 1.0f;
+-        fStack_2c = 0.0f; fStack_28 = 0.0f; fStack_24 = 0.0f;
+-        CreateEffect(BITMAP_LIGHT, &fStack_38, &fStack_2c, &fStack_20,
+-                     (float *)0x0, (float *)0x0, (float *)(intptr_t)-1, (float *)0x0, 0);
+-    }
+-
+-    // Get terrain tile at player position
+-    // IDA: Terrain_Load((std::int64_t)(Hero.x * 0.01), (std::int64_t)(Hero.y * 0.01)).
+-    uVar8  = Terrain_GetTileIndex((uint)(long long)(*(float *)(Hero + 0x10) * 0.01f),
+-                          (uint)(long long)(*(float *)(Hero + 0x14) * 0.01f));
+-    iVar14 = 0;
+-    iVar12 = gMapManager.GetCurrentMap();
+-    uStack_48 = uVar8;
+-
+-    // ── Main weather slot loop (40 slots) ─────────────────────────────────────
+-    do {
+-        // Limit active slots by game state
+-        if (iVar12 != 7) {
+-            if (iVar12 == 10) {
+-                if (0xc < iVar14) return uVar8;
+-            } else if (4 < iVar14) return uVar8;
+-        }
+ 
++    if (gMapManager.GetCurrentMap() != MAP_LOST_TOWER) return 0;
++    constexpr int batCount = 5;
++    for (iVar14 = 0; iVar14 < batCount; ++iVar14) {
+         iVar2    = iVar14 * OBJECT_STRIDE;
+         pcVar3   = &DAT_0839bcb0 + iVar2;
  
          if ((&DAT_0839bcb0)[iVar14 * OBJECT_STRIDE] == '\0') {
-             // ── Free slot: try to spawn new weather object ───────────────────
+-            // ── Free slot: try to spawn new weather object ───────────────────
 -            if (EnableEvent != 0) {
 -                // Thunder/storm mode: random thunder cloud (1/300 chance)
 -                iVar11 = _rand();
@@ -4000,16 +4347,36 @@ index e3572a0057a612dad96a0ac5b4961a9d8ac422bd..c14323ece4fff8670e19b3aca76f5bb3
 -                __spawn = (__attr == 0) || (__attr == 2);
 -            } else if (!__spawn && iVar12 >= 11 && iVar12 <= 16) {
 -                __spawn = true;
--            }
++            // Clear all 0x1bc bytes of slot, then initialize
++            char *pcVar19b = pcVar3;
++            for (int n = 0x6f; n != 0; n--) {
++                pcVar19b[0] = '\0'; pcVar19b[1] = '\0';
++                pcVar19b[2] = '\0'; pcVar19b[3] = '\0';
++                pcVar19b += 4;
+             }
 -            if (__spawn)
-+            if (iVar12 == MAP_LOST_TOWER)
-             {
-                 // Clear all 0x1bc bytes of slot, then initialize
-                 char *pcVar19b = pcVar3;
-@@ -402,87 +335,9 @@ LAB_00501064:
-                 *(unsigned int *)(&DAT_0839bd88 + iVar2) = 0x41500000;
-                 (&DAT_0839bdb4)[iVar2] = 0;
-                 (&DAT_0839bdb5)[iVar2] = 0;
+-            {
+-                // Clear all 0x1bc bytes of slot, then initialize
+-                char *pcVar19b = pcVar3;
+-                for (int n = 0x6f; n != 0; n--) {
+-                    pcVar19b[0] = '\0'; pcVar19b[1] = '\0';
+-                    pcVar19b[2] = '\0'; pcVar19b[3] = '\0';
+-                    pcVar19b += 4;
+-                }
+-                RenderFxSnapshots_New(pcVar3);
+-                *pcVar3 = '\x01';
+-                (&DAT_0839bd7c)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f800000;   // scale = 1.0
+-                *(unsigned int *)&Boids[iVar14].LightEnable = 1;
+-                (&DAT_0839bd10)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
+-                Boids[iVar14].SubType = 0;
+-                *(unsigned int *)(&DAT_0839bd98 + iVar2) = 0x3f000000;
+-                *(unsigned int *)(&DAT_0839bd9c + iVar2) = 0x3f000000;
+-                *(unsigned int *)(&DAT_0839bda0 + iVar2) = 0x3f000000;
+-                AsObject((char*)&Boids[iVar14])->Alpha = 0.0f;
+-                (&DAT_0839be14)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f800000;
+-                *(unsigned int *)(&DAT_0839bd88 + iVar2) = 0x41500000;
+-                (&DAT_0839bdb4)[iVar2] = 0;
+-                (&DAT_0839bdb5)[iVar2] = 0;
 -
 -                // Tipo por mundo (IDA 0x500E80, switch (World) tras el memset).
 -                // Solo nieve, luciernagas y peces pasan por LABEL_62, que sube la
@@ -4091,14 +4458,87 @@ index e3572a0057a612dad96a0ac5b4961a9d8ac422bd..c14323ece4fff8670e19b3aca76f5bb3
 -                    *(unsigned int *)(&DAT_0839bda0 + iVar2) = 0x3f800000;
 -                }
 -
-+                // Ambient birds and bats belong to the two retained maps.
-+                (&DAT_0839bcb2)[iVar14 * (OBJECT_STRIDE / 2)] =
-+                    0xb0;
-                 (&DAT_0839be11)[iVar2] = 1;
-                 (&DAT_0839bcbc)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f4ccccd;
-                 *(unsigned int *)(&DAT_0839bd84 + iVar2) = 0x41200000;
-@@ -530,17 +385,12 @@ LAB_00501064:
-             }
+-                (&DAT_0839be11)[iVar2] = 1;
+-                (&DAT_0839bcbc)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f4ccccd;
+-                *(unsigned int *)(&DAT_0839bd84 + iVar2) = 0x41200000;
+-                (&DAT_0839bd08)[iVar14 * (OBJECT_STRIDE / 4)] = 0xffffffff;
+-                (&DAT_0839bd14)[iVar14 * (OBJECT_STRIDE / 4)] = 0xffffffff;
+-                iVar12 = _rand();
+-                pfVar1 = (float *)(&DAT_0839bcc0 + iVar14 * (OBJECT_STRIDE / 4));
+-                WSF(DAT_0839bd30, iVar14 * (OBJECT_STRIDE / 4)) = (float)((float)(iVar12 % 0x13a) * 0.01f);
+-                uVar8 = _rand(); uVar8 &= 0x800003ff;
+-                if ((int)uVar8 < 0) uVar8 = (uVar8 - 1 | 0xfffffc00) + 1;
+-                *pfVar1 = (float)(int)(uVar8 - 0x200) + *(float *)(Hero + 0x10);
+-                uVar13 = _rand(); uVar8 = (intptr_t)Hero;
+-                uVar13 &= 0x800003ff;
+-                if ((int)uVar13 < 0) uVar13 = (uVar13 - 1 | 0xfffffc00) + 1;
+-                sVar5 = (&DAT_0839bcb2)[iVar14 * (OBJECT_STRIDE / 2)];
+-                WSF(DAT_0839bcc4, iVar14 * (OBJECT_STRIDE / 4)) = (float)((float)(int)(uVar13 - 0x200) + *(float *)(uVar8 + 0x14));
+-                (&DAT_0839bcc8)[iVar14 * (OBJECT_STRIDE / 4)] = *(unsigned int *)(uVar8 + 0x18);
+-                iVar12 = gMapManager.GetCurrentMap();
+-
+-                // Firefly: init joint chain
+-                if (sVar5 == 0x10a) {
+-                    (&DAT_0839bcc8)[iVar14 * (OBJECT_STRIDE / 4)] = *(unsigned int *)(uVar8 + 0x18);
+-                    if ((iVar12 < 0xb) || (0x10 < iVar12)) {
+-                        uVar8 = (uint)(uintptr_t)Joint_Create(0x10a, pfVar1, pfVar1,
+-                                             (float *)(&DAT_0839bccc + iVar14 * (OBJECT_STRIDE / 4)), 1,
+-                                             (intptr_t)pcVar3, 25.0f, -1, 0);
+-                    } else {
+-                        uVar8 = (uint)(uintptr_t)Joint_Create(0x10a, pfVar1, pfVar1,
+-                                             (float *)(&DAT_0839bccc + iVar14 * (OBJECT_STRIDE / 4)), 3,
+-                                             (intptr_t)pcVar3, 25.0f, -1, 0);
+-                    }
+-                } else {
+-                    fVar22 = RequestTerrainHeight(WSF(DAT_0839bcc0, iVar14*(OBJECT_STRIDE / 4)), WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)));
+-                    WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)(_rand() % 200 + 0x96) + (float)fVar22;   // IDA: rand() % 200 + 150
+-                }
++            RenderFxSnapshots_New(pcVar3);
++            *pcVar3 = '\x01';
++            (&DAT_0839bd7c)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f800000;   // scale = 1.0
++            *(unsigned int *)&Boids[iVar14].LightEnable = 1;
++            (&DAT_0839bd10)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
++            Boids[iVar14].SubType = 0;
++            *(unsigned int *)(&DAT_0839bd98 + iVar2) = 0x3f000000;
++            *(unsigned int *)(&DAT_0839bd9c + iVar2) = 0x3f000000;
++            *(unsigned int *)(&DAT_0839bda0 + iVar2) = 0x3f000000;
++            AsObject((char*)&Boids[iVar14])->Alpha = 0.0f;
++            (&DAT_0839be14)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f800000;
++            *(unsigned int *)(&DAT_0839bd88 + iVar2) = 0x41500000;
++            (&DAT_0839bdb4)[iVar2] = 0;
++            (&DAT_0839bdb5)[iVar2] = 0;
++            Boids[iVar14].Type = 176;
++            (&DAT_0839be11)[iVar2] = 1;
++            (&DAT_0839bcbc)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f4ccccd;
++            *(unsigned int *)(&DAT_0839bd84 + iVar2) = 0x41200000;
++            (&DAT_0839bd08)[iVar14 * (OBJECT_STRIDE / 4)] = 0xffffffff;
++            (&DAT_0839bd14)[iVar14 * (OBJECT_STRIDE / 4)] = 0xffffffff;
++            iVar12 = _rand();
++            pfVar1 = (float *)(&DAT_0839bcc0 + iVar14 * (OBJECT_STRIDE / 4));
++            WSF(DAT_0839bd30, iVar14 * (OBJECT_STRIDE / 4)) = (float)((float)(iVar12 % 0x13a) * 0.01f);
++            uVar8 = _rand(); uVar8 &= 0x800003ff;
++            if ((int)uVar8 < 0) uVar8 = (uVar8 - 1 | 0xfffffc00) + 1;
++            *pfVar1 = (float)(int)(uVar8 - 0x200) + *(float *)(Hero + 0x10);
++            uVar13 = _rand(); uVar8 = (intptr_t)Hero;
++            uVar13 &= 0x800003ff;
++            if ((int)uVar13 < 0) uVar13 = (uVar13 - 1 | 0xfffffc00) + 1;
++            WSF(DAT_0839bcc4, iVar14 * (OBJECT_STRIDE / 4)) = (float)((float)(int)(uVar13 - 0x200) + *(float *)(uVar8 + 0x14));
++            fVar22 = RequestTerrainHeight(WSF(DAT_0839bcc0, iVar14*(OBJECT_STRIDE / 4)), WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)));
++            WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)(_rand() % 200 + 0x96) + (float)fVar22;   // IDA: rand() % 200 + 150
+ 
+-                // Initialize velocity
+-                (&DAT_0839bccc)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
+-                (&DAT_0839bcd0)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
+-                (&DAT_0839bcd4)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
+-                if (sVar5 == 0x10a) {
+-                    iVar12 = _rand();
+-                    WSF(DAT_0839bcd4, iVar14 * (OBJECT_STRIDE / 4)) = (float)((float)(iVar12 % 0x168));
+-                }
+-            }
++            // Initialize velocity
++            (&DAT_0839bccc)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
++            (&DAT_0839bcd0)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
++            (&DAT_0839bcd4)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
          }
  
 -LAB_0050172b:
@@ -4112,26 +4552,242 @@ index e3572a0057a612dad96a0ac5b4961a9d8ac422bd..c14323ece4fff8670e19b3aca76f5bb3
 -            if (sVar5 == 0x12d) fVar25 = 0.5f;
  
 -            if ((EnableEvent == 0) || (sVar5 != 0x12d)) {
-+            {
-                 pfVar1 = (float *)(&DAT_0839bcc0 + iVar14 * (OBJECT_STRIDE / 4));
-                 *(static_cast<unsigned char*>(pvVar9) + 0xa0 + BMD_FIELD_SHIFT) = (&DAT_0839bdb5)[iVar2];
-                 BMD__PlayAnimation(pvVar9,
-@@ -734,10 +584,7 @@ LAB_00501cb5:
-                     fVar25 = fVar25 - *(float *)(uVar8 + 0x14);
-                     { float f_dist = SQRT(fVar7*fVar7 + fVar25*fVar25);
-                       float f_maxdist;
+-                pfVar1 = (float *)(&DAT_0839bcc0 + iVar14 * (OBJECT_STRIDE / 4));
+-                *(static_cast<unsigned char*>(pvVar9) + 0xa0 + BMD_FIELD_SHIFT) = (&DAT_0839bdb5)[iVar2];
+-                BMD__PlayAnimation(pvVar9,
+-                             (float *)(&DAT_0839bdb8 + iVar2),
+-                             (float *)(&DAT_0839bdbc + iVar2),
+-                             &DAT_0839bdb6 + iVar2, fVar25);
+-                uVar8 = (intptr_t)Hero;
+-                sVar5 = (&DAT_0839bcb2)[iVar14 * (OBJECT_STRIDE / 2)];
++            pfVar1 = (float *)(&DAT_0839bcc0 + iVar14 * (OBJECT_STRIDE / 4));
++            *(static_cast<unsigned char*>(pvVar9) + 0xa0 + BMD_FIELD_SHIFT) = (&DAT_0839bdb5)[iVar2];
++            BMD__PlayAnimation(pvVar9,
++                         (float *)(&DAT_0839bdb8 + iVar2),
++                         (float *)(&DAT_0839bdbc + iVar2),
++                         &DAT_0839bdb6 + iVar2, fVar25);
+ 
+-                // ── Update by type ────────────────────────────────────────────
+-                if ((sVar5 == 0xae) || (sVar5 == 0xb8)) {
+-                    // Cloud life-cycle: rising(0) → hovering(1) → descending(2) → fading(3)
+-                    if ((&DAT_0839bdb4)[iVar2] == '\0') {
+-                        // Phase 0: move upward, check distance
+-                        lVar24 = (long long)WorldTime;   // IDA: (std::int64_t)WorldTime
+-                        uVar8  = (uint)lVar24 & 0x80001fff;
+-                        if ((int)uVar8 < 0) uVar8 = (uVar8 - 1 | 0xffffe000) + 1;
+-                        if (((int)uVar8 < 0x800) &&
+-                            (fVar25 = *pfVar1 - *(float *)(Hero + 0x10),
+-                             fVar7  = WSF(DAT_0839bcc4, iVar14 * (OBJECT_STRIDE / 4)) - *(float *)(Hero + 0x14),
+-                             fVar25 = SQRT(fVar25*fVar25 + fVar7*fVar7),
+-                             200.0f <= fVar25) && (fVar25 <= 400.0f)) {
+-                            (&DAT_0839bdb4)[iVar2] = 1;
+-                        }
+-                        (&DAT_0839bd7c)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f800000;
+-                        uVar8 = _rand(); uVar8 &= 0x8000000f;
+-                        if ((int)uVar8 < 0) uVar8 = (uVar8 - 1 | 0xfffffff0) + 1;
+-                        fVar25 = (float)(int)(uVar8 - 8) + WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4));
+-                        (&DAT_0839bcc8)[iVar14 * (OBJECT_STRIDE / 4)] = (unsigned int)(*(int *)&fVar25);
+-                        if (200.0f <= fVar25) {
+-                            if (600.0f < fVar25)
+-                                *(unsigned int *)(&DAT_0839bd78 + iVar2) = 0xc1200000;
+-                        } else {
+-                            *(unsigned int *)(&DAT_0839bd78 + iVar2) = 0x41200000;
+-                        }
+-                    }
+-                    if ((&DAT_0839bdb4)[iVar2] == '\x01') {
+-                        // Phase 1: el pajaro baja (velocidad Z -20).
+-                        //
+-                        // DESVIACION (fix del DLL, Patchs.cpp FixPigeons, hook en
+-                        // 0x00501C26): en el 0.97k, al tocar el suelo pasaba al
+-                        // estado 3 (volver a volar), o sea nunca se posaba -- y el
+-                        // estado 2 (en el suelo, se vuela cuando el heroe camina)
+-                        // quedaba inalcanzable.  El DLL lo deja en el suelo:
+-                        //   Z = altura del terreno, estado 2 (BOID_GROUND),
+-                        //   velocidad (rand() % 4 + 6) * 0.05, accion 1.
+-                        // Original IDA 0x500E80:
+-                        //   if (RequestTerrainHeight(x, y) > z) { AI = 3;
+-                        //       Velocity = 1.1; Direction[2] = 20; CurrentAction = 0; }
+-                        *(unsigned int *)(&DAT_0839bd78 + iVar2) = 0xc1a00000;
+-                        fVar22 = RequestTerrainHeight(WSF(DAT_0839bcc0, iVar14*(OBJECT_STRIDE / 4)), WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)));
+-                        if ((float10)WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) < fVar22) {
+-                            WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)fVar22;
+-                            (&DAT_0839bdb4)[iVar2] = 2;
+-                            WSF(DAT_0839bd7c, iVar14 * (OBJECT_STRIDE / 4)) = (float)(_rand() % 4 + 6) * 0.05f;
+-                            (&DAT_0839bdb5)[iVar2] = 1;
+-                        }
+-                    }
+-                    if ((&DAT_0839bdb4)[iVar2] == '\x02') {
+-                        // Phase 2: descend when player animation is idle
+-                        if (*(unsigned char *)&((OBJECT*)(uintptr_t)(Hero))->CurrentAction < 0xd) {
+-                            uVar8 = _rand(); uVar8 &= 0x800000ff;
+-                            bVar20 = (uVar8 == 0);
+-                            if ((int)uVar8 < 0) bVar20 = ((uVar8-1|0xffffff00)==0xffffffff);
+-                            if (!bVar20) goto LAB_00501cb5;
+-                        }
+-                        (&DAT_0839bdb4)[iVar2] = 3;
+-                        (&DAT_0839bd7c)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f8ccccd;
+-                        *(unsigned int *)(&DAT_0839bd78 + iVar2) = 0x41a00000;
+-                        (&DAT_0839bdb5)[iVar2] = 0;
+-                    }
+-LAB_00501cb5:
+-                    if ((&DAT_0839bdb4)[iVar2] == '\x03') {
+-                        // Phase 3: fade out / scale down
+-                        uVar8 = _rand(); uVar8 &= 0x8000000f;
+-                        if ((int)uVar8 < 0) uVar8 = (uVar8 - 1 | 0xfffffff0) + 1;
+-                        WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)
+-                            ((float)(int)(uVar8-8) + WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)));
+-                        fVar25 = WSF(DAT_0839bd7c, iVar14 * (OBJECT_STRIDE / 4)) - 0.005f;
+-                        (&DAT_0839bd7c)[iVar14 * (OBJECT_STRIDE / 4)] = (unsigned int)(*(int *)&fVar25);
+-                        if (fVar25 <= 1.0f)
+-                            (&DAT_0839bdb4)[iVar2] = 0;
+-                    }
+-                } else if (sVar5 == 0xb0) {
+-                    // Rain: follow terrain height via sine
+-                    fVar22 = RequestTerrainHeight(WSF(DAT_0839bcc0, iVar14*(OBJECT_STRIDE / 4)), WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)));
+-                    WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)fVar22;
+-                    fVar22 = (float10)fsin((float10)WSF(DAT_0839bd30, iVar14*(OBJECT_STRIDE / 4)));
+-                    fVar22 = Math_Fabs((float)fVar22);
+-                    WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)
+-                        ((float10)WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)) - fVar22*(float10)150.0f
+-                         + (float10)350.0f);
+-                    WSF(DAT_0839bd30, iVar14 * (OBJECT_STRIDE / 4)) = (float)
+-                        (WSF(DAT_0839bd30, iVar14*(OBJECT_STRIDE / 4)) + 0.2f);
+-                } else if (sVar5 == 0xaf) {
+-                    // Snow: random drift
+-                    uVar8 = _rand(); uVar8 &= 0x8000001f;
+-                    bVar20 = (uVar8 == 0);
+-                    if ((int)uVar8 < 0) bVar20 = ((uVar8-1|0xffffffe0)==0xffffffff);
+-                    if (bVar20) {
+-                        iVar12 = _rand();
+-                        WSF(DAT_0839bcd4, iVar14*(OBJECT_STRIDE / 4)) = (float)((float)(iVar12 % 0x168));
+-                        iVar12 = _rand();
+-                        *(float *)(&DAT_0839bd78 + iVar2) = (float)(iVar12 % 0xf - 7);
+-                    }
+-                    iVar12 = _rand();
+-                    *(float *)(&DAT_0839bd78 + iVar2) =
+-                        (float)(iVar12 % 0xf - 7) * 0.2f + *(float *)(&DAT_0839bd78 + iVar2);
+-                    fVar22 = RequestTerrainHeight(WSF(DAT_0839bcc0, iVar14*(OBJECT_STRIDE / 4)), WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)));
+-                    if ((float10)WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)) < fVar22 + (float10)50.0f) {
+-                        *(float *)(&DAT_0839bd78 + iVar2) =
+-                            *(float *)(&DAT_0839bd78+iVar2) * 0.8f + 1.0f;
+-                    }
+-                    if (fVar22 + (float10)300.0f < (float10)WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4))) {
+-                        *(float *)(&DAT_0839bd78 + iVar2) =
+-                            *(float *)(&DAT_0839bd78+iVar2) * 0.8f - 1.0f;
+-                    }
+-                    iVar12 = _rand();
+-                    WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)) = (float)
+-                        ((float)(iVar12%0xf - 7) * 0.3f + WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)));
+-                } else if (sVar5 == 0x10a) {
+-                    // Firefly/butterfly: circular orbit
+-                    fVar22 = (float10)fsin((float10)WSF(DAT_0839bcd4, iVar14*(OBJECT_STRIDE / 4)));
+-                    *pfVar1 = (float)(fVar22 * (float10)WSF(DAT_0839bd7c, iVar14*(OBJECT_STRIDE / 4)) + (float10)*pfVar1);
+-                    fVar22 = (float10)fcos((float10)WSF(DAT_0839bcd4, iVar14*(OBJECT_STRIDE / 4)));
+-                    WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)) = (float)
+-                        ((float10)WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)) - fVar22*(float10)WSF(DAT_0839bd7c, iVar14*(OBJECT_STRIDE / 4)));
+-                    fVar22 = (float10)fsin((float10)(iStack_3c + iVar14*0x1429 + 0x4544) * (float10)0.0003f);
+-                    fVar23 = (float10)fcos((float10)(iStack_3c + iVar14*0xa139 + 0x870b) * (float10)0.0003f);
+-                    WSF(DAT_0839bcd4, iVar14*(OBJECT_STRIDE / 4)) = (float)
+-                        (fVar23 * fVar22 * (float10)0.01f + (float10)WSF(DAT_0839bcd4, iVar14*(OBJECT_STRIDE / 4)));
+-                    fVar25 = *pfVar1 - *(float *)(uVar8 + 0x10);
+-                    fVar7  = WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)) - *(float *)(uVar8 + 0x14);
+-                    if (1500.0f <= SQRT(fVar25*fVar25 + fVar7*fVar7)) *pcVar3 = '\0';
+-                    if (_rand() % 0x1400 == 0) *pcVar3 = '\0';
+-                    if (((10 < gMapManager.GetCurrentMap()) && (gMapManager.GetCurrentMap() < 0x11)) &&
+-                        ((int)(&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] < 1)) *pcVar3 = '\0';
+-                }
+-
+-                // ── Movement: apply direction vector ─────────────────────────
+-                if ((&DAT_0839bdb4)[iVar2] != '\x02') {
+-                    if ((&DAT_0839bcb2)[iVar14 * (OBJECT_STRIDE / 2)] != 0xaf) {
+-                        // Pasar la dirección real de DAT_0839bcb0, no el literal `0x839bcb0` del
+-                        // binario fuente (en este build el símbolo vive en otra dirección).
+-                        Particle_PathUpdate(AsObject(pcVar3), iVar14, &DAT_0839bcb0, 0x28);
+-                    }
+-                    Matrix_BuildFromEuler((float *)(&DAT_0839bccc + iVar14*(OBJECT_STRIDE / 4)), (float *)(&DAT_0839bd40 + iVar2));
++            // Oscillate above the terrain, then follow the flock.
++            fVar22 = RequestTerrainHeight(WSF(DAT_0839bcc0, iVar14*(OBJECT_STRIDE / 4)), WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)));
++            WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)fVar22;
++            fVar22 = (float10)fsin((float10)WSF(DAT_0839bd30, iVar14*(OBJECT_STRIDE / 4)));
++            fVar22 = Math_Fabs((float)fVar22);
++            WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)
++                ((float10)WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)) - fVar22*(float10)150.0f
++                 + (float10)350.0f);
++            WSF(DAT_0839bd30, iVar14 * (OBJECT_STRIDE / 4)) = (float)
++                (WSF(DAT_0839bd30, iVar14*(OBJECT_STRIDE / 4)) + 0.2f);
+ 
+-                    // Scale velocity by sub-state
+-                    if (gMapManager.GetCurrentMap() == MAP_ATLANS) {
+-                        if (5.0f <= WSF(DAT_0839bd30, iVar14*(OBJECT_STRIDE / 4))) {
+-                            uVar8 = _rand(); uVar8 &= 0x8000001f;
+-                            if ((int)uVar8 < 0) uVar8 = (uVar8-1|0xffffffe0)+1;
+-                            fStack_30 = *(float *)(&DAT_0839bd78 + iVar2);
+-                            *(unsigned int *)(&DAT_0839bd88 + iVar2) = 0x40a00000;
+-                            fStack_38 = (float)(int)(uVar8+0x20) * WSF(DAT_0839bd7c, iVar14*(OBJECT_STRIDE / 4));
+-                        } else if (iVar14 < 0x23) {
+-                            uVar8 = _rand(); uVar8 &= 0x8000000f;
+-                            if ((int)uVar8 < 0) uVar8 = (uVar8-1|0xfffffff0)+1;
+-                            fStack_30 = *(float *)(&DAT_0839bd78 + iVar2);
+-                            *(unsigned int *)(&DAT_0839bd88 + iVar2) = 0x41700000;
+-                            fStack_38 = (float)(int)(uVar8+8) * WSF(DAT_0839bd7c, iVar14*(OBJECT_STRIDE / 4));
+-                        } else {
+-                            uVar8 = _rand(); uVar8 &= 0x8000000f;
+-                            if ((int)uVar8 < 0) uVar8 = (uVar8-1|0xfffffff0)+1;
+-                            fStack_30 = *(float *)(&DAT_0839bd78 + iVar2);
+-                            *(unsigned int *)(&DAT_0839bd88 + iVar2) = 0x41700000;
+-                            fStack_38 = (float)(int)(uVar8+0x10) * WSF(DAT_0839bd7c, iVar14*(OBJECT_STRIDE / 4));
+-                        }
+-                        fVar25 = WSF(DAT_0839bd30, iVar14*(OBJECT_STRIDE / 4)) + 0.1f;
+-                        (&DAT_0839bd30)[iVar14*(OBJECT_STRIDE / 4)] = (unsigned int)(*(int *)&fVar25);
+-                        if (10.0f <= fVar25)
+-                            (&DAT_0839bd30)[iVar14*(OBJECT_STRIDE / 4)] = 0;
+-                    } else {
+-                        fStack_38 = WSF(DAT_0839bd7c, iVar14*(OBJECT_STRIDE / 4)) * 25.0f;
+-                        fStack_30 = *(float *)(&DAT_0839bd78 + iVar2);
+-                    }
+-                    fStack_34 = 0.0f;
+-                    Vector_Rotate(&fStack_38, (float *)(&DAT_0839bd40 + iVar2), &fStack_2c);
+-                    fVar7  = fStack_2c + *pfVar1;
+-                    sVar5  = (&DAT_0839bcb2)[iVar14 * (OBJECT_STRIDE / 2)];
+-                    puStack_44 = (DWORD *)0x44bb8000;
+-                    *pfVar1 = fVar7;
+-                    fVar25 = fStack_28 + WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4));
+-                    (&DAT_0839bcc4)[iVar14*(OBJECT_STRIDE / 4)] = (unsigned int)(*(int *)&fVar25);
+-                    uVar8 = (intptr_t)Hero;
+-                    WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)) = (float)(fStack_24 + WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)));
+-                    *(float *)(&DAT_0839bd70 + iVar2) = fStack_2c * 3.0f + fVar7;
+-                    *(float *)(&DAT_0839bd74 + iVar2) = fStack_28 * 3.0f + fVar25;
+-                    fVar7  = fVar7 - *(float *)(uVar8 + 0x10);
+-                    fVar25 = fVar25 - *(float *)(uVar8 + 0x14);
+-                    { float f_dist = SQRT(fVar7*fVar7 + fVar25*fVar25);
+-                      float f_maxdist;
 -                      if (sVar5 == 0x12d) {
 -                          DWORD dw_maxdist = 0x457a0000;
 -                          f_maxdist = *(float*)&dw_maxdist;  // float 1000.0f
 -                      } else {
-+                      {
-                           DWORD dw_maxdist = 0x44bb8000;
-                           f_maxdist = *(float*)&dw_maxdist;  // float 1500.0f
-                           uVar8 = _rand(); uVar8 &= 0x800001ff;
-@@ -761,65 +608,6 @@ LAB_00501cb5:
-                 }
-                 if (1 < Boids[iVar14].SubType) *pcVar3 = '\0';
-                 (&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] = (int)(&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] - 1;
+-                          DWORD dw_maxdist = 0x44bb8000;
+-                          f_maxdist = *(float*)&dw_maxdist;  // float 1500.0f
+-                          uVar8 = _rand(); uVar8 &= 0x800001ff;
+-                          bVar20 = (uVar8 == 0);
+-                          if ((int)uVar8 < 0) bVar20 = ((uVar8-1|0xfffffe00)==0xffffffff);
+-                          if (bVar20) *pcVar3 = '\0';
+-                      }
+-                      if (f_maxdist <= f_dist) *pcVar3 = '\0';
+-                    }
+-                }
+-
+-                // Loop-kill conditions (state 7, terrain type = grass)
+-                if ((((int)(&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] < 1) && (gMapManager.GetCurrentMap() == MAP_ATLANS)) &&
+-                    ((unsigned char)TerrainWall[uStack_48] == 0x01)) {
+-                    fVar25 = WSF(DAT_0839bcd4, iVar14*(OBJECT_STRIDE / 4)) + 180.0f;
+-                    bVar20 = (360.0f <= fVar25);
+-                    (&DAT_0839bcd4)[iVar14*(OBJECT_STRIDE / 4)] = (unsigned int)(*(int *)&fVar25);
+-                    if (bVar20) WSF(DAT_0839bcd4, iVar14*(OBJECT_STRIDE / 4)) = (float)(fVar25 - 360.0f);
+-                    (&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] = 10;
+-                    ++Boids[iVar14].SubType;
+-                }
+-                if (1 < Boids[iVar14].SubType) *pcVar3 = '\0';
+-                (&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] = (int)(&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] - 1;
 -
 -                // Proximity effects (cloud type: chance to play sound/effect)
 -                fVar25 = *pfVar1 - *(float *)(Hero + 0x10);
@@ -4168,7 +4824,9 @@ index e3572a0057a612dad96a0ac5b4961a9d8ac422bd..c14323ece4fff8670e19b3aca76f5bb3
 -                             (float *)(&DAT_0839bdb8 + iVar2),
 -                             (float *)(&DAT_0839bdbc + iVar2),
 -                             &DAT_0839bdb6 + iVar2, fVar25);
--                Matrix_BuildFromEuler((float *)(&DAT_0839bccc + iVar14*(OBJECT_STRIDE / 4)), (float *)(&DAT_0839bd40 + iVar2));
++            if ((&DAT_0839bdb4)[iVar2] != '\x02') {
++                Particle_PathUpdate(AsObject(pcVar3), iVar14, Boids, batCount);
+                 Matrix_BuildFromEuler((float *)(&DAT_0839bccc + iVar14*(OBJECT_STRIDE / 4)), (float *)(&DAT_0839bd40 + iVar2));
 -                fStack_20 = WSF(DAT_0839bcbc, iVar14*(OBJECT_STRIDE / 4)) * 40.0f;
 -                fStack_1c = 0.0f; fStack_18 = 0.0f;
 -                Vector_Rotate(&fStack_20, (float *)(&DAT_0839bd40 + iVar2), &fStack_14);
@@ -4191,9 +4849,38 @@ index e3572a0057a612dad96a0ac5b4961a9d8ac422bd..c14323ece4fff8670e19b3aca76f5bb3
 -                bVar20 = (uVar8 == 0);
 -                if ((int)uVar8 < 0) bVar20 = ((uVar8-1|0xffffff80)==0xffffffff);
 -                if (bVar20) PlayBuffer(0x126, 0, 0);
++
++                fStack_38 = WSF(DAT_0839bd7c, iVar14*(OBJECT_STRIDE / 4)) * 25.0f;
++                fStack_30 = *(float *)(&DAT_0839bd78 + iVar2);
++                fStack_34 = 0.0f;
++                Vector_Rotate(&fStack_38, (float *)(&DAT_0839bd40 + iVar2), &fStack_2c);
++                fVar7  = fStack_2c + *pfVar1;
++                *pfVar1 = fVar7;
++                fVar25 = fStack_28 + WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4));
++                (&DAT_0839bcc4)[iVar14*(OBJECT_STRIDE / 4)] = (unsigned int)(*(int *)&fVar25);
++                uVar8 = (intptr_t)Hero;
++                WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)) = (float)(fStack_24 + WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)));
++                *(float *)(&DAT_0839bd70 + iVar2) = fStack_2c * 3.0f + fVar7;
++                *(float *)(&DAT_0839bd74 + iVar2) = fStack_28 * 3.0f + fVar25;
++                fVar7  = fVar7 - *(float *)(uVar8 + 0x10);
++                fVar25 = fVar25 - *(float *)(uVar8 + 0x14);
++                const float distance = SQRT(fVar7*fVar7 + fVar25*fVar25);
++                if (_rand() % 512 == 0 || distance >= 1500.0f) *pcVar3 = 0;
              }
++            if (1 < Boids[iVar14].SubType) *pcVar3 = '\0';
++            (&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] = (int)(&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] - 1;
          }
  
+         Alpha(AsObject(pcVar3));
+-        uVar8 = 0;  // return value unused; Alpha returns void
+-        iVar12 = gMapManager.GetCurrentMap();
+-
+-        iVar14++;
+-        if (0x27 < iVar14) return uVar8;
+-    } while (true);
++    }
++    return 0;
+ }
 diff --git a/client/src/render/text/TextAtlas.cpp b/client/src/render/text/TextAtlas.cpp
 index d9c94f026137fe7fe52e4ad1090dd0366111aefc..bcfdd358e3f27b76f5a3ec0257d6df9e9666d9fb 100644
 --- a/client/src/render/text/TextAtlas.cpp
@@ -4346,21 +5033,68 @@ index 229bd405a8ab60093c71054d8b2463744c13f685..aca32cf943e7aba935fd4a7b473fa922
  // Nombre de personaje o de guild (0.97.40), con la misma regla que
  // TextName::IsValid del server: UTF-8 válido en NFC, de 1 a `maxClusters`
 diff --git a/client/src/render/text/TextShaper.cpp b/client/src/render/text/TextShaper.cpp
-index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..2fd69f841940cab51debb1816622c8c369b87fdd 100644
+index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..5b1f440da209b7e4dbe9a21c1e1b9b5668e2db46 100644
 --- a/client/src/render/text/TextShaper.cpp
 +++ b/client/src/render/text/TextShaper.cpp
-@@ -1,7 +1,7 @@
+@@ -1,22 +1,45 @@
  #include "render/text/TextShaper.h"
  #include "render/text/TextCore.h"
  #include "platform/SDL3/SDLFont.h"
 -#include "platform/IFileSystem.h"
++#include <unordered_map>
++#ifndef __EMSCRIPTEN__
 +#include "platform/SystemFontFiles.h"
  #include <hb.h>
  #include <SheenBidi/SheenBidi.h>
  #include <algorithm>
-@@ -48,48 +48,25 @@ bool ToWindows1252Byte(char32_t codepoint, unsigned char& byte)
+-#include <cstdio>
+-#include <cstdlib>
+ #include <cctype>
+-#include <filesystem>
+ #include <map>
+-#include <unordered_map>
+-#include "platform/StdFile.h"
++#endif
+ 
+ namespace TextEngine {
+-namespace {
+-std::string fallbackDirectory;
++struct FontStack::Cache {
++    std::unordered_map<std::string, ShapedText> entries;
++};
++
++FontStack::~FontStack()
++{
++    Reset(nullptr, 0, false);
++    delete m_Cache;
++}
++
++void FontStack::Reset(Platform::SDLFont* primary, int height, bool bold)
++{
++    m_Primary = primary;
++    if (m_Cache) m_Cache->entries.clear();
++#ifndef __EMSCRIPTEN__
++    for (auto* font : m_SystemFonts) delete font;
++    m_SystemFonts.clear();
++    delete m_Chinese;
++    m_Chinese = nullptr;
++    m_ChineseTried = false;
++    m_SystemTried = 0;
++    m_Height = height;
++    m_Bold = bold;
++#endif
++}
+ 
++#ifndef __EMSCRIPTEN__
++namespace {
+ std::string Lower(std::string value)
+ {
+     for (char& c : value) c = char(std::tolower(static_cast<unsigned char>(c)));
+@@ -46,58 +69,31 @@ bool ToWindows1252Byte(char32_t codepoint, unsigned char& byte)
+         if (DecodeWindows1252(static_cast<unsigned char>(b)) == codepoint) { byte = static_cast<unsigned char>(b); return true; }
+     return false;
  }
- } // namespace
+-} // namespace
  
 -// Fuentes del sistema para lo que Data/Font no cubre, en orden de prueba.
 -// Windows: las que trae el sistema para cada escritura. Linux: los nombres
@@ -4420,7 +5154,15 @@ index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..2fd69f841940cab51debb1816622c8c3
          return result;
      }();
      return fonts;
-@@ -109,84 +86,13 @@ bool IsCjk(char32_t c)
+ }
+ 
+-void SetFallbackFontDirectory(const std::string& directory) { fallbackDirectory = directory; }
+-
+-namespace {
+ // Escrituras de Asia oriental: ideogramas, kana, hangul y los signos y formas
+ // de ancho completo que las acompañan.
+ bool IsCjk(char32_t c)
+@@ -109,167 +105,19 @@ bool IsCjk(char32_t c)
  }
  }
  
@@ -4495,45 +5237,50 @@ index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..2fd69f841940cab51debb1816622c8c3
 -    return m_ColorEmoji;
 -}
 -
- struct FontStack::Cache {
-     std::unordered_map<std::string, ShapedText> entries;
- };
- 
- FontStack::~FontStack()
- {
+-struct FontStack::Cache {
+-    std::unordered_map<std::string, ShapedText> entries;
+-};
+-
+-FontStack::~FontStack()
+-{
 -    delete m_ColorEmoji;
-+    delete m_Chinese;
-     for (auto* font : m_Fallbacks) delete font;
-     for (auto* font : m_SystemFonts) delete font;
-     delete m_Cache;
-@@ -198,9 +104,9 @@ void FontStack::Reset(Platform::SDLFont* primary, int height, bool bold)
-     m_Fallbacks.clear();
-     for (auto* font : m_SystemFonts) delete font;
-     m_SystemFonts.clear();
+-    for (auto* font : m_Fallbacks) delete font;
+-    for (auto* font : m_SystemFonts) delete font;
+-    delete m_Cache;
+-}
+-
+-void FontStack::Reset(Platform::SDLFont* primary, int height, bool bold)
+-{
+-    for (auto* font : m_Fallbacks) delete font;
+-    m_Fallbacks.clear();
+-    for (auto* font : m_SystemFonts) delete font;
+-    m_SystemFonts.clear();
 -    delete m_ColorEmoji;
 -    m_ColorEmoji = nullptr;
 -    m_ColorEmojiTried = false;
-+    delete m_Chinese;
-+    m_Chinese = nullptr;
-+    m_ChineseTried = false;
-     m_FallbacksLoaded = false;
-     m_SystemTried = 0;
-     m_Primary = primary;
-@@ -215,39 +121,23 @@ std::size_t FontStack::FallbackCount()
-     return m_Fallbacks.size();
- }
- 
+-    m_FallbacksLoaded = false;
+-    m_SystemTried = 0;
+-    m_Primary = primary;
+-    m_Height = height;
+-    m_Bold = bold;
+-    if (m_Cache) m_Cache->entries.clear();
+-}
+-
+-std::size_t FontStack::FallbackCount()
+-{
+-    LoadFallbacks();
+-    return m_Fallbacks.size();
+-}
+-
 -// Cada archivo de Data/Font que no sea de la familia principal es un
 -// respaldo. Por familia se toma la variante Bold o Regular según la fuente
 -// lógica; el orden es alfabético por archivo, así es estable y predecible.
 -// Se abren con LoadFile: FreeType lee el archivo bajo demanda, así los 4 MB
 -// del respaldo CJK no se cargan en memoria por cada tamaño de fuente.
-+// An explicit directory is for optional, reproducible font fixture tests.
- void FontStack::LoadFallbacks()
- {
+-void FontStack::LoadFallbacks()
+-{
 -    if (m_FallbacksLoaded) return;
-+    if (m_FallbacksLoaded || fallbackDirectory.empty()) return;
-     m_FallbacksLoaded = true;
+-    m_FallbacksLoaded = true;
 -    const std::filesystem::path base = FallbackBase();
 -    std::map<std::string, std::map<std::string, std::string>> families; // familia -> estilo -> archivo
 -    // Por las capas: un pack o el server pueden traer o reemplazar respaldos.
@@ -4550,27 +5297,18 @@ index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..2fd69f841940cab51debb1816622c8c3
 -        const std::string family = dash == std::string::npos ? stem : stem.substr(0, dash);
 -        const std::string style = dash == std::string::npos ? "regular" : Lower(stem.substr(dash + 1));
 -        families[family][style] = entry.path;
-+    std::error_code error;
-+    std::map<std::string,std::string> files;
-+    for (std::filesystem::directory_iterator i(fallbackDirectory, error), end; !error && i != end; i.increment(error)) {
-+        auto ext = Lower(i->path().extension().u8string());
-+        auto name = Lower(i->path().filename().u8string());
-+        if ((ext == ".ttf" || ext == ".otf"))
-+            files.emplace(name, i->path().u8string());
-     }
+-    }
 -    for (const auto& [family, styles] : families) {
 -        auto pick = styles.find(m_Bold ? "bold" : "regular");
 -        if (pick == styles.end()) pick = styles.find("regular");
 -        if (pick == styles.end()) pick = styles.begin();
-+    for (const auto& pair : files) {
-         auto* font = new Platform::SDLFont;
-         std::string message;
+-        auto* font = new Platform::SDLFont;
+-        std::string message;
 -        if (font->LoadFile(pick->second, m_Height, message)) m_Fallbacks.push_back(font);
-+        if (font->LoadFile(pair.second, m_Height, message)) m_Fallbacks.push_back(font);
-         else delete font;
-     }
- }
-@@ -255,21 +145,22 @@ void FontStack::LoadFallbacks()
+-        else delete font;
+-    }
+-}
+-
  Platform::SDLFont* FontStack::FontFor(char32_t codepoint)
  {
      if (!m_Primary) return m_Primary;
@@ -4589,12 +5327,6 @@ index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..2fd69f841940cab51debb1816622c8c3
 -    for (auto* font : m_Fallbacks)
 -        if (font->HasCodepoint(codepoint)) return font;
 -    if (!fallbackDirectory.empty()) return m_Primary;
-+    if (!fallbackDirectory.empty()) {
-+        LoadFallbacks();
-+        for (auto* font : m_Fallbacks)
-+            if (font->HasCodepoint(codepoint)) return font;
-+        return m_Primary;
-+    }
 +    if (IsCjk(codepoint)) {
 +        if (!m_ChineseTried) {
 +            m_ChineseTried = true;
@@ -4607,24 +5339,33 @@ index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..2fd69f841940cab51debb1816622c8c3
      if (auto* font = SystemFontFor(codepoint)) return font;
      return m_Primary;
  }
-@@ -312,6 +203,16 @@ const ShapedText& FontStack::Shape(std::string_view input)
-         offset += length;
-     }
+@@ -291,6 +139,8 @@ Platform::SDLFont* FontStack::SystemFontFor(char32_t codepoint)
+     return nullptr;
+ }
  
++#endif
++
+ const ShapedText& FontStack::Shape(std::string_view input)
+ {
+     if (!m_Cache) m_Cache = new Cache;
+@@ -302,6 +152,16 @@ const ShapedText& FontStack::Shape(std::string_view input)
+ 
+     const std::string text = Sanitize(input);
+     ShapedText result;
 +#ifdef __EMSCRIPTEN__
-+    // The web rasterizer uses Unicode codepoints as glyph keys. The browser
-+    // selects the local fallback face, including CJK, at rasterization time.
-+    if (m_Primary) {
-+        for (const auto& cp : codepoints) {
-+            result.glyphs.push_back({m_Primary, uint32_t(cp.value), result.width, 0, cp.offset});
-+            result.width += m_Primary->Glyph(cp.value).advance;
-+        }
++    // Browser glyph keys are Unicode scalars. Canvas handles font fallback.
++    for (std::size_t offset = 0; m_Primary && offset < text.size();) {
++        char32_t cp;
++        const auto length = Decode(text, offset, cp);
++        result.glyphs.push_back({m_Primary, uint32_t(cp), result.width, 0, uint32_t(offset)});
++        result.width += m_Primary->Glyph(cp).advance;
++        offset += length;
 +    }
 +#else
-     // ── 1. Tramos de dirección, en orden visual ──
-     struct Run { uint32_t begin, end; bool rtl; };
-     std::vector<Run> runs;
-@@ -425,6 +326,7 @@ const ShapedText& FontStack::Shape(std::string_view input)
+     std::vector<Codepoint> codepoints;
+     bool mayBeRtl = false;
+     for (std::size_t offset = 0; offset < text.size();) {
+@@ -425,6 +285,7 @@ const ShapedText& FontStack::Shape(std::string_view input)
      }
      hb_buffer_destroy(buffer);
      result.width = pen;
@@ -4633,10 +5374,10 @@ index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..2fd69f841940cab51debb1816622c8c3
  }
  
 diff --git a/client/src/render/text/TextShaper.h b/client/src/render/text/TextShaper.h
-index 497fc501345dbb2ffb1eeea2f9399bc1cacf0b12..59f68c5a92fe12fd0f1c77aa9920357b6f383363 100644
+index 497fc501345dbb2ffb1eeea2f9399bc1cacf0b12..644bbc4ec24340d8d4735b659cdafa5bef573784 100644
 --- a/client/src/render/text/TextShaper.h
 +++ b/client/src/render/text/TextShaper.h
-@@ -25,10 +25,7 @@ struct ShapedText {
+@@ -25,33 +25,25 @@ struct ShapedText {
      int width = 0;                     // avance total
  };
  
@@ -4648,26 +5389,37 @@ index 497fc501345dbb2ffb1eeea2f9399bc1cacf0b12..59f68c5a92fe12fd0f1c77aa9920357b
  class FontStack {
  public:
      explicit FontStack(Platform::SDLFont* primary = nullptr) : m_Primary(primary) {}
-@@ -42,15 +39,14 @@ public:
+     void Reset(Platform::SDLFont* primary, int height, bool bold);
+     Platform::SDLFont* Primary() const { return m_Primary; }
+-    // Primera cara de la cadena que tiene el carácter; la principal si ninguna.
+-    Platform::SDLFont* FontFor(char32_t codepoint);
+     const ShapedText& Shape(std::string_view utf8);
+-    // Para tests y diagnóstico: cuántas fuentes de respaldo se encontraron.
+-    std::size_t FallbackCount();
  private:
-     void LoadFallbacks();
-     Platform::SDLFont* SystemFontFor(char32_t codepoint);
+-    void LoadFallbacks();
+-    Platform::SDLFont* SystemFontFor(char32_t codepoint);
 -    Platform::SDLFont* ColorEmojiFont();
 -    Platform::SDLFont* m_ColorEmoji = nullptr;
 -    bool m_ColorEmojiTried = false;
+     Platform::SDLFont* m_Primary = nullptr;
++#ifndef __EMSCRIPTEN__
++    Platform::SDLFont* FontFor(char32_t codepoint);
++    Platform::SDLFont* SystemFontFor(char32_t codepoint);
 +    Platform::SDLFont* m_Chinese = nullptr;
 +    bool m_ChineseTried = false;
-     Platform::SDLFont* m_Primary = nullptr;
      int m_Height = 0;
      bool m_Bold = false;
-     bool m_FallbacksLoaded = false;
+-    bool m_FallbacksLoaded = false;
      std::size_t m_SystemTried = 0;
 -    std::vector<Platform::SDLFont*> m_Fallbacks;     // Data/Font
-+    std::vector<Platform::SDLFont*> m_Fallbacks;     // test fixtures
-     std::vector<Platform::SDLFont*> m_SystemFonts;   // del sistema, en el orden en que se abrieron
+-    std::vector<Platform::SDLFont*> m_SystemFonts;   // del sistema, en el orden en que se abrieron
++    std::vector<Platform::SDLFont*> m_SystemFonts;
++#endif
      struct Cache;
      Cache* m_Cache = nullptr;
-@@ -60,12 +56,7 @@ public:
+ public:
+@@ -60,12 +52,4 @@ public:
      FontStack& operator=(const FontStack&) = delete;
  };
  
@@ -4675,11 +5427,10 @@ index 497fc501345dbb2ffb1eeea2f9399bc1cacf0b12..59f68c5a92fe12fd0f1c77aa9920357b
 -// cliente o a MU_ASSET_ROOT). Se puede fijar para los tests; con una carpeta
 -// fijada no se usan las fuentes del sistema, así el resultado no depende de
 -// la máquina.
-+// Only tests use an explicit directory to isolate an optional font fixture.
- void SetFallbackFontDirectory(const std::string& directory);
+-void SetFallbackFontDirectory(const std::string& directory);
 -// Apaga o prende la preferencia por la fuente de emoji en color.
 -void SetColorEmoji(bool enabled);
- 
+-
  } // namespace TextEngine
 diff --git a/client/src/rhi/WebGPU/Device.cpp b/client/src/rhi/WebGPU/Device.cpp
 index c1cd68d095f4b3cb9a513623ce0c98e7832316c8..a005afd08781ec6ef5958f1f7ab0ce111d11bf42 100644
@@ -4784,13 +5535,33 @@ index 1b1fe01072bba1684ba1c87e7e8e7786c1ed0aba..8bf9b292aed9040275d27b44d2a80ea9
 -// @ 0x00523B30
 -int Scene_CharSelect(void);
 diff --git a/client/src/scenes/Scene_AssetLoad.cpp b/client/src/scenes/Scene_AssetLoad.cpp
-index 4ae25403771573a26a3698eb0260b72c3e4c7bfc..4946a7abe84ed1d2f0cd842c628d3b794834af37 100644
+index 4ae25403771573a26a3698eb0260b72c3e4c7bfc..71e2669a752ffb67b0ee9ce7f2a2b197ddf64e0f 100644
 --- a/client/src/scenes/Scene_AssetLoad.cpp
 +++ b/client/src/scenes/Scene_AssetLoad.cpp
-@@ -21,26 +21,6 @@ void __cdecl Scene_LoadGameAssets(void) {
-     // (ItemAttribute) y la de skills (SkillAttribute) las llena sólo el catálogo
-     // que manda el server al aceptar la cuenta (F3:E7 y F3:F4, con los nombres
-     // traducidos en F3:F0), antes de la lista de personajes: nada las usa antes.
+@@ -1,61 +1,16 @@
+-// Scene_AssetLoad.cpp
+-
+ #include "stdafx.h"
+ #include "assets/data/AssetList.h"
+-#include "assets/text/ClientText.h"
+-#include "render/text/TextCore.h"
+-#include "globals.h"
+ #include "functions.h"
+ 
+-// IDA: OpenBasicData @ 0x00510320 — Scene_LoadGameAssets
+-// Carga los cursores, el HUD y las texturas de efectos ([basic] de
+-// Content/interface/textures.toml) y después los modelos, los datos y los sonidos.
+-void __cdecl Scene_LoadGameAssets(void) {
+-    CHAR local_64[100];
+-    TextureList_Load("basic");   // Content/interface/textures.toml [basic]
+-    // Model loaders
+-    Model_LoadPlayerAndItemMeshes(); Model_LoadPlayerEquipmentTextures(); Model_LoadItemMeshes();
+-    Model_AssignItemTexturePrefixes(); Model_LoadSkillEffectAssets(); UI_LoadInterfaceTextures(); Sound_LoadGameSamples();
+-    // Data/BMD loaders (locale-sensitive)
+-    // DESVIACION 0.97.53: Item.bmd y Skill.bmd ya no se cargan.  La tabla de items
+-    // (ItemAttribute) y la de skills (SkillAttribute) las llena sólo el catálogo
+-    // que manda el server al aceptar la cuenta (F3:E7 y F3:F4, con los nombres
+-    // traducidos en F3:F0), antes de la lista de personajes: nada las usa antes.
 -    if (DAT_0055a7c4 == '\0') {
 -        Gate_LoadTextData("Data2/Gate.txt");
 -        Gate_SaveBMD("Data/Gate.bmd");
@@ -4811,24 +5582,35 @@ index 4ae25403771573a26a3698eb0260b72c3e4c7bfc..4946a7abe84ed1d2f0cd842c628d3b79
 -        Dialog_LoadBMD(LocalizedDataPath("Data/Local/Dialog", ".bmd", dialogPath, sizeof(dialogPath)));
 -        CSQuest_OpenQuestScript(reinterpret_cast<BYTE*>(g_csQuest), "Data/Local/Quest.bmd");
 -    }
-     crt_sprintf(local_64, "Data/Local/NPCName.txt");   // cliente: archivo sin sufijo de locale
-     NPCName_LoadTextData(local_64);
-     // Sound preloads (tail of OpenBasicData @ 0x00510F65-0x00510FC5).
-@@ -48,7 +28,6 @@ void __cdecl Scene_LoadGameAssets(void) {
-     // y los binary patches del companion project (Mu-linux-97K/Source/Client/
-     // Main/Sound.cpp:162-166). Ghidra había inventado los nombres
-     // iPickUp/iGet/iDrop/iEquip — no existen como archivos .wav en Data/Sound.
+-    crt_sprintf(local_64, "Data/Local/NPCName.txt");   // cliente: archivo sin sufijo de locale
+-    NPCName_LoadTextData(local_64);
+-    // Sound preloads (tail of OpenBasicData @ 0x00510F65-0x00510FC5).
+-    // IDs y filenames verificados contra IDA Hex-Rays 00510320_OpenBasicData.c
+-    // y los binary patches del companion project (Mu-linux-97K/Source/Client/
+-    // Main/Sound.cpp:162-166). Ghidra había inventado los nombres
+-    // iPickUp/iGet/iDrop/iEquip — no existen como archivos .wav en Data/Sound.
 -    LoadWaveFile(4,    "Data\\Sound\\iTitle.wav",        1, '\0');
-     LoadWaveFile(0x1b, "Data\\Sound\\iButtonMove.wav",   2, '\0');  // 27
-     LoadWaveFile(0x19, "Data\\Sound\\iButtonClick.wav",  1, '\0');  // 25
-     LoadWaveFile(0x1a, "Data\\Sound\\iButtonError.wav",  1, '\0');  // 26
-@@ -56,6 +35,5 @@ void __cdecl Scene_LoadGameAssets(void) {
-     LoadWaveFile(0x25, "Data\\Sound\\iRepair.wav",       1, '\0');  // 37
-     LoadWaveFile(0x26, "Data\\Sound\\iWhisper.wav",      1, '\0');  // 38
+-    LoadWaveFile(0x1b, "Data\\Sound\\iButtonMove.wav",   2, '\0');  // 27
+-    LoadWaveFile(0x19, "Data\\Sound\\iButtonClick.wav",  1, '\0');  // 25
+-    LoadWaveFile(0x1a, "Data\\Sound\\iButtonError.wav",  1, '\0');  // 26
+-    LoadWaveFile(0x1c, "Data\\Sound\\iCreateWindow.wav", 1, '\0');  // 28
+-    LoadWaveFile(0x25, "Data\\Sound\\iRepair.wav",       1, '\0');  // 37
+-    LoadWaveFile(0x26, "Data\\Sound\\iWhisper.wav",      1, '\0');  // 38
++void __cdecl Scene_LoadGameAssets(void)
++{
++    TextureList_Load("basic");
++    Model_LoadPlayerAndItemMeshes();
++    Model_LoadPlayerEquipmentTextures();
++    Model_LoadItemMeshes();
++    Model_AssignItemTexturePrefixes();
++    Model_LoadSkillEffectAssets();
++    UI_LoadInterfaceTextures();
++    Sound_LoadGameSamples();
++    NPCName_LoadTextData("Data/Local/NPCName.txt");
  }
 -// Monster_LoadStartupData (IDA: Monster_Data_Load) — implemented in src/assets/data/Monster_Data.cpp
- // GL_CaptureScreenshot — implemented in src/render/GL_State.cpp
- // GL_GetModelViewMatrix — implemented in src/render/GL_State.cpp
+-// GL_CaptureScreenshot — implemented in src/render/GL_State.cpp
+-// GL_GetModelViewMatrix — implemented in src/render/GL_State.cpp
 diff --git a/client/src/scenes/Scene_CharSelect_Nav.cpp b/client/src/scenes/Scene_CharSelect_Nav.cpp
 index fa9a7eebe8165724650335bdd5f64ea5c4f48a94..208034e6687e93559a1c57858bdc06370805b660 100644
 --- a/client/src/scenes/Scene_CharSelect_Nav.cpp
@@ -5379,7 +6161,7 @@ index e2b73810ec2f3a8238a73c2dcabcf339289f5b3e..28aa37816826c28498f4365ee437598b
 +    if (SceneFlag!=5) DAT_055ca038 = 0;
  }
 diff --git a/client/src/scenes/Scene_EntityLifecycle.cpp b/client/src/scenes/Scene_EntityLifecycle.cpp
-index 838cfcfd13b65f8aa857927cdf5a492bc094264b..a12cac274e0b2969b54d725a4335635b39691339 100644
+index 838cfcfd13b65f8aa857927cdf5a492bc094264b..639ff1d196df0c090c72cd4971de4a24b75266e7 100644
 --- a/client/src/scenes/Scene_EntityLifecycle.cpp
 +++ b/client/src/scenes/Scene_EntityLifecycle.cpp
 @@ -32,12 +32,6 @@ void __cdecl SaveMacroText(const char* map_name)
@@ -5431,6 +6213,14 @@ index 838cfcfd13b65f8aa857927cdf5a492bc094264b..a12cac274e0b2969b54d725a4335635b
      // Valores por mapa y tipo, y el registro de los objetos interactuables en
      // Operates: WorldObject_Behavior.cpp (S13).
      WorldObject_ApplyMapDefaults(object, puVar3, gMapManager.GetCurrentMap(), param_1);
+@@ -230,7 +195,6 @@ void __cdecl CreateBug(int param_1, void *param_2_v, void *param_3_v, int param_
+ }
+ // RenderBugs — implemented in src/render/Entity_Render.cpp
+ // Weather_Update — implemented in src/render/Weather.cpp (Weather_Update)
+-// AmbientParticles_Update (IDA: Ambient_ParticleUpdate) — implemented in src/render/Ambient_Particles.cpp
+ // MoveItems — implemented in src/app/util/Misc.cpp
+ // Entity_SetGravity — implemented in src/render/Entity_Render.cpp
+ // RenderPartObjectEffect — implemented in src/render/Entity_DrawSetup.cpp (Entity_SetColorAndRender)
 diff --git a/client/src/scenes/Scene_MapTick.cpp b/client/src/scenes/Scene_MapTick.cpp
 index 2ec5184690e972d1fd075de8fc95b06c69d3e9c1..e27d4c1dac5bd68cc7d9cb1e0caea95029e95075 100644
 --- a/client/src/scenes/Scene_MapTick.cpp
@@ -5654,10 +6444,10 @@ index 7e7fe0d37ea439606314b9f9df36c8940c62f4dd..41473c729cf8031f866bfbe7a2576f13
    WorldObject_PerMapTick(o);
  
 diff --git a/client/src/scenes/Scene_OpenWorld.cpp b/client/src/scenes/Scene_OpenWorld.cpp
-index 86f5570572769ce4f0d1d46913dac516986b14c4..ab06a8b5dd012cbeae06f71371e4513865e3f69a 100644
+index 86f5570572769ce4f0d1d46913dac516986b14c4..1a01865ccfe94ab416d6eded8623e55fca7bdd33 100644
 --- a/client/src/scenes/Scene_OpenWorld.cpp
 +++ b/client/src/scenes/Scene_OpenWorld.cpp
-@@ -1,29 +1,61 @@
+@@ -1,29 +1,59 @@
  // Scene_OpenWorld.cpp
  
  #include "stdafx.h"
@@ -5718,8 +6508,8 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..ab06a8b5dd012cbeae06f71371e45138
 -// usan "World1" y rain03 "World10" fijos.
  void __cdecl OpenWorld(void) {
      BYTE  uVar1;
-     CHAR  world_name[32];
-     CHAR  local_40[64];
+-    CHAR  world_name[32];
+-    CHAR  local_40[64];
  
      // DESVIACION (Fase 5, launcher): si el launcher instaló contenido mientras
 -    // se jugaba (música, HD), las capas se vuelven a armar antes de cargar el mapa.
@@ -5727,7 +6517,17 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..ab06a8b5dd012cbeae06f71371e45138
      ContentSync::CheckLauncherRevision();
  
      DeleteObjects();             // DeleteObjects
-@@ -46,38 +78,14 @@ void __cdecl OpenWorld(void) {
+@@ -36,74 +66,27 @@ void __cdecl OpenWorld(void) {
+     // Limpiar TODOS los pools de char-select que sobreviven al world load (si no,
+     // los tick-functions iteran slots con punteros basura).
+     memset(Particles, 0, sizeof(Particles));   // particle pool (3000×0x70)
+-    memset(DAT_07c5ab3c, 0, sizeof(DAT_07c5ab3c));   // skill effect pool (200×0x70)
+     memset(Effects, 0, sizeof(Effects));   // effect pool (124×0x1bc)
+     memset(Joints, 0, sizeof(Joints));   // joint pool (200×0x9d8)
+     memset(reinterpret_cast<char*>(Planes), 0, sizeof(Planes)); // planos: 100×0x1bc
+     memset(g_PointerPool, 0, sizeof(g_PointerPool)); // pointers: 100×0x70
+-    memset(reinterpret_cast<char*>(Fishs), 0, sizeof(Fishs));   // peces (10×0x1bc)
+     memset(DAT_07e016f8, 0, sizeof(DAT_07e016f8));   // tooltip pool (26×0x254)
  
      OpenWorldModels();             // OpenWorldModels
  
@@ -5755,7 +6555,6 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..ab06a8b5dd012cbeae06f71371e45138
 -    crt_sprintf(local_40, "Data/%s/EncTerrain%d.obj", world_name, iVar2);
 -    OpenObjectsEnc(local_40);     // OpenObjectsEnc
 -
-+    crt_sprintf(world_name, "%s", "World5");
      uVar1 = DAT_0055a7c4;
 -    if (DAT_083a410c != '\0') DAT_0055a7c4 = 0;
 -
@@ -5771,19 +6570,36 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..ab06a8b5dd012cbeae06f71371e45138
 +        return;
 +    }
  
-     // Tile textures (OZJ: slots 0x23-0x30; OZT alpha overlays: slots 0x32-0x34)
-     crt_sprintf(local_40, "%s/TileGrass01.OZJ",  world_name); OpenJPG(local_40, 0x23, 0x2600, 0x2901, 0, '\x01');
-@@ -100,10 +108,9 @@ void __cdecl OpenWorld(void) {
-     crt_sprintf(local_40, "%s/leaf01.OZT",  world_name); OpenTGA(local_40, 100,  0x2600, 0x2900, 0, '\0');
-     crt_sprintf(local_40, "%s/leaf01.OZJ",  world_name); OpenJPG(local_40, 100,  0x2600, 0x2900, 0, '\0');
-     crt_sprintf(local_40, "%s/leaf02.OZJ",  world_name); OpenJPG(local_40, 0x65, 0x2600, 0x2900, 0, '\0');
+-    // Tile textures (OZJ: slots 0x23-0x30; OZT alpha overlays: slots 0x32-0x34)
+-    crt_sprintf(local_40, "%s/TileGrass01.OZJ",  world_name); OpenJPG(local_40, 0x23, 0x2600, 0x2901, 0, '\x01');
+-    crt_sprintf(local_40, "%s/TileGrass01.OZT",  world_name); OpenTGA(local_40, 0x32, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileGrass02.OZT",  world_name); OpenTGA(local_40, 0x33, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileGrass03.OZT",  world_name); OpenTGA(local_40, 0x34, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileGrass02.OZJ",  world_name); OpenJPG(local_40, 0x24, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileGround01.OZJ", world_name); OpenJPG(local_40, 0x25, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileGround02.OZJ", world_name); OpenJPG(local_40, 0x26, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileGround03.OZJ", world_name); OpenJPG(local_40, 0x27, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileWater01.OZJ",  world_name); OpenJPG(local_40, 0x28, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileWood01.OZJ",   world_name); OpenJPG(local_40, 0x29, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileRock01.OZJ",   world_name); OpenJPG(local_40, 0x2a, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileRock02.OZJ",   world_name); OpenJPG(local_40, 0x2b, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileRock03.OZJ",   world_name); OpenJPG(local_40, 0x2c, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileRock04.OZJ",   world_name); OpenJPG(local_40, 0x2d, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileRock05.OZJ",   world_name); OpenJPG(local_40, 0x2e, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileRock06.OZJ",   world_name); OpenJPG(local_40, 0x2f, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/TileRock07.OZJ",   world_name); OpenJPG(local_40, 0x30, 0x2600, 0x2901, 0, '\0');
+-    crt_sprintf(local_40, "%s/leaf01.OZT",  world_name); OpenTGA(local_40, 100,  0x2600, 0x2900, 0, '\0');
+-    crt_sprintf(local_40, "%s/leaf01.OZJ",  world_name); OpenJPG(local_40, 100,  0x2600, 0x2900, 0, '\0');
+-    crt_sprintf(local_40, "%s/leaf02.OZJ",  world_name); OpenJPG(local_40, 0x65, 0x2600, 0x2900, 0, '\0');
 -    // rain01/02 always loaded from World1; rain03 always from World10 (per IDA).
 -    crt_sprintf(local_40, "World1/rain01.OZT"); OpenTGA(local_40, 0x66, 0x2600, 0x2900, 0, '\0');
 -    crt_sprintf(local_40, "World1/rain02.OZT"); OpenTGA(local_40, 0x67, 0x2600, 0x2900, 0, '\0');
 -    crt_sprintf(local_40, "World10/rain03.OZT"); OpenTGA(local_40, 0x68, 0x2600, 0x2900, 0, '\0');
-+    OpenTGA("World5/Shared/rain01.OZT", 0x66, 0x2600, 0x2900, 0, '\0');
-+    OpenTGA("World5/Shared/rain02.OZT", 0x67, 0x2600, 0x2900, 0, '\0');
-+    OpenTGA("World5/Shared/rain03.OZT", 0x68, 0x2600, 0x2900, 0, '\0');
++    int id = 0;
++    for (const char* texture : TowerFloor::Textures) {
++        if (texture) OpenJPG(texture, 35 + id, 0x2600, 0x2901, 0, id == 0);
++        ++id;
++    }
  
      if (DAT_083a410c != '\0') DAT_0055a7c4 = uVar1;
  }
@@ -9220,7 +10036,7 @@ index 450f5ae272c24dfeadc8fc416b1cfdf833bb0185..37c2d2a1519f4c84c9ff4aa7acad9d52
      void WalkOnDoubleClick();
      void RenderButton(bool left) const;
 diff --git a/client/src/ui/OptionsMenu.cpp b/client/src/ui/OptionsMenu.cpp
-index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..274a9f7fffc4c4018abeab89602d24e748eb1176 100644
+index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..73e3689e176e840329e61cacfe61c7e6ba1b2588 100644
 --- a/client/src/ui/OptionsMenu.cpp
 +++ b/client/src/ui/OptionsMenu.cpp
 @@ -9,7 +9,6 @@
@@ -9386,7 +10202,38 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..274a9f7fffc4c4018abeab89602d24e7
      y = RowY(row);
      if (Inside(x, y, width, height)) {
          if (Clicked(x, y, width, height)) { ConsumeClick(); m_Page = PAGE_MAIN; }
-@@ -537,17 +478,6 @@ bool COptionsMenu::UpdateAntilagGroup()
+@@ -450,8 +391,7 @@ bool COptionsMenu::UpdateGeneral()
+ }
+ 
+ // ── Antilag ─────────────────────────────────────────────────────────────────
+-// DESVIACION: el DLL apila una caja por opción.  Con las dos propias (clima y
+-// brillo) se agrupan en submenús por lo que ocultan.
++// DESVIACION: el DLL apila una caja por opción.  Se agrupan en submenús por lo que ocultan.
+ namespace {
+ struct AntilagGroup {
+     ClientTextId title;
+@@ -460,7 +400,7 @@ struct AntilagGroup {
+ };
+ const AntilagGroup AntilagGroups[] = {
+     { ClientTextId::AntilagWorld,
+-      { ANTILAG_SHADOWS, ANTILAG_OBJECTS, ANTILAG_FLOOR, ANTILAG_WEATHER }, 4 },
++      { ANTILAG_SHADOWS, ANTILAG_OBJECTS, ANTILAG_FLOOR }, 3 },
+     { ClientTextId::AntilagEffects,
+       { ANTILAG_SKILLS, ANTILAG_STATIC_EFFECTS, ANTILAG_DYNAMIC_EFFECTS, ANTILAG_GLOW,
+         ANTILAG_WINGS }, 5 },
+@@ -469,10 +409,9 @@ const AntilagGroup AntilagGroups[] = {
+ };
+ constexpr int AntilagGroupCount = sizeof(AntilagGroups) / sizeof(AntilagGroups[0]);
+ 
+-// Las del DLL tienen texto en Text.bmd (927-935); clima y brillo son propias.
++// Las del DLL tienen texto en Text.bmd (927-935); el brillo tiene etiqueta propia.
+ const char* AntilagLabel(int option)
+ {
+-    if (option == ANTILAG_WEATHER) return gClientText.Get(ClientTextId::AntilagWeather);
+     if (option == ANTILAG_GLOW) return gClientText.Get(ClientTextId::AntilagGlow);
+     return GlobalText[927 + option];
+ }
+@@ -537,17 +476,6 @@ bool COptionsMenu::UpdateAntilagGroup()
  namespace {
  void ApplyScreen(bool windowMode, bool borderless, int resolution)
  {
@@ -9404,7 +10251,7 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..274a9f7fffc4c4018abeab89602d24e7
      DWORD width = gWindow.GetRealWidth(), height = gWindow.GetHeight();
      CUserSettings::GetResolutionSize(resolution, &width, &height);
      gWindow.ChangeMode(windowMode, borderless, width, height);
-@@ -555,13 +485,7 @@ void ApplyScreen(bool windowMode, bool borderless, int resolution)
+@@ -555,13 +483,7 @@ void ApplyScreen(bool windowMode, bool borderless, int resolution)
  }
  int CurrentResolution()
  {
@@ -9418,7 +10265,7 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..274a9f7fffc4c4018abeab89602d24e7
  }
  // DESVIACION: sólo las resoluciones que el monitor tiene como modo de
  // pantalla; las demás se saltean con las flechas.
-@@ -582,11 +506,7 @@ int NextResolution(int from, int direction)
+@@ -582,11 +504,7 @@ int NextResolution(int from, int direction)
  // Sin bordes no existe en el navegador.
  bool ShowBorderless()
  {
@@ -9430,7 +10277,7 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..274a9f7fffc4c4018abeab89602d24e7
  }
  }
  
-@@ -663,7 +583,7 @@ bool COptionsMenu::UpdateAdvanced()
+@@ -663,7 +581,7 @@ bool COptionsMenu::UpdateAdvanced()
  
  // En el navegador el render es siempre WebGPU (el navegador elige Vulkan,
  // D3D o Metal por debajo): no hay backend que elegir.
@@ -9439,7 +10286,7 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..274a9f7fffc4c4018abeab89602d24e7
  #define MU_BACKEND_SELECTOR 1
  #endif
  #ifdef MU_BACKEND_SELECTOR
-@@ -698,8 +618,6 @@ void COptionsMenu::RenderGraphics()
+@@ -698,8 +616,6 @@ void COptionsMenu::RenderGraphics()
      const int texture = gUserSettings.GetTextureQuality();
      Platform::TextFormatSecure(text, gClientText.Get(ClientTextId::TextureQuality), textureNames[texture]);
      RenderSelector((float)RowY(row++), text, texture > 0, texture < 2);
@@ -9448,7 +10295,7 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..274a9f7fffc4c4018abeab89602d24e7
      // DESVIACION: nitidez de la imagen 3D.
      static const char* const sharpnessNames[4] = { "Off", "1", "2", "3" };
      const int sharpness = gUserSettings.GetSharpness();
-@@ -787,10 +705,6 @@ bool COptionsMenu::UpdateGraphics()
+@@ -787,10 +703,6 @@ bool COptionsMenu::UpdateGraphics()
          if (textureStep) gUserSettings.SetTextureQuality(texture + (textureStep > 0 ? 1 : -1));
          return true;
      }
@@ -9459,7 +10306,7 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..274a9f7fffc4c4018abeab89602d24e7
      const int sharpness = gUserSettings.GetSharpness();
      const int sharpnessStep = UpdateSelector(RowY(row++), sharpness > 0, sharpness < 3);
      if (sharpnessStep != INT_MIN) {
-@@ -930,7 +844,6 @@ void COptionsMenu::RenderFont()
+@@ -930,7 +842,6 @@ void COptionsMenu::RenderFont()
      RenderToggle((float)RowY(row++), gClientText.Get(ClientTextId::FontSmooth), font.quality != NONANTIALIASED_QUALITY);
      RenderToggle((float)RowY(row++), gClientText.Get(ClientTextId::FontShadow), gUserSettings.GetTextShadow());
      RenderToggle((float)RowY(row++), gClientText.Get(ClientTextId::FontOutline), gUserSettings.GetTextOutline());
@@ -9467,7 +10314,7 @@ index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..274a9f7fffc4c4018abeab89602d24e7
  #endif
      RenderButton((float)RowY(row++), GlobalText[924]);
      RenderButton((float)RowY(row), GlobalText[925]);
-@@ -973,18 +886,11 @@ bool COptionsMenu::UpdateFont()
+@@ -973,18 +884,11 @@ bool COptionsMenu::UpdateFont()
          return true;
      }
      if (UpdateToggle(RowY(row++), clicked)) {

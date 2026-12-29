@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 
+from check_items import verify_items
+from stage_client import verify_client
+
 ROOT = Path(__file__).resolve().parents[1]
 REL = ROOT / "release"
 M = json.loads((REL / "manifest.json").read_text("utf-8"))
@@ -47,12 +50,7 @@ def verify(game):
         check(game / p, M["inputs"][src])
     for p, info in M["generated"].items():
         check(game / p, info)
-    files = json.loads((REL / "client.json").read_text("utf-8"))
-    actual = {p.relative_to(game / ASSETS).as_posix() for p in (game / ASSETS).rglob("*") if p.is_file()}
-    if actual != set(files):
-        raise ValueError(f"客户端资源清单不一致：缺失 {sorted(set(files)-actual)[:8]}；额外 {sorted(actual-set(files))[:8]}")
-    for p, info in files.items():
-        check(game / ASSETS / p, info)
+    files = verify_client(game / ASSETS)
     # The rendered floor's floating point representation can vary by compiler.
     # Validate its structure, model IDs, and every server-side collision tile.
     floor = (game / FLOOR).read_bytes()
@@ -62,10 +60,7 @@ def verify(game):
         raise ValueError("双端地形碰撞不一致")
     for p in ("client/tools/mulite_maps.py", "server/tools/check-npcs.py"):
         subprocess.run([sys.executable, "-B", p], cwd=game, check=True)
-    subprocess.run([sys.executable, "-B", "-c",
-                    "import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); "
-                    "from check_items import verify_items; verify_items(Path('client/bin/Client'))",
-                    str(ROOT / "tools")], cwd=game, check=True)
+    verify_items(game / ASSETS, game / "server/MuServer/Data")
     print(f"MuLite V{M['version']} 校验通过：{len(M['changes'])} 项源码/配置，"
           f"{len(M['remove'])} 项退役文件，{len(files)} 项资源，{sum(x[0] for x in files.values()):,} 字节。", flush=True)
 

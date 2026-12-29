@@ -5,8 +5,7 @@ import re
 import tomllib
 
 
-def verify_items(root):
-    data = Path("server/MuServer/Data")
+def verify_items(root, data):
     items, weapons = set(), {}
     section = None
     for raw in (data / "Item/Item.txt").read_text("utf-8-sig").splitlines():
@@ -66,12 +65,20 @@ def verify_items(root):
             raise ValueError(f"丢弃权限只接受物品编号和开关 {rule}")
     audio = content / "audio/sound"
     sounds = tomllib.loads((audio / "sounds.toml").read_text("utf-8-sig"))["sound"]
+    clips = {p.name for p in audio.rglob("*") if p.is_file() and p.suffix.lower() == ".wav"}
+    mapped = {row[0] for row in sounds.values()}
+    if clips != mapped:
+        raise ValueError(f"音效清单与文件不一致 {sorted(clips ^ mapped)}")
+    textures = tomllib.loads((content / "interface/textures.toml").read_text("utf-8-sig"))
+    if (textures["basic"]["250"][0] != "Interface/Guild.jpg" or
+            not (content / "ui/interface/Guild.ozj").is_file()):
+        raise ValueError("缺少预留按钮按下时的贴图")
     gem = audio / "effect/eGem.wav"
     if sounds.get("49") != ["eGem.wav", 1] or not gem.is_file() or gem.read_bytes()[:4] != b"RIFF":
         raise ValueError("缺少宝石音效 eGem.wav 或 49 号映射")
     retired = {"pDropMoney.wav", "eFirecracker1.wav", "eFirecracker2.wav", "eMedal.wav"}
     if ({"31", "68", "69", "70"} & sounds.keys()
-            or retired.intersection(f.name for f in audio.rglob("*.wav"))):
+            or retired.intersection(clips)):
         raise ValueError("旧金币、烟花或奖章音效仍在发布目录")
     spawn = tomllib.loads((root / "Content/npc/spawn.toml").read_text("utf-8-sig"))
     for npc, settings in spawn["spawn"].items():
