@@ -1,5 +1,5 @@
 diff --git a/client/CMakeLists.txt b/client/CMakeLists.txt
-index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e58fd1b43 100644
+index f42d8cf16a1c6b4c2fd78164d257197ede915574..562f420c4576916004bcbbf808907f463a3205ad 100644
 --- a/client/CMakeLists.txt
 +++ b/client/CMakeLists.txt
 @@ -1,11 +1,10 @@
@@ -7,7 +7,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
  #
  # Un solo camino: SDL3 con WebGPU (y OpenGL de respaldo), de 64 bits, en Windows,
 -# Linux y la web.  Se compila con los presets (CMakePresets.json):
-+# Linux.  Se compila con los presets (CMakePresets.json):
++# Linux y WebAssembly (web-release con emsdk).
  #
  #   cmake --preset windows-sdl3-x64-release   (Windows, requiere VCPKG_ROOT)
  #   cmake --preset linux-x64-release          (Linux, requiere VCPKG_ROOT)
@@ -15,7 +15,21 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
  #
  # Salida en Windows: bin/Client/main.exe + bin/Client/main.map.
  
-@@ -46,9 +45,7 @@ set(MU_SOURCES
+@@ -18,6 +17,13 @@ cmake_policy(SET CMP0141 NEW)
+ 
+ project(mu97k LANGUAGES C CXX)
+ 
++if(EMSCRIPTEN)
++    set(MU_RENDER_WEBGPU ON)
++    # Browser builds have no separate native guardian process.
++    set(MU_GUARD OFF)
++    add_compile_options(-pthread -msimd128 -msse2)
++endif()
++
+ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+ include(MuPlatform)
+ if(MU_PLATFORM_ONLY)
+@@ -46,9 +52,7 @@ set(MU_SOURCES
      src/assets/text/Text_Data.cpp
      src/scenes/Scene_Dispatch.cpp
      src/scenes/v097/Scene_Intro.cpp
@@ -25,7 +39,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/render/GlyphAtlas.cpp
      src/render/BufferedDraw.cpp
      src/render/Skinning.cpp
-@@ -75,7 +72,6 @@ set(MU_SOURCES
+@@ -75,7 +79,6 @@ set(MU_SOURCES
      src/render/MaterialVisuals.cpp
      src/render/LooseWingVisuals.cpp
      src/render/EquipmentVisuals.cpp
@@ -33,7 +47,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/game/core/RenderDerivedState.cpp
      src/game/core/RenderSnapshots.cpp
      src/game/core/RenderInterpolation.cpp
-@@ -109,17 +105,13 @@ set(MU_SOURCES
+@@ -109,17 +112,13 @@ set(MU_SOURCES
      src/net/Network.cpp
      src/net/NetChannel.cpp
      src/net/ContentSync.cpp
@@ -51,7 +65,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/game/item/ItemServerInfo.cpp
      src/ui/HealthBar.cpp
      src/net/Recv/Recv_Account.cpp
-@@ -127,18 +119,12 @@ set(MU_SOURCES
+@@ -127,18 +126,12 @@ set(MU_SOURCES
      src/net/Recv/Recv_Chat.cpp
      src/net/Recv/Recv_Combat.cpp
      src/net/Recv/Recv_Event.cpp
@@ -70,7 +84,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/game/terrain/Terrain_Utils.cpp
      src/render/Terrain_RenderTerrain.cpp
      src/game/math/Math_3D.cpp
-@@ -161,13 +147,10 @@ set(MU_SOURCES
+@@ -161,13 +154,10 @@ set(MU_SOURCES
      src/render/Joint_Render.cpp
      src/render/Sprite.cpp
      src/render/Camera.cpp
@@ -84,7 +98,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/game/terrain/Terrain_Tile.cpp
      src/render/GL_2D.cpp
      src/render/Effect_Tick.cpp
-@@ -179,7 +162,6 @@ set(MU_SOURCES
+@@ -179,7 +169,6 @@ set(MU_SOURCES
      src/net/Net_PacketSession.cpp
      src/net/MuEmu.cpp
      src/net/PacketFrame.cpp
@@ -92,7 +106,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/net/HWID.cpp
      src/game/entity/Entity_Init.cpp
      src/game/entity/Entity_MoveClient.cpp
-@@ -187,21 +169,11 @@ set(MU_SOURCES
+@@ -187,21 +176,11 @@ set(MU_SOURCES
      src/game/entity/Character_Motion.cpp
      src/game/entity/Entity_Spawn.cpp
      src/render/Scene_CharPreview.cpp
@@ -114,7 +128,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/ui/CharMenu_Build.cpp
      src/render/HUD_Pass1.cpp
      src/render/HUD_Pass2.cpp
-@@ -217,40 +189,26 @@ set(MU_SOURCES
+@@ -217,40 +196,26 @@ set(MU_SOURCES
      src/net/Net_Disconnect.cpp
      src/render/Render_MatrixStack.cpp
      src/scenes/Scene_ObjectTick.cpp
@@ -156,7 +170,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/game/physics/Cloth_Simulation.cpp
      src/render/BMD_LegacyEffects.cpp
      src/scenes/Scene_LegacyHelpers.cpp
-@@ -259,7 +217,7 @@ set(MU_SOURCES
+@@ -259,7 +224,7 @@ set(MU_SOURCES
      src/ui/UI_LegacyExterns.cpp
      src/game/entity/Entity_ActionLegacy.cpp
      src/render/Render_LegacyRotatedRect.cpp
@@ -165,7 +179,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/app/core/String_ResourceLegacy.cpp
      src/game/entity/Entity_LegacyEffects.cpp
      src/game/combat/Combat_LegacyAnimation.cpp
-@@ -281,7 +239,6 @@ set(MU_SOURCES
+@@ -281,7 +246,6 @@ set(MU_SOURCES
      src/game/entity/Entity_LegacyPoolCleanup.cpp
      src/game/item/Item_LegacyGridInsert.cpp
      src/game/item/ItemGlow.cpp
@@ -173,7 +187,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/game/item/Item_TypeLegacy.cpp
      src/game/entity/Entity_LegacyTeleport.cpp
      src/game/combat/Skills_WarriorLegacy.cpp
-@@ -291,7 +248,6 @@ set(MU_SOURCES
+@@ -291,7 +255,6 @@ set(MU_SOURCES
      src/render/BMD_LegacyLoading.cpp
      src/platform/input/Cursor_Render.cpp
      src/platform/input/Input_Timing.cpp
@@ -181,7 +195,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/net/Net_Bux.cpp
      src/scenes/Scene_EntityLifecycle.cpp
      src/scenes/Scene_OpenWorld.cpp
-@@ -303,7 +259,6 @@ set(MU_SOURCES
+@@ -303,7 +266,6 @@ set(MU_SOURCES
      src/render/BMD_Load.cpp
      src/globals.cpp
      src/assets/model/PlayerModels.cpp
@@ -189,7 +203,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/assets/model/PlayerTextures.cpp
      src/assets/model/ItemModels.cpp
      src/assets/model/ItemTextures.cpp
-@@ -318,10 +273,8 @@ set(MU_SOURCES
+@@ -318,10 +280,8 @@ set(MU_SOURCES
      src/game/combat/Skills.cpp
      src/game/combat/Skills_WizardElf.cpp
      src/game/core/Game_CharSelectTick.cpp
@@ -200,7 +214,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/platform/input/Input.cpp
      src/platform/input/Mouse_Hover.cpp
      src/game/item/Item_Equip.cpp
-@@ -330,34 +283,26 @@ set(MU_SOURCES
+@@ -330,34 +290,26 @@ set(MU_SOURCES
      src/ui/inventory/Item_Display.cpp
      src/game/item/Item_SpecialOption.cpp
      src/game/item/Item_Inventory.cpp
@@ -238,7 +252,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/render/Entity_DrawSetup.cpp
      src/render/Entity_PrepareRender.cpp
      src/render/Entity_Render_3D.cpp
-@@ -386,7 +331,6 @@ set(MU_SOURCES
+@@ -386,7 +338,6 @@ set(MU_SOURCES
      src/render/Trail_Render.cpp
      src/render/Weather.cpp
      src/render/Weather_Particles.cpp
@@ -246,7 +260,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/audio/Sound.cpp
      src/game/terrain/Terrain.cpp
      src/ui/UI_InGameMenu.cpp
-@@ -394,20 +338,21 @@ set(MU_SOURCES
+@@ -394,20 +345,21 @@ set(MU_SOURCES
      src/ui/UI_IME.cpp
      src/ui/UI_TextBitmap.cpp
      src/ui/UI_Tooltip.cpp
@@ -273,7 +287,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/ui/RenderItemInfo.cpp
      src/scenes/Scene_ObjectInteraction.cpp
      src/scenes/Scene_ObjectUpdate.cpp
-@@ -460,7 +405,6 @@ set(MU_HEADERS
+@@ -460,7 +412,6 @@ set(MU_HEADERS
      src/render/MaterialVisuals.h
      src/render/LooseWingVisuals.h
      src/render/EquipmentVisuals.h
@@ -281,7 +295,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/game/core/FramePointerSet.h
      src/game/core/RenderDerivedState.h
      src/game/core/RenderSnapshots.h
-@@ -477,7 +421,6 @@ set(MU_HEADERS
+@@ -477,7 +428,6 @@ set(MU_HEADERS
      src/game/entity/EntityTypes.h
      src/game/core/PathContext.h
      src/assets/model/ModelTypes.h
@@ -289,7 +303,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/app/core/ResourceLimits.h
      src/assets/model/BMDFileTypes.h
      src/game/entity/CharacterAttributeView.h
-@@ -486,8 +429,6 @@ set(MU_HEADERS
+@@ -486,8 +436,6 @@ set(MU_HEADERS
      src/assets/data/ContentCatalog.h
      src/game/item/ItemDefines.h
      src/game/item/ItemOptionTable.h
@@ -298,7 +312,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/app/core/Window.h
      src/platform/CompilerCompat.h
      src/platform/NativeBridge.h
-@@ -530,25 +471,22 @@ set(MU_HEADERS
+@@ -530,25 +478,22 @@ set(MU_HEADERS
      src/platform/GLFunctions.h
      src/platform/GL/glad.h
      src/app/core/Font.h
@@ -326,7 +340,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/assets/model/NpcModelTable.h
      src/render/InventoryPoseTable.h
      src/game/core/MapInfoTable.h
-@@ -556,44 +494,32 @@ set(MU_HEADERS
+@@ -556,44 +501,32 @@ set(MU_HEADERS
      src/net/Network.h
      src/net/NetChannel.h
      src/net/ContentSync.h
@@ -372,7 +386,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/render/Entity_PrepareRender.h
      src/render/Entity_Render.h
      src/render/DamagePointTypes.h
-@@ -617,14 +543,12 @@ set(MU_HEADERS
+@@ -617,14 +550,12 @@ set(MU_HEADERS
      src/render/text/TextAtlas.h
      src/render/Texture/Texture.h
      src/scenes/Scene.h
@@ -388,7 +402,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
      src/ui/UI.h
      src/game/core/GameEnums.h
      src/app/debug/MiniDump.h
-@@ -632,7 +556,6 @@ set(MU_HEADERS
+@@ -632,7 +563,6 @@ set(MU_HEADERS
      src/resource.h
      src/net/Protocol/ProtocolBase.h
      src/net/Protocol/GameServerProtocol.h
@@ -396,7 +410,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
  )
  
  set(MU_RESOURCES
-@@ -687,14 +610,12 @@ target_include_directories(mu97k PRIVATE
+@@ -687,14 +617,12 @@ target_include_directories(mu97k PRIVATE
  # Server al que apunta el cliente (src/app/config/ServerConfig.h).  Sin estas
  # variables valen los valores del .h; con alguna, se genera
  # <build>/generated/ServerConfigLocal.h y esos campos pisan los del .h.  Así un
@@ -414,7 +428,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
  set(MU_SERVER_KEY "" CACHE STRING "Clave pública del server (64 hex); vacía: ServerConfig.h")
  set(MU_CUSTOMER_NAME "" CACHE STRING "CustomerName del server; vacío: ServerConfig.h")
  set(MU_SERVER_SERIAL "" CACHE STRING "ServerSerial del server; vacío: ServerConfig.h")
-@@ -721,7 +642,6 @@ function(_mu_cfg_endpoint var host_macro port_macro)
+@@ -721,7 +649,6 @@ function(_mu_cfg_endpoint var host_macro port_macro)
          set(_mu_cfg "${_mu_cfg}#define ${host_macro} \"${_host}\"\n#define ${port_macro} ${_port}\n" PARENT_SCOPE)
      endif()
  endfunction()
@@ -422,7 +436,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
  _mu_cfg_endpoint(MU_GAME_SERVER MU_CFG_GAME_SERVER_IP MU_CFG_GAME_SERVER_PORT)
  # "none": sin clave compilada, el cliente fija la del primer contacto (ver
  # ServerConfig.h).  Distinto de vacío, que deja la de ServerConfig.h.
-@@ -740,8 +660,7 @@ _mu_cfg_string(MU_CLIENT_VERSION MU_CFG_CLIENT_VERSION)
+@@ -740,8 +667,7 @@ _mu_cfg_string(MU_CLIENT_VERSION MU_CFG_CLIENT_VERSION)
  if(NOT _mu_cfg STREQUAL "")
      # COPYONLY: sólo se toca (y se recompila) si cambió algún valor.
      file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/ServerConfigLocal.h.tmp"
@@ -432,7 +446,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
  #pragma once
  ${_mu_cfg}")
      configure_file("${CMAKE_CURRENT_BINARY_DIR}/generated/ServerConfigLocal.h.tmp"
-@@ -801,7 +720,7 @@ target_compile_options(mu97k PRIVATE
+@@ -801,7 +727,7 @@ target_compile_options(mu97k PRIVATE
  # target_precompile_headers porque ése fuerza un /FI propio; el .vcxproj
  # depende de que cada .cpp haga #include "stdafx.h".
  set(MU_PCH_USERS ${MU_SOURCES})
@@ -441,11 +455,10 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
  set_source_files_properties(${MU_PCH_USERS} PROPERTIES
      COMPILE_OPTIONS "/Yustdafx.h")
  # La sonda gráfica compila el backend real sin depender del PCH del ejecutable.
-@@ -870,55 +789,19 @@ target_link_options(mu97k PRIVATE
- )
+@@ -871,54 +797,46 @@ target_link_options(mu97k PRIVATE
  endif()
  
--elseif(EMSCRIPTEN)
+ elseif(EMSCRIPTEN)
 -    target_sources(mu97k PRIVATE src/platform/Web/WebPage.cpp src/platform/Web/WebPage.h)
 -    # Navegador.  El bucle del juego y las cargas bloquean: el cliente cede el
 -    # control al navegador una vez por cuadro (WebPage::WaitFrame) y espera las
@@ -469,8 +482,23 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
 -        target_link_options(mu97k PRIVATE -sJSPI
 -            "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/src/platform/Web/shell.html")
 -        set_property(TARGET mu97k APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/Web/shell.html")
--    endif()
--    target_link_options(mu97k PRIVATE
++    set(MU_WEB_ASSETS "" CACHE PATH "Clean client resource export from stage_client.py")
++    if(NOT EXISTS "${MU_WEB_ASSETS}/Content/audio/sound/effect/eGem.wav")
++        message(FATAL_ERROR "Set MU_WEB_ASSETS to a fresh stage_client.py export")
+     endif()
++    # Do not publish user files or server keys from a previously played client.
++    set(MU_WEB_PROJECT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "MuLite root")
++    find_package(Python3 COMPONENTS Interpreter REQUIRED)
++    add_custom_command(TARGET mu97k PRE_LINK
++        COMMAND "${Python3_EXECUTABLE}" -B "${MU_WEB_PROJECT}/tools/check_web.py" "${MU_WEB_ASSETS}"
++        VERBATIM)
++    set_property(TARGET mu97k APPEND PROPERTY LINK_DEPENDS
++        "${MU_WEB_PROJECT}/release/client.json" "${MU_WEB_PROJECT}/tools/check_web.py")
++    set_target_properties(mu97k PROPERTIES SUFFIX ".js"
++        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site"
++        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/site"
++        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/site")
+     target_link_options(mu97k PRIVATE
 -        -pthread
 -        -sAUDIO_WORKLET=1 -sWASM_WORKERS=1
 -        # El aviso sugiere GROWABLE_ARRAYBUFFERS, que rompe writeTexture en Firefox.
@@ -484,6 +512,16 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
 -        --profiling-funcs
 -        -sENVIRONMENT=web,worker
 -        -sEXPORTED_RUNTIME_METHODS=FS,ENV,IDBFS,addRunDependency,removeRunDependency,callMain)
++        -pthread -sJSPI -sAUDIO_WORKLET=1 -sWASM_WORKERS=1
++        -Wno-pthreads-mem-growth -sALLOW_MEMORY_GROWTH=1
++        -sINITIAL_MEMORY=402653184 -sMAXIMUM_MEMORY=2147483648
++        -sSTACK_SIZE=8388608 -sPTHREAD_POOL_SIZE=8
++        -sMAX_WEBGL_VERSION=2 -sFORCE_FILESYSTEM=1
++        -sEXIT_RUNTIME=0 -sENVIRONMENT=web,worker
++        -sEXPORTED_RUNTIME_METHODS=FS,ENV
++        --preload-file "${MU_WEB_ASSETS}@/")
++    configure_file(src/platform/Web/index.html site/index.html COPYONLY)
++    configure_file(src/platform/Web/browser.js site/browser.js COPYONLY)
  else()
      find_package(OpenGL REQUIRED)
      target_link_libraries(mu97k PRIVATE OpenGL::GL)
@@ -501,7 +539,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
  set(MU_OUTPUT_DIR "" CACHE PATH "Carpeta donde dejar el ejecutable (vacía: la de siempre)")
  if(NOT MU_OUTPUT_DIR STREQUAL "")
      set_target_properties(mu97k PROPERTIES
-@@ -945,206 +828,22 @@ endif()
+@@ -945,206 +863,22 @@ endif()
  # pregunta nada al server.  Va fuera de MU_SOURCES, como WebGPU.
  option(MU_GUARD "MU-Guard: guardian del cliente y ticket en el login" ON)
  if(MU_GUARD)
@@ -569,7 +607,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
 -    target_compile_options(mu_secure_channel_test PRIVATE /utf-8 /EHsc)
 -endif()
 -add_test(NAME secure_channel COMMAND mu_secure_channel_test)
--
+ 
 -# Sincronización del contenido con el ConnectServer: manifiesto, rutas y plan.
 -add_executable(mu_content_sync_test EXCLUDE_FROM_ALL tests/ContentSync.cpp src/net/ContentSyncCore.cpp)
 -target_include_directories(mu_content_sync_test PRIVATE src)
@@ -630,7 +668,7 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
 -target_include_directories(mu_render_profile_test PRIVATE src)
 -target_compile_features(mu_render_profile_test PRIVATE cxx_std_17)
 -add_test(NAME render_profile COMMAND mu_render_profile_test)
- 
+-
 -add_executable(mu_render_profile_flow_test EXCLUDE_FROM_ALL
 -    tests/RenderProfileFlow.cpp src/render/RenderProfile.cpp)
 -target_include_directories(mu_render_profile_flow_test PRIVATE src)
@@ -721,22 +759,19 @@ index f42d8cf16a1c6b4c2fd78164d257197ede915574..7998f1c0946d9a71c7ffdc481961f04e
 +  endforeach()
  endif()
 diff --git a/client/CMakePresets.json b/client/CMakePresets.json
-index fd1a65bbb13daf05bbd320fa2d3963e9a7750ff1..35e2ccc433148fce3076d22a1914e05312cca7ca 100644
+index fd1a65bbb13daf05bbd320fa2d3963e9a7750ff1..40940a92f31082d688b0d767f9231e876a5aa4ed 100644
 --- a/client/CMakePresets.json
 +++ b/client/CMakePresets.json
-@@ -65,37 +65,6 @@
-         "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/mingw-x64.cmake",
-         "VCPKG_APPLOCAL_DEPS": "OFF"
-       }
--    },
--    {
--      "name": "web-release",
+@@ -68,33 +68,13 @@
+     },
+     {
+       "name": "web-release",
 -      "description": "Cliente para el navegador con JSPI (Chrome, Edge): Emscripten (wasm32), SDL3 y WebGPU (emdawnwebgpu). Requiere la variable de entorno EMSDK (emsdk activado). Sale a bin/Web.",
--      "binaryDir": "${sourceDir}/build/web-release",
--      "generator": "Ninja",
--      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
--      "cacheVariables": {
--        "CMAKE_BUILD_TYPE": "Release",
+       "binaryDir": "${sourceDir}/build/web-release",
+       "generator": "Ninja",
+       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+       "cacheVariables": {
+         "CMAKE_BUILD_TYPE": "Release",
 -        "MU_PLATFORM_BACKEND": "SDL3",
 -        "MU_RENDER_WEBGPU": "ON",
 -        "MU_GUARD": "OFF",
@@ -758,24 +793,24 @@ index fd1a65bbb13daf05bbd320fa2d3963e9a7750ff1..35e2ccc433148fce3076d22a1914e053
 -        "CMAKE_C_FLAGS": "-pthread -msimd128 -msse2",
 -        "CMAKE_CXX_FLAGS": "-pthread -msimd128 -msse2",
 -        "MU_WEB_ASYNC": "ASYNCIFY"
--      }
++        "CMAKE_CXX_FLAGS_RELEASE": "-O1 -DNDEBUG",
++        "CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG"
+       }
      }
    ],
-   "buildPresets": [
-@@ -118,16 +87,6 @@
-       "name": "mingw-x64-webgpu-release",
-       "configurePreset": "mingw-x64-webgpu-release",
-       "configuration": "Release"
--    },
--    {
--      "name": "web-release",
--      "configurePreset": "web-release",
+@@ -122,12 +102,9 @@
+     {
+       "name": "web-release",
+       "configurePreset": "web-release",
 -      "configuration": "Release"
 -    },
 -    {
 -      "name": "web-release-asyncify",
 -      "configurePreset": "web-release-asyncify",
 -      "configuration": "Release"
++      "targets": [
++        "mu97k"
++      ]
      }
    ]
  }
@@ -2591,32 +2626,11 @@ index 3bbd0da00ffd7b800a5497eea65512f80459492a..4104c8bd86aaaf4d741ce62a9a00fd9b
 +240	0	"Severt"
 +251	0	"Hans"
 +end
-diff --git a/client/cmake/MuCompilerOptions.cmake b/client/cmake/MuCompilerOptions.cmake
-index 7dbabc172f0169694d3db698b7561471a96b91ae..1a20447536661d35aae026d83cd05493ce1ebede 100644
---- a/client/cmake/MuCompilerOptions.cmake
-+++ b/client/cmake/MuCompilerOptions.cmake
-@@ -1,16 +1,6 @@
- # Sólo existen Debug y Release, como en el .sln.
- set(CMAKE_CONFIGURATION_TYPES Debug Release CACHE STRING "" FORCE)
- 
--# Conservar los flags inicializados por el toolchain (especialmente -m32).
--# El ejecutable Linux sigue en integración; sus presets públicos son platform-only.
--if(EMSCRIPTEN)
--    # -msse2 + -msimd128: los intrínsecos SSE del cliente se traducen a SIMD de
--    # wasm.  Los hilos (texturas, prefetch, transformaciones) van con pthreads,
--    # que en el navegador piden aislamiento de origen (COOP/COEP).  clang trata
--    # como error los estrechamientos DWORD->int que GCC y MSVC sólo avisan.
--    set(MU_COMMON_COMPILE_OPTIONS -fsigned-char -msimd128 -msse2 -pthread -Wno-c++11-narrowing)
--    return()
--endif()
- if(NOT MSVC)
-     set(MU_COMMON_COMPILE_OPTIONS -fsigned-char -mfpmath=sse -msse2)
-     return()
 diff --git a/client/cmake/MuPlatform.cmake b/client/cmake/MuPlatform.cmake
-index 82989844b36f42c30a0040686cb628a784ec3c48..b6dae8d828576803773e47a28a0a18c36b0bae38 100644
+index 82989844b36f42c30a0040686cb628a784ec3c48..0783812badb1b3a0b7c67343a8bfafd29e3d58fd 100644
 --- a/client/cmake/MuPlatform.cmake
 +++ b/client/cmake/MuPlatform.cmake
-@@ -1,22 +1,16 @@
+@@ -1,7 +1,5 @@
 -# El cliente tiene un solo backend de plataforma, SDL3, y sólo se compila en
 -# 64 bits (el navegador es wasm32, aparte).  El backend Win32 del 0.97k y los
 -# builds x86 se quitaron: confundían a quien compilaba por primera vez y nadie
@@ -2626,10 +2640,8 @@ index 82989844b36f42c30a0040686cb628a784ec3c48..b6dae8d828576803773e47a28a0a18c3
  set(MU_PLATFORM_BACKEND "SDL3" CACHE STRING "Backend de plataforma del cliente (sólo SDL3)")
  if(NOT MU_PLATFORM_BACKEND STREQUAL "SDL3")
      message(FATAL_ERROR "El único backend del cliente es SDL3 (el backend Win32 se quitó)")
- endif()
- option(MU_PLATFORM_ONLY "Compilar sólo la biblioteca de plataforma" OFF)
--if(CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT EMSCRIPTEN)
-+if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+@@ -10,13 +8,9 @@ option(MU_PLATFORM_ONLY "Compilar sólo la biblioteca de plataforma" OFF)
+ if(CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT EMSCRIPTEN)
      message(FATAL_ERROR "El cliente se compila sólo en 64 bits: usá los presets windows-sdl3-x64-release o linux-x64-release")
  endif()
 -if(NOT MU_PLATFORM_ONLY)
@@ -2645,51 +2657,6 @@ index 82989844b36f42c30a0040686cb628a784ec3c48..b6dae8d828576803773e47a28a0a18c3
 +        message(FATAL_ERROR "El ejecutable Windows requiere MSVC o MinGW-w64")
      endif()
 +    enable_language(RC)
- endif()
-diff --git a/client/cmake/MuSDLDependencies.cmake b/client/cmake/MuSDLDependencies.cmake
-index c9073e791f7c26f5642895a6e1f4e71aba07233e..29c5e7e127ca067902e183265e353404325e5809 100644
---- a/client/cmake/MuSDLDependencies.cmake
-+++ b/client/cmake/MuSDLDependencies.cmake
-@@ -5,18 +5,10 @@ set(MINIAUDIO_NO_EXTRA_NODES ON CACHE BOOL "" FORCE)
- FetchContent_Declare(mu_miniaudio
-     URL https://github.com/mackron/miniaudio/archive/9634bedb5b5a2ca38c1ee7108a9358a4e233f14d.tar.gz)
- FetchContent_MakeAvailable(mu_miniaudio)
--if(EMSCRIPTEN)
--    # Navegador: el audio corre en un AudioWorklet, fuera del hilo del juego y
--    # con bloques de 128 muestras.  Sin esto miniaudio usa ScriptProcessorNode,
--    # que corre en el hilo principal con búferes de 1024 y el sonido llegaba
--    # tarde.  Lo necesitan la biblioteca y quien incluye miniaudio.h (cambia
--    # la estructura del dispositivo).
--    target_compile_definitions(miniaudio PUBLIC MA_ENABLE_AUDIO_WORKLETS)
--endif()
- # SDL enlaza la biblioteca miniaudio.
- set(MU_MINIAUDIO_INCLUDE_DIR "${mu_miniaudio_SOURCE_DIR}")
- 
--# FreeType se construye desde fuentes, también en Linux -m32; sin SDL_ttf.
-+# FreeType se construye desde fuentes sin SDL_ttf.
- set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
- set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
- set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
-diff --git a/client/cmake/MuWebGPU.cmake b/client/cmake/MuWebGPU.cmake
-index 76b4bb4433b737120335555ef1f6f32673ecd162..37e12c4e9062409068c6b0a5881caa551700ef2f 100644
---- a/client/cmake/MuWebGPU.cmake
-+++ b/client/cmake/MuWebGPU.cmake
-@@ -8,16 +8,6 @@ option(MU_RENDER_WEBGPU "Compilar el backend de render WebGPU (Dawn vía vcpkg)"
- if(NOT MU_RENDER_WEBGPU)
-     return()
- endif()
--if(EMSCRIPTEN)
--    # Navegador: el webgpu.h de Dawn para Emscripten (emdawnwebgpu) llega como
--    # port de emsdk; no hay Dawn nativo ni vcpkg.  wasm32 es de 32 bits a
--    # propósito, el chequeo de abajo es para Dawn nativo.
--    add_library(dawn::webgpu_dawn INTERFACE IMPORTED)
--    set_target_properties(dawn::webgpu_dawn PROPERTIES
--        INTERFACE_COMPILE_OPTIONS "--use-port=emdawnwebgpu"
--        INTERFACE_LINK_OPTIONS "--use-port=emdawnwebgpu")
--    return()
--endif()
- if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-     message(FATAL_ERROR "WebGPU sólo se soporta en 64 bits")
  endif()
 diff --git a/client/src/GameGuard/GameGuard_LegacyHealth.cpp b/client/src/GameGuard/GameGuard_LegacyHealth.cpp
 index 9c7388f22af014578d5b1883901cdf003868dcad..fa6686caff9aa54da7037b04e705f69f6652f683 100644
@@ -3444,7 +3411,7 @@ index ad413c34b69f21b403734f1c672ae09a8c966add..ff3ca7ad3a53eedf691b2f970a1dd353
  
  // getMonsterName @ 0x0047D200 — lookup name by type en la tabla MonsterScript.
 diff --git a/client/src/app/core/Window.cpp b/client/src/app/core/Window.cpp
-index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..5cc749386dae4dae5741bad986aa7a239a5bf4bc 100644
+index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..a866ee1c1aac1cc08fc8fddac1236ff41b43e4ee 100644
 --- a/client/src/app/core/Window.cpp
 +++ b/client/src/app/core/Window.cpp
 @@ -37,14 +37,16 @@ void CWindow::UpdateTitle()
@@ -3466,7 +3433,7 @@ index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..5cc749386dae4dae5741bad986aa7a23
                    (Hero ? EntityName::Get(Hero) : attributes.Name()), GlobalText[161], (unsigned int)attributes.Level(), ping, FPS);
      }
      Platform::GetWindow().SetTitle(title);
-@@ -139,7 +141,6 @@ bool CWindow::Create(HINSTANCE hInst, WNDPROC wndProc)
+@@ -139,17 +141,16 @@ bool CWindow::Create(HINSTANCE hInst, WNDPROC wndProc)
      // DESVIACION: calidad de texturas elegida por el jugador, antes de subir ninguna.
      Gfx::SetTextureQuality(gUserSettings.GetTextureQuality() >= 1, gUserSettings.GetTextureQuality() >= 2);
      Gfx::SetMultisample(gUserSettings.Multisample());
@@ -3474,18 +3441,20 @@ index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..5cc749386dae4dae5741bad986aa7a23
      Gfx::SetShadowMaps(gUserSettings.GetShadows() > 0, gUserSettings.ShadowStrength());
      Gfx::SetDepthFog(gUserSettings.GetDepthFog());
      Gfx::SetWater(gUserSettings.GetWorldWater());
-@@ -147,10 +148,6 @@ bool CWindow::Create(HINSTANCE hInst, WNDPROC wndProc)
+ #ifdef MU_RENDER_WEBGPU
      // DESVIACION: backend de render elegido en Config.ini ([Window] RenderBackend).
-     RenderBackend::active = gUserSettings.GetRenderBackend() == RenderBackendPreference::OpenGL
-         ? RenderBackend::Kind::OpenGL : RenderBackend::Kind::WebGPU;
--#ifdef __EMSCRIPTEN__
+-    RenderBackend::active = gUserSettings.GetRenderBackend() == RenderBackendPreference::OpenGL
+-        ? RenderBackend::Kind::OpenGL : RenderBackend::Kind::WebGPU;
+ #ifdef __EMSCRIPTEN__
 -    // Navegador: el backend GL es OpenGL 3.3 de escritorio, que WebGL2 no tiene.
--    RenderBackend::active = RenderBackend::Kind::WebGPU;
--#endif
+     RenderBackend::active = RenderBackend::Kind::WebGPU;
++#else
++    RenderBackend::active = gUserSettings.GetRenderBackend() == RenderBackendPreference::OpenGL
++        ? RenderBackend::Kind::OpenGL : RenderBackend::Kind::WebGPU;
+ #endif
  #endif
      if (!Platform::GetWindow().Create({m_Width, m_Height, m_WindowMode, m_Borderless, !RenderBackend::IsWebGPU(), Gfx::Multisample()}))
-         return false;
-@@ -259,7 +256,6 @@ void CWindow::ReleaseOpenGL()
+@@ -259,7 +260,6 @@ void CWindow::ReleaseOpenGL()
  
  void CWindow::Present()
  {

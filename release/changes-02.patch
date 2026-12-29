@@ -2225,14 +2225,17 @@ index 33cac2126b6102bcee63fea25ab5b5121116b52b..cc6d2aa277c6f29e37b39bacac600886
  // IDA: CWsctlc::Close (0x0043DC90)
 diff --git a/client/src/net/GuestKey.h b/client/src/net/GuestKey.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..5c7284cdae4967390b1340b3631c7cd79fc8d196
+index 0000000000000000000000000000000000000000..25866653551700bbfc66f1efbf8b02853796b26b
 --- /dev/null
 +++ b/client/src/net/GuestKey.h
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,105 @@
 +#pragma once
 +#include <cstddef>
 +#include <cstdio>
 +#include <string>
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
 +#ifdef _WIN32
 +#include <windows.h>
 +#include <bcrypt.h>
@@ -2245,6 +2248,20 @@ index 0000000000000000000000000000000000000000..5c7284cdae4967390b1340b3631c7cd7
 +// One private credential per GameServer endpoint. The server alone decides
 +// whether a key still has a character. Never log this file's contents.
 +namespace GuestKey {
++#ifdef __EMSCRIPTEN__
++// The same-origin session endpoint derives a 16-byte guest credential from
++// the HttpOnly cookie. It never goes into a URL or a persistent virtual file.
++inline void SetEndpoint(const char*, unsigned) {}
++inline bool LoadOrCreate(const std::string&, unsigned char* key)
++{
++    return EM_ASM_INT({
++        const bytes = Module['guest'];
++        if (!bytes || bytes.length !== 16) return 0;
++        HEAPU8.set(bytes, $0);
++        return 1;
++    }, key) != 0;
++}
++#else
 +inline std::string filename;
 +
 +inline void SetEndpoint(const char* host, unsigned port)
@@ -2306,6 +2323,8 @@ index 0000000000000000000000000000000000000000..5c7284cdae4967390b1340b3631c7cd7
 +    return true;
 +#endif
 +}
++
++#endif
 +
 +inline bool ValidWelcome(const unsigned char* msg, int size)
 +{
@@ -4779,7 +4798,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..6c9da19678b79b285970421301dd79af
  void NetRecv_46(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_0F(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
 diff --git a/client/src/net/Recv/Recv_Account.cpp b/client/src/net/Recv/Recv_Account.cpp
-index 4ce9f533de669949b7cdbe859369fb2b1203d86d..256075476e8a8c7374820ec71e29117dcf8aec42 100644
+index 4ce9f533de669949b7cdbe859369fb2b1203d86d..c01527d874e7302e175f04c3c2ff58a353adbe3a 100644
 --- a/client/src/net/Recv/Recv_Account.cpp
 +++ b/client/src/net/Recv/Recv_Account.cpp
 @@ -1,15 +1,18 @@
@@ -5048,7 +5067,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..256075476e8a8c7374820ec71e29117d
 -        return;
 -    }
 +        if (!gNetwork.SendGuestHello())
-+            GuestError("Cannot read or create the private guest file. Check your User directory.");
++            GuestError("Cannot access the guest credential for this client.");
  }
  
 -// ---------------------------------------------------------------------------
@@ -7788,10 +7807,37 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..86fb201ec687e6fafc99500db636ae7c
          o->Live = 1;
          *(WORD *)&o->Type = (WORD)ItemModel(itemType);   // modelo (0.97.20: catálogo)
 diff --git a/client/src/platform/ClientEntry.cpp b/client/src/platform/ClientEntry.cpp
-index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6cc85d6481 100644
+index 87497c5548c87662f3f59848f9c6a84546f0b56a..a5c8ca6f062bfcf20d4259628b3c5cab04fba226 100644
 --- a/client/src/platform/ClientEntry.cpp
 +++ b/client/src/platform/ClientEntry.cpp
-@@ -49,11 +49,6 @@
+@@ -27,6 +27,26 @@
+ //   buffer de envío @ 0x055ca16c  (máx 0x2001, cola de WSAEWOULDBLOCK)
+ 
+ #include "stdafx.h"
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++// Yield the main thread to the browser so that input, audio and WebSocket
++// callbacks are dispatched even when the tab has stopped painting.
++EM_ASYNC_JS(void, BrowserFrame, (int state, int fps), {
++    if (state === 5 && Module['painted'] && Module['ready']) Module['ready']();
++    const wait = () => new Promise(resolve => {
++        const done = () => {
++            cancelAnimationFrame(frame);
++            clearTimeout(timer);
++            resolve();
++        };
++        const frame = requestAnimationFrame(done);
++        const timer = setTimeout(done, 100);
++    });
++    const previous = Module['frameTime'] || 0;
++    do { await wait(); } while (fps > 0 && performance.now() - previous + 2 < 1000 / fps);
++    Module['frameTime'] = performance.now();
++});
++#endif
+ #include "platform/UserPath.h"
+ #include "platform/SessionLog.h"
+ #include "app/core/DataPrefetch.h"
+@@ -49,11 +69,6 @@
  #else
  #include "platform/SDL3/SDLPlatform.h"
  #include "net/Ping.h"
@@ -7803,7 +7849,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
  #include "game/core/FrameLimiter.h"
  #endif
  #include "net/HWID.h"
-@@ -68,7 +63,6 @@
+@@ -68,7 +83,6 @@
  #  include <crtdbg.h>
  #endif
  
@@ -7811,7 +7857,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
  // ── GLOBALS ───────────────────────────────────────────────────────────────────
  
  // IDA: SceneFlag (0x005615C0)
-@@ -78,7 +72,6 @@ int       SceneFlag = 0; // IDA: SceneFlag (0x005615C0)
+@@ -78,7 +92,6 @@ int       SceneFlag = 0; // IDA: SceneFlag (0x005615C0)
  // Core/WndProc.cpp
  LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
  
@@ -7819,7 +7865,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
  void OpenGL_Release(void);
  static void GameGuard_Init(CHAR* hWnd);
  static int  GameGuard_GetStatus(void);
-@@ -255,7 +248,6 @@ void GameGuard_TickCheck(void)
+@@ -255,7 +268,6 @@ void GameGuard_TickCheck(void)
  //  18.  srand(crt_time(NULL))       — time() seed; + obfuscación rand()
  //
  //  19.  BUFFER ALLOCATIONS:
@@ -7827,7 +7873,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
  //         SkillAttribute = new(0xa00)         → cleared 0x280*4 bytes
  //         DAT_07cf1ff8 = new(0xa00)           → cleared 0x280*4 bytes
  //         DAT_055c9e44 = new(0x18000)         → DAT_07d78068 = base + rand()%0x400 * 0x40
-@@ -272,7 +264,6 @@ void GameGuard_TickCheck(void)
+@@ -272,7 +284,6 @@ void GameGuard_TickCheck(void)
  //  21.  DAT_07abf5d8 = DAT_07abf5d0  — player ptr = entity array base (slot 0)
  //  22.  vtable constructions:
  //         new(0x5c8) → FUN_0040c7d0 → DAT_055c9ff0
@@ -7835,7 +7881,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
  //         new(0xc)   → exception_ctor → DAT_055c9ff8
  //  23.  SystemParametersInfoA(0x61, 1, ...)  — ajusta velocidad del ratón
  //
-@@ -414,9 +405,6 @@ static void DbgLog(const char* msg)
+@@ -414,9 +425,6 @@ static void DbgLog(const char* msg)
          }();
          if (!log || std::fwrite(buf, 1, n, log) != static_cast<size_t>(n)) s_killed = 1;
          if (log) std::fflush(log);
@@ -7845,7 +7891,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
  #endif
      }
      s_inside = false;
-@@ -459,11 +447,9 @@ extern "C" void ChkHeapPublic(const char* tag)
+@@ -459,11 +467,9 @@ extern "C" void ChkHeapPublic(const char* tag)
  #endif
  }
  
@@ -7857,7 +7903,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
  extern "C" void  HUD_InitInventoryPools(void);        // src/render/HUD_Pass3.cpp
  
  // Silent CRT invalid_parameter handler — sin esto, snprintf con format
-@@ -527,13 +513,6 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -527,13 +533,6 @@ int main(int, [[maybe_unused]] char** argv)
          return 1;
      }
  #endif
@@ -7871,7 +7917,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
      // Todos los paths de datos del original son relativos (p.ej. Data\\Skill\\Fire01.bmd).
      // El binario reconstruido lo puede lanzar un debugger o una app con el
      // workspace como directorio actual, a diferencia del launcher retail. Anclamos
-@@ -677,36 +656,7 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -677,36 +676,7 @@ int main(int, [[maybe_unused]] char** argv)
          HRESULT hrDS = InitDirectSound(gWindow.GetHwnd());
          DbgLog(SUCCEEDED(hrDS) ? "InitDirectSound OK" : "InitDirectSound FAILED");
          // Volúmenes de Config.ini [Sound] (CSound, Sound/SoundManager.h).
@@ -7909,7 +7955,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
      }
  
      // 15: fuentes (CFont, Core/Font.h). El tamaño depende de la resolución.
-@@ -726,13 +676,8 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -726,13 +696,8 @@ int main(int, [[maybe_unused]] char** argv)
      // 18: seed RNG
      srand((unsigned int)time(NULL));
  
@@ -7923,7 +7969,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
      // SkillAttribute (0x07D29D20) es estática en este build: no se reserva.
      DAT_07cf1ff8 = static_cast<BYTE*>(malloc(0xa00)); memset(DAT_07cf1ff8, 0, 0x280 * 4);
  
-@@ -779,12 +724,6 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -779,12 +744,6 @@ int main(int, [[maybe_unused]] char** argv)
      // UIChatLogWindow_AddText +0x70, CreateChat +0x70) crashean.
      // ChatListBox_Construct portea sub_40C5D0+sub_40C7D0 1:1.
      DAT_055c9ff0 = static_cast<BYTE*>(ChatListBox_Construct());
@@ -7936,7 +7982,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
  
      // Los slots vacíos del inventario tienen que tener Type=0xFFFF, no 0: los
      // scanners de grilla del motor (Item_FindQuickSlotByCategory/sub_482850/
-@@ -854,31 +793,17 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -854,30 +813,22 @@ int main(int, [[maybe_unused]] char** argv)
              }
              // No hay mensajes pendientes: ejecutar frame
              Scene_Dispatch(gWindow.GetHdc());
@@ -7946,13 +7992,14 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
              Platform::GetWindow().SetTextFieldActive(
 -                (SceneFlag == 2 && LoginSubState == 2 && ErrorMessage == MESSAGE_NONE) ||
 -                ((SceneFlag == 4 || SceneFlag == 5) && (InputEnable || TabInputEnable)));
--#ifdef __EMSCRIPTEN__
++                SceneFlag == 5 && (InputEnable || TabInputEnable));
+ #ifdef __EMSCRIPTEN__
 -            // Navegador: el bucle no puede quedarse con el hilo principal; se
 -            // cede una vez por cuadro del navegador (eventos, red, presentación).
 -            WebPage::Tick();
 -            WebPage::WaitFrame();
--#endif
-+                SceneFlag == 5 && (InputEnable || TabInputEnable));
++            BrowserFrame(SceneFlag, gFrameLimiter.IsRenderDecoupled() ? gFrameLimiter.FpsLimit() : 25);
+ #endif
          }
      }
  
@@ -7964,13 +8011,13 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..871f4af41dfa843f8b380b778ed08a6c
      Platform::GetWindow().Shutdown();
      DbgLog_Finish();
      Platform::SessionLog::FinishAll();
--#ifdef __EMSCRIPTEN__
+ #ifdef __EMSCRIPTEN__
 -    WebPage::Exited();   // la página vuelve al sitio en vez de quedar en negro
--#endif
++    EM_ASM({ if (Module['closed']) Module['closed'](); });
+ #endif
  
  #ifdef _WIN32
-     return (int)msg.wParam;
-@@ -887,7 +812,6 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -887,7 +838,6 @@ int main(int, [[maybe_unused]] char** argv)
  #endif
  }
  
@@ -8159,28 +8206,6 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..6922b5a6b76f66d23027360b6c871cba
          std::error_code error;
          if (!real.empty() && fs::is_regular_file(real, error)) addFile(Leaf(path), real, layer);
      };
-diff --git a/client/src/platform/Diagnostics.h b/client/src/platform/Diagnostics.h
-index ed13d2b9a79ae00300ec1bb1e7e84d02b0c6ea5d..0cbcabfc1001a133f831a6d28e61a20af5b037fc 100644
---- a/client/src/platform/Diagnostics.h
-+++ b/client/src/platform/Diagnostics.h
-@@ -2,8 +2,6 @@
- #include "platform/IDiagnostics.h"
- #ifdef _WIN32
- #include "platform/Win32/Win32Diagnostics.h"
--#elif defined(__EMSCRIPTEN__)
--#include "platform/Web/WebDiagnostics.h"
- #else
- #include "platform/Posix/PosixDiagnostics.h"
- #endif
-@@ -11,8 +9,6 @@ namespace Platform {
- inline IDiagnostics& GetDiagnostics() {
- #ifdef _WIN32
-     static Win32Diagnostics diagnostics;
--#elif defined(__EMSCRIPTEN__)
--    static WebDiagnostics diagnostics;
- #else
-     static PosixDiagnostics diagnostics;
- #endif
 diff --git a/client/src/platform/FontFrontend.cpp b/client/src/platform/FontFrontend.cpp
 index 7358ce4ab1956951a93ade90b599be49a02e5bb3..49c39c8ac6af199d04a049c5b3a8225d240dd596 100644
 --- a/client/src/platform/FontFrontend.cpp
@@ -8229,28 +8254,30 @@ index c84ee3393eac38b9b7b17dec4fe1b5329d615352..5b54c4c126f2606623d14518295ad582
  };
  class IClientSettings {
  public:
-diff --git a/client/src/platform/Identity.h b/client/src/platform/Identity.h
-index 3f37a2dea5709bcb7016216db6035bbac811580f..53189b38c9cb7188efbe90b84b0dd1b56557f7cd 100644
---- a/client/src/platform/Identity.h
-+++ b/client/src/platform/Identity.h
-@@ -2,8 +2,6 @@
- #include "platform/IIdentity.h"
- #ifdef _WIN32
- #include "platform/Win32/Win32Identity.h"
--#elif defined(__EMSCRIPTEN__)
--#include "platform/Web/WebIdentity.h"
- #else
- #include "platform/Posix/PosixIdentity.h"
- #endif
-@@ -11,8 +9,6 @@ namespace Platform {
- inline IIdentity& GetIdentity() {
- #ifdef _WIN32
-     static Win32Identity identity;
--#elif defined(__EMSCRIPTEN__)
--    static WebIdentity identity;
- #else
-     static PosixIdentity identity;
- #endif
+diff --git a/client/src/platform/SDL3/CMakeLists.txt b/client/src/platform/SDL3/CMakeLists.txt
+index 01a8164cad0654f3ffd16c3d6ce797970a16f284..2b8a0136f8f4ab4c77c8eb8c80015c51181b16bf 100644
+--- a/client/src/platform/SDL3/CMakeLists.txt
++++ b/client/src/platform/SDL3/CMakeLists.txt
+@@ -1,6 +1,11 @@
+ # Biblioteca portable usada también por el cliente Windows SDL3.
+ add_library(mu_platform_sdl STATIC
+-    SDLNativeBridge.cpp SDLWindow.cpp SDLInput.cpp SDLGLContext.cpp SDLTimer.cpp SDLFileSystem.cpp SDLAudio.cpp SDLSocket.cpp SDLFont.cpp ../ContentLayers.cpp ../../render/text/TextShaper.cpp)
++    SDLNativeBridge.cpp SDLWindow.cpp SDLInput.cpp SDLGLContext.cpp SDLTimer.cpp SDLFileSystem.cpp SDLAudio.cpp SDLSocket.cpp ../ContentLayers.cpp ../../render/text/TextShaper.cpp)
++if(EMSCRIPTEN)
++    target_sources(mu_platform_sdl PRIVATE ../Web/BrowserFont.cpp)
++else()
++    target_sources(mu_platform_sdl PRIVATE SDLFont.cpp)
++endif()
+ target_include_directories(mu_platform_sdl PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../..")
+ target_link_libraries(mu_platform_sdl PUBLIC SDL3::SDL3-static miniaudio freetype mu_harfbuzz mu_sheenbidi)
+ target_compile_features(mu_platform_sdl PUBLIC cxx_std_17)
+@@ -28,6 +33,3 @@ if(MU_PLATFORM_ONLY)
+         ../../render/Texture/ImageCodec.cpp)
+ endif()
+ 
+-if(EMSCRIPTEN)
+-    target_sources(mu_platform_sdl PRIVATE ../Web/WebFiles.cpp)
+-endif()
 diff --git a/client/src/platform/SDL3/SDLFileSystem.cpp b/client/src/platform/SDL3/SDLFileSystem.cpp
 index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..abee504d5d4a1c5c984af43ba13e0a44fb9b7b4d 100644
 --- a/client/src/platform/SDL3/SDLFileSystem.cpp
@@ -8926,75 +8953,37 @@ index c2c40efc6d53efd0522afece26674f9fe2574f47..e66cf30e11d3327a301a5a2ecd7d6b92
      std::unique_ptr<Impl> impl;
  };
  }
-diff --git a/client/src/platform/SDL3/SDLWindow.cpp b/client/src/platform/SDL3/SDLWindow.cpp
-index 6ee5278d5826e3d9196b75a61832f0309a789305..3a7d5b4eccfad2e0954de26559f7c54f6e232baa 100644
---- a/client/src/platform/SDL3/SDLWindow.cpp
-+++ b/client/src/platform/SDL3/SDLWindow.cpp
-@@ -11,9 +11,6 @@
- #ifdef _WIN32
- #include <windows.h>
- #endif
--#ifdef __EMSCRIPTEN__
--#include <emscripten/html5.h>
--#endif
- namespace Platform {
- namespace {
- // El texto del cliente es UTF-8 (Fase 4), igual que lo que recibe SDL.
-@@ -138,15 +135,6 @@ public:
-         if (!window) { SDL_QuitSubSystem(SDL_INIT_VIDEO); return false; }
-         if (SDL_Surface* icon = LoadWindowIcon()) { SDL_SetWindowIcon(window, icon); SDL_DestroySurface(icon); }
-         InstallSDLInput();
--#ifdef __EMSCRIPTEN__
--        // Navegador: la pantalla completa es de la página (documentElement), no
--        // de SDL.  SDL escuchaba fullscreenchange y se marcaba en pantalla
--        // completa; al ocultarse la pestaña (cambiar de app en el celular) lo
--        // guardaba y al volver la pedía de nuevo sobre el canvas solo, que
--        // tapaba todo el DOM: barra, joystick y botones desaparecían.  Sin su
--        // callback SDL nunca se cree en pantalla completa.
--        emscripten_set_fullscreenchange_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, 0, nullptr);
--#endif
-         ChangeMode(settings);
-         SDL_HideCursor();
-         // El texto queda siempre activo (lo usa todo el juego); el teclado en
-@@ -192,14 +180,6 @@ public:
-     bool IsCreated() const override { return window != nullptr; }
-     void ChangeMode(const WindowSettings& settings) override {
-         if (!window) return;
--#ifdef __EMSCRIPTEN__
--        // Navegador: sólo cambia la resolución del dibujo.  La pantalla completa
--        // es de la página (botón propio); pedirla o soltarla acá la cortaba en
--        // cuanto la ventana cambiaba de tamaño.
--        SDL_SetWindowSize(window, settings.width, settings.height);
--        SDL_SyncWindow(window);
--        return;
--#endif
-         SDL_SetWindowFullscreen(window, false);
-         SDL_SetWindowBordered(window, !settings.borderless);
-         SDL_SetWindowSize(window, settings.width, settings.height);
-@@ -215,14 +195,8 @@ public:
-         SDL_SyncWindow(window);
-     }
-     bool SupportsResolution(uint32_t width, uint32_t height) const override {
--#ifdef __EMSCRIPTEN__
--        // Navegador: la resolución es la del dibujo dentro de la página.
--        (void)width; (void)height;
--        return true;
--#else
-         if (!window) return true;
-         return DisplayModes::HasMode(SDL_GetDisplayForWindow(window), width, height);
--#endif
-     }
-     void RestoreDisplay() override { if (window) SDL_SetWindowFullscreen(window, false); }
-     void SetTitle(const char* title) override { if (window) SDL_SetWindowTitle(window, TitleUTF8(title).c_str()); }
-@@ -238,7 +212,7 @@ public:
-     void RequestCloseApplication() override;
-     bool screenKeyboard = false;
-     void SetTextFieldActive(bool active) override {
--#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
-+#if !defined(_WIN32)
-         // Steam marca la Deck con SteamDeck=1 (también en el modo escritorio).
-         // El enlace steam:// lo atiende el cliente de Steam, sea X11 o Wayland.
-         if (!window || active == screenKeyboard || !SDL_GetHintBoolean("SteamDeck", false)) return;
+diff --git a/client/src/platform/SDL3/SDLSocket.cpp b/client/src/platform/SDL3/SDLSocket.cpp
+index 8658cc8d84b4491056ff6d459584e52c0841710b..cf0d5ded2d0c357361d293d51ae10309fca24626 100644
+--- a/client/src/platform/SDL3/SDLSocket.cpp
++++ b/client/src/platform/SDL3/SDLSocket.cpp
+@@ -5,6 +5,9 @@
+ #else
+ #include <sys/socket.h>
+ #include <sys/select.h>
++#ifdef __EMSCRIPTEN__
++#include <sys/ioctl.h>
++#endif
+ #include <unistd.h>
+ #include <fcntl.h>
+ #include <netdb.h>
+@@ -156,8 +159,16 @@ public:
+             // segundos cuando el server mandaba más trozos que cuadros por segundo.
+             constexpr int kMaxReadsPerPoll = 32;
+             for (int reads_done = 0; reads_done < kMaxReadsPerPoll; ++reads_done) {
++#ifdef __EMSCRIPTEN__
++                // Emscripten's SOCKFS recv consumes a byte even with MSG_PEEK.
++                // After the first read an empty queue just means we drained it.
++                int available = 0;
++                if (ioctl(Native(), FIONREAD, &available) < 0) { Fail(Error()); closing = true; break; }
++                if (!available && reads_done > 0) break;
++#else
+                 char byte;
+                 const int available = static_cast<int>(recv(Native(), &byte, 1, MSG_PEEK));
++#endif
+                 if (available > 0 && (mask & 1)) {
+                     sink(1, 0);
+                     if (generation != stamp) return;
 diff --git a/client/src/platform/SystemFontFiles.h b/client/src/platform/SystemFontFiles.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..8b976dd51209e30024b1658a99bea53f47426d87
@@ -9085,6 +9074,259 @@ index 0000000000000000000000000000000000000000..8b976dd51209e30024b1658a99bea53f
 +    return true;
 +}
 +}
+diff --git a/client/src/platform/Web/BrowserFont.cpp b/client/src/platform/Web/BrowserFont.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc8787f0054abcc07b51f0f06320b72618daf3fd
+--- /dev/null
++++ b/client/src/platform/Web/BrowserFont.cpp
+@@ -0,0 +1,95 @@
++// Use browser system fonts without downloading or enumerating local files.
++#include "platform/SDL3/SDLFont.h"
++#include <emscripten.h>
++#include <algorithm>
++#include <unordered_map>
++
++namespace Platform {
++struct SDLFont::Impl {
++    FontMetrics metrics{12, 15};
++    bool bold = false;
++    bool italic = false;
++    std::unordered_map<uint32_t, FontGlyph> glyphs;
++};
++
++EM_JS(int, RasterizeBrowserGlyph, (unsigned code, int height, int ascent, int bold, int italic,
++                                  int side, unsigned char* pixels), {
++    const ctx = Module['glyphCanvas'] || (Module['glyphCanvas'] =
++        document.createElement('canvas').getContext('2d', {willReadFrequently:true}));
++    if (ctx.canvas.width !== side) ctx.canvas.width = ctx.canvas.height = side;
++    ctx.clearRect(0, 0, side, side);
++    ctx.font = (italic ? 'italic ' : "") + (bold ? 'bold ' : "") +
++        Math.max(7, height - 2) + 'px Arial, "Microsoft YaHei", "PingFang SC", sans-serif';
++    const text = String.fromCodePoint(code);
++    ctx.textBaseline = 'alphabetic';
++    ctx.fillStyle = 'white';
++    ctx.fillText(text, 2, ascent + 2);
++    const rgba = ctx.getImageData(0, 0, side, side).data;
++    for (let i = 0; i < side * side; ++i) HEAPU8[pixels + i] = rgba[i*4+3];
++    return Math.ceil(ctx.measureText(text).width);
++});
++
++SDLFont::SDLFont() : impl(new Impl) {}
++SDLFont::~SDLFont() = default;
++void SDLFont::SetAntialias(bool) {}
++bool SDLFont::SupportsChinese() { return true; }
++bool SDLFont::LoadFamily(const char*, bool bold, bool italic, int height, int, bool, bool, std::string& error) {
++    error.clear();
++    height = std::clamp(height, 8, 96);
++    impl->metrics = {height * 4 / 5, height};
++    impl->bold = bold;
++    impl->italic = italic;
++    impl->glyphs.clear();
++    return true;
++}
++bool SDLFont::LoadChinese(int height, bool bold) {
++    std::string error;
++    return LoadFamily(nullptr, bold, false, height, 0, false, false, error);
++}
++bool SDLFont::LoadFile(const std::string&, int, std::string&, long) { return false; }
++bool SDLFont::Load(std::vector<uint8_t>, int, std::string&, long) { return false; }
++std::vector<std::string> SDLFont::InstalledFamilies() { return {"Arial"}; }
++FontMetrics SDLFont::Metrics() const { return impl->metrics; }
++bool SDLFont::HasCodepoint(uint32_t cp) const { return cp <= 0x10ffff; }
++void* SDLFont::ShapingFont() { return nullptr; }
++
++const FontGlyph& SDLFont::Glyph(uint32_t cp) {
++    auto [it, fresh] = impl->glyphs.try_emplace(cp);
++    auto& glyph = it->second;
++    if (!fresh) return glyph;
++    const auto metrics = Metrics();
++    int side = metrics.height * 2 + 4;
++    std::vector<uint8_t> mask(side*side);
++    glyph.advance = RasterizeBrowserGlyph(HasCodepoint(cp) ? cp : 0xfffd, metrics.height, metrics.ascent,
++                                          impl->bold, impl->italic, side, mask.data());
++    int l = side, t = side, r = -1, b = -1;
++    for (int y = 0; y < side; ++y) for (int x = 0; x < side; ++x) {
++        if (!mask[y*side+x]) continue;
++        l = std::min(l,x); t = std::min(t,y); r = std::max(r,x); b = std::max(b,y);
++    }
++    if (r < l) return glyph;
++    glyph.left = l - 2;
++    glyph.top = metrics.ascent + 2 - t;
++    glyph.width = r - l + 1;
++    glyph.height = b - t + 1;
++    for (int y = t; y <= b; ++y)
++        glyph.coverage.insert(glyph.coverage.end(), mask.begin()+y*side+l, mask.begin()+y*side+r+1);
++    return glyph;
++}
++const FontGlyph& SDLFont::GlyphIndex(uint32_t id) { return Glyph(id); }
++int SDLFont::Measure(const uint32_t* text, size_t count) {
++    int total = 0;
++    if (text) for (size_t i = 0; i < count; ++i) total += Glyph(text[i]).advance;
++    return total;
++}
++uint32_t SDLFont::DecodeByte(uint8_t byte)
++{
++    static const uint16_t extended[32] = {
++        0x20ac,0x81,0x201a,0x192,0x201e,0x2026,0x2020,0x2021,
++        0x2c6,0x2030,0x160,0x2039,0x152,0x8d,0x17d,0x8f,
++        0x90,0x2018,0x2019,0x201c,0x201d,0x2022,0x2013,0x2014,
++        0x2dc,0x2122,0x161,0x203a,0x153,0x9d,0x17e,0x178
++    };
++    return byte >= 0x80 && byte < 0xa0 ? extended[byte - 0x80] : byte;
++}
++}
+diff --git a/client/src/platform/Web/WebIdentity.h b/client/src/platform/Web/WebIdentity.h
+index b06650de38a26ac0d752d7d07cf0f1ae973903f6..4320b98e1e4212b2b1527b2961c1b5f10a8a50f0 100644
+--- a/client/src/platform/Web/WebIdentity.h
++++ b/client/src/platform/Web/WebIdentity.h
+@@ -4,9 +4,8 @@
+ #include <cstdio>
+ #include <unistd.h>
+ namespace Platform {
+-// Navegador: no hay machine-id.  Se genera uno al azar la primera vez y queda
+-// en User/machine-id, que la página guarda en IndexedDB.  Identifica a este
+-// navegador, no a la máquina: borrar los datos del sitio da uno nuevo.
++// A temporary browser instance ID for the HWID field, separate from the
++// reconnect credential. The virtual filesystem lives only for this page.
+ class WebIdentity final : public IIdentity {
+ public:
+     bool Read(char (&output)[36], const char*& error) override {
+diff --git a/client/src/platform/Web/browser.js b/client/src/platform/Web/browser.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcb74ea522b7c65c238ecd4f3d03e3fc1944b08c
+--- /dev/null
++++ b/client/src/platform/Web/browser.js
+@@ -0,0 +1,95 @@
++'use strict';
++var Module;
++(() => {
++const canvas = document.getElementById('canvas');
++const veil = document.getElementById('veil');
++const statusLine = document.getElementById('status');
++const retry = document.getElementById('retry');
++retry.onclick = () => location.reload();
++let playing = false;
++let failed = false;
++
++function fail(message) {
++    if (failed) return;
++    failed = true;
++    playing = false;
++    statusLine.textContent = message;
++    retry.hidden = veil.hidden = false;
++}
++function fit() {
++    if (!canvas.width || !canvas.height) return;
++    const ratio = Math.min(innerWidth / canvas.width, innerHeight / canvas.height);
++    canvas.style.width = Math.floor(canvas.width * ratio) + 'px';
++    canvas.style.height = Math.floor(canvas.height * ratio) + 'px';
++}
++new MutationObserver(fit).observe(canvas, {attributes:true, attributeFilter:['height', 'width']});
++addEventListener('resize', fit);
++canvas.addEventListener('contextmenu', e => e.preventDefault());
++canvas.addEventListener('pointerdown', () => canvas.focus());
++addEventListener('keydown', e => {
++    if (!playing) return;
++    if (e.altKey && e.key === 'Enter') {
++        e.preventDefault();
++        if (document.fullscreenElement) document.exitFullscreen();
++        else document.documentElement.requestFullscreen().catch(() => {});
++    }
++    if (/^F([1-9]|1[0-2])$/.test(e.key)) e.preventDefault();
++});
++function renew(leaving = false) {
++    if (playing) fetch('/renew', {method:'POST', cache:'no-store', keepalive:leaving}).then(r => r.text()).catch(() => {});
++}
++setInterval(renew, 15 * 60 * 1000);
++addEventListener('pagehide', () => renew(true));
++addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
++
++Module = {
++    canvas,
++    websocket: {url:(location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play/ws',
++                subprotocol:'binary'},
++    setStatus(message) {
++        if (failed || playing) return;
++        statusLine.textContent = message.includes('Downloading') ? '正在加载游戏资源' : '正在进入失落之塔';
++    },
++    ready() {
++        if (failed || playing) return;
++        playing = true;
++        veil.hidden = true;
++        fit();
++        canvas.focus();
++    },
++    onAbort() { fail('游戏运行中断，请检查浏览器的图形加速设置。'); },
++    closed() { fail('已离开游戏。'); }
++};
++
++async function enter() {
++    if (!isSecureContext || !crossOriginIsolated) return fail('请从启用了跨源隔离的 HTTPS 地址或本机地址打开。');
++    if (!navigator.gpu || typeof WebAssembly.Suspending !== 'function')
++        return fail('请使用支持 WebGPU 和 WebAssembly JSPI 的新版 Chrome 或 Edge。');
++    const adapter = await navigator.gpu.requestAdapter();
++    if (!adapter) return fail('未找到 WebGPU 设备，请启用浏览器图形加速。');
++    if (adapter.info?.isFallbackAdapter) {
++        // Only the page's in-memory template changes on software adapters.
++        // Leave the shared resource export and hardware defaults untouched.
++        Module.onRuntimeInitialized = () => {
++            const ini = Module.FS.readFile('/Config.ini', {encoding:'utf8'});
++            Module.FS.writeFile('/Config.ini', ini
++                .replace(/^Resolution=\d+/m, 'Resolution=1')
++                .replace(/^Antialiasing=\d+/m, 'Antialiasing=0')
++                .replace(/^FontHeight=\d+/m, 'FontHeight=13'));
++        };
++    }
++    const guest = await fetch('/guest', {method:'POST', cache:'no-store'});
++    if (!guest.ok) throw new Error('Guest session unavailable');
++    Module.guest = new Uint8Array(await guest.arrayBuffer());
++    if (Module.guest.length !== 16) throw new Error('Invalid guest response');
++    // Verify cookie storage before loading the asset bundle.
++    const check = await fetch('/renew', {method:'POST', cache:'no-store'});
++    if (!check.ok || await check.text() !== 'ok') return fail('请允许本站使用 Cookie 保存一天的游客身份。');
++    statusLine.textContent = '正在加载游戏资源';
++    const script = document.createElement('script');
++    script.src = 'main.js';
++    script.onerror = () => fail('客户端加载失败，请检查网络后重试。');
++    document.body.append(script);
++}
++enter().catch(() => fail('无法建立游客会话，请检查网络后重试。'));
++})();
+diff --git a/client/src/platform/Web/index.html b/client/src/platform/Web/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2dc0973d70d2c4b7c8480b14176b3a1c8d70148
+--- /dev/null
++++ b/client/src/platform/Web/index.html
+@@ -0,0 +1,29 @@
++<!doctype html>
++<html lang="zh-CN">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
++<meta name="color-scheme" content="dark">
++<title>快餐奇迹 · MuLite</title>
++<style>
++*{box-sizing:border-box}
++html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050508}
++body{display:grid;place-items:center;color:#eddbb8;font:15px/1.7 system-ui,sans-serif}
++canvas{display:block;max-width:100vw;max-height:100dvh;outline:none;touch-action:none;cursor:none}
++#veil{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at center,#28211d 0,#0b0a0d 62%);z-index:1}
++#veil[hidden]{display:none}
++section{width:min(84vw,420px);padding:2rem}
++h1{font:500 clamp(28px,5vw,44px)/1.4 serif;letter-spacing:.2em;margin:.45em 0 .8em;padding-left:.2em;color:#ffdf9a;text-shadow:0 2px 9px #000}
++small{font:14px Georgia,serif;letter-spacing:.44em;color:#c79b5b;padding-left:.44em}
++#status{margin:18px 0 10px}
++#rule{height:1px;background:linear-gradient(90deg,transparent,#b08645,#ffdb88,#b08645,transparent)}
++button{border:1px solid #b08645;background:#261c10;color:inherit;font:inherit;cursor:pointer;padding:.4em 1.8em}
++</style>
++</head>
++<body>
++<canvas id="canvas" tabindex="0" aria-label="快餐奇迹游戏画面"></canvas>
++<div id="veil"><section><small>MULITE</small><h1>快餐奇迹</h1><div id="rule"></div>
++<p id="status" role="status">正在准备失落之塔</p><button id="retry" hidden>重新连接</button></section></div>
++<script src="browser.js"></script>
++</body>
++</html>
 diff --git a/client/src/platform/input/Cursor_Render.cpp b/client/src/platform/input/Cursor_Render.cpp
 index 8500e00f751737b4f6eb5415b73b014292d6adda..68f5602ed15bbf5e2206ae74491925f2437c04f6 100644
 --- a/client/src/platform/input/Cursor_Render.cpp
@@ -11425,567 +11667,3 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..9acbe45ae2e4be907a8b4c8dd0e7c55d
 -        }
 -    }
  }
-diff --git a/client/src/render/HUD_Pass4.cpp b/client/src/render/HUD_Pass4.cpp
-index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9d86008f8e900f1478e795e7a5ebf49c3d64d9c4 100644
---- a/client/src/render/HUD_Pass4.cpp
-+++ b/client/src/render/HUD_Pass4.cpp
-@@ -2,14 +2,10 @@
- // HUD_Pass4.cpp — fourth and final batch of small/medium HUD ports.
- //
- // Functions ported (1:1 from IDA):
--//   * Render_MacroTimer    (sub_4BF090)  — macro timer + match-countdown
--//   * Render_MapLoadText   (sub_4BF2D0)  — match-mode banner during world 11..16
-+//   * Render_MacroTimer    (sub_4BF090)  — macro timer
- //   * Render_QuickButtons  (sub_4F5820)  — main HUD UI dispatcher
--//   * sub_4E38B0           — inventory grid render (items + glow on chaos mix)
- //   * RenderInputText      (sub_47F0B0)  — input field with cursor + IME pass
- //   * RenderTipText        (sub_47F7F0)  — tooltip with bordered background
--//   * CreateGuildMark      (sub_4F0100)  — composes guild mark texture from
--//                                         the per-mark 8x8 nibble palette
- //   * sub_47F360           — text glyph composition into Bitmaps[0].Buffer
- //   * sub_47F4C0           — upload + render the composed bitmap quad
- //
-@@ -19,7 +15,6 @@
- // =============================================================================
- 
- #include "stdafx.h"
--#include "ui/SkinWindow.h"
- #include "game/item/ItemGlow.h"
- #include "render/text/TextCore.h"
- #include "render/Gfx.h"
-@@ -27,19 +22,13 @@
- #include "platform/Text.h"
- #include "platform/ITimer.h"
- #include "assets/data/ContentCatalog.h"
--#include "game/item/Item_ServerValue.h"
-+#include "game/item/ItemStack.h"
- #include "globals.h"
- #include "structs.h"
- #include "functions.h"
--#include "ui/EventTimer.h"
--#include "ui/AccountWindow.h"
--#include "ui/DuelWindow.h"
--#include "game/event/LabyrinthEvent.h"
- 
- extern "C" {
-     void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY);
--    void __cdecl RenderGuildList(int iPosX, int iPosY);
--    void __cdecl RenderGuildCreation(int iPosX, int iPosY);
- }
- 
- // ── Aliases: WM_CHAR + RenderInputText share storage via DAT_07db8710 /
-@@ -48,20 +37,8 @@ extern "C" {
- // MacroTime es 0x07E11D7C (IDA lo decrementa en Game_MainLoop y lo pone en
- // 100 al disparar una macro): tiene que ser el global, no una variable propia.
- 
--
- // ── Local globals (kept here to avoid widening globals.h further) ───────────
- extern "C" {
--    // 0x07E11D8C / 0x07E11D90.  Los escribe StartMatchCountDown (0x47EC00),
--    // que atiende el opcode 0x92; declarados en globals.h para que el handler
--    // los vea.
--    int   m_iMatchCountDownType   = 0;   // IDA: m_iMatchCountDownType (0x07E11D8C)
--    DWORD m_dwMatchCountDownStart = 0;   // IDA: m_dwMatchCountDownStart (0x07E11D90)
--    // m_iMatchTime vive en globals.cpp (0x00559CCC): lo escribe SetMatchInfo
--    // desde el handler 0x9B.
--    // MixState vive en globals.h (0x07EAA140): lo
--    // escriben Item_ClickHandler al mandar el mix (= 1) y el handler del 0x86
--    // (0 o 2), y lo leen la animacion de la caja de Chaos de abajo y el
--    // `++MixState` que la hace avanzar.
- 
-     // Input fields — IDA exposes 10 slots (chat + whisper-target + ...).
-     // InputText / InputLength son los globals DAT_07db8710 / InputLength que
-@@ -77,27 +54,12 @@ extern "C" {
-     //   InputFrame = DAT_07e11d2c — contador del parpadeo del caret; Chat.cpp
-     //     usa el mismo `% 2` sobre el global.
- 
--    // Guild mark colour palette (16 entries × DWORD ARGB).
--    // Es el global real 0x7E11F34 (= DAT_07e11f34), el que lee `RenderGuildMark`
--    // (0x4F02F0) y llena `CreateGuildMark`.
--
--    // Per-mark 8×8 nibble palette source (16 marks × 80 bytes — matches IDA
--    // stride 80 for byte_7E919C5).  Storage opened here; the engine's mark
--    // editor populates these slots.
--    BYTE  byte_7E919C5_pool[16 * 80] = {0};
- }
- 
- // Aliases.
--#define byte_7E919C5    byte_7E919C5_pool
- #define ItemAttribute   ((ITEM_ATTRIBUTE*)DAT_07d78068)
- #define byte_7E11D6E    DAT_07e11d6e
- 
--// Decoded from C2:5A/C1:5C by the same guild-mark record table used by the
--// viewport entity mapping (Character+474).
--extern "C" const BYTE* Guild_GetMarkPixels(int row);
--extern "C" bool GuildMark_EnsureRenderTarget(void);
--extern "C" void GuildMark_InitializePalette(bool blend);
--
- // External symbols already defined elsewhere.
- // (UI flags are now #defined in globals.h to DAT_07eaa11x bytes.)
- extern "C" int  GetScreenWidth(void);
-@@ -106,23 +68,9 @@ extern "C" double __cdecl RenderNumber2D(float, float, int, float, float);
- extern "C" void   __cdecl RenderBar(float, float, float, float, float, bool, bool);
- extern "C" SIZE*  __cdecl RenderCenteredText(int, int, const char*);
- extern "C" void   __cdecl RenderTipText(int, int, const char*);
--// TradeInventoryStartX/Y se declaran en globals.h.
--extern "C" BYTE   OffsetMixItems[];
--extern "C" BYTE   Inventory[];
- extern "C" DWORD  SetTextColor_0;
- extern "C" int    InputTextWidth;
- 
--
--static bool HUD_IsGuildCreationRuntime(void)
--{
--    return GuildCreatorOpened != 0;
--}
--
--static bool HUD_IsGuildListRuntime(void)
--{
--    return GuildOpened != 0;
--}
--
- static bool HUD_IsCharacterInfoRuntime(void)
- {
-     return CharacterOpened != 0;
-@@ -142,13 +90,6 @@ extern "C" {
-     void __cdecl sub_5126E0(int tex, float, float, float, float, int);
-     void __cdecl RenderParty(int x, int y);
-     void __cdecl RenderInventoryWindow(void);
--    void __cdecl RenderTrade(void);
--    void __cdecl RenderShopInterface(void);
--    void __cdecl RenderChaosMix(void);
--    void __cdecl RenderWarehouse(void);
--    void __cdecl RenderEventWindow(void);
--    void __cdecl RenderGoldenArcherWindow(void);
--    void __cdecl RenderServerDivision(void);
-     // Modos de blend que usa la cola de RenderTipText (sub_47F7F0) para dejar
-     // el estado GL como estaba.  Los tres eran cuerpos VACIOS con el comentario
-     // "the real pipeline doesn't drive these modes yet" -- falso: las tres
-@@ -164,14 +105,9 @@ extern "C" {
- }
- 
- // =============================================================================
--// Render_MacroTimer — sub_4BF090.  Two parts:
--//   1. If MacroTime > 0, draw "Macro Time" label + 50-px progress bar at
--//      ((screenW-50)/2, 392).
--//   2. If m_iMatchCountDownType > 0 and elapsed < 30s, draw the countdown
--//      text at (10, 372).  Text picked from GlobalText by type.
-+// Render_MacroTimer — sub_4BF090.
- // =============================================================================
--extern "C" int __cdecl Render_MacroTimer_(void);
--int Render_MacroTimer_(void)
-+void Render_MacroTimer(void)
- {
-     if (MacroTime > 0) {
-         float x = (float)(((double)GetScreenWidth() - 50.0) * 0.5);
-@@ -186,114 +122,11 @@ int Render_MacroTimer_(void)
-         RenderBar(x, 404.0f, 50.0f, 2.0f, Bar, false, true);
-     }
-     Gfx::Color3f(1.0f, 1.0f, 1.0f);
--
--    int v1 = m_iMatchCountDownType;
--    if (v1 > 0) {
--        DWORD TickCount = Platform::GetTimer().Ticks();
--        DWORD elapsed   = TickCount - m_dwMatchCountDownStart;
--        if (elapsed <= 0x7530) {   // 30s
--            GL_ResetState();          // DisableAlphaBlend
--            EnableAlphaTest(false);
--            m_dwBackColor = 0x80000000u;
--            DWORD secs = elapsed / 0x3E8;
--            m_dwTextColor = 0xFFFF8080u;   // -32640
--
--            // Las dos tablas del original son `300*type + 131435000` y
--            // `300*type + 131489300`.  Con GlobalText en 0x07D29D24 y stride 300
--            // eso da GlobalText[639 + type] y GlobalText[820 + type] -- el port
--            // tenia 431/612, que apuntan a textos de otra cosa.  Para Blood
--            // Castle el tipo 5 es GlobalText[825] = "Infiltracion al Blood
--            // Castle (en %d segundos)".
--            int idx = (v1 < 4 || v1 > 7) ? (639 + v1) : (820 + v1);
--            const char* fmt = (idx >= 0 && idx < 1000) ? GlobalText[idx] : "%d";
--            CHAR String[256];
--            Platform::TextFormat(String, fmt, 30 - (int)secs);
--            UI_DrawText(gWindow.PanelOrigin(Ui::WindowLeft) + 10, 372, String, 0, 1, 0, sizeof(String));
--        } else {
--            m_iMatchCountDownType = 0;
--        }
--    }
--    return v1;
- }
- 
--void Render_MacroTimer(void) { Render_MacroTimer_(); }
--
--
- // =============================================================================
--// Render_MapLoadText — sub_4BF2D0.  Match-mode banner shown during PvP
--// arena worlds (11..16) when m_byMatchType is set.  Three lines centred at
--// (570, 345-358):
--//   * monster-kill counter "X/Y" (when m_iMaxKillMonster != 0xFFFF)
--//   * GlobalText[865]  ("Time")
--//   * MM:SS:SS counter (turns red when minutes < 5)
--// =============================================================================
--extern "C" void __cdecl Render_MapLoadText_(void);
--void Render_MapLoadText_(void)
--{
--    if (!m_byMatchType) return;
--    // 0.97.57: el reloj del Laberinto del Minotauro usa el mismo cartel.
--    if (!IsBloodCastleMap(gMapManager.GetCurrentMap()) && !LabyrinthEvent::Active()) return;
--
--    GL_ResetState();
--    EnableAlphaTest(false);
--    Gfx::Color3f(1.0f, 1.0f, 1.0f);
--    // 0.97.57: en el laberinto el reloj va sobre el piso oscuro de Exile y se
--    // pierde, así que lleva un recuadro (el mismo Message_box de los carteles).
--    if (LabyrinthEvent::Active() && m_iMatchTime > 0) {
--        GL_DrawTexture(240, 515.0f, 338.0f, 110.0f, 50.0f, 0.0f, 0.0f, 213.0f / 256.0f, 1.0f, 1, 1);
--        GL_ResetState();
--        EnableAlphaTest(false);
--        Gfx::Color3f(1.0f, 1.0f, 1.0f);
--    }
--    float v1 = 345.0f;
--    m_dwBackColor = 0;
--    m_dwTextColor = 0xFFFF7700u;   // -16738561
--
--    if ((m_byMatchType <= 2 || m_byMatchType == 5) && m_iMatchTime > 0) {
--        if ((int)m_iMaxKillMonster != 0xFFFF) {
--            CHAR String[256];
--            int gtIdx = (m_byMatchType == 5) ? 866 : 864;
--            Platform::TextFormat(String, GlobalText[gtIdx], m_iKillMonster, m_iMaxKillMonster);
--            gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
--            m_dwTextColor = 0xFFFF7700u;
--            RenderCenteredText(570, 345, String);
--            v1 = 357.0f;
--        }
--        gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
--        CHAR String[256];
--        Platform::TextFormat(String, GlobalText[865]);
--        RenderCenteredText(570, (int)v1, String);
--
--        float v2 = v1 + 10.0f;
--        int v0 = m_iMatchTime / 60;
--        Platform::TextFormat(String, " %.2d :", v0);
--        if (m_iMatchTime - 60 * v0 >= 0) {
--            CHAR v3[12];
--            Platform::TextFormat(v3, " %.2d", m_iMatchTime - 60 * v0);
--            strcat(String, v3);
--        }
--        if (v0 < 5) m_dwTextColor = 0xFF1FFFFFu;     // -14671617
--        if (v0 < 15) {
--            CHAR v3[12];
--            // WorldTime is the engine animation tick (used as 60Hz seconds approx).
--            Platform::TextFormat(v3, ": %.2d", (int)((std::int64_t)WorldTime % 60));
--            strcat(String, v3);
--        }
--        // IDA usa g_hFontBig (0x055CA014) para el reloj: es la bold al DOBLE de
--        // altura.  El port ponia bold porque `g_hFontBig` era un alias local que
--        // apuntaba justamente a la bold; ahora sale de globals.h.
--        gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BIG));
--        RenderCenteredText(570, (int)v2, String);
--    }
--}
--
--void Render_MapLoadText(void) { Render_MapLoadText_(); }
--
--
--// =============================================================================
--// Render_QuickButtons — sub_4F5820.  HUD UI dispatcher.  Calls 9 sub-panels
--// in sequence (party / inventory / trade / shop / chaos-mix / warehouse /
--// event / golden-archer / server-division) plus a quest-state refresh.
-+// Render_QuickButtons — sub_4F5820.  HUD UI dispatcher.  Calls sub-panels
-+// server-division).
- // =============================================================================
- extern "C" void __cdecl Render_QuickButtons_(void);
- void Render_QuickButtons_(void)
-@@ -302,80 +135,6 @@ void Render_QuickButtons_(void)
-     GL_ResetState();
-     m_dwTextColor = 0xFFFF8080u;
-     // Los 3 paneles del lado derecho van en x CONSTANTE 0x1C2 (=450), no en
--    // `GetScreenWidth()` (que devuelve 260 con Inventory+Character abiertos):
--    //   sub_4F5820+0x39  push 0 / push 1C2h / call RenderGuildCreation
--    //   sub_4F5820+0x253 push 0 / push 1C2h / call RenderGuildList
--    //   sub_4F5820+0x379 push 0 / push 1C2h / call RenderCharacterInfoWindow
--    // (GetScreenWidth solo recorta el viewport 3D, no posiciona paneles.)
--    const int panelStartX = gWindow.PanelOrigin(Ui::RightPanel);
--
--    // IDA: FUN_004F5820 compone el panel antes de sus botones compartidos. La
--    // textura inferior del panel alcanza y=433 y, si se dibuja después, cubre
--    // por completo los quads de OK/CANCEL aunque sus hit-tests continúen vivos.
--    if (HUD_IsGuildCreationRuntime())  RenderGuildCreation(panelStartX, 0);
--
--    if (HUD_IsGuildCreationRuntime()) {
--        // IDA: RenderGuildCreation guarda el origen 450,0 antes de que el
--        // dispatcher pinte los botones compartidos. El port los dibujaba antes
--        // de inicializar su scratch y por eso quedaban fuera del panel.
--        g_GuildCreatorScratchX = panelStartX;
--        g_GuildCreatorScratchY = 0;
--        // El origen de los botones OK/CANCEL es `g_GuildCreatorScratchX/Y`, el mismo
--        // que usa el hit-test GuildCreator_HitTest (no `DAT_07ea5b1c/20` =
--        // Inventory[32].Level/Part, que es el slot 0 del pool de la tienda).
--        // Los tres offsets coinciden con esos hit-tests: +20/+350 y +100 el segundo.
--        float btnX = (float)g_GuildCreatorScratchX + 20.0f;
--        float btnY = (float)g_GuildCreatorScratchY + 350.0f;
--        Gfx::Color3f(1.0f, 1.0f, 1.0f);
--        GL_DrawTexture(0x118, btnX, btnY, 70.0f, 21.0f, 0.0f, 0.0f, 2.1875f, 0.65625f, 1, 1);
--        int tex = ((int)MouseX >= (int)btnX && (int)MouseX < (int)(btnX + 70.0f) &&
--                   (int)MouseY >= (int)btnY && (int)MouseY < (int)(btnY + 21.0f)) ? 0xF2 : 0xF1;
--        GL_DrawTexture(tex, btnX, btnY, 70.0f, 21.0f, 0.0f, 0.0f, 0.546875f, 0.65625f, 1, 1);
--
--        // El segundo boton arranca en +100 desde el origen del panel, NO en +20+100.
--        // IDA `sub_4E4760` L446-447 da los dos rects:
--        //     boton 1 (crear):  [origin+20 , origin+90 )   ancho 70
--        //     boton 2 (cancel): [origin+100, origin+170)   ancho 70
--        // (`_DAT_005524f0` es TERRAIN_SCALE, no un offset de UI.)
--        btnX = (float)g_GuildCreatorScratchX + 100.0f;
--        GL_DrawTexture(0x118, btnX, btnY, 70.0f, 21.0f, 0.0f, 0.0f, 2.1875f, 0.65625f, 1, 1);
--        tex = ((int)MouseX >= (int)btnX && (int)MouseX < (int)(btnX + 70.0f) &&
--               (int)MouseY >= (int)btnY && (int)MouseY < (int)(btnY + 21.0f)) ? 0xF4 : 0xF3;
--        GL_DrawTexture(tex, btnX, btnY, 70.0f, 21.0f, 0.0f, 0.0f, 0.546875f, 0.65625f, 1, 1);
--    }
--
--    // En el original (sub_4F5820) hay 3 `if` sites antes/alrededor de RenderParty
--    // que llaman a RenderCharacterInfoWindow/RenderGuildList/RenderGuildCreation
--    // cuando los flags correspondientes están seteados.
--    // El ORDEN importa -- los tres paneles se dibujan en el mismo x=450 y el
--    // ultimo tapa a los anteriores.  IDA sub_4F5820:
--    //     if (GuildCreatorOpened) RenderGuildCreation(450, 0);
--    //     else if (GuildOpened)   RenderGuildList(450, 0);
--    //     RenderParty(450, 0);
--    //     if (CharacterOpened)    RenderCharacterInfoWindow(450, 0);
--    if (HUD_IsGuildListRuntime())      RenderGuildList(gWindow.PanelOrigin(Ui::Guild), 0);
--
--    // Boton de cierre de la lista de guild.  IDA sub_4F5820 lo dibuja DESPUES de
--    // RenderGuildList (bitmap 280, texto byte_7D39EF4 = GlobalText[220],
--    // "Cerrar Guild (G)").  El port dibujaba aca, ANTES del panel, una copia del
--    // boton de reparar del inventario (286/287, GlobalText[233]) que el panel
--    // tapaba; el hit-test de cierre (sub_4E4760) seguia vivo en
--    // [panelX+25,+49) x [panelY+395,+419).
--    if (HUD_IsGuildListRuntime()) {
--        float iconX = (float)GuildListStartX + 25.0f;
--        float iconY = (float)GuildListStartY + 395.0f;
--        Gfx::Color3f(1.0f, 1.0f, 1.0f);
--        GL_DrawTexture(280, iconX, iconY, 24.0f, 24.0f,
--                     0.0f, 0.0f, 0.75f, 0.75f, 1, 1);
--        if ((int)MouseX >= (int)iconX && (int)MouseX < (int)(iconX + 24.0f) &&
--            (int)MouseY >= (int)iconY && (int)MouseY < (int)(iconY + 24.0f)) {
--            gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
--            m_dwTextColor = 0xFFFFFFFFu;
--            m_dwBackColor = 0xFF000000u;
--            RenderTipText((int)iconX, (int)iconY - 13, GlobalText[220]);
--        }
--    }
--
-     RenderParty(gWindow.PanelOrigin(Ui::Party), 0);
- 
-     if (HUD_IsCharacterInfoRuntime())  RenderCharacterInfoWindow(gWindow.PanelOrigin(Ui::Character), 0);
-@@ -400,84 +159,21 @@ void Render_QuickButtons_(void)
-             RenderTipText((int)iconX, (int)iconY - 13, GlobalText[222]);
-         }
-     }
--    // DESVIACION: panel H de horarios en la misma columna (se alterna con los anteriores).
--    gEventTimer.RenderPanel();
-     RenderInventoryWindow();
--    RenderTrade();
--    RenderShopInterface();
--    RenderChaosMix();
--    RenderWarehouse();
--    RenderEventWindow();
--    RenderGoldenArcherWindow();
--    // DESVIACION 0.97.51: la ventana de skins (a la izquierda).
--    SkinWindow::Render();
--    // DESVIACION 0.97.55: carteles, contador y marcador del duelo.
--    DuelWindow::Render();
--    // DESVIACION 0.97.55: el pedido de la contraseña secundaria.  Va después
--    // del duelo: elegir "apuesta" lo abre y tiene que quedar encima.
--    AccountWindow::Render();
--
--    // Render del panel de quest.  IDA sub_4F5820 L38:
--    // `sub_403F30((_BYTE *)g_csQuest);` entre RenderGoldenArcherWindow y
--    // RenderServerDivision.
--    Quest_RenderPanel((void*)(uintptr_t)g_csQuest);
- 
-     // El drop se despacha sólo desde UpdateWindowsMouse en SIM (IDA).
--    RenderServerDivision();
- }
- 
- void Render_QuickButtons(void) { Render_QuickButtons_(); }
- 
--
- // =============================================================================
--namespace {
--struct MixCellSample { float green=0.4f, red=0.6f, size=5.0f, x=0, y=0; };
--struct GridSample { int state=0; MixCellSample cells[32]; };
--GridSample gridSamples[2][7];
--int gridCount[2] = {}, gridCursor[2] = {};
--}
--void HUD_BeginGridPass(int pass) { gridCursor[pass] = 0; }
--// DESVIACION: reproducir en SIM la multiplicidad de ambas pasadas de grillas.
--void HUD_TickGridPresentation() {
--    gridCount[0] = gridCount[1] = 0;
--    if (SceneFlag != 5 || !EnableMainRender || LoadingWorld > 30 ||
--        gUserSettings.GetAntilag(ANTILAG_INTERFACE)) return;
--    bool pools[7]; int count=0;
--    if (InventoryOpened) pools[count++]=false;
--    if (ShopOpened) pools[count++]=false;
--    if (TradeOpened) { pools[count++]=false; pools[count++]=false; }
--    if (WarehouseOpened) pools[count++]=false;
--    if (ChaosMixOpened) pools[count++]=true;
--    if (EventWindowOpened) pools[count++]=true;
--    for (int pass=0; pass<2; ++pass) {
--        if (pass==0 && GoldenArcherOpenType && GoldenArcherOpenType != 3) continue;
--        gridCount[pass]=count;
--        for (int grid=0; grid<count; ++grid) {
--            GridSample &sample=gridSamples[pass][grid];
--            sample.state=MixState;
--            if (pass==1 && pools[grid] && MixState>0 && MixState<51) {
--                for (int cell=0; cell<32; ++cell) {
--                    if (*(short *)(OffsetMixItems + cell*68)==-1) continue;
--                    MixCellSample &c=sample.cells[cell];
--                    c.green=(float)(rand()%4+4)*0.1f;
--                    c.red=(float)(rand()%6+6)*0.1f;
--                    c.size=(float)(rand()%10+5);
--                    c.x=(float)(rand()%20); c.y=(float)(rand()%20);
--                }
--            }
--            if (MixState>1) ++MixState;
--        }
--    }
--}
- 
- // sub_4E38B0 — inventory grid render.  Walks an N×M grid of 68-byte ITEM
- // records and renders each occupied cell either as a 3D mesh (`a6 != 0`)
- // via RenderItem3D, or as a 2D quantity glyph (RenderNumber2D) for arrows.
- //
--// Special case for OffsetMixItems during MixState animation: spawns three
- // glow particles via sub_5126E0 (HUD_Pass6.cpp).
- //
--// Special case for the Inventory pool: cells with Color == 99 get a quest
- // icon overlay (bitmap 9) bobbing with WorldTime, plus GlobalText[370]
- // label rendered in white.
- // =============================================================================
-@@ -492,11 +188,7 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
-     intptr_t x_addr;
-     x_addr = (decltype(x_addr))(intptr_t)items;
-     int v23 = 0;
--    const int pass = (BYTE)a6 ? 1 : 0;
--    const int grid = gridCursor[pass]++;
--    const GridSample *sample = grid < gridCount[pass] ? &gridSamples[pass][grid] : nullptr;
--    const int mixState = sample ? sample->state : (int)MixState;
--    if ((int)sx <= 0) goto check_quest_overlay;
-+    if ((int)sx <= 0) return 0;
- 
-     {
-         intptr_t v6_addr = x_addr;
-@@ -541,26 +233,6 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
-                             ++v23;
-                         }
- 
--                        if ((BYTE)a6 && (BYTE*)(uintptr_t)x_addr == OffsetMixItems
--                            && mixState > 0 && mixState < 51)
--                        {
--                            EnableAlphaBlend();
--                            const int cell = (int)((v6_addr - x_addr) / 68);
--                            const MixCellSample c = sample && cell < 32 ? sample->cells[cell] : MixCellSample{};
--                            float green = c.green;
--                            float red = c.red;
--                            Gfx::Color3f(red, green, 0.2f);
--                            int seed = (int)((double)((std::int64_t)WorldTime % 100) * 20.0);
--                            float v20 = c.size;
--                            float v28 = c.x + sxa;
--                            float sxb = c.y + sy;
--                            sub_5126E0(1230, v28, sxb, v20, v20, 0);
--                            sub_5126E0(1230, v28, sxb, v20, v20, seed);
--                            sub_5126E0(1231, v28, sxb, v20 * 3.0f, v20 * 3.0f, seed);
--                            sub_5126E0(1150, v28, sxb, v20 * 6.0f, v20 * 6.0f, 0);
--                            GL_ResetState();
--                            v6_addr = v24;
--                        }
-                     }
-                     v6_addr += 68;
-                     v24 = v6_addr;
-@@ -575,35 +247,10 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
-         } while (v27);
-     }
- 
--check_quest_overlay:
--    if ((BYTE*)(uintptr_t)x_addr == Inventory) {
--        ITEM* v11 = (ITEM*)Inventory;
--        ITEM* end = (ITEM*)(Inventory + 32 * sizeof(ITEM));
--        while (v11 < end) {
--            if (v11->Type != -1 && v11->Key && v11->Color == 99) {
--                Gfx::Color3f(0.0f, 1.0f, 1.0f);
--                float sxe = (float)((double)ItemAttribute[v11->Type].Width * 20.0);
--                float xa  = (float)((double)(20 * v11->x) + (double)TradeInventoryStartX + 15.0);
--                float v36 = (float)(sin((double)WorldTime * 0.015) +
--                                    (double)(20 * v11->y) +
--                                    (double)TradeInventoryStartY + 70.0);
--                float y_pos = v36 + 5.0f;
--                GL_DrawTexture(9, xa, y_pos, 24.0f, 24.0f, 0.0f, 0.40000001f, 1.0f, 1.0f, 1, 1);
--                Gfx::Color3f(1.0f, 1.0f, 1.0f);
--                gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
--                m_dwTextColor = 0xFFFFFFFFu;
--                m_dwBackColor = 0xFF000052u;
--                int boxW = (int)((double)gWindow.GetWidth() * sxe * 0.0015625);
--                RenderText((int)xa, (int)v36, GlobalText[370], boxW, 0, 0);
--            }
--            ++v11;
--        }
--    }
- 
--    return mixState;
-+    return 0;
- }
- 
--
- // =============================================================================
- // RenderInputText — sub_47F0B0.  Renders an input field at (x, y) using
- // InputText[Index], with optional masking via InputTextHide[Index]
-@@ -680,7 +327,6 @@ extern "C" void __cdecl RenderInputText(int x, int y, int Index)
-     }
- }
- 
--
- // =============================================================================
- // RenderTipText — sub_47F7F0.  Tooltip with an inset border (4 thin
- // RenderColor strips) + black drop shadow + black main panel + foreground
-@@ -736,42 +382,3 @@ extern "C" void __cdecl RenderTipText(int sx, int sy, const char* Text)
-         default: GL_ResetState();         break;
-     }
- }
--
--
--// =============================================================================
--// CreateGuildMark — sub_4F0100.  Composes guild-mark texture #34 from the
--// 8×8 nibble palette stored in byte_7E919C5_pool[mark*80..mark*80+79].
--// Each nibble (0..15) indexes into MarkColor[16] which the function also
--// (re-)initialises with the standard 16-colour ARGB palette.  When `blend`
--// is true, MarkColor[0] is the alpha-zero entry; otherwise alpha=128 for
--// 50% transparency on background-coloured pixels.
--// =============================================================================
--extern "C" void __cdecl CreateGuildMark(int nMarkIndex, bool blend)
--{
--    if (!GuildMark_EnsureRenderTarget()) return;
--
--    int Width  = (int)Bitmaps[34].Width;
--    int Height = (int)Bitmaps[34].Height;
--    BYTE* Buffer = Bitmaps[34].Buffer;
--    if (!Buffer || Width <= 0 || Height <= 0) return;
--
--    GuildMark_InitializePalette(blend);
--
--    if (nMarkIndex < 0) return;
--    const BYTE* v5 = Guild_GetMarkPixels(nMarkIndex);
--    if (v5 == nullptr) return;
--
--    BYTE* outRow = Buffer;
--    for (int y = 0; y < Height; ++y) {
--        for (int x_idx = 0; x_idx < Width; ++x_idx) {
--            BYTE nibble = *v5++;
--            *(DWORD*)outRow = MarkColor[nibble & 0xF];
--            outRow += 4;
--        }
--    }
--
--    Gfx::BindTexture(Bitmaps[34].TextureNumber);
--    Gfx::TexImage2D(Bitmaps[34].Components, Width, Height, Gfx::Format::RGBA, Bitmaps[34].Buffer);
--}
--
--

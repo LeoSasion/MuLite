@@ -1,3 +1,567 @@
+diff --git a/client/src/render/HUD_Pass4.cpp b/client/src/render/HUD_Pass4.cpp
+index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9d86008f8e900f1478e795e7a5ebf49c3d64d9c4 100644
+--- a/client/src/render/HUD_Pass4.cpp
++++ b/client/src/render/HUD_Pass4.cpp
+@@ -2,14 +2,10 @@
+ // HUD_Pass4.cpp — fourth and final batch of small/medium HUD ports.
+ //
+ // Functions ported (1:1 from IDA):
+-//   * Render_MacroTimer    (sub_4BF090)  — macro timer + match-countdown
+-//   * Render_MapLoadText   (sub_4BF2D0)  — match-mode banner during world 11..16
++//   * Render_MacroTimer    (sub_4BF090)  — macro timer
+ //   * Render_QuickButtons  (sub_4F5820)  — main HUD UI dispatcher
+-//   * sub_4E38B0           — inventory grid render (items + glow on chaos mix)
+ //   * RenderInputText      (sub_47F0B0)  — input field with cursor + IME pass
+ //   * RenderTipText        (sub_47F7F0)  — tooltip with bordered background
+-//   * CreateGuildMark      (sub_4F0100)  — composes guild mark texture from
+-//                                         the per-mark 8x8 nibble palette
+ //   * sub_47F360           — text glyph composition into Bitmaps[0].Buffer
+ //   * sub_47F4C0           — upload + render the composed bitmap quad
+ //
+@@ -19,7 +15,6 @@
+ // =============================================================================
+ 
+ #include "stdafx.h"
+-#include "ui/SkinWindow.h"
+ #include "game/item/ItemGlow.h"
+ #include "render/text/TextCore.h"
+ #include "render/Gfx.h"
+@@ -27,19 +22,13 @@
+ #include "platform/Text.h"
+ #include "platform/ITimer.h"
+ #include "assets/data/ContentCatalog.h"
+-#include "game/item/Item_ServerValue.h"
++#include "game/item/ItemStack.h"
+ #include "globals.h"
+ #include "structs.h"
+ #include "functions.h"
+-#include "ui/EventTimer.h"
+-#include "ui/AccountWindow.h"
+-#include "ui/DuelWindow.h"
+-#include "game/event/LabyrinthEvent.h"
+ 
+ extern "C" {
+     void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY);
+-    void __cdecl RenderGuildList(int iPosX, int iPosY);
+-    void __cdecl RenderGuildCreation(int iPosX, int iPosY);
+ }
+ 
+ // ── Aliases: WM_CHAR + RenderInputText share storage via DAT_07db8710 /
+@@ -48,20 +37,8 @@ extern "C" {
+ // MacroTime es 0x07E11D7C (IDA lo decrementa en Game_MainLoop y lo pone en
+ // 100 al disparar una macro): tiene que ser el global, no una variable propia.
+ 
+-
+ // ── Local globals (kept here to avoid widening globals.h further) ───────────
+ extern "C" {
+-    // 0x07E11D8C / 0x07E11D90.  Los escribe StartMatchCountDown (0x47EC00),
+-    // que atiende el opcode 0x92; declarados en globals.h para que el handler
+-    // los vea.
+-    int   m_iMatchCountDownType   = 0;   // IDA: m_iMatchCountDownType (0x07E11D8C)
+-    DWORD m_dwMatchCountDownStart = 0;   // IDA: m_dwMatchCountDownStart (0x07E11D90)
+-    // m_iMatchTime vive en globals.cpp (0x00559CCC): lo escribe SetMatchInfo
+-    // desde el handler 0x9B.
+-    // MixState vive en globals.h (0x07EAA140): lo
+-    // escriben Item_ClickHandler al mandar el mix (= 1) y el handler del 0x86
+-    // (0 o 2), y lo leen la animacion de la caja de Chaos de abajo y el
+-    // `++MixState` que la hace avanzar.
+ 
+     // Input fields — IDA exposes 10 slots (chat + whisper-target + ...).
+     // InputText / InputLength son los globals DAT_07db8710 / InputLength que
+@@ -77,27 +54,12 @@ extern "C" {
+     //   InputFrame = DAT_07e11d2c — contador del parpadeo del caret; Chat.cpp
+     //     usa el mismo `% 2` sobre el global.
+ 
+-    // Guild mark colour palette (16 entries × DWORD ARGB).
+-    // Es el global real 0x7E11F34 (= DAT_07e11f34), el que lee `RenderGuildMark`
+-    // (0x4F02F0) y llena `CreateGuildMark`.
+-
+-    // Per-mark 8×8 nibble palette source (16 marks × 80 bytes — matches IDA
+-    // stride 80 for byte_7E919C5).  Storage opened here; the engine's mark
+-    // editor populates these slots.
+-    BYTE  byte_7E919C5_pool[16 * 80] = {0};
+ }
+ 
+ // Aliases.
+-#define byte_7E919C5    byte_7E919C5_pool
+ #define ItemAttribute   ((ITEM_ATTRIBUTE*)DAT_07d78068)
+ #define byte_7E11D6E    DAT_07e11d6e
+ 
+-// Decoded from C2:5A/C1:5C by the same guild-mark record table used by the
+-// viewport entity mapping (Character+474).
+-extern "C" const BYTE* Guild_GetMarkPixels(int row);
+-extern "C" bool GuildMark_EnsureRenderTarget(void);
+-extern "C" void GuildMark_InitializePalette(bool blend);
+-
+ // External symbols already defined elsewhere.
+ // (UI flags are now #defined in globals.h to DAT_07eaa11x bytes.)
+ extern "C" int  GetScreenWidth(void);
+@@ -106,23 +68,9 @@ extern "C" double __cdecl RenderNumber2D(float, float, int, float, float);
+ extern "C" void   __cdecl RenderBar(float, float, float, float, float, bool, bool);
+ extern "C" SIZE*  __cdecl RenderCenteredText(int, int, const char*);
+ extern "C" void   __cdecl RenderTipText(int, int, const char*);
+-// TradeInventoryStartX/Y se declaran en globals.h.
+-extern "C" BYTE   OffsetMixItems[];
+-extern "C" BYTE   Inventory[];
+ extern "C" DWORD  SetTextColor_0;
+ extern "C" int    InputTextWidth;
+ 
+-
+-static bool HUD_IsGuildCreationRuntime(void)
+-{
+-    return GuildCreatorOpened != 0;
+-}
+-
+-static bool HUD_IsGuildListRuntime(void)
+-{
+-    return GuildOpened != 0;
+-}
+-
+ static bool HUD_IsCharacterInfoRuntime(void)
+ {
+     return CharacterOpened != 0;
+@@ -142,13 +90,6 @@ extern "C" {
+     void __cdecl sub_5126E0(int tex, float, float, float, float, int);
+     void __cdecl RenderParty(int x, int y);
+     void __cdecl RenderInventoryWindow(void);
+-    void __cdecl RenderTrade(void);
+-    void __cdecl RenderShopInterface(void);
+-    void __cdecl RenderChaosMix(void);
+-    void __cdecl RenderWarehouse(void);
+-    void __cdecl RenderEventWindow(void);
+-    void __cdecl RenderGoldenArcherWindow(void);
+-    void __cdecl RenderServerDivision(void);
+     // Modos de blend que usa la cola de RenderTipText (sub_47F7F0) para dejar
+     // el estado GL como estaba.  Los tres eran cuerpos VACIOS con el comentario
+     // "the real pipeline doesn't drive these modes yet" -- falso: las tres
+@@ -164,14 +105,9 @@ extern "C" {
+ }
+ 
+ // =============================================================================
+-// Render_MacroTimer — sub_4BF090.  Two parts:
+-//   1. If MacroTime > 0, draw "Macro Time" label + 50-px progress bar at
+-//      ((screenW-50)/2, 392).
+-//   2. If m_iMatchCountDownType > 0 and elapsed < 30s, draw the countdown
+-//      text at (10, 372).  Text picked from GlobalText by type.
++// Render_MacroTimer — sub_4BF090.
+ // =============================================================================
+-extern "C" int __cdecl Render_MacroTimer_(void);
+-int Render_MacroTimer_(void)
++void Render_MacroTimer(void)
+ {
+     if (MacroTime > 0) {
+         float x = (float)(((double)GetScreenWidth() - 50.0) * 0.5);
+@@ -186,114 +122,11 @@ int Render_MacroTimer_(void)
+         RenderBar(x, 404.0f, 50.0f, 2.0f, Bar, false, true);
+     }
+     Gfx::Color3f(1.0f, 1.0f, 1.0f);
+-
+-    int v1 = m_iMatchCountDownType;
+-    if (v1 > 0) {
+-        DWORD TickCount = Platform::GetTimer().Ticks();
+-        DWORD elapsed   = TickCount - m_dwMatchCountDownStart;
+-        if (elapsed <= 0x7530) {   // 30s
+-            GL_ResetState();          // DisableAlphaBlend
+-            EnableAlphaTest(false);
+-            m_dwBackColor = 0x80000000u;
+-            DWORD secs = elapsed / 0x3E8;
+-            m_dwTextColor = 0xFFFF8080u;   // -32640
+-
+-            // Las dos tablas del original son `300*type + 131435000` y
+-            // `300*type + 131489300`.  Con GlobalText en 0x07D29D24 y stride 300
+-            // eso da GlobalText[639 + type] y GlobalText[820 + type] -- el port
+-            // tenia 431/612, que apuntan a textos de otra cosa.  Para Blood
+-            // Castle el tipo 5 es GlobalText[825] = "Infiltracion al Blood
+-            // Castle (en %d segundos)".
+-            int idx = (v1 < 4 || v1 > 7) ? (639 + v1) : (820 + v1);
+-            const char* fmt = (idx >= 0 && idx < 1000) ? GlobalText[idx] : "%d";
+-            CHAR String[256];
+-            Platform::TextFormat(String, fmt, 30 - (int)secs);
+-            UI_DrawText(gWindow.PanelOrigin(Ui::WindowLeft) + 10, 372, String, 0, 1, 0, sizeof(String));
+-        } else {
+-            m_iMatchCountDownType = 0;
+-        }
+-    }
+-    return v1;
+ }
+ 
+-void Render_MacroTimer(void) { Render_MacroTimer_(); }
+-
+-
+ // =============================================================================
+-// Render_MapLoadText — sub_4BF2D0.  Match-mode banner shown during PvP
+-// arena worlds (11..16) when m_byMatchType is set.  Three lines centred at
+-// (570, 345-358):
+-//   * monster-kill counter "X/Y" (when m_iMaxKillMonster != 0xFFFF)
+-//   * GlobalText[865]  ("Time")
+-//   * MM:SS:SS counter (turns red when minutes < 5)
+-// =============================================================================
+-extern "C" void __cdecl Render_MapLoadText_(void);
+-void Render_MapLoadText_(void)
+-{
+-    if (!m_byMatchType) return;
+-    // 0.97.57: el reloj del Laberinto del Minotauro usa el mismo cartel.
+-    if (!IsBloodCastleMap(gMapManager.GetCurrentMap()) && !LabyrinthEvent::Active()) return;
+-
+-    GL_ResetState();
+-    EnableAlphaTest(false);
+-    Gfx::Color3f(1.0f, 1.0f, 1.0f);
+-    // 0.97.57: en el laberinto el reloj va sobre el piso oscuro de Exile y se
+-    // pierde, así que lleva un recuadro (el mismo Message_box de los carteles).
+-    if (LabyrinthEvent::Active() && m_iMatchTime > 0) {
+-        GL_DrawTexture(240, 515.0f, 338.0f, 110.0f, 50.0f, 0.0f, 0.0f, 213.0f / 256.0f, 1.0f, 1, 1);
+-        GL_ResetState();
+-        EnableAlphaTest(false);
+-        Gfx::Color3f(1.0f, 1.0f, 1.0f);
+-    }
+-    float v1 = 345.0f;
+-    m_dwBackColor = 0;
+-    m_dwTextColor = 0xFFFF7700u;   // -16738561
+-
+-    if ((m_byMatchType <= 2 || m_byMatchType == 5) && m_iMatchTime > 0) {
+-        if ((int)m_iMaxKillMonster != 0xFFFF) {
+-            CHAR String[256];
+-            int gtIdx = (m_byMatchType == 5) ? 866 : 864;
+-            Platform::TextFormat(String, GlobalText[gtIdx], m_iKillMonster, m_iMaxKillMonster);
+-            gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+-            m_dwTextColor = 0xFFFF7700u;
+-            RenderCenteredText(570, 345, String);
+-            v1 = 357.0f;
+-        }
+-        gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+-        CHAR String[256];
+-        Platform::TextFormat(String, GlobalText[865]);
+-        RenderCenteredText(570, (int)v1, String);
+-
+-        float v2 = v1 + 10.0f;
+-        int v0 = m_iMatchTime / 60;
+-        Platform::TextFormat(String, " %.2d :", v0);
+-        if (m_iMatchTime - 60 * v0 >= 0) {
+-            CHAR v3[12];
+-            Platform::TextFormat(v3, " %.2d", m_iMatchTime - 60 * v0);
+-            strcat(String, v3);
+-        }
+-        if (v0 < 5) m_dwTextColor = 0xFF1FFFFFu;     // -14671617
+-        if (v0 < 15) {
+-            CHAR v3[12];
+-            // WorldTime is the engine animation tick (used as 60Hz seconds approx).
+-            Platform::TextFormat(v3, ": %.2d", (int)((std::int64_t)WorldTime % 60));
+-            strcat(String, v3);
+-        }
+-        // IDA usa g_hFontBig (0x055CA014) para el reloj: es la bold al DOBLE de
+-        // altura.  El port ponia bold porque `g_hFontBig` era un alias local que
+-        // apuntaba justamente a la bold; ahora sale de globals.h.
+-        gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BIG));
+-        RenderCenteredText(570, (int)v2, String);
+-    }
+-}
+-
+-void Render_MapLoadText(void) { Render_MapLoadText_(); }
+-
+-
+-// =============================================================================
+-// Render_QuickButtons — sub_4F5820.  HUD UI dispatcher.  Calls 9 sub-panels
+-// in sequence (party / inventory / trade / shop / chaos-mix / warehouse /
+-// event / golden-archer / server-division) plus a quest-state refresh.
++// Render_QuickButtons — sub_4F5820.  HUD UI dispatcher.  Calls sub-panels
++// server-division).
+ // =============================================================================
+ extern "C" void __cdecl Render_QuickButtons_(void);
+ void Render_QuickButtons_(void)
+@@ -302,80 +135,6 @@ void Render_QuickButtons_(void)
+     GL_ResetState();
+     m_dwTextColor = 0xFFFF8080u;
+     // Los 3 paneles del lado derecho van en x CONSTANTE 0x1C2 (=450), no en
+-    // `GetScreenWidth()` (que devuelve 260 con Inventory+Character abiertos):
+-    //   sub_4F5820+0x39  push 0 / push 1C2h / call RenderGuildCreation
+-    //   sub_4F5820+0x253 push 0 / push 1C2h / call RenderGuildList
+-    //   sub_4F5820+0x379 push 0 / push 1C2h / call RenderCharacterInfoWindow
+-    // (GetScreenWidth solo recorta el viewport 3D, no posiciona paneles.)
+-    const int panelStartX = gWindow.PanelOrigin(Ui::RightPanel);
+-
+-    // IDA: FUN_004F5820 compone el panel antes de sus botones compartidos. La
+-    // textura inferior del panel alcanza y=433 y, si se dibuja después, cubre
+-    // por completo los quads de OK/CANCEL aunque sus hit-tests continúen vivos.
+-    if (HUD_IsGuildCreationRuntime())  RenderGuildCreation(panelStartX, 0);
+-
+-    if (HUD_IsGuildCreationRuntime()) {
+-        // IDA: RenderGuildCreation guarda el origen 450,0 antes de que el
+-        // dispatcher pinte los botones compartidos. El port los dibujaba antes
+-        // de inicializar su scratch y por eso quedaban fuera del panel.
+-        g_GuildCreatorScratchX = panelStartX;
+-        g_GuildCreatorScratchY = 0;
+-        // El origen de los botones OK/CANCEL es `g_GuildCreatorScratchX/Y`, el mismo
+-        // que usa el hit-test GuildCreator_HitTest (no `DAT_07ea5b1c/20` =
+-        // Inventory[32].Level/Part, que es el slot 0 del pool de la tienda).
+-        // Los tres offsets coinciden con esos hit-tests: +20/+350 y +100 el segundo.
+-        float btnX = (float)g_GuildCreatorScratchX + 20.0f;
+-        float btnY = (float)g_GuildCreatorScratchY + 350.0f;
+-        Gfx::Color3f(1.0f, 1.0f, 1.0f);
+-        GL_DrawTexture(0x118, btnX, btnY, 70.0f, 21.0f, 0.0f, 0.0f, 2.1875f, 0.65625f, 1, 1);
+-        int tex = ((int)MouseX >= (int)btnX && (int)MouseX < (int)(btnX + 70.0f) &&
+-                   (int)MouseY >= (int)btnY && (int)MouseY < (int)(btnY + 21.0f)) ? 0xF2 : 0xF1;
+-        GL_DrawTexture(tex, btnX, btnY, 70.0f, 21.0f, 0.0f, 0.0f, 0.546875f, 0.65625f, 1, 1);
+-
+-        // El segundo boton arranca en +100 desde el origen del panel, NO en +20+100.
+-        // IDA `sub_4E4760` L446-447 da los dos rects:
+-        //     boton 1 (crear):  [origin+20 , origin+90 )   ancho 70
+-        //     boton 2 (cancel): [origin+100, origin+170)   ancho 70
+-        // (`_DAT_005524f0` es TERRAIN_SCALE, no un offset de UI.)
+-        btnX = (float)g_GuildCreatorScratchX + 100.0f;
+-        GL_DrawTexture(0x118, btnX, btnY, 70.0f, 21.0f, 0.0f, 0.0f, 2.1875f, 0.65625f, 1, 1);
+-        tex = ((int)MouseX >= (int)btnX && (int)MouseX < (int)(btnX + 70.0f) &&
+-               (int)MouseY >= (int)btnY && (int)MouseY < (int)(btnY + 21.0f)) ? 0xF4 : 0xF3;
+-        GL_DrawTexture(tex, btnX, btnY, 70.0f, 21.0f, 0.0f, 0.0f, 0.546875f, 0.65625f, 1, 1);
+-    }
+-
+-    // En el original (sub_4F5820) hay 3 `if` sites antes/alrededor de RenderParty
+-    // que llaman a RenderCharacterInfoWindow/RenderGuildList/RenderGuildCreation
+-    // cuando los flags correspondientes están seteados.
+-    // El ORDEN importa -- los tres paneles se dibujan en el mismo x=450 y el
+-    // ultimo tapa a los anteriores.  IDA sub_4F5820:
+-    //     if (GuildCreatorOpened) RenderGuildCreation(450, 0);
+-    //     else if (GuildOpened)   RenderGuildList(450, 0);
+-    //     RenderParty(450, 0);
+-    //     if (CharacterOpened)    RenderCharacterInfoWindow(450, 0);
+-    if (HUD_IsGuildListRuntime())      RenderGuildList(gWindow.PanelOrigin(Ui::Guild), 0);
+-
+-    // Boton de cierre de la lista de guild.  IDA sub_4F5820 lo dibuja DESPUES de
+-    // RenderGuildList (bitmap 280, texto byte_7D39EF4 = GlobalText[220],
+-    // "Cerrar Guild (G)").  El port dibujaba aca, ANTES del panel, una copia del
+-    // boton de reparar del inventario (286/287, GlobalText[233]) que el panel
+-    // tapaba; el hit-test de cierre (sub_4E4760) seguia vivo en
+-    // [panelX+25,+49) x [panelY+395,+419).
+-    if (HUD_IsGuildListRuntime()) {
+-        float iconX = (float)GuildListStartX + 25.0f;
+-        float iconY = (float)GuildListStartY + 395.0f;
+-        Gfx::Color3f(1.0f, 1.0f, 1.0f);
+-        GL_DrawTexture(280, iconX, iconY, 24.0f, 24.0f,
+-                     0.0f, 0.0f, 0.75f, 0.75f, 1, 1);
+-        if ((int)MouseX >= (int)iconX && (int)MouseX < (int)(iconX + 24.0f) &&
+-            (int)MouseY >= (int)iconY && (int)MouseY < (int)(iconY + 24.0f)) {
+-            gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+-            m_dwTextColor = 0xFFFFFFFFu;
+-            m_dwBackColor = 0xFF000000u;
+-            RenderTipText((int)iconX, (int)iconY - 13, GlobalText[220]);
+-        }
+-    }
+-
+     RenderParty(gWindow.PanelOrigin(Ui::Party), 0);
+ 
+     if (HUD_IsCharacterInfoRuntime())  RenderCharacterInfoWindow(gWindow.PanelOrigin(Ui::Character), 0);
+@@ -400,84 +159,21 @@ void Render_QuickButtons_(void)
+             RenderTipText((int)iconX, (int)iconY - 13, GlobalText[222]);
+         }
+     }
+-    // DESVIACION: panel H de horarios en la misma columna (se alterna con los anteriores).
+-    gEventTimer.RenderPanel();
+     RenderInventoryWindow();
+-    RenderTrade();
+-    RenderShopInterface();
+-    RenderChaosMix();
+-    RenderWarehouse();
+-    RenderEventWindow();
+-    RenderGoldenArcherWindow();
+-    // DESVIACION 0.97.51: la ventana de skins (a la izquierda).
+-    SkinWindow::Render();
+-    // DESVIACION 0.97.55: carteles, contador y marcador del duelo.
+-    DuelWindow::Render();
+-    // DESVIACION 0.97.55: el pedido de la contraseña secundaria.  Va después
+-    // del duelo: elegir "apuesta" lo abre y tiene que quedar encima.
+-    AccountWindow::Render();
+-
+-    // Render del panel de quest.  IDA sub_4F5820 L38:
+-    // `sub_403F30((_BYTE *)g_csQuest);` entre RenderGoldenArcherWindow y
+-    // RenderServerDivision.
+-    Quest_RenderPanel((void*)(uintptr_t)g_csQuest);
+ 
+     // El drop se despacha sólo desde UpdateWindowsMouse en SIM (IDA).
+-    RenderServerDivision();
+ }
+ 
+ void Render_QuickButtons(void) { Render_QuickButtons_(); }
+ 
+-
+ // =============================================================================
+-namespace {
+-struct MixCellSample { float green=0.4f, red=0.6f, size=5.0f, x=0, y=0; };
+-struct GridSample { int state=0; MixCellSample cells[32]; };
+-GridSample gridSamples[2][7];
+-int gridCount[2] = {}, gridCursor[2] = {};
+-}
+-void HUD_BeginGridPass(int pass) { gridCursor[pass] = 0; }
+-// DESVIACION: reproducir en SIM la multiplicidad de ambas pasadas de grillas.
+-void HUD_TickGridPresentation() {
+-    gridCount[0] = gridCount[1] = 0;
+-    if (SceneFlag != 5 || !EnableMainRender || LoadingWorld > 30 ||
+-        gUserSettings.GetAntilag(ANTILAG_INTERFACE)) return;
+-    bool pools[7]; int count=0;
+-    if (InventoryOpened) pools[count++]=false;
+-    if (ShopOpened) pools[count++]=false;
+-    if (TradeOpened) { pools[count++]=false; pools[count++]=false; }
+-    if (WarehouseOpened) pools[count++]=false;
+-    if (ChaosMixOpened) pools[count++]=true;
+-    if (EventWindowOpened) pools[count++]=true;
+-    for (int pass=0; pass<2; ++pass) {
+-        if (pass==0 && GoldenArcherOpenType && GoldenArcherOpenType != 3) continue;
+-        gridCount[pass]=count;
+-        for (int grid=0; grid<count; ++grid) {
+-            GridSample &sample=gridSamples[pass][grid];
+-            sample.state=MixState;
+-            if (pass==1 && pools[grid] && MixState>0 && MixState<51) {
+-                for (int cell=0; cell<32; ++cell) {
+-                    if (*(short *)(OffsetMixItems + cell*68)==-1) continue;
+-                    MixCellSample &c=sample.cells[cell];
+-                    c.green=(float)(rand()%4+4)*0.1f;
+-                    c.red=(float)(rand()%6+6)*0.1f;
+-                    c.size=(float)(rand()%10+5);
+-                    c.x=(float)(rand()%20); c.y=(float)(rand()%20);
+-                }
+-            }
+-            if (MixState>1) ++MixState;
+-        }
+-    }
+-}
+ 
+ // sub_4E38B0 — inventory grid render.  Walks an N×M grid of 68-byte ITEM
+ // records and renders each occupied cell either as a 3D mesh (`a6 != 0`)
+ // via RenderItem3D, or as a 2D quantity glyph (RenderNumber2D) for arrows.
+ //
+-// Special case for OffsetMixItems during MixState animation: spawns three
+ // glow particles via sub_5126E0 (HUD_Pass6.cpp).
+ //
+-// Special case for the Inventory pool: cells with Color == 99 get a quest
+ // icon overlay (bitmap 9) bobbing with WorldTime, plus GlobalText[370]
+ // label rendered in white.
+ // =============================================================================
+@@ -492,11 +188,7 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
+     intptr_t x_addr;
+     x_addr = (decltype(x_addr))(intptr_t)items;
+     int v23 = 0;
+-    const int pass = (BYTE)a6 ? 1 : 0;
+-    const int grid = gridCursor[pass]++;
+-    const GridSample *sample = grid < gridCount[pass] ? &gridSamples[pass][grid] : nullptr;
+-    const int mixState = sample ? sample->state : (int)MixState;
+-    if ((int)sx <= 0) goto check_quest_overlay;
++    if ((int)sx <= 0) return 0;
+ 
+     {
+         intptr_t v6_addr = x_addr;
+@@ -541,26 +233,6 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
+                             ++v23;
+                         }
+ 
+-                        if ((BYTE)a6 && (BYTE*)(uintptr_t)x_addr == OffsetMixItems
+-                            && mixState > 0 && mixState < 51)
+-                        {
+-                            EnableAlphaBlend();
+-                            const int cell = (int)((v6_addr - x_addr) / 68);
+-                            const MixCellSample c = sample && cell < 32 ? sample->cells[cell] : MixCellSample{};
+-                            float green = c.green;
+-                            float red = c.red;
+-                            Gfx::Color3f(red, green, 0.2f);
+-                            int seed = (int)((double)((std::int64_t)WorldTime % 100) * 20.0);
+-                            float v20 = c.size;
+-                            float v28 = c.x + sxa;
+-                            float sxb = c.y + sy;
+-                            sub_5126E0(1230, v28, sxb, v20, v20, 0);
+-                            sub_5126E0(1230, v28, sxb, v20, v20, seed);
+-                            sub_5126E0(1231, v28, sxb, v20 * 3.0f, v20 * 3.0f, seed);
+-                            sub_5126E0(1150, v28, sxb, v20 * 6.0f, v20 * 6.0f, 0);
+-                            GL_ResetState();
+-                            v6_addr = v24;
+-                        }
+                     }
+                     v6_addr += 68;
+                     v24 = v6_addr;
+@@ -575,35 +247,10 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
+         } while (v27);
+     }
+ 
+-check_quest_overlay:
+-    if ((BYTE*)(uintptr_t)x_addr == Inventory) {
+-        ITEM* v11 = (ITEM*)Inventory;
+-        ITEM* end = (ITEM*)(Inventory + 32 * sizeof(ITEM));
+-        while (v11 < end) {
+-            if (v11->Type != -1 && v11->Key && v11->Color == 99) {
+-                Gfx::Color3f(0.0f, 1.0f, 1.0f);
+-                float sxe = (float)((double)ItemAttribute[v11->Type].Width * 20.0);
+-                float xa  = (float)((double)(20 * v11->x) + (double)TradeInventoryStartX + 15.0);
+-                float v36 = (float)(sin((double)WorldTime * 0.015) +
+-                                    (double)(20 * v11->y) +
+-                                    (double)TradeInventoryStartY + 70.0);
+-                float y_pos = v36 + 5.0f;
+-                GL_DrawTexture(9, xa, y_pos, 24.0f, 24.0f, 0.0f, 0.40000001f, 1.0f, 1.0f, 1, 1);
+-                Gfx::Color3f(1.0f, 1.0f, 1.0f);
+-                gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+-                m_dwTextColor = 0xFFFFFFFFu;
+-                m_dwBackColor = 0xFF000052u;
+-                int boxW = (int)((double)gWindow.GetWidth() * sxe * 0.0015625);
+-                RenderText((int)xa, (int)v36, GlobalText[370], boxW, 0, 0);
+-            }
+-            ++v11;
+-        }
+-    }
+ 
+-    return mixState;
++    return 0;
+ }
+ 
+-
+ // =============================================================================
+ // RenderInputText — sub_47F0B0.  Renders an input field at (x, y) using
+ // InputText[Index], with optional masking via InputTextHide[Index]
+@@ -680,7 +327,6 @@ extern "C" void __cdecl RenderInputText(int x, int y, int Index)
+     }
+ }
+ 
+-
+ // =============================================================================
+ // RenderTipText — sub_47F7F0.  Tooltip with an inset border (4 thin
+ // RenderColor strips) + black drop shadow + black main panel + foreground
+@@ -736,42 +382,3 @@ extern "C" void __cdecl RenderTipText(int sx, int sy, const char* Text)
+         default: GL_ResetState();         break;
+     }
+ }
+-
+-
+-// =============================================================================
+-// CreateGuildMark — sub_4F0100.  Composes guild-mark texture #34 from the
+-// 8×8 nibble palette stored in byte_7E919C5_pool[mark*80..mark*80+79].
+-// Each nibble (0..15) indexes into MarkColor[16] which the function also
+-// (re-)initialises with the standard 16-colour ARGB palette.  When `blend`
+-// is true, MarkColor[0] is the alpha-zero entry; otherwise alpha=128 for
+-// 50% transparency on background-coloured pixels.
+-// =============================================================================
+-extern "C" void __cdecl CreateGuildMark(int nMarkIndex, bool blend)
+-{
+-    if (!GuildMark_EnsureRenderTarget()) return;
+-
+-    int Width  = (int)Bitmaps[34].Width;
+-    int Height = (int)Bitmaps[34].Height;
+-    BYTE* Buffer = Bitmaps[34].Buffer;
+-    if (!Buffer || Width <= 0 || Height <= 0) return;
+-
+-    GuildMark_InitializePalette(blend);
+-
+-    if (nMarkIndex < 0) return;
+-    const BYTE* v5 = Guild_GetMarkPixels(nMarkIndex);
+-    if (v5 == nullptr) return;
+-
+-    BYTE* outRow = Buffer;
+-    for (int y = 0; y < Height; ++y) {
+-        for (int x_idx = 0; x_idx < Width; ++x_idx) {
+-            BYTE nibble = *v5++;
+-            *(DWORD*)outRow = MarkColor[nibble & 0xF];
+-            outRow += 4;
+-        }
+-    }
+-
+-    Gfx::BindTexture(Bitmaps[34].TextureNumber);
+-    Gfx::TexImage2D(Bitmaps[34].Components, Width, Height, Gfx::Format::RGBA, Bitmaps[34].Buffer);
+-}
+-
+-
 diff --git a/client/src/render/HUD_Pass5.cpp b/client/src/render/HUD_Pass5.cpp
 index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3aea8cd445 100644
 --- a/client/src/render/HUD_Pass5.cpp
@@ -3782,7 +4346,7 @@ index 229bd405a8ab60093c71054d8b2463744c13f685..aca32cf943e7aba935fd4a7b473fa922
  // Nombre de personaje o de guild (0.97.40), con la misma regla que
  // TextName::IsValid del server: UTF-8 válido en NFC, de 1 a `maxClusters`
 diff --git a/client/src/render/text/TextShaper.cpp b/client/src/render/text/TextShaper.cpp
-index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..dc9cfb66a5fee7f34e903abfb9c01dfe476fe86e 100644
+index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..2fd69f841940cab51debb1816622c8c369b87fdd 100644
 --- a/client/src/render/text/TextShaper.cpp
 +++ b/client/src/render/text/TextShaper.cpp
 @@ -1,7 +1,7 @@
@@ -3837,10 +4401,7 @@ index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..dc9cfb66a5fee7f34e903abfb9c01dfe
 -        if (const char* home = std::getenv("HOME")) {
 -            roots.emplace_back(std::filesystem::path(home) / ".local/share/fonts");
 -            roots.emplace_back(std::filesystem::path(home) / ".fonts");
-+            "notosansthai-regular.ttf", "notosanssymbols-regular.ttf", "notosanssymbols2-regular.ttf"}) {
-+            auto f = files.find(name);
-+            if (f != files.end()) result.push_back(f->second);
-         }
+-        }
 -        std::map<std::string, std::string> found;
 -        for (const auto& root : roots) {
 -            std::filesystem::recursive_directory_iterator entry(root, std::filesystem::directory_options::skip_permission_denied, error), end;
@@ -3851,7 +4412,10 @@ index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..dc9cfb66a5fee7f34e903abfb9c01dfe
 -        for (const char* name : names) {
 -            const auto it = found.find(name);
 -            if (it != found.end()) result.push_back(it->second);
--        }
++            "notosansthai-regular.ttf", "notosanssymbols-regular.ttf", "notosanssymbols2-regular.ttf"}) {
++            auto f = files.find(name);
++            if (f != files.end()) result.push_back(f->second);
+         }
 -#endif
          return result;
      }();
@@ -4043,6 +4607,31 @@ index 7d693835d3dc7b6e35b19979cb28dc7df6225fec..dc9cfb66a5fee7f34e903abfb9c01dfe
      if (auto* font = SystemFontFor(codepoint)) return font;
      return m_Primary;
  }
+@@ -312,6 +203,16 @@ const ShapedText& FontStack::Shape(std::string_view input)
+         offset += length;
+     }
+ 
++#ifdef __EMSCRIPTEN__
++    // The web rasterizer uses Unicode codepoints as glyph keys. The browser
++    // selects the local fallback face, including CJK, at rasterization time.
++    if (m_Primary) {
++        for (const auto& cp : codepoints) {
++            result.glyphs.push_back({m_Primary, uint32_t(cp.value), result.width, 0, cp.offset});
++            result.width += m_Primary->Glyph(cp.value).advance;
++        }
++    }
++#else
+     // ── 1. Tramos de dirección, en orden visual ──
+     struct Run { uint32_t begin, end; bool rtl; };
+     std::vector<Run> runs;
+@@ -425,6 +326,7 @@ const ShapedText& FontStack::Shape(std::string_view input)
+     }
+     hb_buffer_destroy(buffer);
+     result.width = pen;
++#endif
+     return m_Cache->entries.emplace(std::string(input), std::move(result)).first->second;
+ }
+ 
 diff --git a/client/src/render/text/TextShaper.h b/client/src/render/text/TextShaper.h
 index 497fc501345dbb2ffb1eeea2f9399bc1cacf0b12..59f68c5a92fe12fd0f1c77aa9920357b6f383363 100644
 --- a/client/src/render/text/TextShaper.h
@@ -4092,6 +4681,60 @@ index 497fc501345dbb2ffb1eeea2f9399bc1cacf0b12..59f68c5a92fe12fd0f1c77aa9920357b
 -void SetColorEmoji(bool enabled);
  
  } // namespace TextEngine
+diff --git a/client/src/rhi/WebGPU/Device.cpp b/client/src/rhi/WebGPU/Device.cpp
+index c1cd68d095f4b3cb9a513623ce0c98e7832316c8..a005afd08781ec6ef5958f1f7ab0ce111d11bf42 100644
+--- a/client/src/rhi/WebGPU/Device.cpp
++++ b/client/src/rhi/WebGPU/Device.cpp
+@@ -1,5 +1,8 @@
+ // Sin PCH: el backend WebGPU no depende de los encabezados del cliente.
+ #include "rhi/WebGPU/Device.h"
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
+ #include <cstdint>
+ #include <cstdio>
+ #include <cstring>
+@@ -18,6 +21,9 @@ struct State {
+     WGPUAdapter adapter = nullptr;
+     WGPUDevice device = nullptr;
+     WGPUQueue queue = nullptr;
++#ifdef __EMSCRIPTEN__
++    unsigned framesInFlight = 0;
++#endif
+     WGPUSurface surface = nullptr;
+     WGPUTextureFormat format = WGPUTextureFormat_Undefined;
+     WGPUPresentMode immediateMode = WGPUPresentMode_Fifo;
+@@ -305,6 +311,11 @@ bool IsReady() { return g.device && g.configured; }
+ bool BeginFrame() {
+     if (!IsReady()) return false;
+     if (g.frameView) return true;
++#ifdef __EMSCRIPTEN__
++    // Let slow adapters finish pending frames. Never block the JS event loop,
++    // socket polling or simulation while pipelines are being compiled.
++    if (g.framesInFlight >= 2) return false;
++#endif
+     WGPUSurfaceTexture frame = WGPU_SURFACE_TEXTURE_INIT;
+     wgpuSurfaceGetCurrentTexture(g.surface, &frame);
+     switch (frame.status) {
+@@ -331,6 +342,18 @@ void Present() {
+     // En el navegador no se presenta a mano: el cuadro se muestra cuando el
+     // cliente le devuelve el control (emscripten_sleep en el bucle principal).
+     wgpuSurfacePresent(g.surface);
++#else
++    ++g.framesInFlight;
++    WGPUQueueWorkDoneCallbackInfo done = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
++    done.mode = WGPUCallbackMode_AllowSpontaneous;
++    done.callback = [](WGPUQueueWorkDoneStatus status, WGPUStringView, void*, void*) {
++        if (g.framesInFlight) --g.framesInFlight;
++        if (status == WGPUQueueWorkDoneStatus_Success)
++            EM_ASM({ Module['painted'] = true; });
++        else
++            EM_ASM({ Module['onAbort'](); });
++    };
++    wgpuQueueOnSubmittedWorkDone(g.queue, done);
+ #endif
+     DropFrame();
+     wgpuInstanceProcessEvents(g.instance);
 diff --git a/client/src/scenes/Scene.h b/client/src/scenes/Scene.h
 index 1b1fe01072bba1684ba1c87e7e8e7786c1ed0aba..8bf9b292aed9040275d27b44d2a80ea9e3055e19 100644
 --- a/client/src/scenes/Scene.h
@@ -11353,730 +11996,3 @@ index 0af48f91339550e1b8c1205792343b74f8fa6276..1209c1da494f41281dfe2673effac1b8
              return 0;                      // IDA: goto LABEL_22 con v17 = 0
      }
  
-diff --git a/client/src/ui/UI_StatsPanel.cpp b/client/src/ui/UI_StatsPanel.cpp
-index 39d029c99af895c306816242615359e25c58de76..dd9d6b142d1a8f4bcfe8ee7fec73aad38054cb0e 100644
---- a/client/src/ui/UI_StatsPanel.cpp
-+++ b/client/src/ui/UI_StatsPanel.cpp
-@@ -2,12 +2,10 @@
- // UI_StatsPanel.cpp
- // RenderErrorMessage @ 0x0051af50 — UI_StatsPanel_Render
- #include "stdafx.h"
--#include "game/item/ChaosMixRates.h"
- #include "game/entity/EntityName.h"
- #include "render/Gfx.h"
- #include "platform/Text.h"
- #include "ui/OptionsMenu.h"
--#include "ui/ChaosStation.h"
- 
- /* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
- 
-@@ -52,13 +50,7 @@ int RenderErrorMessage(void)
-     if (ErrorMessage == MESSAGE_LOG_OUT) {
-       // Cantidad de botones del menú; Ghidra la guardaba en pCVar6 (registro
-       // reusado), pero es un entero y no pasa por un puntero.
--      unsigned int menuCount;
--      if (SceneFlag == 5) {
--        menuCount = 5;
--      }
--      else {
--        menuCount = (unsigned int)((SceneFlag == 4) + 3);
--      }
-+      constexpr unsigned menuCount = 3;
-       if (menuCount != 0) {
-         local_dc = 0x3c;
-         local_d8 = menuCount;
-@@ -84,44 +76,7 @@ int RenderErrorMessage(void)
-       gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[381],iVar3,ptVar17);
-       UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x41,
-                    (LPCSTR)GlobalText[381],(LPSIZE)0x0,'\0',0);
--      if (SceneFlag == 5) {
--        ptVar17 = &local_e4;
--        iVar3 = Platform::TextLength((LPCSTR)GlobalText[382]);
--        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[382],iVar3,ptVar17);
--        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x5f,
--                     (LPCSTR)GlobalText[382],(LPSIZE)0x0,'\0',0);
--        ptVar17 = &local_e4;
--        iVar3 = Platform::TextLength((LPCSTR)GlobalText[383]);
--        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[383],iVar3,ptVar17);
--        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x7d,
--                     (LPCSTR)GlobalText[383],(LPSIZE)0x0,'\0',0);
--        ptVar17 = &local_e4;
--        iVar3 = Platform::TextLength((LPCSTR)GlobalText[385]);
--        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[385],iVar3,ptVar17);
--        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x9b,
--                     (LPCSTR)GlobalText[385],(LPSIZE)0x0,'\0',0);
--        ptVar17 = &local_e4;
--        iVar3 = Platform::TextLength((LPCSTR)GlobalText[384]);
--        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[384],iVar3,ptVar17);
--        uVar10 = 0xb9;
--      }
--      else if (SceneFlag == 4) {
--        ptVar17 = &local_e4;
--        iVar3 = Platform::TextLength((LPCSTR)GlobalText[382]);
--        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[382],iVar3,ptVar17);
--        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x5f,
--                     (LPCSTR)GlobalText[382],(LPSIZE)0x0,'\0',0);
--        ptVar17 = &local_e4;
--        iVar3 = Platform::TextLength((LPCSTR)GlobalText[385]);
--        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[385],iVar3,ptVar17);
--        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),0x7d,
--                     (LPCSTR)GlobalText[385],(LPSIZE)0x0,'\0',0);
--        ptVar17 = &local_e4;
--        iVar3 = Platform::TextLength((LPCSTR)GlobalText[384]);
--        gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[384],iVar3,ptVar17);
--        uVar10 = 0x9b;
--      }
--      else {
-+      {
-         ptVar17 = &local_e4;
-         iVar3 = Platform::TextLength((LPCSTR)GlobalText[385]);
-         gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[385],iVar3,ptVar17);
-@@ -140,27 +95,12 @@ int RenderErrorMessage(void)
-       // en lugar de los 4 botones del 0.97k (volver, ataque automático, susurros, cerrar).
-       gOptionsMenu.Render();
-     }
--    else if ((((ErrorMessage == MESSAGE_CUSTOM) || (ErrorMessage == MESSAGE_DIALOG)) || (ErrorMessage == MESSAGE_DIALOG_INTERFACE)) ||
--            ((ErrorMessage == MESSAGE_DEVIL_SQUARE_RANK || (ErrorMessage == MESSAGE_BLOOD_CASTLE_RESULT)))) {
-+    else if (ErrorMessage == MESSAGE_CUSTOM ||
-+             ErrorMessage == MESSAGE_DIALOG_INTERFACE) {
-       local_d8 = 0x3c;
-       GL_DrawTexture(0xfc,213.0,60.0,213.0,5.0,0.0,0.0,0.83203125,0.625,'\x01','\x01');
-       local_dc = 0x41;
--      iVar3 = 7;
--      switch(ErrorMessage) {
--      case MESSAGE_CUSTOM:
--      case MESSAGE_DIALOG_INTERFACE:
--      case MESSAGE_BLOOD_CASTLE_RESULT:
--switchD_0051bea9_caseD_8b:
--        iVar3 = 4;
--        break;
--      case MESSAGE_DIALOG:
--        iVar3 = ((g_iNumAnswer + g_iNumLineMessageBoxCustom) * 0x12 + 0x31) / 0x28;
--        if (iVar3 < 9) {
--          if (iVar3 < 4) goto switchD_0051bea9_caseD_8b;
--          if (iVar3 < 9) break;
--        }
--        iVar3 = 9;
--      }
-+      iVar3 = 4;
-       if (0 < iVar3) {
-         do {
-           GL_DrawTexture(0xfb,213.0,(float)(int)local_dc,213.0,40.0,0.0,0.0,0.83203125,0.625,'\x01',
-@@ -231,97 +171,6 @@ LAB_0051c13d:
-         Gfx::Color3f(1.0f, 1.0f, 1.0f);  // 0x3f800000 = bits de 1.0f
-       }
-     }
--    else if (ErrorMessage == MESSAGE_SELECT_CHAOS) {
--      Gfx::Color3f(1.0f, 1.0f, 1.0f);  // 0x3f800000 = bits de 1.0f
--      local_d8 = 0x78;
--      GL_DrawTexture(0xfc,213.0,120.0,213.0,5.0,0.0,0.0,0.83203125,0.625,'\x01','\x01');
--      local_dc = 0x7d;
--      iVar3 = 5;
--      do {
--        GL_DrawTexture(0xfb,213.0,(float)(int)local_dc,213.0,40.0,0.0,0.0,0.83203125,0.625,'\x01',
--                     '\x01');
--        local_dc = (int)local_dc + 0x28;
--        iVar3 = iVar3 + -1;
--      } while (iVar3 != 0);
--      GL_DrawTexture(0xfc,213.0,(float)(int)local_dc,213.0,5.0,0.0,0.0,0.83203125,0.625,'\x01','\x01')
--      ;
--      local_dc = 0x43340000u;
--      iVar3 = 0;
--      do {
--        if ((((float)MouseY < *(float*)&local_dc) ||
--            (*(float*)&local_dc + 35.0f < (float)MouseY)) ||
--           (((float)MouseX < 245.0f || (395.0f < (float)MouseX)))) {
--          uVar16 = 0x3f333333;
--          uVar15 = 0x3f333333;
--          uVar10 = 0x3f333333;
--        }
--        else {
--          uVar16 = 0x3f800000;
--          uVar15 = 0x3f800000;
--          uVar10 = 0x3f800000;
--        }
--        // DESVIACION 0.97.51: el selector de un NPC de mezclas (F3:E5).  Una
--        // opción deshabilitada queda en gris y sin el resalte del mouse.
--        if (ChaosStation::Active() && !ChaosStation::Menu(iVar3)) { iVar3 = iVar3 + 1; continue; }
--        const ChaosStation::MenuItem* stationItem = ChaosStation::Menu(iVar3);
--        const bool stationDisabled = stationItem && !stationItem->Enabled;
--        if (stationDisabled) {
--          uVar16 = 0x3e99999a;   // 0.3f
--          uVar15 = 0x3e99999a;
--          uVar10 = 0x3e99999a;
--        }
--			// IDA stores the hover tint as float bit patterns (0.7f/1.0f).
--			// Preserve that representation when forwarding it to OpenGL.
--			Gfx::Color3f(*(float*)&uVar10, *(float*)&uVar15, *(float*)&uVar16);
--        GL_DrawTexture(0xf0,245.0,*(float*)&local_dc,150.0,35.0,0.0,0.0,0.83203125,1.0,'\x01','\x01');
--        gFont.SelectFont(gFont.GetTextDC(),(HGDIOBJ)gFont.GetFont(FONT_BOLD));
--        m_dwTextColor = 0xfffff0c8;
--        ptVar17 = &local_e4;
--        // IDA RenderErrorMessage (0x51AF50) indexes the text table directly:
--        // button 0 = GlobalText[735], button 1 = GlobalText[736].  These were
--        // mistakenly routed through unpopulated legacy buffers, so the selector
--        // frame rendered but its labels were blank.
--        pCVar6 = GlobalText[735 + iVar3];
--        if (stationItem) {
--          pCVar6 = const_cast<char*>(stationItem->Name.c_str());
--          if (stationDisabled) m_dwTextColor = 0xff808080;
--        }
--        iVar4 = Platform::TextLength(pCVar6);
--        gFont.MeasureText(gFont.GetTextDC(),pCVar6,iVar4,ptVar17);
--        uVar10 = 0;
--        cVar13 = '\0';
--        ptVar12 = (LPSIZE)0x0;
--        lVar8 = (longlong)(*(float*)&local_dc + 12.0f);   // IDA RenderErrorMessage case 143: (std::int64_t)(Height + 12.0)
--        UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(int)lVar8,pCVar6,
--                     ptVar12,cVar13,uVar10);
--        { float _fdc = *(float*)&local_dc + 85.0f; local_dc = *(unsigned int*)&_fdc; }
--        gFont.SelectFont(gFont.GetTextDC(),(HGDIOBJ)gFont.GetFont(FONT_NORMAL));
--        m_dwTextColor = stationDisabled ? 0xff808080 : 0xffffffff;
--        if (ChaosStation::Active()) {
--          // Las líneas de ayuda de la opción, en el mismo lugar que las del Goblin.
--          const int helpY = iVar3 == 0 ? 0x96 : 0xf0;
--          for (int line = 0; stationItem && line < stationItem->Lines; ++line)
--            UI_RenderText(0xf8, helpY + 10 * line, const_cast<char*>(stationItem->Help[line].c_str()), (LPSIZE)0x0, '\0', 0);
--          iVar3 = iVar3 + 1;
--          continue;
--        }
--        if (iVar3 == 0) {
--          // General: the two explanatory lines immediately above button 0.
--          UI_RenderText(0xf8,0x96,GlobalText[872],(LPSIZE)0x0,'\0',0);
--          pCVar6 = GlobalText[873];
--          uVar10 = 0xa0;
--        }
--        else {
--          // Chaos Weapon: the two explanatory lines immediately above button 1.
--          UI_RenderText(0xf8,0xf0,GlobalText[870],(LPSIZE)0x0,'\0',0);
--          pCVar6 = GlobalText[871];
--          uVar10 = 0xfa;
--        }
--        UI_RenderText(0xf8,uVar10,pCVar6,(LPSIZE)0x0,'\0',0);
--        iVar3 = iVar3 + 1;
--      } while (iVar3 < 2);
--      Gfx::Color3f(1.0f, 1.0f, 1.0f);  // 0x3f800000 = bits de 1.0f
--    }
-     else if ((ErrorMessage == MESSAGE_ITEM_CHECK) || (ErrorMessage == MESSAGE_USE_STATE)) {
-       local_d8 = 0x64;
-       GL_DrawTexture(0xfc,213.0,100.0,213.0,5.0,0.0,0.0,0.83203125,0.625,'\x01','\x01');
-@@ -357,28 +206,7 @@ LAB_0051c13d:
-         UI_RenderInputField(0x116,0x62,0);
-         InputTextWidth = 0x100;
-       }
--      else if (((ErrorMessage == MESSAGE_DELETE_CHARACTER) || (ErrorMessage == MESSAGE_DELETE_GUILD)) || (ErrorMessage == MESSAGE_LOCK_STORAGE)) {
--        InputTextWidth = 100;
--        UI_RenderInputField(0xf3,0x62,0);
--        InputTextWidth = 0x100;
--        if (((MouseX < 0x143) || (0x16a < MouseX)) ||
--           ((MouseY < 0x62 || (0x76 < MouseY)))) {
--          iVar3 = 0xf1;
--        }
--        else {
--          iVar3 = 0xf2;
--        }
--        GL_DrawTexture(iVar3,323.0,98.0,40.0,21.0,0.0,0.0,0.546875,0.65625,'\x01','\x01');
--        if (((MouseX < 0x175) || (0x19c < MouseX)) ||
--           ((MouseY < 0x62 || (0x76 < MouseY)))) {
--          GL_DrawTexture(0xf3,373.0,98.0,40.0,21.0,0.0,0.0,0.546875,0.65625,'\x01','\x01');
--        }
--        else {
--          GL_DrawTexture(0xf4,373.0,98.0,40.0,21.0,0.0,0.0,0.546875,0.65625,'\x01','\x01');
--        }
--      }
--      else if ((((ErrorMessage == MESSAGE_GUILD_WAR) || (ErrorMessage == MESSAGE_GUILD)) || (ErrorMessage == MESSAGE_PARTY)) ||
--              (ErrorMessage == MESSAGE_TRADE)) {
-+      else if (ErrorMessage == MESSAGE_PARTY) {
-         if (((MouseX < 0xea) || (0x12f < MouseX)) ||
-            ((MouseY < 0x62 || (0x76 < MouseY)))) {
-           iVar3 = 0xf1;
-@@ -408,40 +236,6 @@ LAB_0051c13d:
-   pCVar2 = (LPCSTR)(uintptr_t)local_d8;
-   pCVar6 = (LPCSTR)(uintptr_t)(local_d8 + 0xf);
-   switch(ErrorMessage) {
--  case MESSAGE_LOGIN_WRONG_PASSWORD:
--  case MESSAGE_RECOVERY_WRONG_PASSWORD:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[407]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[407],iVar3,ptVar17);
--    ppCVar11 = GlobalText[407];
--    break;
--  case MESSAGE_LOGIN_INVALID_ACCOUNT:
--  case MESSAGE_RECOVERY_INVALID_ACCOUNT:
--  case MESSAGE_RECOVERY_INVALID_ACCOUNT_2:
--  case MESSAGE_RECOVERY_INVALID_ACCOUNT_3:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[414]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[414],iVar3,ptVar17);
--    ppCVar11 = GlobalText[414];
--    break;
--  case MESSAGE_LOGIN_ALREADY_CONNECTED:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[415]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[415],iVar3,ptVar17);
--    ppCVar11 = GlobalText[415];
--    break;
--  case MESSAGE_LOGIN_SERVER_FULL:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[416]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[416],iVar3,ptVar17);
--    ppCVar11 = GlobalText[416];
--    break;
--  case MESSAGE_LOGIN_BLOCKED:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[417]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[417],iVar3,ptVar17);
--    ppCVar11 = GlobalText[417];
--    break;
-   case MESSAGE_LOGIN_VERSION:
-   case MESSAGE_VERSION:
-     ptVar17 = &local_e4;
-@@ -455,149 +249,14 @@ LAB_0051c13d:
-     pCVar6 = pCVar2 + 0x15;
-     ppCVar11 = GlobalText[406];
-     break;
--  case MESSAGE_LOGIN_CONNECTION_ERROR:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[408]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[408],iVar3,ptVar17);
--    ppCVar11 = GlobalText[408];
--    break;
--  case MESSAGE_LOGIN_TOO_MANY_ATTEMPTS:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[409]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[409],iVar3,ptVar17);
--    ppCVar11 = GlobalText[409];
--    break;
--  case MESSAGE_LOGIN_SUBSCRIPTION_TERM:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[410]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[410],iVar3,ptVar17);
--    ppCVar11 = GlobalText[410];
--    break;
--  case MESSAGE_LOGIN_SUBSCRIPTION_TIME:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[411]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[411],iVar3,ptVar17);
--    ppCVar11 = GlobalText[411];
--    break;
--  case MESSAGE_LOGIN_IP_TERM:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[412]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[412],iVar3,ptVar17);
--    ppCVar11 = GlobalText[412];
--    break;
--  case MESSAGE_LOGIN_IP_TIME:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[413]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[413],iVar3,ptVar17);
--    ppCVar11 = GlobalText[413];
--    break;
-   default:
-     return ErrorMessage + -0x15;
--  case MESSAGE_LOGIN_POINT_NO_DATES:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[597]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[597],iVar3,ptVar17);
--    ppCVar11 = GlobalText[597];
--    break;
--  case MESSAGE_LOGIN_POINT_NO_POINTS:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[598]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[598],iVar3,ptVar17);
--    ppCVar11 = GlobalText[598];
--    break;
--  case MESSAGE_LOGIN_IP_NOT_ALLOWED:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[599]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[599],iVar3,ptVar17);
--    ppCVar11 = GlobalText[599];
--    break;
--  case MESSAGE_LOGIN_NO_BILLING:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[433]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[433],iVar3,ptVar17);
--    ppCVar11 = GlobalText[433];
--    break;
--  case MESSAGE_LOGIN_AGE_RESTRICTED:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[435]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[435],iVar3,ptVar17);
--    ppCVar11 = GlobalText[435];
--    break;
--  case MESSAGE_CHARACTER_INVALID_NAME:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[394]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[394],iVar3,ptVar17);
--    UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)(pCVar2 + 9),
--                 (LPCSTR)GlobalText[394],(LPSIZE)0x0,'\0',0);
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[395]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[395],iVar3,ptVar17);
--    pCVar6 = pCVar2 + 0x15;
--    ppCVar11 = GlobalText[395];
--    goto LAB_0051ca70;
--  case MESSAGE_CHARACTER_SLOTS_FULL:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[396]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[396],iVar3,ptVar17);
--    ppCVar11 = GlobalText[396];
--    goto LAB_0051ca70;
--  case MESSAGE_CHARACTER_DELETE_FAILED:
--    if (DAT_05826d20 == 0) {
--      ptVar17 = &local_e4;
--      iVar3 = Platform::TextLength((LPCSTR)GlobalText[438]);
--      gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[438],iVar3,ptVar17);
--      ppCVar11 = GlobalText[438];
--    }
--    else if (DAT_05826d20 == 3) {
--      ptVar17 = &local_e4;
--      iVar3 = Platform::TextLength((LPCSTR)GlobalText[439]);
--      gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[439],iVar3,ptVar17);
--      ppCVar11 = GlobalText[439];
--    }
--    else {
--      ptVar17 = &local_e4;
--      iVar3 = Platform::TextLength((LPCSTR)GlobalText[401]);
--      gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[401],iVar3,ptVar17);
--      ppCVar11 = GlobalText[401];
--    }
--    goto LAB_0051ca70;
--  case MESSAGE_INPUT_ID:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[403]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[403],iVar3,ptVar17);
--    ppCVar11 = GlobalText[403];
--    goto LAB_0051ca70;
--  case MESSAGE_INPUT_PASSWORD:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[404]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[404],iVar3,ptVar17);
--    ppCVar11 = GlobalText[404];
--    goto LAB_0051ca70;
-   case MESSAGE_SERVER_LOST:
-     ptVar17 = &local_e4;
-     iVar3 = Platform::TextLength((LPCSTR)GlobalText[402]);
-     gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[402],iVar3,ptVar17);
-     ppCVar11 = GlobalText[402];
-     goto LAB_0051ca70;
--  case MESSAGE_DELETE_CHARACTER:
--    m_dwTextColor = 0xff0000ff;
--    // IDA 0x51C36C: sprintf(String, GlobalText[397], CharactersClient + 916*SelectedHero + 0x1C1).
--    // GlobalText[397] es "Si deseas eliminar a %s," y el %s es el nombre del
--    // personaje seleccionado.  Sin ese argumento printf tomaba un slot cualquiera
--    // de la pila como char* -> AV de lectura dentro de ucrtbase.
--    crt_sprintf(local_c8,&DAT_07d46e60,
--                EntityName::Get(CharactersClient + CHARACTER_STRIDE * SelectedHero));
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)local_c8);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)local_c8,iVar3,ptVar17);
--    UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)(pCVar2 + 9),
--                 (LPCSTR)local_c8,(LPSIZE)0x0,'\0',0);
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[398]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[398],iVar3,ptVar17);
--    pCVar6 = pCVar2 + 0x15;
--    ppCVar11 = GlobalText[398];
--    break;
-   case MESSAGE_RESTRICTED_WORDS:
-     ptVar17 = &local_e4;
-     iVar3 = Platform::TextLength((LPCSTR)GlobalText[392]);
-@@ -611,24 +270,10 @@ LAB_0051c13d:
-     ppCVar11 = GlobalText[393];
-     break;
-   case MESSAGE_INPUT_GOLD:
--    if (StorageGoldFlag == 0) {
--      ptVar17 = &local_e4;
--      iVar3 = Platform::TextLength((LPCSTR)GlobalText[420]);
--      gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[420],iVar3,ptVar17);
--      ppCVar11 = GlobalText[420];
--    }
--    else if (StorageGoldFlag == 1) {
--      ptVar17 = &local_e4;
--      iVar3 = Platform::TextLength((LPCSTR)GlobalText[421]);
--      gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[421],iVar3,ptVar17);
--      ppCVar11 = GlobalText[421];
--    }
--    else {
-       ptVar17 = &local_e4;
-       iVar3 = Platform::TextLength((LPCSTR)GlobalText[422]);
-       gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[422],iVar3,ptVar17);
-       ppCVar11 = GlobalText[422];
--    }
-     goto LAB_0051ca70;
-   case MESSAGE_NOT_ENOUGH_GOLD:
-     ptVar17 = &local_e4;
-@@ -642,28 +287,6 @@ LAB_0051c13d:
-     gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[424],iVar3,ptVar17);
-     ppCVar11 = GlobalText[424];
-     goto LAB_0051ca70;
--  case MESSAGE_GUILD:
--    // IDA 0x51CD64: el indice que devuelve FindCharacterIndex indexa
--    // CharactersClient y el nombre (+0x1C1) es el %s del formato
--    // (GlobalText[418] = "%s").  El port descartaba el indice y no pasaba el
--    // argumento -> AV de lectura dentro de ucrtbase.
--    {
--    int nameIdx = FindCharacterIndex(GuildPlayerKey);
--    crt_sprintf(local_c8,(const char *)GlobalText[418],
--                EntityName::Get(CharactersClient + CHARACTER_STRIDE * nameIdx));
--    }
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)local_c8);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)local_c8,iVar3,ptVar17);
--    UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)(pCVar2 + 9),
--                 (LPCSTR)local_c8,(LPSIZE)0x0,'\0',0);
--    crt_sprintf(local_c8,&DAT_07d493e0);
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)local_c8);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)local_c8,iVar3,ptVar17);
--    ppCVar11 = local_c8;
--    pCVar6 = pCVar2 + 0x15;
--    goto LAB_0051ca70;
-   case MESSAGE_PARTY:
-   {
-     // 0051AF50 obtains the visible character slot from 0045AC80 before
-@@ -689,26 +312,6 @@ LAB_0051c13d:
-     pCVar6 = pCVar2 + 0x15;
-     goto LAB_0051ca70;
-   }
--  case MESSAGE_TRADE:
--    // IDA: RenderErrorMessage 0x51C940 — solicitud entrante de Trade.
--    // ProtocolCore guarda el nombre exacto de diez bytes en DAT_07EA9834;
--    // GlobalText[418] aporta el formato localizado y GlobalText[419] la línea
--    // de confirmación. ErrorMessage 128 es guerra de guild, no Trade.
--    crt_sprintf(local_c8, (const char*)GlobalText[418], DAT_07ea9834);
--    gFont.SelectFont(gFont.GetTextDC(),(HGDIOBJ)gFont.GetFont(FONT_BIG));
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)local_c8);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)local_c8,iVar3,ptVar17);
--    UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)(pCVar2 + 4),
--                 (LPCSTR)local_c8,(LPSIZE)0x0,'\0',0);
--    gFont.SelectFont(gFont.GetTextDC(),(HGDIOBJ)gFont.GetFont(FONT_NORMAL));
--    crt_sprintf(local_c8, GlobalText[419]);
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)local_c8);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)local_c8,iVar3,ptVar17);
--    ppCVar11 = local_c8;
--    pCVar6 = pCVar2 + 0x1a;
--    goto LAB_0051ca70;
-   case MESSAGE_MIN_LENGTH:
-     ptVar17 = &local_e4;
-     iVar3 = Platform::TextLength((LPCSTR)GlobalText[390]);
-@@ -721,96 +324,9 @@ LAB_0051c13d:
-     gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[391],iVar3,ptVar17);
-     ppCVar11 = GlobalText[391];
-     goto LAB_0051ca70;
--  case MESSAGE_DELETE_GUILD:
--    ptVar17 = &local_e4;
--    m_dwTextColor = 0xff0000ff;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[427]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[427],iVar3,ptVar17);
--    UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)(pCVar2 + 9),
--                 (LPCSTR)GlobalText[427],(LPSIZE)0x0,'\0',0);
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[428]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[428],iVar3,ptVar17);
--    pCVar6 = pCVar2 + 0x15;
--    ppCVar11 = GlobalText[428];
--    break;
--  case MESSAGE_NO_GUILD_MARK:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[426]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[426],iVar3,ptVar17);
--    ppCVar11 = GlobalText[426];
--    goto LAB_0051ca70;
--  case MESSAGE_GUILD_WAR:
--    // IDA: RenderErrorMessage 0x51CE0D — invitación a guerra de guild.
--    crt_sprintf(local_c8, GlobalText[430], GuildWarName);
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)local_c8);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)local_c8,iVar3,ptVar17);
--    UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)(pCVar2 + 9),
--                 (LPCSTR)local_c8,(LPSIZE)0x0,'\0',0);
--    crt_sprintf(local_c8, GlobalText[EnableSoccer ? 432 : 431]);
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)local_c8);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)local_c8,iVar3,ptVar17);
--    ppCVar11 = local_c8;
--    pCVar6 = pCVar2 + 0x15;
--    break;
--  case MESSAGE_DELETE_CHARACTER_WARNING:
--    ptVar17 = &local_e4;
--    m_dwTextColor = 0xff0000ff;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[399]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[399],iVar3,ptVar17);
--    UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)(pCVar2 + 9),
--                 (LPCSTR)GlobalText[399],(LPSIZE)0x0,'\0',0);
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[400]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[400],iVar3,ptVar17);
--    pCVar6 = pCVar2 + 0x15;
--    ppCVar11 = GlobalText[400];
--    goto LAB_0051ca70;
--  case MESSAGE_BLOCKED_CHARACTER:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[434]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[434],iVar3,ptVar17);
--    ppCVar11 = GlobalText[434];
--    break;
--  case MESSAGE_STORAGE_PASSWORD_WRONG:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[440]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[440],iVar3,ptVar17);
--    ppCVar11 = GlobalText[440];
--    break;
--  case MESSAGE_STORAGE_ALREADY_LOCKED:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[441]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[441],iVar3,ptVar17);
--    ppCVar11 = GlobalText[441];
--    break;
--  case MESSAGE_STORAGE_PASSWORD_TOO_SIMPLE:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[442]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[442],iVar3,ptVar17);
--    ppCVar11 = GlobalText[442];
--    break;
--  case MESSAGE_STORAGE_PASSWORD_NOT_MATCH:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[445]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[445],iVar3,ptVar17);
--    ppCVar11 = GlobalText[445];
--    break;
--  case MESSAGE_STORAGE_RESIDENT_WRONG:
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[401]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[401],iVar3,ptVar17);
--    ppCVar11 = GlobalText[401];
--    break;
-   case MESSAGE_CUSTOM:
-   case MESSAGE_DIALOG_INTERFACE:
--  case MESSAGE_DIALOG:
--    iVar3 = (((7 - g_iNumAnswer) - g_iNumLineMessageBoxCustom) * 0x12) / 2 + 0x4c;
--    if ((ErrorMessage == MESSAGE_DIALOG) && (iVar3 < 0x46)) {
--      iVar3 = 0x46;
--    }
-+    iVar3 = ((7 - g_iNumLineMessageBoxCustom) * 0x12) / 2 + 0x4c;
-     local_dc = 0;
-     if (0 < g_iNumLineMessageBoxCustom) {
-       pCVar6 = (LPCSTR)g_lpszMessageBoxCustom;
-@@ -825,54 +341,8 @@ LAB_0051c13d:
-         pCVar6 = pCVar6 + 0x26;
-       } while ((int)local_dc < g_iNumLineMessageBoxCustom);
-     }
--    local_d4 = (float)((MouseY - iVar3) / 0x12);
--    if (MouseY - iVar3 < 0) {
--      local_d4 = -NAN;
--    }
--    if ((ErrorMessage == MESSAGE_DIALOG) && (local_dc = 0, 0 < g_iNumAnswer)) {
--      const char* answer = (const char*)g_lpszDialogAnswer;
--      do {
--        if (((int)local_d4 == (int)local_dc) &&
--           (uVar5 = (int)(0x13fU - MouseX) >> 0x1f,
--           (int)((0x13fU - MouseX ^ uVar5) - uVar5) < 0x6b)) {
--          uVar10 = 0;
--        }
--        else {
--          uVar10 = 0x3f800000;
--        }
--        Gfx::Color3f(1.0f, *(float*)&uVar10, 0.0f);
--        local_e4.cx = 0;
--        pCVar6 = answer;
--        do {
--          if (*pCVar6 == '\0') break;
--          ptVar17 = &local_d0;
--          iVar4 = Platform::TextLength(pCVar6);
--          gFont.MeasureText(gFont.GetTextDC(),pCVar6,iVar4,ptVar17);
--          UI_RenderText(0x140 - ((uint)(local_d0.cx * 0x280) / gWindow.GetWidth() >> 1),iVar3,pCVar6,
--                       (LPSIZE)0x0,'\0',0);
--          iVar3 = iVar3 + 0x12;
--          local_e4.cx = local_e4.cx + 1;
--          pCVar6 = pCVar6 + 0x26;
--        } while (local_e4.cx < 1);
--        local_dc = local_dc + 1;
--        answer += 0x26;
--      } while ((int)local_dc < g_iNumAnswer);
--    }
-     Gfx::Color3f(1.0f, 1.0f, 1.0f);  // 0x3f800000 = bits de 1.0f
-     return 0;
--  case MESSAGE_DEVIL_SQUARE_RANK:
--    iVar3 = RenderMatchScore();
--    return iVar3;
--  case MESSAGE_SELECT_CHAOS:
--    m_dwTextColor = 0xff0080ff;
--    gFont.SelectFont(gFont.GetTextDC(),(HGDIOBJ)gFont.GetFont(FONT_BOLD));
--    ptVar17 = &local_e4;
--    ppCVar11 = GlobalText[734];
--    // DESVIACION 0.97.51: el título del NPC de mezclas (F3:E5).
--    if (ChaosStation::Active()) ppCVar11 = const_cast<char*>(ChaosStation::Title());
--    iVar3 = Platform::TextLength((LPCSTR)ppCVar11);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)ppCVar11,iVar3,ptVar17);
--    break;
-   case MESSAGE_SERVER_IMMIGRATION_RESIDENT:
-     ptVar17 = &local_e4;
-     iVar3 = Platform::TextLength((LPCSTR)GlobalText[401]);
-@@ -890,7 +360,7 @@ LAB_0051c13d:
-     local_dc = local_d8 + 0x1e;
-     local_d8 = 0x15e;
-     if (ErrorMessage == MESSAGE_USE_STATE) goto LAB_0051d371;
--    if (DAT_07eaa13c != 2) {
-+    {
-       if (DAT_07eaa13c != 3) {
-         if (DAT_07eaa13c != 4) goto LAB_0051d371;
-         pCVar6 = pCVar2 + 0x2d;
-@@ -899,29 +369,6 @@ LAB_0051c13d:
-       local_dc = (unsigned int)(uintptr_t)pCVar6;
-       goto LAB_0051d371;
-     }
--    local_d8 = 0x140;
--    gFont.SelectFont(gFont.GetTextDC(),(HGDIOBJ)gFont.GetFont(FONT_BOLD));
--    Gfx::Color3f(1.0f, 1.0f, 0.0f);
--    uVar5 = ((int)MixType < 0) - 1 & MixType;
--    if (MixType == 0xb) {
--      uVar5 = 7;
--LAB_0051d2dd:
--      iVar3 = uVar5 + 0x25f;
--    }
--    else {
--      iVar3 = uVar5 + 0x259;
--      if (4 < (int)uVar5) goto LAB_0051d2dd;
--    }
--    ptVar17 = &local_d0;
--    pCVar6 = GlobalText[iVar3];
--    // DESVIACION 0.97.50: una receta agregada del server trae su nombre.
--    if (const CChaosMixRates::Recipe* recipe = gChaosMixRates.GetRecipe()) pCVar6 = recipe->Name.c_str();
--    iVar3 = Platform::TextLength(pCVar6);
--    gFont.MeasureText(gFont.GetTextDC(),pCVar6,iVar3,ptVar17);
--    UI_RenderText(0x140 - ((uint)(local_d0.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)(pCVar2 + 0x19),pCVar6,
--                 (LPSIZE)0x0,'\0',0);
--    local_dc = (unsigned int)(uintptr_t)(pCVar2 + 0x3b);
--    gFont.SelectFont(gFont.GetTextDC(),(HGDIOBJ)gFont.GetFont(FONT_NORMAL));
- LAB_0051d371:
-     iVar3 = 0;
-     if (g_iNumLineMessageBoxCustom < 1) {
-@@ -957,25 +404,10 @@ LAB_0051d3cf:
-         return g_iNumLineMessageBoxCustom;
-       }
-     } while( true );
--  case MESSAGE_LOCK_STORAGE:
--    ptVar17 = &local_e4;
--    m_dwTextColor = 0xff0000ff;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[443]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[443],iVar3,ptVar17);
--    UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)(pCVar2 + 9),
--                 (LPCSTR)GlobalText[443],(LPSIZE)0x0,'\0',0);
--    ptVar17 = &local_e4;
--    iVar3 = Platform::TextLength((LPCSTR)GlobalText[444]);
--    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[444],iVar3,ptVar17);
--    pCVar6 = pCVar2 + 0x15;
--    ppCVar11 = GlobalText[444];
- LAB_0051ca70:
-     uVar9 = UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)pCVar6,
-                          (LPCSTR)ppCVar11,(LPSIZE)0x0,'\0',0);
-     return (int)uVar9;
--  case MESSAGE_BLOOD_CASTLE_RESULT:
--    uVar9 = GuildOverview_Render();
--    return (int)uVar9;
-   }
-   uVar9 = UI_RenderText(0x140 - ((uint)(local_e4.cx * 0x280) / gWindow.GetWidth() >> 1),(unsigned int)(uintptr_t)pCVar6,
-                        (LPCSTR)ppCVar11,(LPSIZE)0x0,'\0',0);
