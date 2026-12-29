@@ -1,0 +1,2475 @@
+diff --git a/client/src/platform/ClientEntry.cpp b/client/src/platform/ClientEntry.cpp
+index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf68d5ed6b6 100644
+--- a/client/src/platform/ClientEntry.cpp
++++ b/client/src/platform/ClientEntry.cpp
+@@ -27,9 +27,31 @@
+ //   buffer de envío @ 0x055ca16c  (máx 0x2001, cola de WSAEWOULDBLOCK)
+ 
+ #include "stdafx.h"
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++// Yield the main thread to the browser so that input, audio and WebSocket
++// callbacks are dispatched even when the tab has stopped painting.
++EM_ASYNC_JS(void, BrowserFrame, (int state, int fps), {
++    if (state === 5 && Module['painted'] && Module['ready']) Module['ready']();
++    const wait = () => new Promise(resolve => {
++        const done = () => {
++            cancelAnimationFrame(frame);
++            clearTimeout(timer);
++            resolve();
++        };
++        const frame = requestAnimationFrame(done);
++        const timer = setTimeout(done, 100);
++    });
++    const previous = Module['frameTime'] || 0;
++    do { await wait(); } while (fps > 0 && performance.now() - previous + 2 < 1000 / fps);
++    Module['frameTime'] = performance.now();
++});
++#endif
+ #include "platform/UserPath.h"
+ #include "platform/SessionLog.h"
++#ifndef __EMSCRIPTEN__
+ #include "app/core/DataPrefetch.h"
++#endif
+ #include "render/ResourceTables.h"
+ #include "platform/Diagnostics.h"
+ #include "platform/Text.h"
+@@ -38,10 +60,7 @@
+ #include "platform/ISocket.h"
+ #include "platform/ITimer.h"
+ #include "platform/IFileSystem.h"
+-#include "assets/data/ContentStore.h"
+ #include "platform/ContentLayers.h"
+-#include "platform/RunningLock.h"
+-#include "net/ContentSync.h"
+ #include "game/item/ItemDefines.h"
+ #include "resource.h"
+ #ifdef _WIN32
+@@ -49,11 +68,6 @@
+ #else
+ #include "platform/SDL3/SDLPlatform.h"
+ #include "net/Ping.h"
+-#ifdef __EMSCRIPTEN__
+-#include "platform/Web/WebPage.h"
+-#include <emscripten.h>
+-#include <emscripten/console.h>
+-#endif
+ #include "game/core/FrameLimiter.h"
+ #endif
+ #include "net/HWID.h"
+@@ -68,7 +82,6 @@
+ #  include <crtdbg.h>
+ #endif
+ 
+-
+ // ── GLOBALS ───────────────────────────────────────────────────────────────────
+ 
+ // IDA: SceneFlag (0x005615C0)
+@@ -78,7 +91,6 @@ int       SceneFlag = 0; // IDA: SceneFlag (0x005615C0)
+ // Core/WndProc.cpp
+ LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+ 
+-
+ void OpenGL_Release(void);
+ static void GameGuard_Init(CHAR* hWnd);
+ static int  GameGuard_GetStatus(void);
+@@ -169,51 +181,6 @@ void GameGuard_TickCheck(void)
+     //     Window_FatalError(NULL, '\0');
+ }
+ 
+-// ── Net_Connect @ 0x0043DC70 (51 líneas, __thiscall) ─────────────────────────
+-//
+-// Conecta el socket al servidor.
+-//   this+0  = hWnd (ventana que recibe WM_USER con lParam de WSAAsyncSelect)
+-//   this+8  = SOCKET
+-//   param_2 = char* serverIP
+-//   param_3 = UINT wMsg  (el mensaje Windows para WSAAsyncSelect; WinMain pasa WM_USER=0x400)
+-//   param_4 = ushort port
+-//
+-// Secuencia:
+-//   1. u_long addr = inet_addr(param_2)
+-//      if (addr == INADDR_NONE):
+-//          HOSTENT* h = gethostbyname(param_2)
+-//          if (!h): return -1   // falló el DNS
+-//          addr = *(u_long*)h->h_addr_list[0]
+-//   2. SOCKADDR_IN sa; sa.sin_family=AF_INET; sa.sin_port=htons(param_4); sa.sin_addr=addr
+-//   3. this+8 = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+-//      if (INVALID_SOCKET): return -1
+-//   4. connect(this+8, &sa, sizeof(sa))
+-//      if error != WSAEWOULDBLOCK: return -1   // (0x2733 = ok, sigue conectando)
+-//   5. WSAAsyncSelect(this+8, this+0, param_3, FD_READ|FD_WRITE|FD_CONNECT|FD_CLOSE)
+-//      FD_READ=1, FD_WRITE=2, FD_CONNECT=0x10, FD_CLOSE=0x20 → lEvent=0x23
+-//   6. return 0
+-// ─────────────────────────────────────────────────────────────────────────────
+-
+-// ── Net_Recv @ 0x0043DE30 (78 líneas, __thiscall) ────────────────────────────
+-//
+-// Lee datos del socket al ring buffer de recepción.
+-//   this → NetCtx @ ((int)(uintptr_t)SocketClient)
+-//   Buffer: this+0x2010, capacidad 0x2000; puntero de llenado: this+0x4010
+-//
+-// Secuencia:
+-//   1. recv(socket, ctx+0x2010+fill, 0x2000-fill, 0) → bytes recibidos
+-//      if SOCKET_ERROR: error de red → return
+-//   2. fill += bytes_received
+-//   3. Dispatch loop: mientras fill >= mínimo de cabecera:
+-//        byte[0] == 0xC1 || 0xC3:  pktLen = byte[1]
+-//        byte[0] == 0xC2 || 0xC4:  pktLen = byte[1]*256 + byte[2]
+-//        if fill < pktLen: break   // paquete incompleto, esperar
+-//        CPacketQueue_PushPacket(ctx, ptr, pktLen)  // Net_ProcessPacket(ctx, data, len)
+-//        ptr += pktLen; fill -= pktLen
+-//   4. Si quedan bytes (paquete parcial): memmove(ctx+0x2010, ptr, fill)
+-//      ctx+0x4010 = fill
+-// ─────────────────────────────────────────────────────────────────────────────
+-
+ // ── WinMain @ 0x0041FC00 (1497 líneas, completo) ─────────────────────────────
+ //
+ // SECUENCIA REAL DE INICIALIZACIÓN (del decompile, líneas 1-560):
+@@ -255,7 +222,6 @@ void GameGuard_TickCheck(void)
+ //  18.  srand(crt_time(NULL))       — time() seed; + obfuscación rand()
+ //
+ //  19.  BUFFER ALLOCATIONS:
+-//         GateAttribute = new(900)             → cleared 0xe1*4 bytes
+ //         SkillAttribute = new(0xa00)         → cleared 0x280*4 bytes
+ //         DAT_07cf1ff8 = new(0xa00)           → cleared 0x280*4 bytes
+ //         DAT_055c9e44 = new(0x18000)         → DAT_07d78068 = base + rand()%0x400 * 0x40
+@@ -272,7 +238,6 @@ void GameGuard_TickCheck(void)
+ //  21.  DAT_07abf5d8 = DAT_07abf5d0  — player ptr = entity array base (slot 0)
+ //  22.  vtable constructions:
+ //         new(0x5c8) → FUN_0040c7d0 → DAT_055c9ff0
+-//         new(0xbc)  → FUN_0040e990 → DAT_055c9ff4
+ //         new(0xc)   → exception_ctor → DAT_055c9ff8
+ //  23.  SystemParametersInfoA(0x61, 1, ...)  — ajusta velocidad del ratón
+ //
+@@ -414,9 +379,6 @@ static void DbgLog(const char* msg)
+         }();
+         if (!log || std::fwrite(buf, 1, n, log) != static_cast<size_t>(n)) s_killed = 1;
+         if (log) std::fflush(log);
+-#ifdef __EMSCRIPTEN__
+-        emscripten_out(buf);
+-#endif
+ #endif
+     }
+     s_inside = false;
+@@ -459,12 +421,10 @@ extern "C" void ChkHeapPublic(const char* tag)
+ #endif
+ }
+ 
+-
+ extern int Config_Load(void);
+ extern int Config_ReadServerAddr(void* pConfig, char* lpCmdLine, char* outIP, unsigned short* outPort);
+-extern "C" void* ChatListBox_Construct(void);         // src/ui/ChatListBox.cpp
+-extern "C" void* ChatListBox_ConstructWhisper(void);  // src/ui/ChatListBox.cpp
+-extern "C" void  HUD_InitInventoryPools(void);        // src/render/HUD_Pass3.cpp
++extern "C" void* ChatListBox_Construct(void);         // src/ui/chat/ChatListBox.cpp
++extern "C" void  HUD_InitInventoryPools(void);        // src/ui/hud/HUD_Pass3.cpp
+ 
+ // Silent CRT invalid_parameter handler — sin esto, snprintf con format
+ // inválido (NULL fmt, etc.) recursa infinitamente vía ucrtbased y crashea.
+@@ -527,13 +487,6 @@ int main(int, [[maybe_unused]] char** argv)
+         return 1;
+     }
+ #endif
+-    // CSQuest: en el binario el objeto lo construye `unknown_libname_1`
+-    // (0x401010), que esta en la tabla de inicializadores estaticos del CRT y
+-    // corre ANTES de WinMain.  Aca hay que llamarlo explicitamente: sin esto
+-    // `g_csQuest` queda en 0 y cualquier acceso al objeto escribe sobre la pagina
+-    // cero.
+-    Quest_InitializeStaticState();
+-
+     // Todos los paths de datos del original son relativos (p.ej. Data\\Skill\\Fire01.bmd).
+     // El binario reconstruido lo puede lanzar un debugger o una app con el
+     // workspace como directorio actual, a diferencia del launcher retail. Anclamos
+@@ -555,23 +508,9 @@ int main(int, [[maybe_unused]] char** argv)
+         Platform::GetWindow().ShowError("No se pudo inicializar el diagnóstico de crashes", "Mu Online", false, true);
+         return 1;
+     }
+-    // Fase 5 (E2): capas de datos (Packs/, Content/) con el directorio ya fijado.
+-    // Antes, el pack cifrado de los .toml (alias.toml sale de ahí).
+-    ContentStore::Init();
+-    DbgLogPublic(("ContentStore: " + ContentStore::Describe()).c_str());
++    // Resolve the installed assets once, after setting the working directory.
+     Platform::ContentLayers::Init();
+     DbgLogPublic(Platform::ContentLayers::Describe().c_str());
+-    ContentSync::CheckLauncherRevision();   // anota la revisión de lo que instaló el launcher
+-
+-    // DESVIACION (Fase 5, launcher): en vez del chequeo de instancia única del
+-    // original (App_SingleInstanceCheck, más abajo), un lock compartido que dice
+-    // "hay un cliente corriendo": el launcher no reemplaza archivos ni escribe
+-    // Config.ini mientras esté tomado.  Varias instancias lo comparten.
+-    {
+-        const std::string cache = std::string(Platform::UserDir()) + "Cache";
+-        Platform::GetFileSystem().EnsureDirectory(cache.c_str());
+-        if (!RunningLock::Acquire(cache + "/running.lock")) DbgLogPublic("RunningLock: no se pudo tomar el lock");
+-    }
+ #if defined(_DEBUG) && defined(_WIN32)
+     // DIAG: CRT debug heap con guard bytes. La corrupción se detecta en el
+     // siguiente alloc/free que toque el bloque dañado — rápido sin O(n^2) de
+@@ -644,9 +583,11 @@ int main(int, [[maybe_unused]] char** argv)
+     // del canal cifrado.
+ 
+     if (!Config_Load()) { DbgLog("Config_Load FAILED"); return 0; }
+-    StartDataPrefetch("Data");   // DESVIACION: precarga de Data/ (Core/DataPrefetch.cpp)
++#ifndef __EMSCRIPTEN__
++    StartDataPrefetch("Data"); // Web assets already reside in MEMFS.
++#endif
+ 
+-    // 10b: localized string pool — Data/Local/Text.bmd → GlobalText[1000][300].
++    // 10b: localized string pool — Data/Local/Text.mltx → GlobalText[1000][300].
+     // El WinMain original llama OpenTextData() antes del chequeo de versión/integridad.
+     // Lo invocamos acá para que todo camino de UI que lea GlobalText[N] (mensajes de
+     // error, confirmaciones, cuentas regresivas...) tenga datos reales en vez de vacíos.
+@@ -677,36 +618,7 @@ int main(int, [[maybe_unused]] char** argv)
+         HRESULT hrDS = InitDirectSound(gWindow.GetHwnd());
+         DbgLog(SUCCEEDED(hrDS) ? "InitDirectSound OK" : "InitDirectSound FAILED");
+         // Volúmenes de Config.ini [Sound] (CSound, Sound/SoundManager.h).
+-        gSound.SetLevels(gUserSettings.GetSoundLevel(), gUserSettings.GetMusicLevel());
+-    }
+-
+-    // 14c: STATIC SERVER LIST — workaround hasta que Net_ProcessPacket implemente
+-    // el dispatcher F1/02 (server list, 1824 líneas en el original). Sin esto,
+-    // ServerList queda en ceros y Scene_Login_ServerSelect no dibuja botones.
+-    //
+-    // Layout por entrada (stride 0x21e):
+-    //   +0x00  char[20]  name
+-    //   +0x14  byte      num_channels   (el PASS 3 saltea la entrada si es 0)
+-    //   +0x15  byte      pvp_flag       (auto-set en PASS 2 si name[...]=='2')
+-    //   Canales stride 0x1a a partir de +0x1c:
+-    //     +0x2c  ushort  channel_id     (display index = id%20+1)
+-    //     +0x2e  byte    load           (<100=LOW verde, 0x80+=FULL rojo, si no NORMAL)
+-    // Solo en modo directo (sin ConnectServer en ServerConfig). Con ConnectServer la lista
+-    // la trae el F4/02 como en el original: si el CS no responde, queda vacia.
+-    if (!gNetwork.HasConnectServer()) {
+-        SERVER_LIST_t& srv0 = ServerList[0];
+-        memset(&srv0, 0, sizeof(srv0));
+-        Platform::TextCopy(srv0.Name, "MuServer", 20);
+-        srv0.Number = 1;                                     // un canal
+-        srv0.Server[0].Index = 1;                            // channel[0] id → "1"
+-        // Load byte = ocupación del server (0..100). El original lo recibe por
+-        // red (ReceiveServerList @0x423E10: byte_83A4606 = ReceiveBuffera[2]) y
+-        // con 0 cuentas logeadas llega 0 → barra vacía. Como conectamos directo
+-        // al GameServer (sin flujo ConnectServer F4/02), usamos la lista estática
+-        // e inicializamos load=0 para replicar ese estado "server vacío". El
+-        // render (Scene_Login_ServerSelect Pass 4) dibuja load/5 cuadros llenos:
+-        // 0 → 0 llenos + 20 vacíos = barra vacía, igual que el binario original.
+-        srv0.Server[0].Percent = 0;                          // channel[0] load = 0 (vacío)
++        gSound.SetSoundLevel(gUserSettings.GetSoundLevel());
+     }
+ 
+     // 15: fuentes (CFont, Core/Font.h). El tamaño depende de la resolución.
+@@ -726,13 +638,8 @@ int main(int, [[maybe_unused]] char** argv)
+     // 18: seed RNG
+     srand((unsigned int)time(NULL));
+ 
+-    // RandomTable — IDA WinMain L522-525: `for (j=0;j<100;++j) RandomTable[j] = rand() % 360;`
+-    // La consume Entity_Render (0x5038E0) para el montón de monedas del Zen.
+-    for (int j = 0; j < 100; ++j)
+-        RandomTable[j] = rand() % 360;
+ 
+     // 19: alocación de buffers (tamaños sacados del decompile)
+-    GateAttribute = static_cast<GATE_ATTRIBUTE*>(malloc(900)); memset(GateAttribute, 0, 0xe1 * 4);
+     // SkillAttribute (0x07D29D20) es estática en este build: no se reserva.
+     DAT_07cf1ff8 = static_cast<BYTE*>(malloc(0xa00)); memset(DAT_07cf1ff8, 0, 0x280 * 4);
+ 
+@@ -769,7 +676,7 @@ int main(int, [[maybe_unused]] char** argv)
+     // InitPath (0x0043F2D0, PathFinder_ResetContext en Path/Path_LegacyReset.cpp) NO
+     // se llama aca: la llama OpenFont (World_Init) desde Scene_Intro, igual que en
+     // el binario. Este ctor corre antes, que es el orden correcto.
+-    extern void __cdecl PathContext_Create(void);   // src/game/core/PathFinder.cpp
++    extern void __cdecl PathContext_Create(void);   // src/game/path/PathFinder.cpp
+     PathContext_Create();
+ 
+     // 22: vtable object construction (font/UI system objects)
+@@ -779,12 +686,6 @@ int main(int, [[maybe_unused]] char** argv)
+     // UIChatLogWindow_AddText +0x70, CreateChat +0x70) crashean.
+     // ChatListBox_Construct portea sub_40C5D0+sub_40C7D0 1:1.
+     DAT_055c9ff0 = static_cast<BYTE*>(ChatListBox_Construct());
+-    // DAT_055c9ff4 es el segundo widget de chat (susurro / panel de notificaciones,
+-    // esquina superior derecha). El WinMain de IDA llama operator_new(0xBC) +
+-    // sub_40E990 (hermana de sub_40C7D0, con nodo de lista más chico, 0x18, y 24
+-    // filas visibles). Sin construirlo la vtable queda nula y el dispatch
+-    // vtable[+0x14] desde GuildCreator_HitTest crashea.
+-    DAT_055c9ff4 = static_cast<BYTE*>(ChatListBox_ConstructWhisper());
+ 
+     // Los slots vacíos del inventario tienen que tener Type=0xFFFF, no 0: los
+     // scanners de grilla del motor (Item_FindQuickSlotByCategory/sub_482850/
+@@ -802,7 +703,7 @@ int main(int, [[maybe_unused]] char** argv)
+         Models = reinterpret_cast<std::uintptr_t>(ModelsDump);
+     }
+ 
+-    // Los nombres de clase son GlobalText[20..26] (Text.bmd); el port tenía una
++    // Los nombres de clase son GlobalText[20..26] (Text.mltx); el port tenía una
+     // copia aparte (DAT_07d2b494) que se llenaba acá con los nombres en inglés.
+ 
+     SceneFlag = 1;  // SceneFlag: 1=Intro, 2=Login, 3=Loading, 4=CharSelect, 5=InGame
+@@ -854,30 +755,22 @@ int main(int, [[maybe_unused]] char** argv)
+             }
+             // No hay mensajes pendientes: ejecutar frame
+             Scene_Dispatch(gWindow.GetHdc());
+-            // Campo de texto con foco: el cuadro de usuario y contraseña, o el
+-            // chat / creación de personaje (InputEnable).  Abre el teclado de
+-            // Steam en la Deck.
+             Platform::GetWindow().SetTextFieldActive(
+-                (SceneFlag == 2 && LoginSubState == 2 && ErrorMessage == MESSAGE_NONE) ||
+-                ((SceneFlag == 4 || SceneFlag == 5) && (InputEnable || TabInputEnable)));
++                SceneFlag == 5 && (InputEnable || TabInputEnable));
+ #ifdef __EMSCRIPTEN__
+-            // Navegador: el bucle no puede quedarse con el hilo principal; se
+-            // cede una vez por cuadro del navegador (eventos, red, presentación).
+-            WebPage::Tick();
+-            WebPage::WaitFrame();
++            BrowserFrame(SceneFlag, gFrameLimiter.IsRenderDecoupled() ? gFrameLimiter.FpsLimit() : 25);
+ #endif
+         }
+     }
+ 
+-
+     // IDA WinMain 0x42207B: la limpieza de salida va acá, después del bucle de
+-    // mensajes (DestroyWindow 0x4145C0: fuentes, widgets y la música).
++    // mensajes (DestroyWindow 0x4145C0: fuentes y widgets).
+     Game_DestroyWindow();
+     Platform::GetWindow().Shutdown();
+     DbgLog_Finish();
+     Platform::SessionLog::FinishAll();
+ #ifdef __EMSCRIPTEN__
+-    WebPage::Exited();   // la página vuelve al sitio en vez de quedar en negro
++    EM_ASM({ if (Module['closed']) Module['closed'](); });
+ #endif
+ 
+ #ifdef _WIN32
+@@ -887,7 +780,6 @@ int main(int, [[maybe_unused]] char** argv)
+ #endif
+ }
+ 
+-
+ // ── Window_FatalError @ 0x004129F0 (~15 líneas, completo) ───────────────────
+ //
+ // Llamado desde GameGuard_TickCheck cuando GG muere o su canal de eventos falla.
+diff --git a/client/src/platform/ClientSettings.h b/client/src/platform/ClientSettings.h
+index 3534965e71d2de7edcfdd142056fd8a48e470a32..f8582f46fde380ad01423a10eb58b84ece8f3b65 100644
+--- a/client/src/platform/ClientSettings.h
++++ b/client/src/platform/ClientSettings.h
+@@ -111,12 +111,6 @@ public:
+         if (RegQueryValueExA(hKey, "SoundOnOff", NULL, NULL, (LPBYTE)&settings.sound, &dwSize) != ERROR_SUCCESS)
+             settings.sound = 1;
+ 
+-        dwSize = 4;
+-        DWORD musicEnabled = settings.music;
+-        if (RegQueryValueExA(hKey, "MusicOnOff", NULL, NULL, (LPBYTE)&musicEnabled, &dwSize) != ERROR_SUCCESS)
+-            musicEnabled = 0;
+-        settings.music = musicEnabled;
+-
+         dwSize = 4;
+         if (RegQueryValueExA(hKey, "Resolution", NULL, NULL, (LPBYTE)&settings.resolution, &dwSize) != ERROR_SUCCESS)
+             settings.resolution = 0;
+@@ -140,7 +134,6 @@ public:
+             return end != text && *end == 0 && value >= 0 && value <= maximum ? static_cast<std::uint32_t>(value) : fallback;
+         };
+         settings.sound = read("Sound", "EnableSound", settings.sound, 1);
+-        settings.music = read("Sound", "EnableMusic", settings.music, 1);
+         settings.resolution = read("Window", "Resolution", settings.resolution, 4);
+ #endif
+     }
+diff --git a/client/src/platform/ContentLayers.cpp b/client/src/platform/ContentLayers.cpp
+index d01309257fd5d0a70eb42f9202654997efe59ea8..73dcaea0792c8c2629edda12a184c700d043b8ea 100644
+--- a/client/src/platform/ContentLayers.cpp
++++ b/client/src/platform/ContentLayers.cpp
+@@ -1,4 +1,3 @@
+-#include "platform/Web/WebFiles.h"
+ #include "platform/ContentLayers.h"
+ #include <algorithm>
+ #include <filesystem>
+@@ -21,14 +20,13 @@ struct State {
+     // Alias en minúsculas y con '/', ordenados del prefijo más largo al más corto.
+     std::vector<std::pair<std::string, std::string>> aliases;
+     // Alias de archivo generados por el registro (ver ReadEntities):
+-    // "monster/monster01.bmd" -> "monster/01-BullFighter/Monster01.bmd".
++    // "item/helper01.bmd" -> "item/13-helpers/000/Helper01.bmd".
+     std::unordered_map<std::string, std::string> files;
+     int entities = 0;
+ };
+ 
+ std::mutex mutex;
+ std::shared_ptr<const State> current = std::make_shared<State>();
+-TomlSource source;   // vacío: los .toml se leen del disco
+ 
+ std::string Lower(std::string text)
+ {
+@@ -49,6 +47,41 @@ std::string Normalize(const std::string& path)
+     return out;
+ }
+ 
++
++// Within the base layer only. Keep the requested name for entity registration,
++// pack overrides and directory listings. Targets are always physical files.
++struct SharedAsset { const char* name; const char* target; };
++constexpr SharedAsset sharedAssets[] = {
++    {"item/14-potions/101/Jewel118.bmd", "item/14-potions/100/Jewel118.bmd"},
++    {"item/14-potions/101/crystal08.ozj", "item/14-potions/100/crystal08.ozj"},
++    {"npc/240-SafetyGuardian/boots_07.OZJ", "set/05-Leather/boots_07.OZJ"},
++    {"npc/240-SafetyGuardian/gloves_07.OZJ", "set/05-Leather/gloves_07.OZJ"},
++    {"npc/240-SafetyGuardian/head_02.OZJ", "set/00-Bronze/head_02.OZJ"},
++    {"npc/240-SafetyGuardian/head_07.OZJ", "set/05-Leather/head_07.OZJ"},
++    {"npc/240-SafetyGuardian/hide.OZJ", "set/00-Bronze/hide_m.OZJ"},
++    {"npc/240-SafetyGuardian/upper_02_m.OZJ", "set/00-Bronze/upper_02_m.OZJ"},
++    {"npc/240-SafetyGuardian/upper_02b_m.ozt", "set/00-Bronze/upper_02b_m.ozt"},
++    {"npc/_shared/skin_special_01.OZJ", "player/base/skin_special_01.OZJ"},
++    {"set/21-GreatDragon/boots22.OZJ", "player/base/boots.OZJ"},
++    {"set/21-GreatDragon/glove22.OZJ", "player/base/glove.OZJ"},
++    {"set/21-GreatDragon/head22.OZJ", "player/base/head.OZJ"},
++    {"set/21-GreatDragon/hide.OZJ", "set/00-Bronze/hide.OZJ"},
++    {"set/21-GreatDragon/level_man01.OZJ", "set/16-BlackDragon/level_man01.OZJ"},
++    {"set/21-GreatDragon/pants22.OZJ", "player/base/pants.OZJ"},
++    {"set/21-GreatDragon/upper22.OZJ", "player/base/upper.OZJ"},
++};
++
++const char* SharedTarget(const std::string& name)
++{
++    static const auto paths = [] {
++        std::unordered_map<std::string, const char*> result;
++        for (const auto& asset : sharedAssets) result.emplace(Lower(asset.name), asset.target);
++        return result;
++    }();
++    auto it = paths.find(Lower(name));
++    return it == paths.end() ? nullptr : it->second;
++}
++
+ std::string Trim(const std::string& text)
+ {
+     const auto first = text.find_first_not_of(" \t\r\n");
+@@ -67,14 +100,8 @@ std::string Unquote(std::string text)
+ // Un .toml de Content (ruta relativa, con '/').  "" si no está.
+ std::string ReadToml(const std::string& path)
+ {
+-    std::string text;
+-    if (source.read) {
+-        if (!source.read(path, text)) text.clear();
+-        return text;
+-    }
+-    WebFiles::Ensure("Content/" + path);
+     std::ifstream file(fs::path("Content") / fs::u8path(path), std::ios::binary);
+-    if (!file) return text;
++    if (!file) return {};
+     std::ostringstream all;
+     all << file.rdbuf();
+     return all.str();
+@@ -84,10 +111,6 @@ std::string ReadToml(const std::string& path)
+ std::vector<std::string> ListToml()
+ {
+     std::vector<std::string> out;
+-    if (source.list) {
+-        source.list(out);
+-        return out;
+-    }
+     std::error_code error;
+     for (fs::recursive_directory_iterator it("Content", fs::directory_options::skip_permission_denied, error), stop;
+          !error && it != stop; it.increment(error))
+@@ -140,16 +163,16 @@ std::string ReadSource(const std::string& toml)
+     return {};
+ }
+ 
+-// Registro (Fase 5): cada entidad es una carpeta Content/<tipo>/<nombre>/ con
+-// un <tipo>.toml que dice qué carpeta de Data reemplaza (`source = "Monster"`).
++// Cada entidad es una carpeta Content/<tipo>/.../ con
++// un <tipo>.toml que dice qué carpeta de Data reemplaza (`source = "Item"`).
+ // Cada archivo de la carpeta pasa a responder por "<source>/<archivo>", así el
+-// código sigue pidiendo "Data\Monster\Monster01.bmd". Si dos entidades traen
++// código sigue pidiendo "Data/Item/Helper01.bmd". Si dos entidades traen
+ // el mismo archivo gana la primera en orden alfabético.
+ void ReadEntities(State& state)
+ {
+     std::error_code error;
+     // (carpeta de la entidad relativa a Content/, nombre del .toml) a cualquier
+-    // profundidad dentro de cada tipo: monster/01-BullFighter/, item/00-swords/000/.
++    // profundidad dentro de cada tipo: player/base/, item/13-helpers/000/.
+     std::vector<std::pair<std::string, std::string>> folders;
+     for (const std::string& path : ListToml()) {
+         const auto first = path.find('/');
+@@ -173,6 +196,13 @@ void ReadEntities(State& state)
+             state.files.emplace(Lower(source + "/" + name), target + "/" + name);
+         }
+         error.clear();
++        // A shared texture can be the only file registered for this source.
++        for (const auto& asset : sharedAssets) {
++            const std::string key(asset.name);
++            const auto split = key.rfind('/');
++            if (key.compare(0, split, target) == 0)
++                state.files.emplace(Lower(source + key.substr(split)), key);
++        }
+         ++state.entities;
+     }
+ }
+@@ -197,12 +227,6 @@ void Init()
+     current = state;
+ }
+ 
+-void SetTomlSource(const TomlSource& toml)
+-{
+-    std::lock_guard<std::mutex> lock(mutex);
+-    source = toml;
+-}
+-
+ void SetServer(const std::string& id)
+ {
+     std::lock_guard<std::mutex> lock(mutex);
+@@ -223,7 +247,11 @@ std::vector<Candidate> Candidates(const char* path)
+     }
+     if (!path || (state->server.empty() && state->packs.empty() && !state->content && !state->system)) return {};
+     const std::string normalized = Normalize(path);
+-    // Sólo "Data/...": relativas al directorio del cliente.
++    if (state->content && Lower(normalized.substr(0, 8)) == "content/") {
++        if (const char* target = SharedTarget(normalized.substr(8)))
++            return {{std::string("Content/") + target, 0}};
++        return {};
++    }
+     if (normalized.size() < 6 || Lower(normalized.substr(0, 5)) != "data/") return {};
+     const std::string inner = normalized.substr(5);
+     const std::string lower = Lower(inner);
+@@ -240,8 +268,12 @@ std::vector<Candidate> Candidates(const char* path)
+     std::vector<Candidate> out;
+     int layer = 0;
+     auto add = [&](const std::string& root) {
+-        if (!aliased.empty()) out.push_back({ root + "/" + aliased, layer });
+-        out.push_back({ root + "/" + inner, layer });
++        auto candidate = [&](const std::string& key) {
++            const char* target = root == "Content" ? SharedTarget(key) : nullptr;
++            out.push_back({ root + "/" + (target ? target : key), layer });
++        };
++        if (!aliased.empty()) candidate(aliased);
++        candidate(inner);
+         ++layer;
+     };
+     if (!state->server.empty()) add(state->server);
+@@ -291,6 +323,16 @@ std::vector<Entry> List(const char* dir, const Resolver& resolve)
+         if (seen.emplace(Lower(name), out.size()).second) out.push_back({ name, path, layer });
+     };
+     auto addFolder = [&](const std::string& folder, int layer) {
++        if (Lower(folder.substr(0, 8)) == "content/") {
++            const auto key = Lower(Normalize(folder.substr(8)));
++            for (const auto& asset : sharedAssets) {
++                if (!DirectChild(Lower(asset.name), key)) continue;
++                const auto actual = Real(std::string("Content/") + asset.target, resolve);
++                std::error_code ec;
++                if (!actual.empty() && fs::is_regular_file(actual, ec))
++                    addFile(Leaf(asset.name), actual, layer);
++            }
++        }
+         const std::string real = Real(folder, resolve);
+         if (real.empty()) return;
+         std::error_code error;
+@@ -299,12 +341,13 @@ std::vector<Entry> List(const char* dir, const Resolver& resolve)
+             // La ruta tal cual la da el sistema: Normalize le saca la barra del
+             // principio y "/mu/System/Font" quedaba relativa ("mu/System/Font"),
+             // así que en Linux y en la web no se abría ningún archivo listado (las
+-            // fuentes de respaldo, entre ellas la de emoji).
++            // fuentes de respaldo).
+             addFile(it->path().filename().string(), it->path().generic_string(), layer);
+         }
+     };
+     auto addMoved = [&](const std::string& path, int layer) {
+-        const std::string real = Real(path, resolve);
++        const char* target = path.compare(0, 8, "Content/") == 0 ? SharedTarget(path.substr(8)) : nullptr;
++        const std::string real = Real(target ? std::string("Content/") + target : path, resolve);
+         std::error_code error;
+         if (!real.empty() && fs::is_regular_file(real, error)) addFile(Leaf(path), real, layer);
+     };
+diff --git a/client/src/platform/ContentLayers.h b/client/src/platform/ContentLayers.h
+index a74cff1a344012dad6128cb8f3a880bb54498ce4..9e29ab4572fa27e3bb3aeb62fdb00056a8e8f152 100644
+--- a/client/src/platform/ContentLayers.h
++++ b/client/src/platform/ContentLayers.h
+@@ -17,7 +17,7 @@
+ //                      original; misma capa que System
+ // Las capas 1 a 4 reflejan el interior de la raíz lógica: "Data\Object8\x.bmd"
+ // se busca como "<capa>/Object8/x.bmd". Content/alias.toml traduce además
+-// carpetas viejas a las nuevas ("Object8" = "map/atlans/objects"), y en las
++// carpetas viejas a las nuevas ("Object5" = "map/04-LostTower/objects"), y en las
+ // capas 1 a 3 se prueba primero la ruta traducida y después la vieja.
+ //
+ // Sólo afecta a las lecturas de rutas relativas que empiezan por Data/. Las
+@@ -25,15 +25,6 @@
+ namespace Platform::ContentLayers {
+ // Arma las capas desde el directorio actual (Packs/*, Content/ y su alias.toml).
+ void Init();
+-// De dónde salen los .toml de Content (alias.toml y el de cada entidad).  Sin
+-// funciones se leen del disco; el cliente instala las de ContentStore, que los
+-// saca del pack cifrado.  Rutas relativas a Content/, con '/'.  Se llama antes
+-// de Init.
+-struct TomlSource {
+-    bool (*read)(const std::string& path, std::string& text) = nullptr;
+-    void (*list)(std::vector<std::string>& paths) = nullptr;   // todos los .toml
+-};
+-void SetTomlSource(const TomlSource& source);
+ // Capa del server ("" = ninguna). El id es el mismo de User/Cache/<id>.
+ void SetServer(const std::string& id);
+ // Un lugar donde buscar `path`: la ruta y su capa (0 = la que más gana; Data
+diff --git a/client/src/platform/FontFrontend.cpp b/client/src/platform/FontFrontend.cpp
+index 7358ce4ab1956951a93ade90b599be49a02e5bb3..dc1d0d13cbc686d9b3fa783c7757a71ac1938eba 100644
+--- a/client/src/platform/FontFrontend.cpp
++++ b/client/src/platform/FontFrontend.cpp
+@@ -1,7 +1,7 @@
+ // Font.cpp — CFont. Ver Font.h.
+ 
+ #include "stdafx.h"
+-#include "render/GlyphAtlas.h"
++#include "render/text/GlyphAtlas.h"
+ #include <algorithm>
+ #ifndef _WIN32
+ #include <strings.h>
+@@ -183,9 +183,6 @@ int CALLBACK CollectFace(const LOGFONTA* lf, const TEXTMETRICA*, DWORD, LPARAM p
+ int CFont::GetFaceCount()
+ {
+     if (m_Faces.empty()) {
+-#ifdef MU_SDL_FONTS
+-        m_Faces.emplace_back("Liberation Sans");
+-#endif
+ #ifdef _WIN32
+         LOGFONTA lf = {};
+         lf.lfCharSet = DEFAULT_CHARSET;
+@@ -227,7 +224,6 @@ void CFont::CreatePortableFonts(DWORD windowWidth)
+     // DESVIACION (Fase 4): FontQuality con suavizado (cualquiera menos
+     // NONANTIALIASED, que es el default del DLL) rasteriza en grises.
+     Platform::SDLFont::SetAntialias(cfg.present && cfg.quality != NONANTIALIASED_QUALITY);
+-    TextEngine::SetColorEmoji(gUserSettings.GetColorEmoji());
+     for (int i = 0; i < MAX_FONT_TYPES; ++i) {
+         const int height = i == FONT_BIG ? (cfg.present ? m_Height * 2 : (m_Height - 1) * 2) : m_Height;
+         std::string error;
+diff --git a/client/src/platform/IAudio.h b/client/src/platform/IAudio.h
+index ad7dfb5d480264877192eb7332321bca1c8ff4cb..6df74295c934d67d26f42399023c3238ef9abade 100644
+--- a/client/src/platform/IAudio.h
++++ b/client/src/platform/IAudio.h
+@@ -1,7 +1,7 @@
+ #pragma once
+ #include <cstdint>
+ namespace Platform {
+-// Efectos del cliente; la música continúa en CSound/miniaudio.
++// Efectos de sonido del cliente.
+ class IAudio {
+ public:
+     virtual ~IAudio() = default;
+diff --git a/client/src/platform/IClientSettings.h b/client/src/platform/IClientSettings.h
+index c84ee3393eac38b9b7b17dec4fe1b5329d615352..5b54c4c126f2606623d14518295ad58244be9a6c 100644
+--- a/client/src/platform/IClientSettings.h
++++ b/client/src/platform/IClientSettings.h
+@@ -3,7 +3,7 @@
+ namespace Platform {
+ struct InitialClientSettings {
+     char username[11]{};
+-    std::uint32_t sound = 1, music = 0, resolution = 0, textOut = 0;
++    std::uint32_t sound = 1, resolution = 0, textOut = 0;
+ };
+ class IClientSettings {
+ public:
+diff --git a/client/src/platform/SDL3/CMakeLists.txt b/client/src/platform/SDL3/CMakeLists.txt
+index 01a8164cad0654f3ffd16c3d6ce797970a16f284..0e953d80a52d8657407bcfcf5dff9da3f77cb31d 100644
+--- a/client/src/platform/SDL3/CMakeLists.txt
++++ b/client/src/platform/SDL3/CMakeLists.txt
+@@ -1,8 +1,14 @@
+ # Biblioteca portable usada también por el cliente Windows SDL3.
+ add_library(mu_platform_sdl STATIC
+-    SDLNativeBridge.cpp SDLWindow.cpp SDLInput.cpp SDLGLContext.cpp SDLTimer.cpp SDLFileSystem.cpp SDLAudio.cpp SDLSocket.cpp SDLFont.cpp ../ContentLayers.cpp ../../render/text/TextShaper.cpp)
++    SDLNativeBridge.cpp SDLWindow.cpp SDLInput.cpp SDLGLContext.cpp SDLTimer.cpp SDLFileSystem.cpp SDLAudio.cpp SDLSocket.cpp ../ContentLayers.cpp ../../render/text/TextShaper.cpp)
++if(EMSCRIPTEN)
++    target_sources(mu_platform_sdl PRIVATE ../Web/BrowserFont.cpp)
++else()
++    target_sources(mu_platform_sdl PRIVATE SDLFont.cpp)
++    target_link_libraries(mu_platform_sdl PRIVATE freetype mu_harfbuzz mu_sheenbidi)
++endif()
+ target_include_directories(mu_platform_sdl PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../..")
+-target_link_libraries(mu_platform_sdl PUBLIC SDL3::SDL3-static miniaudio freetype mu_harfbuzz mu_sheenbidi)
++target_link_libraries(mu_platform_sdl PUBLIC SDL3::SDL3-static miniaudio)
+ target_compile_features(mu_platform_sdl PUBLIC cxx_std_17)
+ # Icono de la ventana: SDL no lee el recurso .rc, así que los bytes de
+ # src/icon.ico se embeben en un header generado (la única fuente sigue siendo
+@@ -28,6 +34,3 @@ if(MU_PLATFORM_ONLY)
+         ../../render/Texture/ImageCodec.cpp)
+ endif()
+ 
+-if(EMSCRIPTEN)
+-    target_sources(mu_platform_sdl PRIVATE ../Web/WebFiles.cpp)
+-endif()
+diff --git a/client/src/platform/SDL3/SDLFileSystem.cpp b/client/src/platform/SDL3/SDLFileSystem.cpp
+index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..abee504d5d4a1c5c984af43ba13e0a44fb9b7b4d 100644
+--- a/client/src/platform/SDL3/SDLFileSystem.cpp
++++ b/client/src/platform/SDL3/SDLFileSystem.cpp
+@@ -1,6 +1,5 @@
+ #include "platform/IFileSystem.h"
+ #include "platform/ContentLayers.h"
+-#include "platform/Web/WebFiles.h"
+ #include <SDL3/SDL.h>
+ #include <algorithm>
+ #include <cstring>
+@@ -95,7 +94,6 @@ std::vector<IniLine> ReadIni(const char* path) {
+     std::vector<IniLine> lines;
+     const auto resolved = Resolve(path);
+     if (resolved.empty()) return lines;
+-    WebFiles::Ensure(resolved.string());
+     std::ifstream stream(resolved);
+     std::string line, section;
+     while (std::getline(stream, line)) {
+@@ -127,15 +125,12 @@ public:
+             for (const auto& candidate : ContentLayers::Candidates(path)) {
+                 const auto resolved = Resolve(candidate.path.c_str());
+                 if (!resolved.empty()) {
+-                    // Si la bajada falló (web) el archivo está vacío: mejor "no está".
+-                    if (!WebFiles::Ensure(resolved.string())) return nullptr;
+                     return Platform::OpenFile(resolved.string().c_str(), mode);
+                 }
+             }
+         }
+         const auto resolved = Resolve(path, write);
+         if (resolved.empty()) return nullptr;
+-        if (!write && !WebFiles::Ensure(resolved.string())) return nullptr;
+         return Platform::OpenFile(resolved.string().c_str(), mode);
+     }
+     bool EnsureDirectory(const char* path) override {
+diff --git a/client/src/platform/SDL3/SDLFont.cpp b/client/src/platform/SDL3/SDLFont.cpp
+index a9f686ec16854fa57f0cdec35c4f2be0d920f578..edc3f33f335484ebbf7cdd64f003f2696a7c553d 100644
+--- a/client/src/platform/SDL3/SDLFont.cpp
++++ b/client/src/platform/SDL3/SDLFont.cpp
+@@ -1,18 +1,17 @@
+-#include "platform/Web/WebFiles.h"
++#include "platform/SystemFontFiles.h"
++#include <fstream>
++#include <map>
+ #include "platform/SDL3/SDLFont.h"
+ #include "platform/SessionLog.h"
+ #include <ft2build.h>
+ #include FT_FREETYPE_H
+ #include FT_TRUETYPE_TABLES_H
+ #include FT_MODULE_H
+-#include <freetype/ftcolor.h>
+ #include <hb-ft.h>
+ #include <algorithm>
+ #include <cmath>
+ #include <limits>
+ #include <unordered_map>
+-#include "platform/IFileSystem.h"
+-#include "render/Texture/ImageCodec.h"
+ #include FT_TRUETYPE_TAGS_H
+ #include <SDL3/SDL.h>
+ #include <filesystem>
+@@ -71,89 +70,6 @@ bool SelectVDMX(FT_Face face, int height, int& ppem, FontMetrics& metrics)
+ 
+ namespace { bool g_antialias = false; }
+ 
+-namespace {
+-uint16_t Be16(const std::vector<uint8_t>& t, size_t o) { return o + 2 <= t.size() ? uint16_t(t[o] << 8 | t[o + 1]) : 0; }
+-uint32_t Be32(const std::vector<uint8_t>& t, size_t o)
+-{
+-    return o + 4 <= t.size() ? uint32_t(t[o]) << 24 | uint32_t(t[o + 1]) << 16 | uint32_t(t[o + 2]) << 8 | t[o + 3] : 0;
+-}
+-bool LoadSfnt(FT_Face face, FT_ULong tag, std::vector<uint8_t>& out)
+-{
+-    FT_ULong length = 0;
+-    if (FT_Load_Sfnt_Table(face, tag, 0, nullptr, &length) || !length) return false;
+-    out.resize(length);
+-    return !FT_Load_Sfnt_Table(face, tag, 0, out.data(), &length);
+-}
+-// Ubica un glifo en CBDT a partir del strike de CBLC.  Devuelve el offset de
+-// la imagen, su formato y, para los formatos 2/5 (métricas en el índice), el
+-// offset de esas bigGlyphMetrics dentro de CBLC.
+-bool FindCbdtGlyph(const std::vector<uint8_t>& cblc, size_t strike, uint32_t glyph,
+-                   uint32_t& offset, uint32_t& length, uint16_t& imageFormat, size_t& indexMetrics)
+-{
+-    const size_t size = 8 + strike * 48;
+-    const uint32_t arrayOffset = Be32(cblc, size), subtables = Be32(cblc, size + 8);
+-    for (uint32_t i = 0; i < subtables; ++i) {
+-        const size_t entry = arrayOffset + i * 8;
+-        const uint16_t first = Be16(cblc, entry), last = Be16(cblc, entry + 2);
+-        if (glyph < first || glyph > last) continue;
+-        const size_t header = arrayOffset + Be32(cblc, entry + 4);
+-        const uint16_t indexFormat = Be16(cblc, header);
+-        imageFormat = Be16(cblc, header + 2);
+-        const uint32_t base = Be32(cblc, header + 4);
+-        const size_t body = header + 8;
+-        const uint32_t n = glyph - first;
+-        indexMetrics = 0;
+-        switch (indexFormat) {
+-        case 1: offset = base + Be32(cblc, body + n * 4); length = Be32(cblc, body + n * 4 + 4) - Be32(cblc, body + n * 4); return length > 0;
+-        case 3: offset = base + Be16(cblc, body + n * 2); length = Be16(cblc, body + n * 2 + 2) - Be16(cblc, body + n * 2); return length > 0;
+-        case 2: length = Be32(cblc, body); offset = base + n * length; indexMetrics = body + 4; return length > 0;
+-        case 4: case 5: {
+-            const bool five = indexFormat == 5;
+-            const uint32_t count = Be32(cblc, five ? body + 12 : body);
+-            const size_t ids = five ? body + 16 : body + 4;
+-            for (uint32_t k = 0; k < count; ++k) {
+-                if (five) {
+-                    if (Be16(cblc, ids + k * 2) != glyph) continue;
+-                    length = Be32(cblc, body); offset = base + k * length; indexMetrics = body + 4;
+-                    return length > 0;
+-                }
+-                if (Be16(cblc, ids + k * 4) != glyph) continue;
+-                offset = base + Be16(cblc, ids + k * 4 + 2);
+-                length = Be16(cblc, ids + k * 4 + 6) - Be16(cblc, ids + k * 4 + 2);
+-                return length > 0;
+-            }
+-            return false;
+-        }
+-        default: return false;
+-        }
+-    }
+-    return false;
+-}
+-// Promedio por área: reduce el PNG del strike (109 px en Noto) al alto pedido.
+-void ScaleRgba(const unsigned char* src, int sw, int sh, int dw, int dh, std::vector<uint8_t>& dst)
+-{
+-    dst.assign(size_t(dw) * dh * 4, 0);
+-    const float fx = float(sw) / dw, fy = float(sh) / dh;
+-    for (int y = 0; y < dh; ++y)
+-        for (int x = 0; x < dw; ++x) {
+-            const int x0 = int(x * fx), x1 = std::max(x0 + 1, std::min(sw, int((x + 1) * fx + 0.999f)));
+-            const int y0 = int(y * fy), y1 = std::max(y0 + 1, std::min(sh, int((y + 1) * fy + 0.999f)));
+-            float acc[4] = {};
+-            for (int yy = y0; yy < y1; ++yy)
+-                for (int xx = x0; xx < x1; ++xx) {
+-                    const unsigned char* p = src + (size_t(yy) * sw + xx) * 4;
+-                    const float a = p[3] / 255.0f;   // premultiplicado: sin halo oscuro
+-                    acc[0] += p[0] * a; acc[1] += p[1] * a; acc[2] += p[2] * a; acc[3] += a;
+-                }
+-            const float count = float((x1 - x0) * (y1 - y0));
+-            uint8_t* out = &dst[(size_t(y) * dw + x) * 4];
+-            const float alpha = acc[3] / count;
+-            out[3] = uint8_t(alpha * 255.0f + 0.5f);
+-            if (acc[3] > 0.0f)
+-                for (int c = 0; c < 3; ++c) out[c] = uint8_t(std::min(255.0f, acc[c] / acc[3] + 0.5f));
+-        }
+-}
+-}
+ void SDLFont::SetAntialias(bool enabled) { g_antialias = enabled; }
+ 
+ struct SDLFont::Impl {
+@@ -170,12 +86,6 @@ struct SDLFont::Impl {
+     std::unordered_map<uint32_t, FontGlyph> glyphs;
+     std::unordered_map<uint32_t, FontGlyph> glyphIds;
+     hb_font_t* shaping = nullptr;
+-    // Emoji en mapa de bits (CBDT/CBLC, Noto Color Emoji): la FreeType
+-    // embebida va sin PNG, así que las tablas se leen a mano.  cbdtScale > 0
+-    // marca este modo; es la relación entre el alto pedido y el del strike.
+-    std::vector<uint8_t> cblc, cbdt;
+-    size_t cbdtStrike = 0;
+-    float cbdtScale = 0.0f;
+     ~Impl() {
+         if (shaping) hb_font_destroy(shaping);
+         if (face) FT_Done_Face(face);
+@@ -204,6 +114,18 @@ bool SDLFont::LoadFile(const std::string& path, int height, std::string& error,
+         error = "Tamaño o archivo de fuente inválido";
+         return false;
+     }
++#ifdef _WIN32
++    // FT_New_Face uses a narrow CRT filename. Preserve Unicode user profiles.
++    if (std::any_of(path.begin(), path.end(), [](unsigned char c) { return c >= 128; })) {
++        std::ifstream stream(std::filesystem::u8path(path), std::ios::binary | std::ios::ate);
++        const auto n = stream.tellg();
++        if (n <= 0 || n > 64 * 1024 * 1024) return false;
++        std::vector<uint8_t> bytes(static_cast<size_t>(n));
++        stream.seekg(0);
++        if (!stream.read(reinterpret_cast<char*>(bytes.data()), n)) return false;
++        return Load(std::move(bytes), height, error, faceIndex);
++    }
++#endif
+     return Open(std::unique_ptr<Impl>(new Impl), path.c_str(), height, error, faceIndex);
+ }
+ 
+@@ -214,17 +136,13 @@ bool SDLFont::Open(std::unique_ptr<Impl> next, const char* path, int height, std
+     if (FT_Property_Set(next->library, "truetype", "interpreter-version", &interpreter)) {
+         error = "No se pudo seleccionar el intérprete TrueType"; return false;
+     }
+-    if (path) WebFiles::Ensure(path);
+     const FT_Error opened = path
+         ? FT_New_Face(next->library, path, FT_Long(faceIndex), &next->face)
+         : FT_New_Memory_Face(next->library, next->bytes.data(), FT_Long(next->bytes.size()), FT_Long(faceIndex), &next->face);
+-    const bool bitmapColor = !opened && !FT_IS_SCALABLE(next->face) && FT_HAS_FIXED_SIZES(next->face) &&
+-                             LoadSfnt(next->face, TTAG_CBLC, next->cblc) && LoadSfnt(next->face, TTAG_CBDT, next->cbdt);
+-    if (opened || (!FT_IS_SCALABLE(next->face) && !bitmapColor) || FT_Select_Charmap(next->face, FT_ENCODING_UNICODE)) {
++    if (opened || !FT_IS_SCALABLE(next->face) || FT_Select_Charmap(next->face, FT_ENCODING_UNICODE)) {
+         error = "La fuente no es escalable o no tiene mapa Unicode"; return false;
+     }
+     auto face = next->face;
+-    if (bitmapColor) return OpenBitmapColor(std::move(next), height, error);
+     const auto os2 = static_cast<TT_OS2*>(FT_Get_Sfnt_Table(face, ft_sfnt_os2));
+     const int span = os2 ? os2->usWinAscent + os2->usWinDescent : face->ascender - face->descender;
+     if (span <= 0 || face->units_per_EM == 0) { error = "Métricas de fuente inválidas"; return false; }
+@@ -240,74 +158,6 @@ bool SDLFont::Open(std::unique_ptr<Impl> next, const char* path, int height, std
+ }
+ 
+ namespace {
+-// Emoji COLR (v0): el glifo es una pila de capas, cada una un glifo con su
+-// color de la paleta 0.  Devuelve false si el glifo no tiene capas (entonces
+-// se rasteriza como siempre).  Los emoji sólo de COLR v1 (degradados) no
+-// traen capas v0 y salen con la silueta común.
+-bool RasterizeColor(FT_Face face, FT_UInt glyphIndex, FontGlyph& out)
+-{
+-    if (!face || !FT_HAS_COLOR(face)) return false;
+-    FT_Color* palette = nullptr;
+-    if (FT_Palette_Select(face, 0, &palette) || !palette) return false;
+-    struct Layer { int left, top, width, height; std::vector<uint8_t> alpha; FT_Color color; };
+-    std::vector<Layer> layers;
+-    FT_LayerIterator iterator = {};
+-    FT_UInt layerGlyph = 0, colorIndex = 0;
+-    while (FT_Get_Color_Glyph_Layer(face, glyphIndex, &layerGlyph, &colorIndex, &iterator)) {
+-        if (FT_Load_Glyph(face, layerGlyph, FT_LOAD_RENDER | FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING | FT_LOAD_TARGET_NORMAL)) continue;
+-        const auto& bitmap = face->glyph->bitmap;
+-        if (bitmap.pixel_mode != FT_PIXEL_MODE_GRAY || !bitmap.width || !bitmap.rows) continue;
+-        Layer layer{ face->glyph->bitmap_left, face->glyph->bitmap_top, int(bitmap.width), int(bitmap.rows), {}, {} };
+-        layer.alpha.resize(size_t(layer.width) * layer.height);
+-        for (int y = 0; y < layer.height; ++y) {
+-            const auto row = bitmap.buffer + (bitmap.pitch >= 0 ? y : layer.height - 1 - y) * std::abs(bitmap.pitch);
+-            std::copy(row, row + layer.width, layer.alpha.begin() + size_t(y) * layer.width);
+-        }
+-        // 0xFFFF pide el color del texto; sin él a mano, blanco.
+-        layer.color = colorIndex == 0xFFFF ? FT_Color{ 255, 255, 255, 255 } : palette[colorIndex];
+-        layers.push_back(std::move(layer));
+-    }
+-    if (layers.empty()) return false;
+-
+-    int left = layers[0].left, right = layers[0].left + layers[0].width;
+-    int top = layers[0].top, bottom = layers[0].top - layers[0].height;
+-    for (const Layer& l : layers) {
+-        left = std::min(left, l.left); right = std::max(right, l.left + l.width);
+-        top = std::max(top, l.top); bottom = std::min(bottom, l.top - l.height);
+-    }
+-    out.left = left; out.top = top; out.width = right - left; out.height = top - bottom;
+-    // El avance es el del glifo base.
+-    out.advance = 0;
+-    if (!FT_Load_Glyph(face, glyphIndex, FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING | FT_LOAD_TARGET_NORMAL))
+-        out.advance = int((face->glyph->advance.x + 32) / 64);
+-    // Composición en alfa premultiplicado, de la capa de abajo hacia arriba.
+-    std::vector<float> accum(size_t(out.width) * out.height * 4, 0.0f);
+-    for (const Layer& l : layers) {
+-        const float cr = l.color.red / 255.0f, cg = l.color.green / 255.0f, cb = l.color.blue / 255.0f, ca = l.color.alpha / 255.0f;
+-        for (int y = 0; y < l.height; ++y)
+-            for (int x = 0; x < l.width; ++x) {
+-                const float a = l.alpha[size_t(y) * l.width + x] / 255.0f * ca;
+-                if (a <= 0.0f) continue;
+-                float* px = &accum[(size_t(top - l.top + y) * out.width + (l.left - left + x)) * 4];
+-                px[0] = cr * a + px[0] * (1 - a);
+-                px[1] = cg * a + px[1] * (1 - a);
+-                px[2] = cb * a + px[2] * (1 - a);
+-                px[3] = a + px[3] * (1 - a);
+-            }
+-    }
+-    out.rgba.assign(accum.size(), 0);
+-    out.coverage.assign(size_t(out.width) * out.height, 0);
+-    for (size_t i = 0; i < size_t(out.width) * out.height; ++i) {
+-        const float a = accum[i * 4 + 3];
+-        out.coverage[i] = uint8_t(a * 255.0f + 0.5f);
+-        if (a <= 0.0f) continue;
+-        for (int c = 0; c < 3; ++c)
+-            out.rgba[i * 4 + c] = uint8_t(std::min(1.0f, accum[i * 4 + c] / a) * 255.0f + 0.5f);
+-        out.rgba[i * 4 + 3] = out.coverage[i];
+-    }
+-    return true;
+-}
+-
+ // Rasterizado de 1 bit con el intérprete v35: el mismo aspecto que GDI.
+ // Lo comparten la búsqueda por carácter (texto 1252) y por id de glifo
+ // (texto ya pasado por HarfBuzz), así un mismo glifo sale idéntico.
+@@ -318,7 +168,6 @@ FontGlyph Rasterize(FT_Face face, FT_UInt glyphIndex, const FontMetrics& metrics
+     bool antialias, bool syntheticBold)
+ {
+     FontGlyph glyph;
+-    if (RasterizeColor(face, glyphIndex, glyph)) return glyph;
+     if (face && !FT_Load_Glyph(face, glyphIndex, FT_LOAD_RENDER | (antialias ? FT_LOAD_TARGET_NORMAL : FT_LOAD_TARGET_MONO))) {
+         const auto slot = face->glyph;
+         const auto& bitmap = slot->bitmap;
+@@ -374,71 +223,11 @@ FontGlyph Rasterize(FT_Face face, FT_UInt glyphIndex, const FontMetrics& metrics
+ }
+ }
+ 
+-bool SDLFont::OpenBitmapColor(std::unique_ptr<Impl> next, int height, std::string& error)
+-{
+-    auto face = next->face;
+-    const uint32_t strikes = Be32(next->cblc, 4);
+-    int best = -1, bestPpem = 0;
+-    for (uint32_t i = 0; i < strikes; ++i) {
+-        const int ppem = next->cblc.size() > 8 + i * 48 + 45 ? next->cblc[8 + i * 48 + 45] : 0;
+-        if (ppem > bestPpem) { best = int(i); bestPpem = ppem; }
+-    }
+-    const auto os2 = static_cast<TT_OS2*>(FT_Get_Sfnt_Table(face, ft_sfnt_os2));
+-    const int span = os2 ? os2->usWinAscent + os2->usWinDescent : face->ascender - face->descender;
+-    // En una fuente sólo de mapas de bits FreeType deja units_per_EM en 0.
+-    const auto head = static_cast<TT_Header*>(FT_Get_Sfnt_Table(face, ft_sfnt_head));
+-    const int unitsPerEm = head ? head->Units_Per_EM : face->units_per_EM;
+-    if (best < 0 || span <= 0 || unitsPerEm <= 0) { error = "Fuente de emoji sin strikes"; return false; }
+-    if (best < face->num_fixed_sizes) FT_Select_Size(face, best);
+-    const int ppem = std::max(1, (height * unitsPerEm + span / 2) / span);
+-    const int ascent = os2 ? os2->usWinAscent : face->ascender;
+-    next->metrics = { (ascent * height + span / 2) / span, height };
+-    next->cbdtStrike = size_t(best);
+-    next->cbdtScale = float(ppem) / float(bestPpem);
+-    impl.swap(next);
+-    return true;
+-}
+-
+-FontGlyph SDLFont::RasterizeBitmapColor(uint32_t glyph) const
+-{
+-    FontGlyph out;
+-    uint32_t offset = 0, length = 0;
+-    uint16_t format = 0;
+-    size_t indexMetrics = 0;
+-    const auto& data = impl->cbdt;
+-    if (!FindCbdtGlyph(impl->cblc, impl->cbdtStrike, glyph, offset, length, format, indexMetrics) ||
+-        size_t(offset) + length > data.size()) return out;
+-    // smallGlyphMetrics (17) o bigGlyphMetrics (18, y 19 desde el índice):
+-    // alto, ancho, bearingX, bearingY, avance.
+-    const uint8_t* metrics = nullptr;
+-    size_t png = offset;
+-    if (format == 17) { metrics = &data[offset]; png = offset + 5; }
+-    else if (format == 18) { metrics = &data[offset]; png = offset + 8; }
+-    else if (format == 19 && indexMetrics + 5 <= impl->cblc.size()) metrics = &impl->cblc[indexMetrics];
+-    else return out;
+-    const uint32_t pngLength = Be32(data, png);
+-    png += 4;
+-    if (png + pngLength > data.size()) return out;
+-    ImageCodec::Image image;
+-    if (!ImageCodec::DecodePngBuffer(&data[png], pngLength, 4, 1024, image)) return out;
+-    const float s = impl->cbdtScale;
+-    out.width = std::max(1, int(image.width * s + 0.5f));
+-    out.height = std::max(1, int(image.height * s + 0.5f));
+-    out.left = int(std::lround(int8_t(metrics[2]) * s));
+-    out.top = int(std::lround(int8_t(metrics[3]) * s));
+-    out.advance = int(std::lround(metrics[4] * s));
+-    ScaleRgba(image.pixels, image.width, image.height, out.width, out.height, out.rgba);
+-    out.coverage.resize(size_t(out.width) * out.height);
+-    for (size_t i = 0; i < out.coverage.size(); ++i) out.coverage[i] = out.rgba[i * 4 + 3];
+-    return out;
+-}
+-
+ const FontGlyph& SDLFont::Glyph(uint32_t codepoint)
+ {
+     const auto existing = impl->glyphs.find(codepoint);
+     if (existing != impl->glyphs.end()) return existing->second;
+     const FT_UInt index = impl->face ? FT_Get_Char_Index(impl->face, codepoint) : 0;
+-    if (impl->cbdtScale > 0.0f) return impl->glyphs.emplace(codepoint, RasterizeBitmapColor(index)).first->second;
+     return impl->glyphs.emplace(codepoint,
+         Rasterize(impl->face, index, impl->metrics, impl->underline, impl->strikeOut, impl->antialias, impl->syntheticBold)).first->second;
+ }
+@@ -446,7 +235,6 @@ const FontGlyph& SDLFont::GlyphIndex(uint32_t glyph)
+ {
+     const auto existing = impl->glyphIds.find(glyph);
+     if (existing != impl->glyphIds.end()) return existing->second;
+-    if (impl->cbdtScale > 0.0f) return impl->glyphIds.emplace(glyph, RasterizeBitmapColor(glyph)).first->second;
+     return impl->glyphIds.emplace(glyph,
+         Rasterize(impl->face, glyph, impl->metrics, impl->underline, impl->strikeOut, impl->antialias, impl->syntheticBold)).first->second;
+ }
+@@ -464,120 +252,68 @@ void* SDLFont::ShapingFont()
+     return impl->shaping;
+ }
+ FontMetrics SDLFont::Metrics() const { return impl->metrics; }
+-int SDLFont::Measure(const uint32_t* text, size_t count)
+-{
+-    int width = 0;
+-    if (!text) return width;
+-    for (size_t i = 0; i < count; ++i) {
+-        const int advance = Glyph(text[i]).advance;
+-        if (advance > std::numeric_limits<int>::max() - width) return std::numeric_limits<int>::max();
+-        width += advance;
+-    }
+-    return width;
+-}
+-
+ namespace {
+-std::string LowerFamily(std::string value)
+-{
+-    for (char& c : value) c = char(std::tolower(static_cast<unsigned char>(c)));
+-    return value;
+-}
+-std::vector<uint8_t> ReadFont(const std::string& path)
+-{
+-    FILE* stream = GetFileSystem().Open(path.c_str(), "rb");
+-    if (!stream) return {};
+-    std::vector<uint8_t> bytes;
+-    uint8_t block[8192];
+-    size_t count;
+-    while ((count = std::fread(block, 1, sizeof(block), stream)) != 0) {
+-        if (bytes.size() + count > 64 * 1024 * 1024) { bytes.clear(); break; }
+-        bytes.insert(bytes.end(), block, block + count);
+-    }
+-    if (std::ferror(stream)) bytes.clear();
+-    std::fclose(stream);
+-    return bytes;
+-}
+-// Se inspeccionan nombres de familia y estilo del archivo, no nombres de archivo.
+-// La búsqueda se cachea y no necesita fontconfig ni paquetes FreeType del sistema.
+-// Sólo se listan caras con los caracteres que usa el juego (ASCII y los
+-// acentos/ñ de Windows-1252). Sin este filtro aparecían en el selector fuentes
+-// de símbolos, emoji o de otros alfabetos y, al elegirlas, todo el texto salía
+-// como cuadrados.
+-bool CoversGameText(FT_Face face)
+-{
+-    if (FT_Select_Charmap(face, FT_ENCODING_UNICODE)) return false;
+-    static const uint32_t required[] = { 'A', 'Z', 'a', 'z', '0', '9', 0xE1, 0xE9, 0xF1, 0xD1 };
+-    for (uint32_t codepoint : required)
+-        if (!FT_Get_Char_Index(face, codepoint)) return false;
+-    return true;
+-}
+ struct InstalledFace {
+     std::string path;
+-    long index = 0;         // cara dentro de la colección; 0 en un .ttf/.otf
+-    bool collection = false;
++    long index = 0;
+ };
+ struct InstalledFontTable {
+-    std::unordered_map<std::string, InstalledFace> paths;   // "familia/bn" -> archivo y cara
+-    std::unordered_map<std::string, std::string> families;  // "familia" -> nombre visible
++    std::map<std::string, InstalledFace> paths;
++    std::map<std::string, std::string> families;
++    InstalledFace chinese[2];
+ };
++
+ const InstalledFontTable& InstalledFonts()
+ {
+     static const auto fonts = [] {
+         InstalledFontTable result;
+-        std::vector<std::filesystem::path> roots;
+-#ifdef _WIN32
+-        const std::string windir = Platform::GetEnv("WINDIR");
+-        if (!windir.empty()) roots.emplace_back(std::filesystem::path(windir) / "Fonts");
+-        const std::string local = Platform::GetEnv("LOCALAPPDATA");
+-        if (!local.empty()) roots.emplace_back(std::filesystem::path(local) / "Microsoft/Windows/Fonts");
+-#else
+-        roots.emplace_back("/usr/share/fonts");
+-        roots.emplace_back("/usr/local/share/fonts");
+-        if (const char* root = std::getenv("HOME")) {
+-            roots.emplace_back(std::filesystem::path(root) / ".fonts");
+-            roots.emplace_back(std::filesystem::path(root) / ".local/share/fonts");
+-        }
+-        if (const char* root = std::getenv("XDG_DATA_HOME")) roots.emplace_back(std::filesystem::path(root) / "fonts");
+-#endif
+         FT_Library library = nullptr;
+         if (FT_Init_FreeType(&library)) return result;
+-        std::vector<std::string> paths;
+-        for (const auto& root : roots) {
+-            std::error_code error;
+-            std::filesystem::recursive_directory_iterator entry(root, std::filesystem::directory_options::skip_permission_denied, error), end;
+-            for (; !error && entry != end; entry.increment(error)) {
+-                const auto extension = LowerFamily(entry->path().extension().string());
+-                // .ttc/.otc: colecciones con varias caras. En Windows las fuentes
+-                // CJK vienen así (SimSun, Microsoft YaHei, MS Gothic, ...).
+-                if (extension == ".ttf" || extension == ".otf" || extension == ".ttc" || extension == ".otc")
+-                    paths.push_back(entry->path().string());
+-            }
+-        }
+-        std::sort(paths.begin(), paths.end());
+-        for (const auto& path : paths) {
+-            // Las colecciones pesan 15-20 MB: se abren por archivo y FreeType lee
+-            // sólo lo que necesita para ver el nombre de cada cara. Un .ttf/.otf
+-            // se sigue leyendo como antes.
+-            const auto extension = LowerFamily(std::filesystem::path(path).extension().string());
+-            const bool isCollection = extension == ".ttc" || extension == ".otc";
++        int best[] = {100, 100};
++        for (const auto& file : SystemFontFiles::Installed()) {
++            const auto path = file.u8string();
++#ifdef _WIN32
++            // FreeType uses fopen for filenames, unlike std::filesystem.
+             std::vector<uint8_t> bytes;
+-            if (!isCollection && (bytes = ReadFont(path)).empty()) continue;
++            if (std::any_of(path.begin(), path.end(), [](unsigned char c) { return c >= 128; })) {
++                std::ifstream stream(file, std::ios::binary | std::ios::ate);
++                const auto n = stream.tellg();
++                if (n <= 0 || n > 64 * 1024 * 1024) continue;
++                bytes.resize(static_cast<size_t>(n));
++                stream.seekg(0);
++                if (!stream.read(reinterpret_cast<char*>(bytes.data()), n)) continue;
++            }
++#endif
+             long faces = 1;
+             for (long index = 0; index < faces; ++index) {
+                 FT_Face face = nullptr;
+-                if (isCollection) WebFiles::Ensure(path);
+-                const FT_Error opened = isCollection
+-                    ? FT_New_Face(library, path.c_str(), FT_Long(index), &face)
+-                    : FT_New_Memory_Face(library, bytes.data(), FT_Long(bytes.size()), FT_Long(index), &face);
+-                if (opened) break;
+-                faces = face->num_faces > 0 ? face->num_faces : 1;
+-                if (FT_IS_SCALABLE(face) && face->family_name && CoversGameText(face)) {
+-                    const std::string family = LowerFamily(face->family_name);
+-                    std::string key = family;
+-                    key += (face->style_flags & FT_STYLE_FLAG_BOLD) ? "/b" : "/r";
+-                    key += (face->style_flags & FT_STYLE_FLAG_ITALIC) ? "i" : "n";
+-                    result.paths.emplace(key, InstalledFace{ path, index, isCollection });
+-                    result.families.emplace(family, face->family_name);
++#ifdef _WIN32
++                if (!bytes.empty()) {
++                    if (FT_New_Memory_Face(library, bytes.data(), FT_Long(bytes.size()), index, &face)) break;
++                } else
++#endif
++                if (FT_New_Face(library, path.c_str(), index, &face)) break;
++                faces = face->num_faces;
++                if (FT_IS_SCALABLE(face) && face->family_name && !FT_Select_Charmap(face, FT_ENCODING_UNICODE)) {
++                    const std::string family = SystemFontFiles::Lower(face->family_name);
++                    const bool bold = (face->style_flags & FT_STYLE_FLAG_BOLD) != 0;
++                    const bool italic = (face->style_flags & FT_STYLE_FLAG_ITALIC) != 0;
++                    const auto has = [face](unsigned cp) { return FT_Get_Char_Index(face, cp) != 0; };
++                    if (has('A') && has('Z') && has('a') && has('z') && has('0') && has('9') && has('?')) {
++                        result.paths.emplace(family + (bold ? "/b" : "/r") + (italic ? "i" : "n"), InstalledFace{path,index});
++                        result.families.emplace(family, face->family_name);
++                    }
++                    if (SystemFontFiles::Chinese(has)) {
++                        int rank = 10;
++                        if (family == "microsoft yahei" || family == "noto sans cjk sc" || family == "source han sans sc") rank = 0;
++                        else if (family == "simsun" || family == "noto sans sc" || family.find(" sc") != std::string::npos) rank = 1;
++                        else if (family.find("wenquanyi") != std::string::npos) rank = 2;
++                        if (italic) rank += 20;
++                        if (rank < best[bold]) {
++                            best[bold] = rank;
++                            result.chinese[bold] = {path,index};
++                        }
++                    }
+                 }
+                 FT_Done_Face(face);
+             }
+@@ -589,6 +325,22 @@ const InstalledFontTable& InstalledFonts()
+ }
+ }
+ 
++bool SDLFont::SupportsChinese()
++{
++    const auto& fonts = InstalledFonts();
++    return !fonts.chinese[0].path.empty() || !fonts.chinese[1].path.empty();
++}
++
++bool SDLFont::LoadChinese(int height, bool bold)
++{
++    std::string error;
++    for (bool variant : {bold, !bold}) {
++        const auto& f = InstalledFonts().chinese[variant];
++        if (!f.path.empty() && LoadFile(f.path, height, error, f.index)) return true;
++    }
++    return false;
++}
++
+ std::vector<std::string> SDLFont::InstalledFamilies()
+ {
+     std::vector<std::string> names;
+@@ -599,17 +351,6 @@ std::vector<std::string> SDLFont::InstalledFamilies()
+     return names;
+ }
+ 
+-uint32_t SDLFont::DecodeByte(uint8_t byte)
+-{
+-    static const uint16_t extended[32] = {
+-        0x20ac,0x81,0x201a,0x192,0x201e,0x2026,0x2020,0x2021,
+-        0x2c6,0x2030,0x160,0x2039,0x152,0x8d,0x17d,0x8f,
+-        0x90,0x2018,0x2019,0x201c,0x201d,0x2022,0x2013,0x2014,
+-        0x2dc,0x2122,0x161,0x203a,0x153,0x9d,0x17e,0x178
+-    };
+-    return byte >= 0x80 && byte < 0xa0 ? extended[byte - 0x80] : byte;
+-}
+-
+ // User/fonts.log: qué archivo resolvió cada fuente pedida.  Usar la fuente de
+ // respaldo o no poder cargar ninguna cuenta como error (el archivo queda).
+ static Platform::SessionLog& FontLog()
+@@ -619,58 +360,41 @@ static Platform::SessionLog& FontLog()
+ }
+ 
+ bool SDLFont::LoadFamily(const char* family, bool bold, bool italic, int height,
+-    int width, bool underline, bool strikeOut, std::string& error, const char* assetRoot)
++    int width, bool underline, bool strikeOut, std::string& error)
+ {
+     if (width < -4096 || width > 4096) { error = "Ancho de fuente inválido"; return false; }
+     const std::string requested = family && *family ? family : "Arial";
+-    // System es bitmap en GDI: el default portable es Arial o su respaldo.
+-    const std::string name = LowerFamily(requested) == "system" ? "arial" : LowerFamily(requested);
++    const auto& installed = InstalledFonts().paths;
++    const auto name = SystemFontFiles::Lower(requested);
+     std::string path;
+-    InstalledFace installedFace;
+-    // Familia sin la variante pedida: se usa otra de la misma familia antes
+-    // que cambiar de fuente. Una negrita que falta se simula sobre la normal
+-    // (GDI hace lo mismo); si no, los caracteres que la fuente de respaldo no
+-    // tiene salen de una tercera fuente, con otro tamaño.
+     bool syntheticBold = false;
+-    if (name != "liberation sans") {
+-        const auto& installed = InstalledFonts().paths;
+-        struct Try { bool bold, italic; };
+-        const Try order[] = { { bold, italic }, { false, italic }, { bold, false }, { false, false } };
+-        for (const Try& variant : order) {
+-            const auto found = installed.find(name + (variant.bold ? "/b" : "/r") + (variant.italic ? "i" : "n"));
+-            if (found == installed.end()) continue;
+-            installedFace = found->second; path = installedFace.path;
+-            syntheticBold = bold && !variant.bold;
+-            break;
++    auto load = [&](const auto& entry) {
++        const auto& face = entry.second;
++        if (!LoadFile(face.path, height, error, face.index)) return false;
++        syntheticBold = bold && entry.first[entry.first.size() - 2] != 'b';
++        path = face.path;
++        return true;
++    };
++    auto tryFamily = [&](const std::string& familyName) {
++        struct Variant { bool b, i; };
++        for (auto v : {Variant{bold,italic}, Variant{false,italic}, Variant{bold,false}, Variant{false,false}}) {
++            auto it = installed.find(familyName + (v.b ? "/b" : "/r") + (v.i ? "i" : "n"));
++            if (it != installed.end() && load(*it)) return true;
+         }
+-    }
+-    // Una familia instalada puede ser de símbolos (Webdings/Wingdings) o
+-    // resultar incompatible. El respaldo depende de cargarla, no sólo de leerla.
+-    // Las colecciones se abren por archivo: FreeType lee bajo demanda y no hay
+-    // que tener 15-20 MB en memoria por cada tamaño de fuente.
+-    bool loaded = false;
+-    if (!path.empty() && installedFace.collection) loaded = LoadFile(path, height, error, installedFace.index);
+-    else {
+-        auto bytes = path.empty() ? std::vector<uint8_t>{} : ReadFont(path);
+-        loaded = !bytes.empty() && Load(std::move(bytes), height, error);
+-    }
+-    const bool fallback = !loaded;
+-    if (fallback) syntheticBold = false;
++        return false;
++    };
++    const bool fallback = !tryFamily(name);
+     if (fallback) {
+-        const std::string envRoot = Platform::GetEnv("MU_ASSET_ROOT");
+-        const char* root = assetRoot && *assetRoot ? assetRoot : envRoot.c_str();
+-        // Igual que el resto de los assets: relativo a la carpeta del cliente.
+-        std::filesystem::path base = root && *root ? std::filesystem::path(root) : std::filesystem::path();
+-        const char* style = bold ? (italic ? "BoldItalic" : "Bold") : (italic ? "Italic" : "Regular");
+-        // Sin raíz de assets es la ruta lógica (pasa por las capas: System/Font).
+-        path = (base / (base.empty() ? "Data/Font" : "System/Font") /
+-            (std::string("LiberationSans-") + style + ".ttf")).generic_string();
+-        loaded = Load(ReadFont(path), height, error);
++        for (const char* familyName : {"arial", "liberation sans", "segoe ui", "dejavu sans", "noto sans",
++                                       "microsoft yahei", "noto sans cjk sc"})
++            if (tryFamily(familyName)) break;
++        if (path.empty())
++            for (const auto& entry : installed) if (load(entry)) break;
+     }
+-    if (!loaded) {
+-        error += ": " + path;
+-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Fuente: %s", error.c_str());
+-        FontLog().Write(("ERROR " + requested + ": " + error).c_str(), true);
++    if (path.empty()) {
++        error = "No usable system font. Install a Latin UI font, e.g. DejaVu Sans or Arial.";
++        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", error.c_str());
++        FontLog().Write(error.c_str(), true);
+         return false;
+     }
+     impl->underline = underline;
+@@ -690,7 +414,7 @@ bool SDLFont::LoadFamily(const char* family, bool bold, bool italic, int height,
+         char line[512];
+         std::snprintf(line, sizeof(line), "%s -> %s; altura=%d; bold=%d; italic=%d%s%s", requested.c_str(), path.c_str(),
+             height, bold, italic, fallback ? "; respaldo" : "", syntheticBold ? "; negrita simulada" : "");
+-        FontLog().Write(line, fallback);
++        FontLog().Write(line, false);
+     }
+     return true;
+ }
+diff --git a/client/src/platform/SDL3/SDLFont.h b/client/src/platform/SDL3/SDLFont.h
+index c2c40efc6d53efd0522afece26674f9fe2574f47..7cfd22946b62362c2b4a561f3bf6d97711d33fbb 100644
+--- a/client/src/platform/SDL3/SDLFont.h
++++ b/client/src/platform/SDL3/SDLFont.h
+@@ -6,7 +6,7 @@
+ #include <vector>
+ 
+ namespace Platform {
+-// Un avance por glifo: mediciÃ³n y ambos renderers consumen el mismo resultado.
++// Un avance por glifo: medición y ambos renderers consumen el mismo resultado.
+ struct FontGlyph {
+     int advance = 0;
+     int left = 0;
+@@ -14,9 +14,6 @@ struct FontGlyph {
+     int width = 0;
+     int height = 0;
+     std::vector<uint8_t> coverage; // filas de arriba hacia abajo, 0..255
+-    // Glifo de color (emoji COLR): RGBA con alfa recto, mismas filas.  Vacío
+-    // en un glifo común; `coverage` lleva igual el alfa.
+-    std::vector<uint8_t> rgba;
+ };
+ struct FontMetrics {
+     int ascent = 0;
+@@ -28,34 +25,33 @@ public:
+     ~SDLFont();
+     SDLFont(const SDLFont&) = delete;
+     SDLFont& operator=(const SDLFont&) = delete;
++    static bool SupportsChinese();
++#ifndef __EMSCRIPTEN__
+     // Altura positiva de celda, como CreateFont; los bytes pertenecen al objeto.
+     // `faceIndex`: cara dentro de una colección (.ttc/.otc); 0 en un .ttf/.otf.
+     bool Load(std::vector<uint8_t> bytes, int height, std::string& error, long faceIndex = 0);
+     // Igual que Load, pero FreeType lee el archivo bajo demanda en vez de
+     // cargarlo entero (fuentes del sistema de 10-20 MB usadas como respaldo).
+     bool LoadFile(const std::string& path, int height, std::string& error, long faceIndex = 0);
+-    // Respaldo en System/Font, relativo a la carpeta del cliente o a MU_ASSET_ROOT.
++    bool LoadChinese(int height, bool bold);
++    void* ShapingFont();
++#endif
+     bool LoadFamily(const char* family, bool bold, bool italic, int height,
+-                    int width, bool underline, bool strikeOut, std::string& error,
+-                    const char* assetRoot = nullptr);
++                    int width, bool underline, bool strikeOut, std::string& error);
+     static std::vector<std::string> InstalledFamilies();
+     // Rasterizado con 256 niveles de gris en vez de 1 bit. Lo toma cada fuente
+     // al abrirse: se fija antes de crearlas (Config.ini [Font] FontQuality).
+     static void SetAntialias(bool enabled);
+-    static uint32_t DecodeByte(uint8_t byte); // recursos del cliente: Windows-1252
+     const FontGlyph& Glyph(uint32_t codepoint);
+     // Por id de glifo de la fuente (lo que devuelve el shaping).
+     const FontGlyph& GlyphIndex(uint32_t glyph);
+     bool HasCodepoint(uint32_t codepoint) const;
+-    // hb_font_t* de HarfBuzz sobre esta cara; vive mientras viva la fuente.
+-    void* ShapingFont();
+     FontMetrics Metrics() const;
+-    int Measure(const uint32_t* text, size_t count);
+ private:
+     struct Impl;
++#ifndef __EMSCRIPTEN__
+     bool Open(std::unique_ptr<Impl> next, const char* path, int height, std::string& error, long faceIndex);
+-    bool OpenBitmapColor(std::unique_ptr<Impl> next, int height, std::string& error);
+-    FontGlyph RasterizeBitmapColor(uint32_t glyph) const;
++#endif
+     std::unique_ptr<Impl> impl;
+ };
+ }
+diff --git a/client/src/platform/SDL3/SDLSocket.cpp b/client/src/platform/SDL3/SDLSocket.cpp
+index 8658cc8d84b4491056ff6d459584e52c0841710b..cf0d5ded2d0c357361d293d51ae10309fca24626 100644
+--- a/client/src/platform/SDL3/SDLSocket.cpp
++++ b/client/src/platform/SDL3/SDLSocket.cpp
+@@ -5,6 +5,9 @@
+ #else
+ #include <sys/socket.h>
+ #include <sys/select.h>
++#ifdef __EMSCRIPTEN__
++#include <sys/ioctl.h>
++#endif
+ #include <unistd.h>
+ #include <fcntl.h>
+ #include <netdb.h>
+@@ -156,8 +159,16 @@ public:
+             // segundos cuando el server mandaba más trozos que cuadros por segundo.
+             constexpr int kMaxReadsPerPoll = 32;
+             for (int reads_done = 0; reads_done < kMaxReadsPerPoll; ++reads_done) {
++#ifdef __EMSCRIPTEN__
++                // Emscripten's SOCKFS recv consumes a byte even with MSG_PEEK.
++                // After the first read an empty queue just means we drained it.
++                int available = 0;
++                if (ioctl(Native(), FIONREAD, &available) < 0) { Fail(Error()); closing = true; break; }
++                if (!available && reads_done > 0) break;
++#else
+                 char byte;
+                 const int available = static_cast<int>(recv(Native(), &byte, 1, MSG_PEEK));
++#endif
+                 if (available > 0 && (mask & 1)) {
+                     sink(1, 0);
+                     if (generation != stamp) return;
+diff --git a/client/src/platform/SystemFontFiles.h b/client/src/platform/SystemFontFiles.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b976dd51209e30024b1658a99bea53f47426d87
+--- /dev/null
++++ b/client/src/platform/SystemFontFiles.h
+@@ -0,0 +1,84 @@
++#pragma once
++
++#include "StdFile.h"
++#include <algorithm>
++#include <cctype>
++#include <cstdlib>
++#include <filesystem>
++#include <string>
++#include <vector>
++
++// Shared by the standalone launcher, the guard banner and the SDL renderer.
++// Never search the current directory, the asset tree or downloaded overlays.
++namespace SystemFontFiles {
++inline std::string Lower(std::string value)
++{
++    for (char& c : value) c = char(std::tolower(static_cast<unsigned char>(c)));
++    return value;
++}
++
++inline std::vector<std::filesystem::path> Roots()
++{
++    std::vector<std::filesystem::path> roots;
++#ifdef _WIN32
++    // Use wide environment variables for non-ASCII Windows profiles.
++    auto add = [&](const wchar_t* key, const wchar_t* subdir) {
++#ifdef _MSC_VER
++        wchar_t* value = nullptr;
++        size_t size = 0;
++        if (_wdupenv_s(&value, &size, key) != 0 || !value) return;
++        const std::filesystem::path base(value);
++        std::free(value);
++#else
++        const wchar_t* value = _wgetenv(key);
++        if (!value) return;
++        const std::filesystem::path base(value);
++#endif
++        if (base.is_absolute()) roots.push_back(base / subdir);
++    };
++    add(L"WINDIR", L"Fonts");
++    if (roots.empty()) roots.emplace_back(L"C:\\Windows\\Fonts");
++    add(L"LOCALAPPDATA", L"Microsoft/Windows/Fonts");
++#else
++    auto add = [&](const char* key, const char* subdir) {
++        const std::filesystem::path base(Platform::GetEnv(key));
++        if (base.is_absolute()) roots.push_back(base / subdir);
++    };
++    roots.emplace_back("/usr/share/fonts");
++    roots.emplace_back("/usr/local/share/fonts");
++    add("XDG_DATA_HOME", "fonts");
++    add("HOME", ".local/share/fonts");
++    add("HOME", ".fonts");
++#endif
++    return roots;
++}
++
++inline const std::vector<std::filesystem::path>& Installed()
++{
++    static const auto files = [] {
++        std::vector<std::filesystem::path> paths;
++        for (const auto& root : Roots()) {
++            std::error_code error;
++            std::filesystem::recursive_directory_iterator entry(root, std::filesystem::directory_options::skip_permission_denied, error), end;
++            for (; !error && entry != end; entry.increment(error)) {
++                if (!entry->is_regular_file(error)) { error.clear(); continue; }
++                const auto ext = Lower(entry->path().extension().u8string());
++                if (ext == ".ttf" || ext == ".otf" || ext == ".ttc" || ext == ".otc")
++                    paths.push_back(entry->path());
++            }
++        }
++        std::sort(paths.begin(), paths.end());
++        paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
++        return paths;
++    }();
++    return files;
++}
++
++// Probe the face in a collection, not just the file or the OS locale.
++template<typename Has> inline bool Chinese(Has has)
++{
++    for (auto cp : {0x4e2d,0x6587,0x8bbe,0x7f6e,0x88c5,0x5907,0x6280,0x80fd,0x767b,0x5f55})
++        if (!has(cp)) return false;
++    return true;
++}
++}
+diff --git a/client/src/platform/Web/BrowserFont.cpp b/client/src/platform/Web/BrowserFont.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5885da970fe34bfd5667fbb63270ac6ae223e8b5
+--- /dev/null
++++ b/client/src/platform/Web/BrowserFont.cpp
+@@ -0,0 +1,73 @@
++// Use browser system fonts without downloading or enumerating local files.
++#include "platform/SDL3/SDLFont.h"
++#include <emscripten.h>
++#include <algorithm>
++#include <unordered_map>
++
++namespace Platform {
++struct SDLFont::Impl {
++    FontMetrics metrics{12, 15};
++    bool bold = false;
++    bool italic = false;
++    std::unordered_map<uint32_t, FontGlyph> glyphs;
++};
++
++EM_JS(int, RasterizeBrowserGlyph, (unsigned code, int height, int ascent, int bold, int italic,
++                                  int side, unsigned char* pixels), {
++    const ctx = Module['glyphCanvas'] || (Module['glyphCanvas'] =
++        document.createElement('canvas').getContext('2d', {willReadFrequently:true}));
++    if (ctx.canvas.width !== side) ctx.canvas.width = ctx.canvas.height = side;
++    ctx.clearRect(0, 0, side, side);
++    ctx.font = (italic ? 'italic ' : "") + (bold ? 'bold ' : "") +
++        Math.max(7, height - 2) + 'px Arial, "Microsoft YaHei", "PingFang SC", sans-serif';
++    const text = String.fromCodePoint(code);
++    ctx.textBaseline = 'alphabetic';
++    ctx.fillStyle = 'white';
++    ctx.fillText(text, 2, ascent + 2);
++    const rgba = ctx.getImageData(0, 0, side, side).data;
++    for (let i = 0; i < side * side; ++i) HEAPU8[pixels + i] = rgba[i*4+3];
++    return Math.ceil(ctx.measureText(text).width);
++});
++
++SDLFont::SDLFont() : impl(new Impl) {}
++SDLFont::~SDLFont() = default;
++void SDLFont::SetAntialias(bool) {}
++bool SDLFont::SupportsChinese() { return true; }
++bool SDLFont::LoadFamily(const char*, bool bold, bool italic, int height, int, bool, bool, std::string& error) {
++    error.clear();
++    height = std::clamp(height, 8, 96);
++    impl->metrics = {height * 4 / 5, height};
++    impl->bold = bold;
++    impl->italic = italic;
++    impl->glyphs.clear();
++    return true;
++}
++std::vector<std::string> SDLFont::InstalledFamilies() { return {"Arial"}; }
++FontMetrics SDLFont::Metrics() const { return impl->metrics; }
++bool SDLFont::HasCodepoint(uint32_t cp) const { return cp <= 0x10ffff; }
++
++const FontGlyph& SDLFont::Glyph(uint32_t cp) {
++    auto [it, fresh] = impl->glyphs.try_emplace(cp);
++    auto& glyph = it->second;
++    if (!fresh) return glyph;
++    const auto metrics = Metrics();
++    int side = metrics.height * 2 + 4;
++    std::vector<uint8_t> mask(side*side);
++    glyph.advance = RasterizeBrowserGlyph(HasCodepoint(cp) ? cp : 0xfffd, metrics.height, metrics.ascent,
++                                          impl->bold, impl->italic, side, mask.data());
++    int l = side, t = side, r = -1, b = -1;
++    for (int y = 0; y < side; ++y) for (int x = 0; x < side; ++x) {
++        if (!mask[y*side+x]) continue;
++        l = std::min(l,x); t = std::min(t,y); r = std::max(r,x); b = std::max(b,y);
++    }
++    if (r < l) return glyph;
++    glyph.left = l - 2;
++    glyph.top = metrics.ascent + 2 - t;
++    glyph.width = r - l + 1;
++    glyph.height = b - t + 1;
++    for (int y = t; y <= b; ++y)
++        glyph.coverage.insert(glyph.coverage.end(), mask.begin()+y*side+l, mask.begin()+y*side+r+1);
++    return glyph;
++}
++const FontGlyph& SDLFont::GlyphIndex(uint32_t id) { return Glyph(id); }
++} // namespace Platform
+diff --git a/client/src/platform/Web/WebIdentity.h b/client/src/platform/Web/WebIdentity.h
+index b06650de38a26ac0d752d7d07cf0f1ae973903f6..4320b98e1e4212b2b1527b2961c1b5f10a8a50f0 100644
+--- a/client/src/platform/Web/WebIdentity.h
++++ b/client/src/platform/Web/WebIdentity.h
+@@ -4,9 +4,8 @@
+ #include <cstdio>
+ #include <unistd.h>
+ namespace Platform {
+-// Navegador: no hay machine-id.  Se genera uno al azar la primera vez y queda
+-// en User/machine-id, que la página guarda en IndexedDB.  Identifica a este
+-// navegador, no a la máquina: borrar los datos del sitio da uno nuevo.
++// A temporary browser instance ID for the HWID field, separate from the
++// reconnect credential. The virtual filesystem lives only for this page.
+ class WebIdentity final : public IIdentity {
+ public:
+     bool Read(char (&output)[36], const char*& error) override {
+diff --git a/client/src/platform/Web/browser.js b/client/src/platform/Web/browser.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..594509f1d1131ece6aa1093c40e1f4a2af6d96b0
+--- /dev/null
++++ b/client/src/platform/Web/browser.js
+@@ -0,0 +1,157 @@
++'use strict';
++var Module;
++(() => {
++const canvas = document.getElementById('canvas');
++const veil = document.getElementById('veil');
++const statusLine = document.getElementById('status');
++const retry = document.getElementById('retry');
++retry.onclick = () => location.reload();
++let playing = false;
++let failed = false;
++
++function fail(message) {
++    if (failed) return;
++    failed = true;
++    playing = false;
++    statusLine.textContent = message;
++    retry.hidden = veil.hidden = false;
++}
++function fit() {
++    if (!canvas.width || !canvas.height) return;
++    const ratio = Math.min(innerWidth / canvas.width, innerHeight / canvas.height);
++    canvas.style.width = Math.floor(canvas.width * ratio) + 'px';
++    canvas.style.height = Math.floor(canvas.height * ratio) + 'px';
++}
++new MutationObserver(fit).observe(canvas, {attributes:true, attributeFilter:['height', 'width']});
++addEventListener('resize', fit);
++canvas.addEventListener('contextmenu', e => e.preventDefault());
++canvas.addEventListener('pointerdown', () => canvas.focus());
++addEventListener('keydown', e => {
++    if (!playing) return;
++    if (e.altKey && e.key === 'Enter') {
++        e.preventDefault();
++        if (document.fullscreenElement) document.exitFullscreen();
++        else document.documentElement.requestFullscreen().catch(() => {});
++    }
++    if (/^F([1-9]|1[0-2])$/.test(e.key)) e.preventDefault();
++});
++function renew(leaving = false) {
++    if (playing) fetch('/renew', {method:'POST', cache:'no-store', keepalive:leaving}).then(r => r.text()).catch(() => {});
++}
++setInterval(renew, 15 * 60 * 1000);
++addEventListener('pagehide', () => renew(true));
++addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
++
++Module = {
++    canvas,
++    websocket: {url:(location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play/ws',
++                subprotocol:'binary'},
++    setStatus(message) {
++        if (failed || playing) return;
++        statusLine.textContent = message.includes('Downloading') ? '正在加载游戏资源' : '正在进入失落之塔';
++    },
++    ready() {
++        if (failed || playing) return;
++        performance.mark('mulite-ready');
++        playing = true;
++        veil.hidden = true;
++        fit();
++        canvas.focus();
++    },
++    onAbort() { fail('游戏运行中断，请检查浏览器的图形加速设置。'); },
++    closed() { fail('已离开游戏。'); }
++};
++
++// Chrome can skip its HTTP cache for large responses. Keep one verified
++// resource pack per origin, independent of both the guest and the executable.
++async function readPack(url, digest) {
++    const key = '/main.data';
++    const valid = async bytes => {
++        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
++        return Array.from(hash, x => x.toString(16).padStart(2, '0')).join('') === digest;
++    };
++    let cache;
++    try {
++        cache = await caches.open('mulite-assets-v1');
++        const saved = await cache.match(key);
++        if (saved && saved.headers.get('X-Mu-Pack') === digest) {
++            const bytes = await saved.arrayBuffer();
++            if (await valid(bytes)) {
++                performance.mark('mulite-pack-hit');
++                return bytes;
++            }
++        }
++    } catch { /* Private sessions may deny Cache Storage. */ }
++
++    const response = await fetch(url, {cache:cache ? 'no-store' : 'default'});
++    if (!response.ok) throw new Error('Pack unavailable');
++    const bytes = await response.arrayBuffer();
++    if (!await valid(bytes)) throw new Error('Pack version mismatch');
++    if (cache) {
++        try {
++            await cache.put(key, new Response(bytes, {headers:{'X-Mu-Pack':digest}}));
++        } catch { /* Quota errors must not prevent the game from starting. */ }
++    }
++    return bytes;
++}
++
++async function enter() {
++    if (!isSecureContext || !crossOriginIsolated) return fail('请从启用了跨源隔离的 HTTPS 地址或本机地址打开。');
++    if (!navigator.gpu || typeof WebAssembly.Suspending !== 'function')
++        return fail('请使用支持 WebGPU 和 WebAssembly JSPI 的新版 Chrome 或 Edge。');
++    const adapter = await navigator.gpu.requestAdapter();
++    if (!adapter) return fail('未找到 WebGPU 设备，请启用浏览器图形加速。');
++    if (adapter.info?.isFallbackAdapter) {
++        // Only the page's in-memory template changes on software adapters.
++        // Leave the shared resource export and hardware defaults untouched.
++        Module.onRuntimeInitialized = () => {
++            const ini = Module.FS.readFile('/Config.ini', {encoding:'utf8'});
++            Module.FS.writeFile('/Config.ini', ini
++                .replace(/^Resolution=\d+/m, 'Resolution=1')
++                .replace(/^Antialiasing=\d+/m, 'Antialiasing=0')
++                .replace(/^FontHeight=\d+/m, 'FontHeight=13'));
++        };
++    }
++    const guest = await fetch('/guest', {method:'POST', cache:'no-store'});
++    if (!guest.ok) throw new Error('Guest session unavailable');
++    Module.guest = new Uint8Array(await guest.arrayBuffer());
++    if (Module.guest.length !== 16) throw new Error('Invalid guest response');
++    // Verify cookie storage before loading the asset bundle.
++    const check = await fetch('/renew', {method:'POST', cache:'no-store'});
++    if (!check.ok || await check.text() !== 'ok') return fail('请允许本站使用 Cookie 保存一天的游客身份。');
++    statusLine.textContent = '正在加载游戏资源';
++    // Only static build files get versioned URLs. A guest identity never
++    // enters the cache key. The same data pack survives code-only releases.
++    const versions = JSON.parse(guest.headers.get('X-Mu-Assets') || '{}');
++    const url = name => '/' + name + (versions[name] ? '?v=' + versions[name] : '');
++    Module.locateFile = (name, prefix) => versions[name] ? url(name) : prefix + name;
++    for (const [name, as] of [['main.js', 'script'], ['main.wasm', 'fetch']]) {
++        const preload = document.createElement('link');
++        preload.rel = 'preload';
++        preload.as = as;
++        if (as === 'fetch') preload.crossOrigin = 'anonymous';
++        preload.href = url(name);
++        document.head.append(preload);
++    }
++    if (versions['main.data']) {
++        try {
++            let data = await readPack(url('main.data'), versions['main.data']);
++            // Emscripten consumes this synchronously, then MEMFS owns the pack.
++            Module.getPreloadedPackage = (name, size) => {
++                const pack = data;
++                data = null;
++                if (pack.byteLength !== size) {
++                    fail('资源与游戏版本不一致，请刷新后重试。');
++                    throw new Error('Pack size mismatch');
++                }
++                return pack;
++            };
++        } catch { return fail('游戏资源加载或校验失败，请刷新后重试。'); }
++    }
++    const script = document.createElement('script');
++    script.src = url('main.js');
++    script.onerror = () => fail('客户端加载失败，请检查网络后重试。');
++    document.body.append(script);
++}
++enter().catch(() => fail('无法建立游客会话，请检查网络后重试。'));
++})();
+diff --git a/client/src/platform/Web/index.html b/client/src/platform/Web/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2dc0973d70d2c4b7c8480b14176b3a1c8d70148
+--- /dev/null
++++ b/client/src/platform/Web/index.html
+@@ -0,0 +1,29 @@
++<!doctype html>
++<html lang="zh-CN">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
++<meta name="color-scheme" content="dark">
++<title>快餐奇迹 · MuLite</title>
++<style>
++*{box-sizing:border-box}
++html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050508}
++body{display:grid;place-items:center;color:#eddbb8;font:15px/1.7 system-ui,sans-serif}
++canvas{display:block;max-width:100vw;max-height:100dvh;outline:none;touch-action:none;cursor:none}
++#veil{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at center,#28211d 0,#0b0a0d 62%);z-index:1}
++#veil[hidden]{display:none}
++section{width:min(84vw,420px);padding:2rem}
++h1{font:500 clamp(28px,5vw,44px)/1.4 serif;letter-spacing:.2em;margin:.45em 0 .8em;padding-left:.2em;color:#ffdf9a;text-shadow:0 2px 9px #000}
++small{font:14px Georgia,serif;letter-spacing:.44em;color:#c79b5b;padding-left:.44em}
++#status{margin:18px 0 10px}
++#rule{height:1px;background:linear-gradient(90deg,transparent,#b08645,#ffdb88,#b08645,transparent)}
++button{border:1px solid #b08645;background:#261c10;color:inherit;font:inherit;cursor:pointer;padding:.4em 1.8em}
++</style>
++</head>
++<body>
++<canvas id="canvas" tabindex="0" aria-label="快餐奇迹游戏画面"></canvas>
++<div id="veil"><section><small>MULITE</small><h1>快餐奇迹</h1><div id="rule"></div>
++<p id="status" role="status">正在准备失落之塔</p><button id="retry" hidden>重新连接</button></section></div>
++<script src="browser.js"></script>
++</body>
++</html>
+diff --git a/client/src/platform/input/Cursor_Render.cpp b/client/src/platform/input/Cursor_Render.cpp
+index 8500e00f751737b4f6eb5415b73b014292d6adda..58cef0fc02b5ea415ed2a5c8e0192c6ee55f614c 100644
+--- a/client/src/platform/input/Cursor_Render.cpp
++++ b/client/src/platform/input/Cursor_Render.cpp
+@@ -2,35 +2,15 @@
+ // Cursor_Render.cpp
+ 
+ #include "stdafx.h"
++#include "ui/arena/ArenaPanel.h"
+ #include "render/Gfx.h"
+ #include "globals.h"
+ #include "functions.h"
+ 
+ // IDA: RenderCursor @ 0x004BFFA0 — Cursor_Render.
+-// Draws the in-game mouse cursor sprite. Sprite ID selected by:
+-//   game_substate, hovered entity type, cursor-mode flags (DAT_00559C48/4C/50/54).
+-// Uses FUN_005125A0(sprite_id, x, y, 24, 24, u, v, 1, 1) for fixed sprites,
+-// or GL_DrawRotatedRect for animated/colored variants.
+-// Cursor offset = _DAT_0055264C from mouse pos (DAT_083A427C/78).
+-// Port 1:1 de IDA `RenderCursor`.
+-// Decisión de sprite por prioridad:
+-//   SelectedItem       → bitmap 5   (item ground)
+-//   SelectedNpc        → bitmap 6   (NPC, animación 3×2 uv via u/v)
+-//   SelectedOperate    → bitmap 8 (world match) / 9 (genérico)
+-//   !Hero.dead && SelectedCharacter:
+-//       CheckAttack && !MouseOnWindow → bitmap 4 (attack target)
+-//       else                          → bitmap 2 (arrow, LABEL_43)
+-//   RepairEnable == 1  → bitmap 7
+-//   RepairEnable == 2  → bitmap 7 (animado, sin(WorldTime*0.02))
+-//   !MouseLButton      → bitmap 2 (arrow, LABEL_43)
+-//   MouseLButton && DontMove  → bitmap 10
+-//   MouseLButton && !DontMove → bitmap 3 (move)
+-//
+-// NULL-guard sobre Hero (DAT_07abf5d8): en el original el crash acá era
+-// imposible porque SelectedCharacter=-1 en login y Hero siempre apuntaba a
+-// una entidad válida in-game; acá Hero=NULL en login si aún no se asignó.
+-// IDA: RenderCursor
++// Ground items and NPCs use their own cursors before attack and movement.
+ void __cdecl Cursor_Render(void) {
++    ArenaPanel::Draw();
+     if (TouchControls_CursorHidden()) return;
+     GL_SetBlendSrcOver('\x01');  // EnableAlphaTest(1)
+     Gfx::Color3f(1.0f, 1.0f, 1.0f);
+@@ -53,7 +33,7 @@ void __cdecl Cursor_Render(void) {
+     };
+ 
+     // Error message o diálogo bloqueante → arrow
+-    if (DAT_07eaa14c != 0 || ErrorMessage != MESSAGE_NONE) { draw_arrow(); return; }
++    if (ArenaPanel::Active() || ErrorMessage != MESSAGE_NONE) { draw_arrow(); return; }
+ 
+     // SelectedItem (hover sobre ítem en el piso)
+     if (SelectedItem != -1) {
+@@ -66,32 +46,6 @@ void __cdecl Cursor_Render(void) {
+                      *(float*)&u_bits, *(float*)&v_bits, 0.5f, 0.5f, '\x01', '\x01');
+         return;
+     }
+-    // SelectedOperate (hover sobre objeto interactivo del mundo)
+-    if (SelectedOperate != -1) {
+-        // Match per-World contra el type-code de la entidad; fallback bitmap 9.
+-        // World aquí actúa como `World` en IDA; puede no coincidir 100%
+-        // con nuestra interpretación de sub-state pero no afecta el default.
+-        // Guard (no esta en IDA): SelectedOperate lo deja el picker del frame
+-        // anterior; si el objeto se libero en el medio el puntero queda colgado.
+-        const int nOperates = (int)(sizeof(DAT_083a2370) / 0xc);
+-        const intptr_t operObj   = ((int)SelectedOperate >= 0 && (int)SelectedOperate < nOperates)
+-                            ? g_OperateObjects[SelectedOperate] : 0;
+-        if (operObj == 0) {
+-            // LABEL_43 de IDA: flecha por defecto.
+-            GL_DrawTexture(2, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f, '', '');
+-            return;
+-        }
+-        short cls = *(short*)(operObj + 2);
+-        int world = gMapManager.GetCurrentMap();
+-        bool match = false;
+-        if      (world == 0) match = (cls == 133);
+-        else if (world == 1) match = (cls == 60);
+-        else if (world == 2) match = (cls == 91);
+-        else if (world == 3) match = (cls == 38);
+-        if (match) GL_DrawTexture(8, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f, '\x01', '\x01');
+-        else       GL_DrawTexture(9, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f, '\x01', '\x01');
+-        return;
+-    }
+     // Hover sobre char vivo + SelectedCharacter → attack crosshair o arrow
+     // NULL-guard: en login Hero=NULL y SelectedCharacter=-1, así que el branch
+     // se saltea; el guard sólo protege contra misconfig.
+@@ -106,25 +60,6 @@ void __cdecl Cursor_Render(void) {
+         }
+         return;
+     }
+-    // Repair active (modo taladro del smith)
+-    if (RepairEnable_0 == 1) {
+-        GL_DrawTexture(7, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f,
+-                     RepairEnable_0, RepairEnable_0);
+-        return;
+-    }
+-    if (RepairEnable_0 == 2) {
+-        float10 fv = fsin((float10)(long long)WorldTime * (float10)0.02f);
+-        if (fv <= (float10)FloatZero) {
+-            GL_DrawRotatedRect(7, (float)(int)MouseX + 5.0f,
+-                            (float)(int)MouseY + 18.0f,
+-                         24.0f, 24.0f, 0x42340000);
+-        } else {
+-            GL_DrawRotatedRect(7, (float)(int)MouseX + 10.0f,
+-                            (float)(int)MouseY + 10.0f,
+-                         24.0f, 24.0f, 0);
+-        }
+-        return;
+-    }
+     // Sin LMB → arrow. Con LMB → move (3) / DontMove (10).
+     if (MouseLButton == 0) { draw_arrow(); return; }
+     if (DontMove != 0)
+diff --git a/client/src/platform/input/Input.cpp b/client/src/platform/input/Input.cpp
+index 2f319544e5ca15f40722e54b39070a8279b64606..b2e3885a8b2d6027fd638cc20ad82cd591d8f23e 100644
+--- a/client/src/platform/input/Input.cpp
++++ b/client/src/platform/input/Input.cpp
+@@ -2,7 +2,7 @@
+ // Sistema de input del cliente — análisis completo
+ #include "stdafx.h"
+ #include "ui/PanelAnchor.h"
+-#include "ui/ChatListBox.h"
++#include "ui/chat/ChatListBox.h"
+ #include "platform/IInput.h"
+ #include "platform/input/Input.h"
+ 
+@@ -45,10 +45,8 @@
+ //
+ //   Flags de modo de input (todos en WM_CHAR guard):
+ //   DAT_00559c84  g_TextMode           General text input active (login screen / chat)
+-//   GuildInputEnable  g_ChatMode           Chat input mode
+ //   TabInputEnable  g_IME_Mode           Korean/DBCS IME input active
+ //   GoldInputEnable  g_DigitOnly          Modo solo dígitos (0-9) — PIN/second password
+-//   GoldenArcherLuckyNumberTicket  g_UppercaseOnly      Modo solo mayúsculas
+ //   ErrorMessage  g_UIScene            Si == 0x7E o 0x98: texto activo aunque otras flags == 0
+ //
+ //   Para Korean DBCS (WM_IME_COMPOSITION, 0x10F):
+@@ -261,7 +259,6 @@ int NumPad_HitTest(void);
+ //   0x0047fae0  Chat_PushMessage  — añade mensaje al buffer de chat scroll (no es input)
+ //   0x00480620  Chat_Scroll       — scroll periódico del chat (no es input)
+ 
+-
+ // IDA: PressKey (0x0047EC20)
+ // Returns 1 on the first frame a key goes down (edge trigger), 0 otherwise.
+ //
+@@ -286,7 +283,6 @@ int __cdecl PressKey(int param_1)
+   return pressed ? 1 : 0;
+ }
+ 
+-
+ // IDA: ClearInput (0x0047EC60)
+ // Resets global input state: clears active slot and key tables.
+ // param_1 != 0: also clears slot 1 (password buffer); 0: preserves slot 1.
+@@ -317,7 +313,6 @@ void __cdecl ClearInput(int param_1)
+   return;
+ }
+ 
+-
+ // Input_ProcessFunctionKeys @ 0x004c04a0 — Input_ProcessFunctionKeys
+ // Cicla el tamano del chat y lo reubica: lo que hace la tecla F4 y, desde 0.97.43, el
+ // segundo boton del popup del chat (antes ese boton solo cambiaba las filas y el
+@@ -328,10 +323,9 @@ void Input_CycleChatSize(void)
+   ChatListBox_ScrollByN(DAT_055c9ff0);
+   int x, y;
+   if (g_bUseChatListBox != 1) {
+-    x = -10; y = Ui::ClassicChatY;           // modo clasico (debajo de los avisos del sistema)
++    x = Ui::ClassicChatX(gWindow.GetRightShift()); y = Ui::ClassicChatY;           // modo clasico (debajo de los avisos del sistema)
+   } else if (InventoryOpened == 0 ||
+-             (CharacterOpened == 0 && TradeOpened == 0 && WarehouseOpened == 0 &&
+-              ChaosMixOpened == 0 && EventWindowOpened == 0 && ShopOpened == 0)) {
++             CharacterOpened == 0) {
+     x = 0xba; y = 0x1a4;                     // recuadro, sin paneles al costado
+   } else {
+     x = 0; y = 0x1a4;                        // recuadro con un panel abierto
+diff --git a/client/src/platform/input/Input_Timing.cpp b/client/src/platform/input/Input_Timing.cpp
+index 7431a05d5fcb5f06220492a22ebbe4ca9bab02d5..af2b380d34d3b16211b32f31bc0527ced812d9b7 100644
+--- a/client/src/platform/input/Input_Timing.cpp
++++ b/client/src/platform/input/Input_Timing.cpp
+@@ -2,10 +2,10 @@
+ 
+ #include "stdafx.h"
+ #include "render/RenderProfile.h"
+-#include "render/TerrainDraw.h"
+-#include "render/Materials.h"
+-#include "render/BMDDevice.h"
+-#include "render/MeshDraw.h"
++#include "render/terrain/TerrainDraw.h"
++#include "render/material/Materials.h"
++#include "render/model/BMDDevice.h"
++#include "render/model/MeshDraw.h"
+ #include "render/Gfx.h"
+ #include "platform/IInput.h"
+ #include "platform/ITimer.h"
+@@ -27,8 +27,6 @@ void ToggleFpsCounter() {
+     }
+     else if((Platform::GetInput().KeyState(VK_CONTROL)&0x8000)&&(Platform::GetInput().KeyState(VK_SHIFT)&0x8000)) { Materials::Toggle();showFps=true; }
+     else if(Platform::GetInput().KeyState(VK_SHIFT)&0x8000) { RenderProfile::Toggle();showFps=true; }
+-    // DESVIACION (prueba): Ctrl+F12 alterna el mar de WebGPU en el login.
+-    else if(Platform::GetInput().KeyState(VK_CONTROL)&0x8000) Gfx::ToggleWater();
+     else showFps=!showFps;
+ }
+ 
+diff --git a/client/src/platform/input/Input_WndProc.cpp b/client/src/platform/input/Input_WndProc.cpp
+index 412ef16739decbd6eb7053afdbaa2a26c9378a96..f779996048d499e030d4902cf6887e2ab0472871 100644
+--- a/client/src/platform/input/Input_WndProc.cpp
++++ b/client/src/platform/input/Input_WndProc.cpp
+@@ -3,21 +3,18 @@
+ // IDA: WndProc (0x004149D0), segunda pasada del dispatch (mouse/IME) y WM_CHAR.
+ 
+ #include "stdafx.h"
+-#include "ui/SkinWindow.h"
+-#include "ui/EmoteMenu.h"
+ #include "platform/IInput.h"
+ #include "net/NetText.h"
+ #include "render/text/TextCore.h"
+ #include "platform/Text.h"
+-#include "render/Camera3D.h"
++#include "render/camera/Camera3D.h"
+ #include "platform/input/Input.h"
+ 
+-// Helper de src/ui/Chat_InputTick.cpp — envía una línea de chat
++// Helper de src/ui/chat/Chat_InputTick.cpp — envía una línea de chat
+ // escrita en InputText[0] (DAT_07db8710 slot 0) por WM_CHAR; la llama el
+ // handler de Enter en WndProc cuando InputEnable=1 y el buffer no está vacío.
+ extern "C" void Chat_SendChatLine(const char* text);
+-#include "ui/ChatHistory.h"
+-#include "ui/AccountWindow.h"
++#include "ui/chat/ChatHistory.h"
+ void ChatListBox_AddWheel(int notches);
+ 
+ // Chat_TryAssignMacro -- "/1 texto" guarda una macro en la tecla 1.
+@@ -51,7 +48,7 @@ static bool Chat_TryAssignMacro(const char* text)
+     // CheckMacroLimit: comandos que abren un dialogo con otro jugador no se
+     // pueden dejar en una macro.
+     static const char* const kBlocked[] = {
+-        "/trade", "/party", "/pt", "/guild", "/guildwar", "/battlesoccer"
++        "/party", "/pt"
+     };
+     for (int i = 0; i < (int)(sizeof(kBlocked) / sizeof(kBlocked[0])); ++i) {
+         if (Platform::TextCompareIgnoreCase(body, kBlocked[i]) == 0)
+@@ -132,7 +129,7 @@ void Input_OnEvent(const Platform::InputEvent& event)
+     case Platform::InputEventType::Wheel:    // 0x20A
+         // DESVIACION: el original la descartaba; ver ChatListBox_AddWheel.
+         // Con la cámara 3D activa la rueda es su zoom (DLL Controller.cpp).
+-        if (!EmoteMenu::Wheel(event.wheel / 120) && !gCamera3D.Wheel(event.wheel))
++        if (!gCamera3D.Wheel(event.wheel))
+             ChatListBox_AddWheel(event.wheel / 120);
+         break;
+ 
+@@ -173,10 +170,6 @@ void Input_OnEvent(const Platform::InputEvent& event)
+     //   byte_55CA038 (Enter)  → DAT_055ca038   (lo lee el disparador de login de Game_SceneUpdate)
+     case Platform::InputEventType::Text:          // 0x102
+     {
+-        // DESVIACION 0.97.51: el campo del código de la ventana de skins.
+-        // DESVIACION 0.97.55: la ventana de cuenta y de la contraseña secundaria.
+-        if (AccountWindow::OnChar((int)event.character)) break;
+-        if (SkinWindow::OnChar((int)event.character)) break;
+         // Diagnóstico: confirma que WM_CHAR está llegando a la ventana y loguea
+         // el estado de los flags del subsistema de input, para poder distinguir
+         // "la tecla se perdió" de "la tecla se ignoró".
+@@ -213,34 +206,6 @@ void Input_OnEvent(const Platform::InputEvent& event)
+         if (event.character == 0xD) {         // Enter — signals login/submit + chat toggle
+             DAT_055ca038 = 1;
+ 
+-            // Baúl: guardar/sacar zen. Per IDA WndProc L2047-2051:
+-            //   InputIndex = 0;
+-            //   if (GoldInputEnable) { InputGold = atoi(InputText[0]); ... }
+-            // Así el diálogo de zen del baúl sabe cuánto tecleó el jugador.
+-            if (GoldInputEnable) {
+-                InputIndex = 0;                     // InputIndex = 0
+-                char* goldBuf = (char*)InputText;  // InputText[0]
+-                goldBuf[0xFF] = 0;
+-                // IDA: WndProc (0x004149D0).
+-                // DESVIACION (fix del DLL, Patchs.cpp 0x004EB8C7): validar diez dígitos y rango antes de convertir Zen.
+-                int gold = 0;
+-                for (const char* digit = goldBuf; *digit; ++digit) {
+-                    if (digit - goldBuf >= 10 || *digit < '0' || *digit > '9' ||
+-                        gold > (2000000000 - (*digit - '0')) / 10) {
+-                        gold = 2000000001; // Valor fuera de rango: el diálogo muestra el error 118 sin enviar.
+-                        break;
+-                    }
+-                    gold = gold * 10 + (*digit - '0');
+-                }
+-                InputGold = gold;
+-                // LABEL_591: limpia el slot y cierra el input (el envío lo hace
+-                // UI_InGameMenu case 116 leyendo DAT_055ca038 el frame siguiente).
+-                memset(goldBuf, 0, 0x100);
+-                lens[0] = 0;
+-                InputEnable = 0;                     // InputEnable = 0
+-                break;
+-            }
+-
+             // Toggle del chat in-game (per IDA WndProc:2011-2046).
+             //   - state=5 (in-world)
+             //   - input vacío + InputEnable=0  → abre el chat (InputEnable=1)
+@@ -250,9 +215,7 @@ void Input_OnEvent(const Platform::InputEvent& event)
+             // IDA: WndProc reserva Enter cuando hay foco de Guild o cuando
+             // ErrorMessage 126/152 está capturando un Personal Code; en esos
+             // casos el input no puede abrir ni enviar chat.
+-            const bool guildDeleteCodeDialog =
+-                ErrorMessage == MESSAGE_DELETE_GUILD || ErrorMessage == MESSAGE_LOCK_STORAGE;
+-            if (SceneFlag == 5 && GuildInputEnable == 0 && !guildDeleteCodeDialog) {
++            if (SceneFlag == 5) {
+                 bool empty = (lens[slot] == 0);
+                 if (empty) {
+                     if (InputEnable) {
+@@ -270,7 +233,6 @@ void Input_OnEvent(const Platform::InputEvent& event)
+                         // para el Personal Code.
+                         InputTextHide[0] = 0;
+                         InputNumber = 2;                       // InputNumber = 2 (chat + whisper target)
+-                        // GoldInputEnable = 0 — ya está en 0 en el juego normal
+                         InputEnable = 1;                       // InputEnable = 1
+                         InputIndex = 0;                       // InputIndex = 0
+                         ChatHistory::ResetBrowse();
+@@ -315,15 +277,7 @@ void Input_OnEvent(const Platform::InputEvent& event)
+             break;
+         }
+         // Carácter imprimible — se agrega si hay algún modo de input activo.
+-        // El gate de InputEnable cubre login + chat; GuildInputEnable y los
+-        // modales 126/152 comparten el buffer, pero preservan un foco distinto
+-        // y no deben abrir el chat.
+-        // Per IDA WndProc L1953-1963 el gate es `InputEnable || GoldInputEnable || …`
+-        // (el diálogo de zen del baúl abre con InputEnable=0 + GoldInputEnable=1,
+-        // sub_4EB5D0) y con GoldInputEnable sólo se aceptan dígitos '0'..'9'.
+-        const bool guildDeleteCodeDialog =
+-            ErrorMessage == MESSAGE_DELETE_GUILD || ErrorMessage == MESSAGE_LOCK_STORAGE;
+-        if (InputEnable || GoldInputEnable || GuildInputEnable || guildDeleteCodeDialog) {
++        if (InputEnable) {
+             // DESVIACION (Fase 4): Ctrl+V pega el portapapeles carácter por
+             // carácter, con los mismos filtros y topes que el tipeo.
+             if (event.character == 0x16) {
+@@ -357,7 +311,6 @@ void Input_OnEvent(const Platform::InputEvent& event)
+ // (nombres: 10, guild: 8, chat: 42). Con GoldInputEnable sólo pasan dígitos.
+ static bool Input_AppendCharacter(DWORD slot, uint32_t c)
+ {
+-    if (GoldInputEnable && (c < '0' || c > '9')) return false;
+     if (c < 0x20 || c == 0x7F || (c >= 0x80 && c < 0xA0) ||
+         (c >= 0xD800 && c <= 0xDFFF) || c > 0x10FFFF)
+         return true;   // se ignora sin cortar un pegado
+@@ -382,25 +335,3 @@ static bool Input_AppendCharacter(DWORD slot, uint32_t c)
+     lens[slot] = (DWORD)(len + (int)encoded.size());
+     return true;
+ }
+-
+-// Agrega un texto UTF-8 entero al campo (selector de emojis). Atómico: si algún
+-// carácter no entra por el límite de bytes o de caracteres, el campo queda
+-// como estaba.
+-extern "C" bool Input_AppendText(DWORD slot, const char* utf8)
+-{
+-    if (!utf8 || slot >= 8) return false;
+-    DWORD* lens = (DWORD*)InputLength;
+-    const DWORD previous = lens[slot];
+-    std::string_view rest(utf8);
+-    while (!rest.empty()) {
+-        char32_t cp;
+-        const size_t n = TextEngine::Decode(rest, 0, cp);
+-        if (!n || !Input_AppendCharacter(slot, (uint32_t)cp)) {
+-            lens[slot] = previous;
+-            ((char*)InputText)[slot * 0x100 + previous] = 0;
+-            return false;
+-        }
+-        rest.remove_prefix(n);
+-    }
+-    return true;
+-}
+diff --git a/client/src/platform/input/Mouse_Hover.cpp b/client/src/platform/input/Mouse_Hover.cpp
+index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067fafdbe9d 100644
+--- a/client/src/platform/input/Mouse_Hover.cpp
++++ b/client/src/platform/input/Mouse_Hover.cpp
+@@ -5,46 +5,27 @@
+ //   1. Render the cursor as a 2D billboard sprite.
+ //   2. Determine which entity/item is under the cursor and store hover targets.
+ //
+-// ── Cursor billboard ──────────────────────────────────────────────────────────
+-// RenderTerrainTile(SelectXF, SelectYF, screenX, screenY, 1.0f, 1, 1):
+-//   Returns nonzero if cursor is visible/active.
+-// If visible, calls GL_SetBlendAdditive() (hide char anim sprite for cursor area),
+-// then RenderTerrainAlphaBitmap(type=8, x, y, sx, sy, color, 0, alpha) to draw the quad.
+-//   - States 2/4/5 (login/charselect/ingame): fixed size based on DAT_07e11d5c
+-//   - States 1/3 (intro/loading): animated size using DAT_07e11d5c oscillation
+-//
+ // ── Hover targets ─────────────────────────────────────────────────────────────
+ // After cursor render, sets hover indices:
+ //   SelectedItem = item on ground (-1=none)
+ //   SelectedNpc = NPC / shop entity (-1=none)
+ //   SelectedCharacter = mob or player entity (-1=none)
+-//   SelectedOperate = special object (-1=none)
+ //   Attacking = secondary hover (cleared if SelectedCharacter resets)
+ //
+-// Priority with Alt held (VK_MENU):
+-//   item-ground (ItemOnGround_HoverTest, IDA: FUN_004afa40) → NPC type 4 → mob type 0x22 → player type 1 → special
+-//
+-// Priority without Alt + swim/idle:
+-//   mob/player type 0x22 → type 1 → NPC type 4 → item-ground → special
+-//
+-// HashTable section (lines ~131-350 in original):
+-//   Anti-tamper XOR encode/decode block operating on DAT_07cf1ffc (0x584-byte
+-//   char-data buffer). Hash table operations are
+-//   reference-count obfuscation — not game logic. Omitted from implementation.
++// Alt prioritizes ground items. Otherwise characters and NPCs take priority.
+ //
+ // After hover detection: if hover target found and Attacking != -1,
+ //   calls FUN_004afb00() to process the pending click action.
+ 
+ #include "stdafx.h"
++#include "game/terrain/TowerConfig.h"
+ #include <algorithm>
+ #include "game/party/Party.h"
+ #include "game/entity/EntityName.h"
+ #include "render/BufferedDraw.h"
+-#include "render/WaterProfiles.h"
+ #include "platform/ITimer.h"
+ #include "platform/IInput.h"
+-#include "game/core/MapManager.h"
+-#include "game/core/MapNumber.h"
++#include "game/terrain/Tower.h"
+ #include "globals.h"
+ #include "functions.h"
+ #include "platform/PlatformHeaders.h"
+@@ -65,7 +46,7 @@ void Mouse_UpdateHoverTargets(void)
+     // ── 2. Reset hover targets ────────────────────────────────────────────────
+ 
+     // `SelectedCharacter >= 0` evita leer entity[+0x2fd] con indice -1 (estado inicial).
+-    if (m_bAutoAttack == '\0' || !gMapManager.Current().autoAttack) {
++    if (m_bAutoAttack == '\0' || !TowerSettings().autoAttack) {
+         // Cursor disabled or spectator state
+         SelectedCharacter = -1;
+         Attacking = -1;
+@@ -111,7 +92,6 @@ void Mouse_UpdateHoverTargets(void)
+ 
+     SelectedItem = -1;
+     SelectedNpc = -1;
+-    SelectedOperate = -1;
+ 
+     // ── 3. Hover target detection ─────────────────────────────────────────────
+ 
+@@ -131,32 +111,15 @@ void Mouse_UpdateHoverTargets(void)
+                     if (SelectedCharacter != -1) goto done;
+                     SelectedCharacter = Entity_SelectNearest(1);
+                     if (SelectedCharacter != -1) goto done;
+-                    SelectedOperate = SpecialObject_HoverTest();
+                 }
+                 goto check_click;
+             }
+             goto process_click;
+         }
+ 
+-        // No Alt: check swim/idle move state
+-        unsigned char moveFlags = *(unsigned char *)&((CHARACTER*)(uintptr_t)(Hero))->Class & 7;
+-        if (moveFlags == 2 || moveFlags == 0)
+-        {
+-            // HashTable encode/decode block — anti-tamper obfuscation.
+-            // Operates on DAT_07cf1ffc (XOR-encoded char data, 0x584 bytes).
+-            // Omitted per project policy (hash table operations are not game logic).
+-        }
+-
+-        // Fallthrough to secondary hover scan
+-        {
+-            // Item range check (iStack_10 between 0x19 and 0x1c — from hash table result)
+-            // local_20 / local_1c adjust entity type priority based on equip slot range
+-        }
+-
+-        // ── Secondary hover without second password ───────────────────────────
+         if (Party_HPBar_HoverCheck() == '\0') {
+             // IDA sub_4B0310 L315-351 (Alt SIN apretar): cadena de descarte
+-            // estricta, personaje -> personaje -> NPC -> ITEM -> mobiliario.  El
++            // estricta, personaje -> personaje -> NPC -> ITEM.  El
+             // item solo se elige si el cursor no esta sobre ningun personaje ni NPC.
+             // No adelantar el item: con un item debajo del monstruo el cursor mostraria el
+             // de levantar en vez del de ataque (RenderCursor le da prioridad a
+@@ -178,12 +141,8 @@ void Mouse_UpdateHoverTargets(void)
+                     SelectedCharacter = Entity_SelectNearest(secondKind);
+                     if (SelectedCharacter != -1) goto done;
+                     SelectedNpc = Entity_SelectNearest(4);  // NPC
+-                    if (SelectedNpc == -1) {
+-                        if (pPickedItemKey == 0)
+-                            SelectedItem = ItemOnGround_HoverTest();
+-                        if (SelectedItem == -1)
+-                            SelectedOperate = SpecialObject_HoverTest();
+-                    }
++                    if (SelectedNpc == -1 && pPickedItemKey == 0)
++                        SelectedItem = ItemOnGround_HoverTest();
+                     goto check_click;
+                 }
+             }
+@@ -206,7 +165,7 @@ done:
+     // el cursor; el objetivo es el monstruo más cercano.
+     if (PadControls_ActionHeld()) {
+         SelectedCharacter = PadControls_Target();
+-        SelectedNpc = -1; SelectedItem = -1; SelectedOperate = -1;
++        SelectedNpc = -1; SelectedItem = -1;
+     }
+     if (SelectedCharacter == -1)
+         Attacking = -1;
+@@ -239,23 +198,6 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
+     _DAT_07feb27c = *(float*)&DAT_07feb258;
+     _DAT_07feb280 = _DAT_07feb274;
+     if (param_7 == 0) {
+-        // DESVIACION (agua mejorada): con el agua nueva el cauce se hunde al
+-        // dibujar, para que el agua tenga fondo. El pick usa las alturas reales.
+-        if (const float* carve = WaterProfiles::Carve()) {
+-            *(float*)&DAT_07feb260 -= carve[TerrainIndex1];
+-            _DAT_07feb26c -= carve[TerrainIndex2];
+-            _DAT_07feb278 -= carve[TerrainIndex3];
+-            _DAT_07feb284 -= carve[TerrainIndex4];
+-        }
+-        // Arena de duelos: las gradas y las plataformas son objetos y el
+-        // terreno sube por debajo sólo para que se pueda caminar arriba.  Se
+-        // dibuja siempre a la altura del piso: si no, asoma a través de las
+-        // gradas y tapa los escalones.
+-        if (gMapManager.GetCurrentMap() == MAP_DUEL_ARENA) {
+-            constexpr float Floor = 133 * 1.5f;   // el piso del mapa en TerrainHeight
+-            for (float* height : { (float*)&DAT_07feb260, &_DAT_07feb26c, &_DAT_07feb278, &_DAT_07feb284 })
+-                *height = (std::min)(*height, Floor);
+-        }
+         if (((unsigned char)TerrainWall[TerrainIndex1] & 8) != 8)
+             RenderTerrainFace(param_1, param_2, param_3, param_4, param_5);   // RenderTerrainFace(xf,yf,xi,yi,lodf)
+         return 0;
+@@ -345,7 +287,6 @@ void Map_InitRayCast()
+ int __cdecl Entity_SelectNearest(int param_1_int)
+ {
+     byte param_1 = (byte)param_1_int;
+-    bool bVar17 = (SceneFlag == 4);  // SceneFlag == CharSelect
+ 
+     // Pass 1: set highlight flags and color tints for visible entities
+     byte *pbVar4 = (byte *)(CharactersClient + 0x84);
+@@ -374,18 +315,8 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+     float best_perp = 1e12f;
+     int   best_idx  = -1;
+     int   ent_idx   = 0;
+-    // DIAG: rate-limited per slot, log filter rejection reasons
+-    static DWORD s_lastFilt[5] = {0,0,0,0,0};
+-    bool diagFilt = (SceneFlag == 4);
+-
+     for (int ofs = 0; ofs < 400 * CHARACTER_STRIDE; ofs += CHARACTER_STRIDE, ent_idx++) {
+         char *ent = (char *)(ofs + CharactersClient);
+-        if (diagFilt && ent_idx < 5) {
+-            DWORD now = Platform::GetTimer().Ticks();
+-            if (now - s_lastFilt[ent_idx] > 1000) {
+-                s_lastFilt[ent_idx] = now;
+-            }
+-        }
+         if ((*ent == '\0') || (*(char *)&AsObject(ent)->Visible == '\0') ||
+             (!(0.0f < AsObject(ent)->Alpha)) || (FieldAs(ent, AsCharacter(ent)->Dead) != '\0'))
+             continue;
+@@ -412,7 +343,7 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+         }
+ 
+         // Visibility + nearest check
+-        if ((!bVar17) && (ent == (char *)Hero)) continue;
++        if (ent == (char *)Hero) continue;
+         if ((*(char *)&AsObject(ent)->Kind & param_1) != *(char *)&AsObject(ent)->Kind) continue;
+ 
+         // IDA sub_4AFDC0 L38-52: test del RAYO del mouse contra la OBB de la
+@@ -430,21 +361,6 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+             const float d2 = dz * dz + dy * dy + dx * dx;
+             if (!(d2 < best_perp)) continue;
+ 
+-            // Filtro de techos (IDA L~115-131): en Lorencia (World 0) una entidad
+-            // sobre un tile 4, y en Devias (World 2) sobre un tile 3, solo se
+-            // puede elegir si el heroe esta en ese mismo tipo de tile.
+-            // `World` es el indice de mapa.
+-            const int map = (int)gMapManager.GetCurrentMap();
+-            if (map == 0 || map == 2) {
+-                int tx = (int)AsObject(ent)->Position[0] / 100;
+-                int ty = (int)AsObject(ent)->Position[1] / 100;
+-                if (tx < 0) tx = 0; if (tx > 255) tx = 255;
+-                if (ty < 0) ty = 0; if (ty > 255) ty = 255;
+-                const unsigned char tile = TerrainMappingLayer1[tx + (ty << 8)];   // TerrainMappingLayer1
+-                const unsigned char roof = (map == 0) ? 4 : 3;
+-                if (tile == roof && tile != HeroTile)
+-                    continue;
+-            }
+             best_perp = d2;
+         }
+ 
+@@ -525,56 +441,7 @@ int __cdecl ItemOnGround_HoverTest(void)
+     return best;
+ }
+ 
+-// SpecialObject_HoverTest @ 0x004B0240 (sub_4B0240)
+-// Pick de los objetos "operables" del mundo -- sillas, bancos, barandas y los
+-// orbes de Noria.  La lista la arma `sub_4FF580` desde `CreateObject` (200
+-// entradas de 12 bytes en DAT_083A2370: [0] activo, [2] puntero al objeto) y el
+-// indice que devuelve esta funcion va a `SelectedOperate`, que leen
+-// `RenderCursor` (para cambiar el cursor) y `Player_InputTick` (para encolar
+-// MOVEMENT_OPERATE = sentarse / apoyarse / flotar).
+-//
+-// Pasada 1: baja la luz de todos los operables visibles a 0.2.
+-// Pasada 2: el primero cuya OBB (objeto+0x130, la que deja Calc_RenderObject)
+-//           corte el rayo del mouse se ilumina a 1.5 y se devuelve su indice.
+-//
+-// El array esta dimensionado en globals.cpp (0x960 = 200 x 12) y se acota con
+-// `sizeof`, no con el bound absoluto 0x83A2CD0 del binario.
+-int __cdecl SpecialObject_HoverTest(void)
+-{
+-    const int stride = 0xc;
+-    const int slots  = (int)(sizeof(DAT_083a2370) / stride);
+-
+-    // Pasada 1 - apagar el resalte de todos.
+-    for (int i = 0; i < slots; ++i) {
+-        char *e   = &DAT_083a2370[i * stride];
+-        intptr_t   obj = (intptr_t)g_OperateObjects[i];
+-        if (e[0] == 0 || obj == 0) continue;
+-        if (*(char *)&((OBJECT*)(uintptr_t)(obj))->Visible == 0) continue;   // no visible este frame
+-        *(DWORD *)(obj + 0xe8) = 0x3e4ccccd;             // 0.2f
+-        *(DWORD *)(obj + 0xec) = 0x3e4ccccd;
+-        *(DWORD *)(obj + 0xf0) = 0x3e4ccccd;
+-    }
+-
+-    // Pasada 2 - el primero que corte el rayo del mouse.
+-    for (int i = 0; i < slots; ++i) {
+-        char *e   = &DAT_083a2370[i * stride];
+-        intptr_t   obj = (intptr_t)g_OperateObjects[i];
+-        if (e[0] == 0 || obj == 0) continue;
+-        if (*(char *)&((OBJECT*)(uintptr_t)(obj))->Visible == 0) continue;
+-
+-        float box[12];
+-        memcpy(box, (const void*)&AsObject(obj)->OBB[0], sizeof(box));
+-
+-        if (Collision_SegmentToOBB((float *)&CameraRayOriginX, (float *)&DAT_083a4110, box)) {
+-            *(DWORD *)(obj + 0xe8) = 0x3fc00000;         // 1.5f -- resalte
+-            *(DWORD *)(obj + 0xec) = 0x3fc00000;
+-            *(DWORD *)(obj + 0xf0) = 0x3fc00000;
+-            return i;
+-        }
+-    }
+-    return -1;
+-}
+-// FUN_004afb00 — implemented in src/game/core/Party_NameMatch.cpp (Party_MatchEntityNames)
++// FUN_004afb00 — implemented in src/game/party/Party_NameMatch.cpp (Party_MatchEntityNames)
+ // Party_HPBar_HoverCheck @ 0x004E5980 — Party_HPBar_HoverCheck(void)
+ // Iterates the party HP bar array (DAT_07e11e9c, stride 0x24 = 9 uints) and checks
+ // if the mouse cursor (MouseX, MouseY) is within any party member's
+@@ -634,4 +501,4 @@ char __cdecl Party_HPBar_HoverCheck(void)
+     }
+     return result;
+ }
+-// Chat_InputTick — implemented in src/ui/Chat_InputTick.cpp
++// Chat_InputTick — implemented in src/ui/chat/Chat_InputTick.cpp

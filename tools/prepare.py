@@ -11,7 +11,7 @@ from install import ROOT, M, git, apply_fresh
 
 
 def skip_paths():
-    return set(M["remove"]) - set(M["inputs"])
+    return set(M["remove"]) - set(M["inputs"]) - set(M["moves"])
 
 
 def escape(path):

@@ -1,0 +1,1483 @@
+diff --git a/client/src/game/terrain/LiteMaps.h b/client/src/game/terrain/LiteMaps.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..e250f093f6b026b94b68a42c68211391582c98d7
+--- /dev/null
++++ b/client/src/game/terrain/LiteMaps.h
+@@ -0,0 +1,42 @@
++#pragma once
++#include "game/terrain/Tower.h"
++#include <string_view>
++
++// Keep the original protocol coordinates and the walkable bounds of LT1.
++namespace LiteMaps {
++constexpr bool Playable(int map, int x, int y)
++{
++    return map == MAP_LOST_TOWER && x >= 162 && x <= 247 && y >= 1 && y <= 138;
++}
++
++constexpr bool AllowsArrival(int map, int x, int y, int current, bool sameWorldOnly)
++{
++    return (!sameWorldOnly || map == current) && Playable(map, x, y);
++}
++
++constexpr unsigned char Blocked = 0x0c; // NOMOVE | NOGROUND, no ACTION override
++
++constexpr bool Equals(std::string_view s, std::string_view lowercase)
++{
++    if (s.size() != lowercase.size()) return false;
++    for (std::size_t i = 0; i < s.size(); ++i) {
++        const char c = s[i];
++        if ((c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c) != lowercase[i]) return false;
++    }
++    return true;
++}
++
++constexpr bool AllowsChat(std::string_view line)
++{
++    constexpr std::string_view space = " \t\r\n";
++    const auto first = line.find_first_not_of(space);
++    if (first == line.npos || line[first] != '/') return true;
++    line.remove_prefix(first);
++    const auto split = line.find_first_of(space);
++    if (!Equals(line.substr(0, split), "/move")) return true;
++    if (split == line.npos) return true;
++    const auto name = line.find_first_not_of(space, split);
++    if (name == line.npos) return true;
++    return Equals(line.substr(name, line.find_last_not_of(space) - name + 1), "losttower");
++}
++} // namespace LiteMaps
+diff --git a/client/src/game/terrain/Terrain.cpp b/client/src/game/terrain/Terrain.cpp
+index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb0259ed68b2 100644
+--- a/client/src/game/terrain/Terrain.cpp
++++ b/client/src/game/terrain/Terrain.cpp
+@@ -1,419 +1,12 @@
+-// Terrain.cpp
+-// Sistema de carga y renderizado de terreno — mapas del mundo
+-//
+-// Cubre:
+-//   Terrain_Clear          @ 0x004f6c60  (25 líneas)
+-//   Terrain_GetTileIndex   @ 0x004f6c40  (7 líneas)
+-//   Terrain_Load           @ 0x004f6f90  (57 líneas) — carga .att
+-//   TerrainHeight_Load     @ 0x004f7290  (215 líneas) — carga height + texture palette
+-//   Terrain_ComputeNormals @ 0x004f70b0  (52 líneas)
+-//   Terrain_ComputeLighting @ 0x004f71c0 (38 líneas)
+-//   TerrainObjects_Render  @ 0x004f7060  (18 líneas)
+-//   Terrain_HeightAtPos    @ 0x004f7500  (40 líneas) — interpolación bilineal
+-//   TerrainTile_Render     @ 0x004f7fb0  (101 líneas) — renderiza 1 tile
+-//   TerrainTile_Draw       @ 0x004f7a90  (25 líneas)  — quad OpenGL
+-//   Terrain_FrameUpdate    @ 0x004f95e0  (83 líneas)  — sun cycle + water anim
+-//   Terrain_Render         @ 0x004fd800  (250 líneas) — loop principal
+-//
+-// ── ESTRUCTURA DEL MAPA ───────────────────────────────────────────────────────
+-//
+-//   Mapa: 256 × 256 tiles = 65.536 celdas
+-//   Tile index: Terrain_GetTileIndex(x, y) = (y & 0xFF) * 0x100 + (x & 0xFF)
+-//   Tile (0,0) = esquina noroeste; tile (255,255) = sureste
+-//
+-//   Coordenadas mundo:
+-//     world_x = (grid_x + 0.5) * tile_size   (tile_size = DAT_005524f0)
+-//     world_y = (grid_y + 0.5) * tile_size
+-//
+-//   Tamaño total del mapa: 256 * tile_size unidades de mundo
+-//
+-// ── ARRAYS GLOBALES DE TERRENO ────────────────────────────────────────────────
+-//
+-//   Nombre           | Address    | Tipo           | Contenido
+-//   ─────────────────┼────────────┼────────────────┼──────────────────────────────
+-//   TerrainMappingLayer1     | 0x80BB2B4  | byte[65536]    | texture_type_id por tile
+-//   TerrainMappingLayer2     | 0x80AB2B4  | byte[65536]    | atributo secundario por tile
+-//   TerrainMappingAlpha     | 0x834B608  | float[65536]   | altura por tile (de .att)
+-//   BackTerrainHeight     | 0x80CB2CC  | float[65536]   | altura por tile (de TerrainHeight)
+-//   DAT_0838b800     | 0x838B800  | uint[270]      | paleta de texturas (IDs de OZJ)
+-//   DAT_07feb288     | 0x7FEB288  | float[3×65536] | normales por tile (XYZ)
+-//   TerrainLight     | 0x7EEB238  | float[]        | datos de luz/color ambiental
+-//   DAT_0828b608     | 0x828B608  | float[3×65536] | color iluminado por tile
+-//   DAT_081cb608     | 0x81CB608  | float[3×?]     | colores tiles visibles (viewport)
+-//   TerrainGrassWind     | 0x7EAB200  | float[65536]   | offset de ola de agua por tile
+-//   TerrainGrassTexture     | 0x810B2CC  | float[65536]   | ruido aleatorio por tile (init)
+-//   DAT_081cb2ed     | 0x81CB2ED  | byte[?*8]      | array de objetos de terreno
+-//   DAT_083a021c     | 0x83A021C  | ptr[]          | display list de tiles visibles
+-//   TerrainIndex1     | 0x7EAB1EC  | uint           | índice tile esquina TL (actual)
+-//   TerrainIndex2     | 0x7EAB1F0  | uint           | índice tile esquina TR
+-//   TerrainIndex3     | 0x7EAB1F4  | uint           | índice tile esquina BL
+-//   TerrainIndex4     | 0x7EAB1F8  | uint           | índice tile esquina BR
+-//
+-// ── FORMATO DE ARCHIVO .ATT (terrain.att) ────────────────────────────────────
+-//
+-//   Cargado por Terrain_Load(path). Tamaño típico: ~196.609 bytes.
+-//
+-//   Offset      | Tamaño   | Contenido
+-//   ────────────┼──────────┼────────────────────────────────────────────────────
+-//   0x00000     | 1 byte   | version byte (ignorado)
+-//   0x00001     | 65.536 B | tile_attrib1 (256×256 bytes) → TerrainMappingLayer1
+-//   0x10001     | 65.536 B | tile_attrib2 (256×256 bytes) → TerrainMappingLayer2
+-//   0x20001     | 65.536 B | height bytes (256×256) → TerrainMappingAlpha (× height_scale1)
+-//
+-//   Lectura: loops de 0x4000 dwords (4 bytes por dword = 65536 bytes por sección).
+-//   height_scale1 = DAT_00552b70
+-//
+-// ── FORMATO DE ARCHIVO TERRAINHEIGHT ─────────────────────────────────────────
+-//
+-//   Cargado por TerrainHeight_Load(filename). Extensión: .OZB o sin extensión.
+-//   Tamaño típico: 0x10438 = 66.616 bytes.
+-//
+-//   Offset      | Tamaño   | Contenido
+-//   ────────────┼──────────┼────────────────────────────────────────────────────
+-//   0x000       | 0x438 B  | Texture palette: 0x10E dwords → DAT_0838b800[270]
+-//   0x438       | 65.536 B | height bytes (256×256) → BackTerrainHeight (× height_scale2)
+-//
+-//   Si DAT_0055a7c4 != 0: skip 4 bytes al inicio (header comprimido).
+-//   Si DAT_0055a7c4 == 0: aplica SaveImage (decompression/CRC).
+-//   height_scale2 = DAT_005528f0
+-//
+-//   Path: construido a partir de DAT_0055a79c (prefix) + base_name + DAT_0055a798 (suffix)
+-//         o DAT_0055a7a4 (fixed path cuando DAT_0055a7c4 == 0)
+-//
+-// ── TERRAIN_GETTILEDINDEX (0x004f6c40) ────────────────────────────────────────
+-//
+-//   int Terrain_GetTileIndex(uint x, uint y):
+-//     return (y & 0xFF) * 0x100 + (x & 0xFF)
+-//     // Rango: 0..65535 = 0x0000..0xFFFF
+-//
+-// ── TERRAIN_CLEAR (0x004f6c60) ────────────────────────────────────────────────
+-//
+-//   void Terrain_Clear():
+-//     Para cada i in 0..65535:
+-//       TerrainMappingLayer1[i] = 0               // attrib1 = 0 (sin textura)
+-//       TerrainMappingLayer2[i] = 0xFF            // attrib2 = 0xFF (por defecto)
+-//       TerrainMappingAlpha[i] = 0.0f           // height = nivel cero
+-//       TerrainGrassTexture[i+1] = (rand() & 3) * DAT_005528dc  // ruido aleatorio
+-//
+-//   Nota: TerrainGrassTexture se inicializa con 0..3 * scale → variación de textura.
+-//
+-// ── TERRAIN_LOAD (0x004f6f90) ─────────────────────────────────────────────────
+-//
+-//   bool Terrain_Load(LPCSTR path):
+-//     Terrain_Clear()
+-//     fp = fopen(path, "rb")
+-//     if (!fp): return false
+-//
+-//     filesize = fsize(fp)
+-//     buffer = new byte[filesize]
+-//     fread(buffer, 1, filesize, fp)
+-//     fclose(fp)
+-//
+-//     // Sección 1: attrib1 (256×256 bytes como dwords)
+-//     src = buffer + 1
+-//     for 0x4000 veces: TerrainMappingLayer1[i] = *(dword*)src; src += 4
+-//
+-//     // Sección 2: attrib2
+-//     src = buffer + 0x10001
+-//     for 0x4000 veces: TerrainMappingLayer2[i] = *(dword*)src; src += 4
+-//
+-//     // Sección 3: heights → float
+-//     src = buffer + 0x20001
+-//     for cada float en TerrainMappingAlpha (65536 entradas):
+-//       TerrainMappingAlpha[i] = (float)*src++ * DAT_00552b70
+-//
+-//     delete buffer
+-//     return true
+-//
+-// ── TERRAINHEIGHT_LOAD (0x004f7290) ───────────────────────────────────────────
+-//
+-//   bool TerrainHeight_Load(char* param_1):
+-//     Construye path completo desde globals de ruta
+-//     fp = fopen(path, "rb")
+-//     if (!fp): MessageBox + error log; return false
+-//
+-//     if (DAT_0055a7c4 != 0): fseek(fp, 4, SEEK_SET)  // skip compressed header
+-//
+-//     buffer = new byte[0x10438]
+-//     fread(buffer, 1, 0x10438, fp)
+-//     fclose(fp)
+-//
+-//     // Texture palette
+-//     src = buffer
+-//     for 0x10E veces: DAT_0838b800[i] = *(dword*)src; src += 4
+-//
+-//     if (DAT_0055a7c4 == 0): SaveImage(4, DAT_0055a798, param_1, buffer, 0x10438)
+-//
+-//     // Heights → float (256×256 = 65536 entradas)
+-//     src = buffer + 0x438
+-//     for row in 0..255:
+-//       for col in 0..255:
+-//         BackTerrainHeight[row*256 + col] = (float)*src++ * DAT_005528f0
+-//
+-//     delete buffer
+-//     return true
+-//
+-//   SaveImage @ 0x00529130 = Terrain_Decompress o Terrain_CRC_Check
+-//
+-// ── TERRAIN_COMPUTENORMALS (0x004f70b0) ───────────────────────────────────────
+-//
+-//   void Terrain_ComputeNormals():
+-//     Para cada tile (x, y) en 0..255 × 1..255:
+-//       i  = (x & 0xFF) + (y & 0xFF) * 0x100   // tile actual
+-//       ir = (x+1 & 0xFF) + (y+1 & 0xFF) * 0x100  // tile diagonal
+-//
+-//       Toma 3 alturas de esquinas vecinas (BackTerrainHeight)
+-//       Triangle_ComputeNormal(pos_a, pos_b, pos_c, out_normal)  — cross product/normalización
+-//       → DAT_07feb288[i*3..i*3+2] = (nx, ny, nz)
+-//
+-//   DAT_07feb288 = array de normales, float[3] por tile
+-//   Triangle_ComputeNormal @ 0x004fa4d0 = Vec3_CrossProduct(a, b, c, out)
+-//
+-// ── TERRAIN_COMPUTELIGHTING (0x004f71c0) ──────────────────────────────────────
+-//
+-//   void Terrain_ComputeLighting():
+-//     Para cada tile i en 0..65535:
+-//       // Dot product de normal con dirección de luz + componente ambiental
+-//       light = (normal.x + normal.y) * 0.5f - normal.z * 0.5f + 0.5f
+-//       light = clamp(light, DAT_00552580, DAT_0055256c)  // [0.0, 1.0]
+-//
+-//       // Multiplica por color del canal de luz
+-//       DAT_0828b608[i*3+0] = light * TerrainLight[i*3+0]  // R
+-//       DAT_0828b608[i*3+1] = light * TerrainLight[i*3+1]  // G
+-//       DAT_0828b608[i*3+2] = light * TerrainLight[i*3+2]  // B
+-//
+-//   Input: DAT_07feb288 (normales), TerrainLight (color/dirección de luz)
+-//   Output: DAT_0828b608 (color iluminado por tile)
+-//
+-// ── TERRAIN_FRAMEUPDATE (0x004f95e0) ──────────────────────────────────────────
+-//
+-//   void Terrain_FrameUpdate():
+-//     // 1. Copia colores iluminados al buffer de viewport actual
+-//     Para tiles (x,y) en cámara [FrustrumBoundMinX_1..FrustrumBoundMinY_1+3]:
+-//       DAT_081cb608[idx*3..+2] = DAT_0828b608[tile_idx*3..+2]
+-//
+-//     // 2. Calcula ángulo solar (ciclo día/noche)
+-//     if (EnableEvent == 0):
+-//       sun_cycle = 720.000 ms total     // día largo
+-//     else:
+-//       sun_cycle = 36.000 ms total      // día rápido (evento)
+-//     sun_angle = (GetTickCount() % cycle) * angulo_step
+-//
+-//     // 3. Anima agua (ondas sinusoidales)
+-//     Para tiles visibles en viewport:
+-//       TerrainGrassWind[tile_idx] = sin(tile_col * DAT_00552660 + sun_angle) * DAT_00552488
+-//       (Para World==8 (Devias?): usa DAT_00552598 en vez de DAT_00552660)
+-//
+-//   FrustrumBoundMinX_1  — tile X cámara (columna izquierda visible)
+-//   FrustrumBoundMinY_1  — tile Y cámara (fila superior visible)
+-//   EnableEvent  — modo ciclo día/noche (0=normal, 1=rápido)
+-//   TerrainGrassWind  — water wave offsets (modifica altura Z del vertex de agua)
+-//
+-// ── TERRAIN_HEIGHATATPOS (0x004f7500) ─────────────────────────────────────────
+-//
+-//   float Terrain_HeightAtPos(float world_x, float world_y):
+-//     // Solo válido con SceneFlag == 5
+-//     col = (int)world_x  (tile column)
+-//     row = (int)world_y  (tile row)
+-//     frac_x = world_x - col
+-//     frac_y = world_y - row
+-//
+-//     // Lee 4 esquinas del tile (BackTerrainHeight)
+-//     h00 = BackTerrainHeight[col + row * 256]
+-//     h10 = BackTerrainHeight[(col+1) + row * 256]
+-//     h01 = BackTerrainHeight[col + (row+1) * 256]
+-//     h11 = BackTerrainHeight[(col+1) + (row+1) * 256]
+-//
+-//     // Bilinear interpolation
+-//     top    = h00 + (h10 - h00) * frac_y
+-//     bottom = h01 + (h11 - h01) * frac_y
+-//     return top + (bottom - top) * frac_x
+-//
+-//   Usada para: colisión cámara con terreno, entidades montadas, proyectiles
+-//
+-// ── TERRAINTILE_RENDER (0x004f7fb0) ───────────────────────────────────────────
+-//
+-//   void TerrainTile_Render(float tile_x, float tile_y, uint tile_param, uint rand_seed):
+-//     // TerrainFlag: modo de renderizado (2 = agua, otros = terreno normal)
+-//
+-//     Si TerrainFlag == 2 (agua):
+-//       Si las 4 alturas del tile <= DAT_00552580 (= bajo el agua):
+-//         Si CurrentLayer == 0 && no PvP sub-estado:
+-//           texture_id = TerrainMappingLayer1[tile_idx] + 0x32  // textura de agua
+-//           GL_BindTextureSlot(texture_id)
+-//           glTexCoord2f(uv_x, ...)
+-//           // Agrega offset de ola (TerrainGrassWind) a los vértices Y
+-//           glVertex3fv(vertex + wave_y)
+-//           glEnd(GL_QUADS)
+-//
+-//     Sino (terreno normal):
+-//       Si alguna altura del tile < 0 (borde agua-tierra):
+-//         texture_id = TerrainMappingLayer1[tile_idx]  // textura desde attrib1
+-//         Si attrib1 == 5: es_borde_agua = true
+-//       Sino:
+-//         texture_id = TerrainMappingLayer2[tile_idx]  // usa attrib2
+-//
+-//       TerrainTile_SetupVertices(texture_id, tile_x, tile_y, es_borde_agua, 0)
+-//       TerrainTile_Draw(texture_id)
+-//
+-//       Si World==7 (Atlans bajo el agua) && attrib2==5 && altura>0:
+-//         // Renderiza superficie del agua sobre el tile
+-//         animated_idx = WaterTextureNumber + 0x1E  // frame animado (mod 32 + 30)
+-//         TerrainTile_SetupVertices(animated_idx, ...)
+-//         TerrainTile_DrawWater(animated_idx)
+-//
+-//       Si tile tiene borde agua-tierra && alguna altura>0:
+-//         // Renderiza capa de transición tierra-agua
+-//         texture_id = TerrainMappingLayer2[tile_idx]
+-//         TerrainTile_SetupVertices(texture_id, ...)
+-//         TerrainTile_DrawTransition(texture_id)
+-//
+-//   TerrainMappingLayer1 tile attrib1 values known:
+-//     0..N  = índice de tipo de terreno (referencia a paleta DAT_0838b800)
+-//     5     = borde de agua (usa lógica especial)
+-//
+-//   WaterTextureNumber = frame index mod 32 (del Game_MainLoop)
+-//                → tiles de agua usan índice animado 0x1E..0x3D
+-//
+-// ── TERRAINTILE_DRAW (0x004f7a90) ─────────────────────────────────────────────
+-//
+-//   void TerrainTile_Draw(int texture_id):
+-//     GL_BindTextureSlot(texture_id + 0x23)   // GL_BindTextureSlot
+-//     if (!DAT_0839bc86):                 // no wireframe
+-//       glBegin(GL_QUADS)
+-//       for each corner (TL, TR, BR, BL):
+-//         glTexCoord2f(DAT_07feb238[corner], DAT_07feb23c[corner])
+-//         glColor3fv(&DAT_081cb608[tile_idx * 0xC])  // color iluminado (stride 12 bytes)
+-//         glVertex3fv(&DAT_07feb258[corner])          // posición 3D
+-//       glEnd()
+-//
+-//   Vertex buffer (precomputado por TerrainTile_SetupVertices):
+-//     DAT_07feb238/23c/240/244/248/24c/250/254 = UV coords (8 floats)
+-//     DAT_07feb258/264/270/27c = vertex positions (4 × vec3 = 12 floats)
+-//
+-// ── TERRAINOBJECTS_RENDER (0x004f7060) ────────────────────────────────────────
+-//
+-//   void TerrainObjects_Render():
+-//     // Itera array de objetos de terreno (rocks, trees, etc.)
+-//     obj_ptr = &DAT_081cb2ed
+-//     while (obj_ptr < 0x81cb60d):
+-//       if obj_ptr[-5] != 0:    // is_visible flag
+-//         RenderTerrainBitmap(
+-//           8,                  // tipo de objeto (8 = static prop)
+-//           obj_ptr[-1],        // object_type
+-//           *obj_ptr,           // object_subtype
+-//           (float)obj_ptr[1] * DAT_00552cb0  // scale factor
+-//         )
+-//       obj_ptr += 8            // stride 8 bytes
+-//
+-//   Objeto terreno (stride 8 bytes):
+-//     -5: is_visible (byte)
+-//     -1: object_type (byte)
+-//     +0: object_subtype (byte)
+-//     +1: scale (byte) → float × DAT_00552cb0
+-//
+-// ── TERRAIN_RENDER (0x004fd800) ───────────────────────────────────────────────
+-//
+-//   void Terrain_Render():
+-//     color_underwater = (World == 10) ? 0xC1200000 : 0.0f
+-//
+-//     Itera 8×8 bloques de tiles (local_20 y local_24):
+-//       Para cada bloque (tile_x=8, tile_y=8..):
+-//         uVar3 = TestFrustrum2D(tile_x, tile_y, -180.0)  // frustum cull
+-//         Si visible || CameraTopViewEnabled:
+-//           Para objetos en lista de ese bloque:
+-//             obj[+0x160] = TestFrustrum2D(...)  // cull por objeto
+-//             Si visible: TerrainTile_Render(...)
+-//             Si World==2 && entity_type==100:
+-//               // Render entity especial (NPC marker?) con CharData check
+-//
+-//   TestFrustrum2D @ 0x004f8ff0 = Frustum_TestSphere(x, y, z) → visible
+-//   CameraTopViewEnabled = force_render_all flag (debug)
+-//
+-// ── PIPELINE DE CARGA COMPLETO ────────────────────────────────────────────────
+-//
+-//   Al entrar a un nuevo mapa:
+-//   1. Terrain_Load("WorldN/terrain.att")     → attribs + alturas base
+-//   2. TerrainHeight_Load("WorldN/height...")  → paleta texturas + alturas finas
+-//   3. Terrain_ComputeNormals()               → normales por tile
+-//   4. Terrain_ComputeLighting()              → colores iluminados (bake)
+-//
+-//   Cada frame:
+-//   5. Terrain_FrameUpdate()                  → sun angle + water waves
+-//   6. Terrain_Render() (desde Game_RenderTick) → cull + draw tiles
+-//   7. TerrainObjects_Render()                → props estáticos
+-//
+-// ── CONSTANTES DE MUNDO ───────────────────────────────────────────────────────
+-//
+-//   DAT_005524f0  — tile_size (grid→world): world_x = grid_x * tile_size
+-//   DAT_00552504  — 0.5f (medio tile, offset de centro)
+-//   DAT_00552b70  — height_scale1 (para .att): altura en unidades mundo
+-//   DAT_005528f0  — height_scale2 (para TerrainHeight)
+-//   DAT_005528dc  — scale_noise (para ruido random, TerrainGrassTexture)
+-//   DAT_00552cb0  — scale_objects (para objetos estáticos)
+-//   DAT_00552488  — water_amplitude (amplitud de olas sinusoidales)
+-//   DAT_00552660  — water_freq (frecuencia de ola, modo normal)
+-//   DAT_00552598  — water_freq2 (frecuencia alternativa, World==8)
+-//   DAT_00552580  — 0.0f (nivel mínimo / superficie del agua)
+-//   DAT_0055256c  — 1.0f (máximo normalizado)
+-//   DAT_0055a7c4  — compressed_flag (0=no comprimido, 1=comprimido)
+-//   DAT_0055a7a4  — fixed_path (ruta fija cuando no comprimido)
+-//   DAT_0055a79c  — world_path_prefix (ej "World1/")
+-//   DAT_0055a798  — file_suffix (extensión de archivo)
+-//   CurrentLayer  — disable_water_rendering flag
+-//   EnableEvent  — fast_day_cycle flag (0=normal 720s, 1=rápido 36s)
+-//   DAT_0839bc86  — wireframe_mode flag
+-//   TerrainFlag  — tile_render_mode (2=agua surface)
+-//
+-// ── CROSS-REFERENCE ───────────────────────────────────────────────────────────
+-//
+-//   Terrain_GetTileIndex   @ 0x004f6c40  — (y*256+x), usado en Combat.cpp
+-//   Terrain_Clear          @ 0x004f6c60
+-//   Terrain_Load           @ 0x004f6f90  — carga terrain.att
+-//   Terrain_ComputeNormals @ 0x004f70b0
+-//   TerrainObjects_Render  @ 0x004f7060
+-//   Terrain_ComputeLighting @ 0x004f71c0
+-//   TerrainHeight_Load     @ 0x004f7290  — carga height + texture palette
+-//   Terrain_HeightAtPos    @ 0x004f7500  — bilineal interp (usado para colisión)
+-//   TerrainTile_Draw       @ 0x004f7a90
+-//   TerrainTile_Render     @ 0x004f7fb0
+-//   TerrainTile_SetupVertices @ 0x004f7df0
+-//   TerrainTile_DrawWater  @ 0x004f7b80
+-//   TerrainTile_DrawWaterSurface @ 0x004f7ce0
+-//   TerrainObjects_DrawProp @ 0x004f8980
+-//   Terrain_FrameUpdate    @ 0x004f95e0
+-//   Terrain_Render         @ 0x004fd800
+-//   Frustum_TestSphere     @ 0x004f8ff0
+-//   Vec3_CrossProduct      @ 0x004fa4d0
+-//   Terrain_Decompress     @ 0x00529130
+-//   GL_BindTextureSlot         @ 0x00511480
+-//   Game_RenderTick        @ 0x00525A00  (llama Terrain_Render)
+-
+ #include "stdafx.h"
+ #include "render/BufferedDraw.h"
+-#include "render/Texture/ImageCodec.h"
+-#include "platform/IWindow.h"
+-#include "platform/IFileSystem.h"
+-#include "game/terrain/Terrain.h"
++#include <cstring>
+ 
+-// InitTerrainMappingLayer @ 0x004F6C60 — Terrain_Clear: resets tile/height/noise arrays.
+-// Los símbolos son arrays reales en globals.cpp (el decomp accedía por dirección
+-// absoluta, fuera del símbolo) y el loop indexa normal.
+-//
+-// Layout (256x256 tile grid = 65536 entries):
+-//   TerrainMappingLayer1[i] = 0     (TileTex1 byte)
+-//   TerrainMappingLayer2[i] = 0xFF  (TileTex2 byte)
+-//   TerrainMappingAlpha[i] = 0.0f  (TerrainHeight)
+-//   TerrainGrassTexture[i] = (rand() & 3) * scale  (TerrainNoise per-tile UV jitter)
+-// IDA: FUN_004F6C60
++// Floor1.mlt covers only the tower rectangle. Other tiles have no overlay.
+ void __cdecl Terrain_Clear(void) {
+-    for (int i = 0; i < 0x10000; ++i) {
+-        TerrainMappingLayer1[i] = 0;
+-        TerrainMappingLayer2[i] = 0xff;
+-        TerrainMappingAlpha[i] = 0.0f;
+-        unsigned int uVar1 = (unsigned int)rand() & 3u;     // 0..3
+-        TerrainGrassTexture[i]   = (float)(int)uVar1 * 0.25f;
+-    }
++    std::memset(TerrainMappingLayer1, 0, sizeof(TerrainMappingLayer1));
++    std::memset(TerrainMappingLayer2, 0xff, sizeof(TerrainMappingLayer2));
++    std::memset(TerrainMappingAlpha, 0, sizeof(TerrainMappingAlpha));
+ }
+ 
+ // FUN_004f70b0 @ 0x004F70B0 — CreateTerrainNormal (per IDA decomp).
+@@ -482,84 +75,6 @@ void __cdecl CreateTerrainLight(void) {
+     } while (iVar4 < 0xc0000);
+ }
+ 
+-// FUN_004f7290 @ 0x004F7290 — OpenTerrainHeight(filename)
+-// Per IDA decomp (611 bytes).
+-//
+-// Lee TerrainHeight.bmp (66616 bytes = 1080-byte BMP header + 256x256 pixel
+-// bytes = 65536 bytes; total con padding = 66616). Convierte cada byte en
+-// `BackTerrainHeight[y*256+x] = byte * 1.5` y guarda el header en BMPHeader.
+-//
+-// Modos:
+-//   - DAT_0055a7c4 == 0 (plain):     "Data2/<filename>"  ej "Data2/World3/TerrainHeight.bmp"
+-//   - DAT_0055a7c4 != 0 (compressed): "Data/<name_no_ext>.ozb"
+-// IDA: FUN_004F7290
+-uint __cdecl OpenTerrainHeight(char *filename)
+-{
+-    char FileName[256];
+-    char Text[256];
+-
+-    if (DAT_0055a7c4 != '\0') {
+-        // compressed mode: strip extension into Text, then "Data/<Text>.ozb"
+-        int v3 = 0;
+-        int plen = (int)strlen(filename);
+-        for (int i = 0; i < plen; ++i) {
+-            Text[i] = filename[i];
+-            if (filename[i] == '.') { v3 = i; break; }
+-            v3 = i + 1;
+-        }
+-        Text[v3 + 1] = 0;
+-        strcpy(FileName, "Data\\");
+-        strcat(FileName, Text);
+-        strcat(FileName, "ozb");        // aOzb in IDA
+-    } else {
+-        // plain mode: "Data2\\<filename>"
+-        strcpy(FileName, "Data2\\");
+-        strcat(FileName, filename);
+-    }
+-
+-    FILE *fp = Platform::GetFileSystem().Open(FileName, "rb");
+-    if (!fp) {
+-        crt_sprintf(Text, "%s file not found.", FileName);
+-        CErrorReport_Write(&DAT_055c9bf0, Text);
+-        if (gWindow.GetHwnd()) {
+-            Platform::GetWindow().ShowError(Text, nullptr, true, false);
+-            gWindow.RequestCloseApplication();
+-        }
+-        return 0;
+-    }
+-    if (DAT_0055a7c4 != '\0') {
+-        fseek(fp, 4, SEEK_SET);  // skip 4-byte ozb header
+-    }
+-    unsigned char *Buffer = (unsigned char*)operator_new(66616);
+-    // Un archivo corto deja el resto en cero en vez de memoria sin inicializar.
+-    const size_t got = fread(Buffer, 1, 66616, fp);
+-    if (got < 66616) memset(Buffer + got, 0, 66616 - got);
+-    fclose(fp);
+-
+-    // copy 1080-byte BMP header into BMPHeader global (DAT_0838b800)
+-    memcpy(DAT_0838b800, Buffer, 1080);
+-
+-    // optional: persist decoded copy in plain mode (not implemented, original
+-    // calls SaveImage(4, "ozb", filename, Buffer, 66616)).
+-
+-    // convert 256×256 bytes (after the 1080-byte header) to floats * 1.5
+-    float *dst = BackTerrainHeight;
+-    unsigned char *src = Buffer + 1080;
+-    for (int i = 0; i < 256 * 256; ++i) {
+-        dst[i] = (float)src[i] * 1.5f;
+-    }
+-    operator_delete(Buffer);
+-    return 1;
+-}
+-
+-// SaveImage @ 0x00529130 — SaveImage (relabeled audit #10; was mislabeled
+-// "Terrain_Decompress / Terrain_CRC_Check"). Persists screenshot/texture data
+-// to disk depending on `mode`.  Stub passthrough.
+-void __cdecl SaveImage(int mode, int ext, int path, int buf)
+-{
+-    (void)mode; (void)ext; (void)path; (void)buf;
+-}
+-
+ // Terrain_SetupCulling @ 0x004F9C20 — Terrain_SetupCulling: initialises raycast/frustum globals.
+ void __cdecl Terrain_SetupCulling(void) {
+     _DAT_0838b60a = 0x47e;                  // short: horizon value
+@@ -567,60 +82,6 @@ void __cdecl Terrain_SetupCulling(void) {
+     *(DWORD*)&_DAT_0838b710 = 0x3f800000u;  // float bits: 1.0f
+ }
+ 
+-// OpenJpegBuffer @ 0x00529360 — OpenJpegBuffer / Texture_LoadToBuf
+-// Loads OZJ/JPEG file, decompresses, converts each pixel component to float
+-// using _DAT_00552b70 (1/255 normalization), stores into float* buffer at dst.
+-// Output: 3 floats per pixel (R, G, B), rows stored bottom-up (flipped).
+-void __cdecl OpenJpegBuffer(char *path, float* dst)
+-{
+-    // --- Path construction (same logic as OpenJPG) ---
+-    char full_path[256];
+-    if (DAT_0055a7c4 == '\0') {
+-        strcpy(full_path, (const char*)DAT_0055a7a4);
+-        strcat(full_path, path);
+-    } else {
+-        char basename[256];
+-        int dotPos = 0;
+-        int len = (int)strlen(path);
+-        for (int i = 0; i < len; i++) {
+-            basename[i] = path[i];
+-            if (path[i] == '.') { dotPos = i; break; }
+-        }
+-        basename[dotPos + 1] = '\0';
+-        strcpy(full_path, (const char*)DAT_0055a79c);
+-        strcat(full_path, basename);
+-        strcat(full_path, (const char*)DAT_00561b70);
+-    }
+-
+-    // --- Open file ---
+-    FILE* f = Platform::GetFileSystem().Open(full_path, "rb");
+-    if (f == NULL) {
+-        char msg[256];
+-        snprintf(msg, sizeof(msg), "%s : File not exist!", full_path);
+-        CErrorReport__Write(0x55c9bf0, msg);
+-        CErrorReport__Write(0x55c9bf0, (char*)"\n");
+-        Platform::GetWindow().ShowError(msg, NULL, true, false);
+-        gWindow.RequestCloseApplication();
+-        return;
+-    }
+-
+-    // TerrainLight writes into the fixed 256x256 RGB float array.
+-    ImageCodec::Image image;
+-    const bool decoded = ImageCodec::Decode(f, 24, ImageCodec::Format::Jpeg, 256, image);
+-    fclose(f);
+-    if (!decoded) {
+-        CErrorReport__Write(0x55c9bf0, (char*)"Invalid TerrainLight JPEG\n");
+-        return;
+-    }
+-    float* outFloat = dst;
+-    for (int y = image.height - 1; y >= 0; --y) {
+-        const unsigned char* row = image.pixels + y * image.width * 3;
+-        for (int x = 0; x < image.width * 3; ++x)
+-            *outFloat++ = (float)row[x] * 0.003921569f;
+-    }
+-
+-}
+-
+ // CharacterMoveSpeed @ 0x00454B00 — Entity_GetMoveRate(entity_ptr) → float10
+ // Returns movement speed rate based on entity state (+0x300 stamina, +0x2b8 class, +0x84 flag).
+ // IDA: CharacterMoveSpeed (0x00454B00)
+@@ -661,93 +122,3 @@ LABEL_12:
+   }
+   return result;
+ }
+-
+-
+-// Entrada legacy para la vtable; la ruta activa de Molt usa su muestra SIM.
+-void MoltSilhouette_DrawEdge(void *, float *, float *, float);
+-// IDA: sub_40A8F0 (0x0040A8F0); Ghidra: FUN_0040a8f0
+-void __cdecl MoltSilhouette_DrawEdgeRandom(void *obj, float *p1, float *p2) {
+-    MoltSilhouette_DrawEdge(obj, p1, p2, (float)((double)(rand() % 100) * 0.0099999998));
+-}
+-
+-// addr: 0x0040A8F0  (sub_40A8F0 — VTable_DrawEdge)
+-// ported from IDA raw/0040A8F0_sub_40A8F0.c
+-// Draws one edge of a physics/collision hull as a textured glBegin(GL_QUADS) strip,
+-// using texture 494 and alpha-blend-minus. Widens the edge into a thin billboard
+-// quad by jittering perpendicular via Vec3_Cross/Vec3_Normalize (cross+normalize).
+-// Caller VTable_Release passes 3 args (obj, p1, p2); IDA disassembled with 5 where
+-// a4/a5 were unreferenced stack slots — safely omitted here.
+-void MoltSilhouette_DrawEdge(void *obj, float *p1, float *p2, float jitter) {
+-    // Forward-declares (defined later in this TU, not in functions.h).
+-    extern void __cdecl Vec3_Cross(float *a, float *b, float *out);
+-    char *this_ = (char *)obj;
+-    float v27, v28, v29, v30, v31, v32, v33, v34, v35;
+-    float v24, v25, v26;
+-    float v36, v37, v38;
+-    float t;
+-    float x, y, z;
+-    double v6, v10;
+-
+-    BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
+-    v27 = p2[0] - p1[0];
+-    v28 = p2[1] - p1[1];
+-    v29 = p2[2] - p1[2];
+-    {
+-        float tmp[3] = { v27, v28, v29 };
+-        v6 = (double)Vec3_Length(tmp);
+-    }
+-    float p1y = p1[1];
+-    float p1z = p1[2];
+-    v30 = p2[0];
+-    v34 = p1y;
+-    v31 = p2[1];
+-    v35 = p1z;
+-    float p2z = p2[2];
+-    v37 = (float)((50.0 - v6) * 0.0099999998);
+-    v10 = (double)p1[0];
+-    v28 = v31 - p1y;
+-    v29 = p2z - v35;
+-    v27 = (float)(((double)v30 - v10) * 0.1);
+-    v28 = v28 * 0.1f;
+-    v29 = v29 * 0.1f;
+-    v33 = (float)(v10 - (double)v27);
+-    v34 = p1y - v28;
+-    v35 = v35 - v29;
+-    v30 = v30 + v27;
+-    v31 = v31 + v28;
+-    v32 = p2z + v29;
+-    v36 = jitter;
+-    BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
+-    GL_BindTextureSlot(494);            // BindTexture(494)
+-    GL_SetBlendSrcAlpha();                // EnableAlphaBlendMinus
+-    {
+-        float d[3] = { v27, v28, v29 };
+-        float cross[3] = { 0.0f, 0.0f, 0.0f };   // Vec3_Cross lo escribe (out param);
+-                                                 // inicializarlo saca el C4700 que tapaba
+-                                                 // los avisos reales.
+-        Vec3_Cross((float *)(this_ + 12), d, cross);
+-        v24 = cross[0]; v25 = cross[1]; v26 = cross[2];
+-        float nrm[3] = { v24, v25, v26 };
+-        Vec3_Normalize(nrm);
+-        v24 = nrm[0]; v25 = nrm[1]; v26 = nrm[2];
+-    }
+-    v24 = v24 * 10.0f;
+-    v25 = v25 * 10.0f;
+-    v26 = v26 * 10.0f;
+-    BufferedDraw::Begin(BufferedDraw::Primitive::Quads);
+-    t = v36 + v37;
+-    BufferedDraw::TexCoord2f(0.0f, t);
+-    z = v35 - v26;
+-    y = v34 - v25;
+-    x = v33 - v24;
+-    BufferedDraw::Vertex3f(x, y, z);
+-    v38 = 1.0f - v37 + v36;
+-    BufferedDraw::TexCoord2f(0.0f, v38);
+-    BufferedDraw::Vertex3f(v30 - v24, v31 - v25, v32 - v26);
+-    BufferedDraw::TexCoord2f(1.0f, v38);
+-    BufferedDraw::Vertex3f(v24 + v30, v25 + v31, v26 + v32);
+-    BufferedDraw::TexCoord2f(1.0f, t);
+-    BufferedDraw::Vertex3f(v24 + v33, v25 + v34, v26 + v35);
+-    BufferedDraw::End();
+-}
+-
+diff --git a/client/src/game/terrain/Terrain_Light.cpp b/client/src/game/terrain/Terrain_Light.cpp
+index a8060d16ab357f9e5c2597f16a0eee666d452e06..e250f1f4346d40953361aa8b1f3d631c6ad8a4c0 100644
+--- a/client/src/game/terrain/Terrain_Light.cpp
++++ b/client/src/game/terrain/Terrain_Light.cpp
+@@ -4,10 +4,8 @@
+ //
+ // RequestTerrainLight @ 0x004f7960 — Terrain_GetLightColor
+ // Entity_GetLightScale @ 0x004fa930 — Entity_GetLightScale
+-// Terrain_Water @ 0x004f95e0 — Terrain_ComputeLightMap
+ //
+ // Terrain light map:
+-//   TerrainGrassWind — float[256][256] per-tile brightness (wave-modulated)
+ //   DAT_081cb608 — float[256][256][3] per-tile RGB light colour (bilinear)
+ //   DAT_0828b608 — source RGB light colour table (read-only)
+ //   ActiveTerrain — flag: light map enabled
+@@ -79,7 +77,6 @@ void __cdecl RequestTerrainLight(float param_1,float param_2,float *param_3)
+ // Reads the terrain light at entity param_1's world position and writes the
+ // RGB scale into render object param_2 at offsets +0x48/+0x4c/+0x50.
+ // Special cases:
+-//   type 0x145 → fixed white (0.6, 0.6, 0.6)
+ //   type 0xe1 with flag 0x200 → animated sine wave brightness
+ //   dark-map flag at param_1+0xdc → full light from map
+ //   otherwise → map light * 0.2 scale
+@@ -96,12 +93,6 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+   float &local_8 = rgb[1];
+   float &local_4 = rgb[2];
+ 
+-  if (object->Type == 0x145) {
+-    model->BodyLight[0] = 0.6f;
+-    model->BodyLight[1] = 0.6f;
+-    model->BodyLight[2] = 0.6f;
+-    return;
+-  }
+   // El DWORD opaco +0x78 precede a los punteros: conservar su contrato de bytes.
+   static_assert(offsetof(OBJECT, Teleport) == 0x7c);
+   std::uint32_t ownerFlags = 0;
+@@ -118,26 +109,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+   model->LightEnable = object->LightEnable;
+   if (object->LightEnable != '\0') {
+     RequestTerrainLight(object->Position[0],object->Position[1],rgb);
+-    // Login banner (`0xa2` / MODEL_MUGAME): the overlay path in sub_440D50
+-    // multiplies the animated blend light by model BodyLight. In gameplay the
+-    // terrain sampler feeds that base color, but our login scene has no world
+-    // lightmap path, so rgb comes back (0,0,0) and every banner layer stays
+-    // black even though sub_4FDC00 ramps OBJECT.Light as expected.
+-    //
+-    // Keep this narrowly scoped to the login banner so we preserve the world
+-    // renderer semantics and avoid brightening unrelated objects.
+-    if ((SceneFlag == 2 || SceneFlag == 4) &&
+-        object->Type == 0xA2 &&
+-        rgb[0] == 0.0f && rgb[1] == 0.0f && rgb[2] == 0.0f) {
+-        rgb[0] = rgb[1] = rgb[2] = 1.0f;
+-    }
+-    // IDA-faithful nuance: en login/char-select (SceneFlag 2/4) el banner/logo
+-    // depende de que el terrain-light cero NO se reemplace por (1,1,1), para que
+-    // el fade venga puramente de OBJECT.Light (+0xe8..+0xf0). Mantener el fallback
+-    // fuera de esas escenas evita volver negro el mundo cuando el lightmap aún no
+-    // propagó, sin contaminar el intro.
+-    if (SceneFlag != 2 && SceneFlag != 4 &&
+-        rgb[0] == 0.0f && rgb[1] == 0.0f && rgb[2] == 0.0f) {
++    if (rgb[0] == 0.0f && rgb[1] == 0.0f && rgb[2] == 0.0f) {
+         rgb[0] = rgb[1] = rgb[2] = 1.0f;
+     }
+     model->BodyLight[0] = local_c + object->Light[0];
+@@ -146,13 +118,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+     return;
+   }
+   RequestTerrainLight(object->Position[0],object->Position[1],rgb);
+-  if ((SceneFlag == 2 || SceneFlag == 4) &&
+-      object->Type == 0xA2 &&
+-      rgb[0] == 0.0f && rgb[1] == 0.0f && rgb[2] == 0.0f) {
+-    rgb[0] = rgb[1] = rgb[2] = 1.0f;
+-  }
+-  if (SceneFlag != 2 && SceneFlag != 4 &&
+-      rgb[0] == 0.0f && rgb[1] == 0.0f && rgb[2] == 0.0f) {
++  if (rgb[0] == 0.0f && rgb[1] == 0.0f && rgb[2] == 0.0f) {
+     rgb[0] = rgb[1] = rgb[2] = 1.0f;
+   }
+   local_8 = local_8 * 0.1f;
+@@ -162,7 +128,3 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+   model->BodyLight[2] = local_4 + object->Light[2];
+   return;
+ }
+-
+-
+-// Terrain_Water — MOVED TO src/render/Terrain_Water.cpp (canonical location)
+-// This duplicate definition is disabled to avoid LNK2005.
+diff --git a/client/src/game/terrain/Terrain_RayCollision.cpp b/client/src/game/terrain/Terrain_RayCollision.cpp
+index ccb2500bfeaed94d8d6837c56fa7a004a59a7347..6d7c3330465c132cdd89a7a9c21f135423259a84 100644
+--- a/client/src/game/terrain/Terrain_RayCollision.cpp
++++ b/client/src/game/terrain/Terrain_RayCollision.cpp
+@@ -5,7 +5,7 @@
+ #include "functions.h"
+ #include "net/MuEmu.h"
+ #include "net/Net.h"
+-#include "render/Camera.h"
++#include "render/camera/Camera.h"
+ 
+ // CollisionDetectLineToFace @ 0x00512D40 — CollisionDetectLineToFace (a.k.a. Ray_TriIntersect)
+ //   xf → DAT_083a4130  (cursor billboard screen X / picked world X)
+diff --git a/client/src/game/terrain/Terrain_Tile.cpp b/client/src/game/terrain/Terrain_Tile.cpp
+index 2db217a912f84dcc4f473e1e4872d4a527e2043b..e69e72f04fa4629ac37ef8f92105dc0c84a72eea 100644
+--- a/client/src/game/terrain/Terrain_Tile.cpp
++++ b/client/src/game/terrain/Terrain_Tile.cpp
+@@ -10,12 +10,14 @@
+ // Access: map[y * 256 + x]
+ 
+ #include "stdafx.h"
++#include "game/terrain/LiteMaps.h"
+ 
+ 
+ // IDA: FUN_004f6ef0 — Terrain_SetTileAttributeBits
+ // Sets flag bits param_3 at tile (param_1, param_2).
+ void __cdecl Terrain_SetTileAttributeBits(int param_1,int param_2,int param_3)
+ {
++  if (!LiteMaps::Playable(Tower::CurrentId(), param_1, param_2)) return;
+   TerrainWall[param_2 * 0x100 + param_1] = (char)(TerrainWall[param_2 * 0x100 + param_1] | (byte)param_3);
+   return;
+ }
+@@ -25,6 +27,7 @@ void __cdecl Terrain_SetTileAttributeBits(int param_1,int param_2,int param_3)
+ // Clears flag bits param_3 at tile (param_1, param_2).
+ void __cdecl Terrain_ClearTileAttributeBits(int param_1,int param_2,int param_3)
+ {
++  if (!LiteMaps::Playable(Tower::CurrentId(), param_1, param_2)) return;
+   TerrainWall[param_2 * 0x100 + param_1] = (char)(TerrainWall[param_2 * 0x100 + param_1] & ~(byte)param_3);
+   return;
+ }
+diff --git a/client/src/game/terrain/Terrain_Utils.cpp b/client/src/game/terrain/Terrain_Utils.cpp
+index 09a69e292748cc3b44602f4c4946d5e495e33689..21afd4314cab7eadd9aee4b0662ebb90d04caf61 100644
+--- a/client/src/game/terrain/Terrain_Utils.cpp
++++ b/client/src/game/terrain/Terrain_Utils.cpp
+@@ -35,7 +35,7 @@ float __cdecl RequestTerrainHeight(float xf, float yf)
+     // Desviación: IDA retorna si SceneFlag != 5, pero Recv_JoinMapServer llama a
+     // CreateCharacterPointer antes de que la escena pase a 5. Acá alcanza con que
+     // el mundo esté cargado (World válido y BackTerrainHeight con el height map).
+-    if ((int)gMapManager.GetCurrentMap() < 0) return 0.0f;
++    if ((int)Tower::CurrentId() < 0) return 0.0f;
+ 
+     float gx = xf * 0.01f;
+     float gy = yf * 0.01f;
+diff --git a/client/src/game/terrain/Tower.h b/client/src/game/terrain/Tower.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..29f1338c65ce105b4b4aa8dd4779165403a1ec05
+--- /dev/null
++++ b/client/src/game/terrain/Tower.h
+@@ -0,0 +1,10 @@
++#pragma once
++
++// Preserve the map number on the wire. During guest setup the tower has
++// no active hero yet, so snapshots and position updates require a sentinel.
++inline constexpr int MAP_LOST_TOWER = 4;
++
++namespace Tower {
++inline bool ready = false;
++inline int CurrentId() { return ready ? MAP_LOST_TOWER : -1; }
++}
+diff --git a/client/src/game/terrain/TowerConfig.cpp b/client/src/game/terrain/TowerConfig.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..770d3e674502dd64c9f2da9206cc2d601ffd7d79
+--- /dev/null
++++ b/client/src/game/terrain/TowerConfig.cpp
+@@ -0,0 +1,81 @@
++#include "stdafx.h"
++#include "game/terrain/TowerConfig.h"
++#include "assets/data/TomlLines.h"
++
++#include <string>
++#include <vector>
++
++extern "C" void DbgLogPublic(const char* msg);
++
++namespace {
++
++
++void Warn(const std::string& message)
++{
++    DbgLogPublic(("TowerConfig: " + message).c_str());
++}
++
++bool ParseMiniMap(const std::string& value, MapMiniMap& mode)
++{
++    std::string name;
++    if (!TomlLines::ParseString(value, name)) return false;
++    if (name == "none") mode = MapMiniMap::None;
++    else if (name == "mini") mode = MapMiniMap::MiniMap;
++    else if (name == "full") mode = MapMiniMap::FullMap;
++    else return false;
++    return true;
++}
++
++bool ParseField(const std::string& key, const std::string& value, TowerConfig& info)
++{
++    if (key == "name") return TomlLines::ParseString(value, info.name);
++    if (key == "auto_attack") return TomlLines::ParseBool(value, info.autoAttack);
++    if (key == "mini_map") return ParseMiniMap(value, info.miniMap);
++    return false;
++}
++
++TowerConfig Read()
++{
++    TowerConfig info;
++    std::vector<TomlLines::Line> lines, bad;
++    if (!TomlLines::Read("Content/map/maps.toml", lines, &bad)) {
++        Warn("no se encontró Content/map/maps.toml; se usan los valores por defecto");
++        return info;
++    }
++    for (const auto& line : bad)
++        Warn("línea " + std::to_string(line.number) + " inválida: " + line.value);
++    for (const auto& line : lines) {
++        bool ok = line.section == "map.4" || line.section.rfind("map.4.", 0) == 0;
++        if (ok) {
++            const std::string part = line.section.size() > 5 ? line.section.substr(6) : "";
++            if (part.empty()) {
++                ok = line.entry == 0 && ParseField(line.key, line.value, info);
++            } else if (part == "objects") {
++                int slot = 0;
++                std::string name;
++                ok = line.entry == 0 && TomlLines::ParseInt(line.key, slot) && slot >= 0 && slot < 160 &&
++                     TomlLines::ParseString(line.value, name);
++                if (ok) info.objects.emplace_back(slot, name);
++            } else {
++                ok = false;
++            }
++        }
++        if (!ok) Warn("línea " + std::to_string(line.number) + " inválida: " + line.key + " = " + line.value);
++    }
++    return info;
++}
++
++} // namespace
++
++const TowerConfig& TowerSettings()
++{
++    static const TowerConfig settings = Read();
++    return settings;
++}
++
++const char* TowerName(int map)
++{
++    if (map != MAP_LOST_TOWER) return "?";
++    const auto& name = TowerSettings().name;
++    return name.empty() ? GlobalText[MAP_LOST_TOWER + 30] : name.c_str();
++}
+diff --git a/client/src/game/terrain/TowerConfig.h b/client/src/game/terrain/TowerConfig.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..473c5364f93ec25d03a479884e81edd48b90d3c1
+--- /dev/null
++++ b/client/src/game/terrain/TowerConfig.h
+@@ -0,0 +1,19 @@
++#pragma once
++
++#include <string>
++#include <utility>
++#include <vector>
++
++
++enum class MapMiniMap : unsigned char { None = 0, MiniMap = 1, FullMap = 2 };
++
++struct TowerConfig {
++    std::string name;                 // vacío = GlobalText, como GetMapName
++    bool        autoAttack = true;    // el ataque automático funciona
++    MapMiniMap  miniMap = MapMiniMap::None;
++    // [map.4.objects]: nombre de cada modelo de objeto, en el orden del archivo.
++    std::vector<std::pair<int, std::string>> objects;
++};
++
++const TowerConfig& TowerSettings();
++const char* TowerName(int map);
+diff --git a/client/src/game/terrain/TowerFloor.h b/client/src/game/terrain/TowerFloor.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ba828e91708d813613cfc241bfbc2180a9519eb
+--- /dev/null
++++ b/client/src/game/terrain/TowerFloor.h
+@@ -0,0 +1,98 @@
++#pragma once
++
++#include "game/terrain/LiteMaps.h"
++#include <cmath>
++#include <cstdio>
++#include <cstring>
++#include <vector>
++
++// Fixed grid coordinates preserve network positions. Only the LT1 rectangle
++// plus the vertex border needed to interpolate height and light is stored.
++// MLT1, little endian: magic, tile rows, uint16 count, 30 bytes per object.
++namespace TowerFloor {
++using Byte = unsigned char;
++constexpr int Left = 160, Right = 249, Top = 0, Bottom = 140;
++constexpr int Width = Right - Left + 1;
++constexpr int TileCount = Width * (Bottom - Top + 1);
++
++// Index in the original terrain texture range (slot 35 + index).
++inline constexpr const char* Textures[] = {
++    "World5/TileGrass01.OZJ", "World5/TileGrass02.OZJ", nullptr, nullptr,
++    "World5/TileGround03.OZJ", "World5/TileWater01.OZJ", "World5/TileWood01.OZJ", nullptr,
++    "World5/TileRock02.OZJ", "World5/TileRock03.OZJ", "World5/TileRock04.OZJ"
++};
++constexpr bool HasTexture(Byte index) {
++    return index < sizeof(Textures) / sizeof(*Textures) && Textures[index] != nullptr;
++}
++
++struct Tile {
++    Byte base, overlay, alpha, wall, height, rgb[3];
++};
++static_assert(sizeof(Tile) == 8 && sizeof(float) == 4);
++
++struct Object {
++    int type;
++    float position[3], angle[3], scale;
++};
++
++inline bool OnFloor(const Object& o)
++{
++    // Exterior props may stand just behind walls. Split the empty gaps
++    // halfway to the adjacent occupied regions (x <= 135 or y >= 164).
++    return o.position[0] >= 14900.f && o.position[0] < 25600.f &&
++           o.position[1] >= 0.f && o.position[1] < 15100.f;
++}
++
++inline bool DecodeObject(const Byte* bytes, Object& o)
++{
++    o.type = bytes[0] | (bytes[1] << 8);
++    std::memcpy(o.position, bytes + 2, 12);
++    std::memcpy(o.angle, bytes + 14, 12);
++    std::memcpy(&o.scale, bytes + 26, 4);
++    for (int i = 0; i < 3; ++i)
++        if (!std::isfinite(o.position[i]) || !std::isfinite(o.angle[i])) return false;
++    return o.type < 160 && std::isfinite(o.scale);
++}
++
++struct Data {
++    std::vector<Tile> tiles;
++    std::vector<Object> objects;
++};
++
++constexpr std::size_t CountOffset = 4 + sizeof(Tile) * TileCount;
++constexpr std::size_t Start = CountOffset + 2;
++
++inline bool Parse(const Byte* bytes, std::size_t size, Data& data)
++{
++    if (!bytes || size < Start || std::memcmp(bytes, "MLT1", 4)) return false;
++    const int n = bytes[CountOffset] | (bytes[CountOffset+1] << 8);
++    if (!n || n > 32767 || size != Start + 30u * n) return false;
++    data.tiles.resize(TileCount);
++    std::memcpy(data.tiles.data(), bytes + 4, TileCount * sizeof(Tile));
++    for (int i = 0; i < TileCount; ++i) {
++        const int x = Left + i % Width, y = Top + i / Width;
++        const Tile& tile = data.tiles[i];
++        if (!HasTexture(tile.base) || (tile.overlay != 255 && !HasTexture(tile.overlay))) return false;
++        const Byte wall = tile.wall;
++        if (wall >= 128 || (!LiteMaps::Playable(MAP_LOST_TOWER, x, y) &&
++                            wall != LiteMaps::Blocked)) return false;
++    }
++    data.objects.resize(n);
++    for (int i = 0; i < n; ++i) {
++        Object& o = data.objects[i];
++        if (!DecodeObject(bytes + Start + i * 30, o) || !OnFloor(o)) return false;
++    }
++    return true;
++}
++
++inline bool Read(std::FILE* fp, Data& data)
++{
++    if (!fp || std::fseek(fp, 0, SEEK_END)) return false;
++    const long size = std::ftell(fp);
++    if (size <= 0 || static_cast<std::size_t>(size) > Start + 32767u * 30u ||
++        std::fseek(fp, 0, SEEK_SET)) return false;
++    std::vector<Byte> bytes(static_cast<std::size_t>(size));
++    return std::fread(bytes.data(), 1, bytes.size(), fp) == bytes.size() &&
++           Parse(bytes.data(), bytes.size(), data);
++}
++} // namespace TowerFloor
+diff --git a/client/src/game/terrain/TowerModels.cpp b/client/src/game/terrain/TowerModels.cpp
+index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..f3e45f8e722d4df506896b3c611d0f0e61bb663c 100644
+--- a/client/src/game/terrain/TowerModels.cpp
++++ b/client/src/game/terrain/TowerModels.cpp
+@@ -1,199 +1,11 @@
+-// Terrain_LegacyLoad.cpp
++// TowerModels.cpp
+ 
+ #include "stdafx.h"
+-#include "audio/SoundTable.h"
+-#include "platform/Text.h"
+-#include "platform/IFileSystem.h"
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
++#include "game/terrain/TowerConfig.h"
++#include "scenes/TowerProps.h"
+ #include "globals.h"
+ #include "functions.h"
+ 
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+-
+-#include "net/Net.h"
+-
+-extern "C" void DbgLogPublic(const char* msg);
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
+-// Terrain / map loaders (called from OpenWorld / Map_LoadResources)
+-
+-// OpenTerrainMapping @ 0x004F6F90 — Terrain_LoadMap(path)
+-// Reads map file: skips 1 byte, copies 0x4000×4 bytes to TerrainMappingLayer1 (tile map),
+-// next 0x4000×4 bytes to TerrainMappingLayer2 (alt-tile), then 0x10000 height bytes → TerrainMappingAlpha as float.
+-//
+-// `EncTerrain%d.map` está encriptado con BuxConvert_1 (3-byte XOR rolling), igual
+-// que el .att (OpenTerrainAttribute); se descifra antes de parsear.
+-void __cdecl OpenTerrainMapping(const char *path) {
+-    Terrain_Clear(); // InitTerrainMappingLayer (IDA)
+-    FILE *f = crt_fopen(path, DAT_005580ac);
+-    if (!f) {
+-        char d[256]; Platform::TextFormat(d, "TerrainMap LOAD FAIL: %s", path);
+-        DbgLogPublic(d);
+-        return;
+-    }
+-    crt_fseek((int*)f, 0, 2);
+-    unsigned int sz = (unsigned int)crt_ftell((char*)f);
+-    crt_fseek((int*)f, 0, 0);
+-    char *buf = (char*)operator_new(sz);
+-    if (!buf) { crt_fclose(f); return; }
+-    crt_fread(buf, 1, sz, (int*)f);
+-    crt_fclose(f);
+-
+-    // Decrypt with MapFileDecrypt (16-byte rolling key + running counter).
+-    // Format post-decrypt: byte 0 = magic, bytes 1+ = 3 layers of 0x10000 bytes.
+-    MapFileDecrypt((BYTE*)buf, (int)sz);
+-
+-    // El formato Enc tiene un byte extra de version flag:
+-    //   .map size = 0x30002 = 1(magic) + 1(version) + 3*0x10000(data)
+-    //   .obj size = 64324 = 1+1+2(count short)+30*2144 → count=0x0860
+-    // Por eso se lee desde buf+2 (el parser 0.85 leía desde buf+1).
+-    char *p = buf + 2;
+-    DWORD *dst = (DWORD*)TerrainMappingLayer1;
+-    for (int i = 0; i < 0x4000; i++) { *dst++ = *(DWORD*)p; p += 4; }
+-    dst = (DWORD*)TerrainMappingLayer2;
+-    for (int i = 0; i < 0x4000; i++) { *dst++ = *(DWORD*)p; p += 4; }
+-    // alpha bytes → float (per IDA 0.85: alpha[i] = byte * (1/255.0f))
+-    float *fDst = TerrainMappingAlpha;
+-    unsigned char *hSrc = (unsigned char*)p;
+-    for (int i = 0; i < 0x10000; i++) *fDst++ = (float)*hSrc++ * 0.003921569f;
+-    operator_delete(buf);
+-}
+-
+-// OpenTerrainAttribute @ 0x004F6CE0 — OpenTerrainAttribute(FileName)
+-// Per IDA decompile (raw/004F6CE0_OpenTerrainAttribute.c, 442 bytes).
+-//
+-// Reads a 65539-byte .att file into a temp buffer, runs BuxConvert_1 (XOR
+-// descrambler with 3-byte key at DAT_0055a770), then memcpy bytes [+3..+65539]
+-// into the terrain wall array TerrainWall (256×256). First byte must be 0,
+-// next short must be 0xFFFF (file marker). Per-world magic-byte check at
+-// known offsets validates the right map. Any byte >= 0x80 triggers Error.
+-int __cdecl OpenTerrainAttribute(const char *FileName) {
+-    FILE *fp = Platform::GetFileSystem().Open(FileName, "rb");
+-    if (!fp) {
+-        // Falla en silencio: el caller prueba dos formatos (Terrain*.att y
+-        // EncTerrain*.att) y un MessageBox bloqueante impediría el fallback.
+-        char dbg[260];
+-        Platform::TextFormat(dbg, "OpenTerrainAttribute: file not found '%s'", FileName);
+-        DbgLogPublic(dbg);
+-        return 0;
+-    }
+-    fseek(fp, 0, SEEK_END);
+-    int iSize = ftell(fp);
+-    fseek(fp, 0, SEEK_SET);
+-    if (iSize != 65539) {
+-        char dbg[260];
+-        Platform::TextFormat(dbg, "OpenTerrainAttribute: '%s' wrong size %d (expected 65539)",
+-                  FileName, iSize);
+-        DbgLogPublic(dbg);
+-        fclose(fp);
+-        return 0;
+-    }
+-
+-    static unsigned char attBuf[65539];
+-    if (fread(attBuf, 65539, 1, fp) != 1) {
+-        fclose(fp);
+-        return 0;
+-    }
+-    BuxConvert(attBuf, 65539);   // BuxConvert_1 (3-byte XOR key)
+-
+-    memcpy(TerrainWall, attBuf + 3, 65536);
+-
+-    bool Error = false;
+-    if (attBuf[0] != 0 || *(unsigned short*)(attBuf + 1) != 0xFFFF)
+-        Error = true;
+-
+-    if (DAT_083a410c == '\0') {
+-        // Per-world magic byte check (sanity vs distributed .att files).
+-        switch (gMapManager.GetCurrentMap()) {
+-        case MAP_LORENCIA: if (TerrainWall[31623] != 5) Error = true; break;
+-        case MAP_DUNGEON: if (TerrainWall[30947] != 4) Error = true; break;
+-        case MAP_DEVIAS: if (TerrainWall[14288] != 5) Error = true; break;
+-        case MAP_NORIA: if (TerrainWall[30650] != 5) Error = true; break;
+-        case MAP_LOST_TOWER: if (TerrainWall[19393] != 5) Error = true; break;
+-        }
+-    }
+-    for (int i = 0; i < 65536; ++i) {
+-        if (TerrainWall[i] >= 0x80) { Error = true; break; }
+-    }
+-
+-    if (Error) {
+-        // Desviación: en IDA una validación fallida mata el proceso; acá se sigue
+-        // con walkable=0 implícito.
+-        DbgLogPublic("OpenTerrainAttribute: validation Error (magic-byte mismatch or byte>=0x80)");
+-        fclose(fp);
+-        return 0;
+-    }
+-    fclose(fp);
+-    return 1;
+-}
+-
+-// OpenObjectsEnc @ 0x004FFE70 — Terrain_LoadObjects(path)
+-// Reads .obj file: 2-byte count, then count×0x1e entries → calls CreateObject for each.
+-//
+-// `EncTerrain%d.obj` está encriptado con BuxConvert_1 (igual que el .att); se
+-// descifra antes de parsear.
+-void __cdecl OpenObjectsEnc(const char *path) {
+-    FILE *f = crt_fopen(path, DAT_005580ac);
+-    if (!f) {
+-        // Text es un buffer local, como en IDA. Ghidra lo había decompilado como el
+-        // global DAT_083a0218, que en nuestro build es la celda 0 de la grilla de
+-        // buckets: escribir ahí rompe el recorrido de objetos.
+-        char Text[256];
+-        crt_sprintf(Text, "OpenObjectsEnc: file not found '%s'", path);
+-        DbgLogPublic(Text);
+-        return;
+-    }
+-    crt_fseek((int*)f, 0, 2);
+-    unsigned int sz = (unsigned int)crt_ftell((char*)f);
+-    crt_fseek((int*)f, 0, 0);
+-    char *buf = (char*)operator_new(sz);
+-    crt_fread(buf, 1, sz, (int*)f);
+-    crt_fclose(f);
+-
+-    // Decrypt with MapFileDecrypt; format Enc post-decrypt: byte 0 = magic,
+-    // byte 1 = version flag, short[2..3] = count, entries from byte 4 (stride 30B).
+-    MapFileDecrypt((BYTE*)buf, (int)sz);
+-
+-    int count = (int)*(short*)(buf + 2);
+-    // IDA 0x4FFE70 sólo chequea count > 0. El tope sale del tamaño del buffer
+-    // (header de 4 bytes + 30 por entrada) para no leer fuera; no poner un máximo
+-    // fijo: los conteos reales llegan a 9399 (Noria).
+-    int maxByBuf = ((int)sz - 4) / 30;
+-    if (count > maxByBuf) count = maxByBuf;
+-    if (count > 0) {
+-        short *p = (short*)(buf + 4);
+-        for (int i = 0; i < count; i++, p += 0xf) {
+-            float pos[3]  = { *(float*)(p+1), *(float*)(p+3), *(float*)(p+5) };
+-            float tgt[3]  = { *(float*)(p+7), *(float*)(p+9), *(float*)(p+0xb) };
+-            // El 4° arg de CreateObject es la escala del objeto: se lee como `*(float*)`,
+-            // igual que IDA, no como entero.
+-            CreateObject((int)*p, pos, tgt, *(float*)(p + 0xd));
+-        }
+-    }
+-    operator_delete(buf);
+-}
+-
+-// OpenTerrainLight @ 0x004F7250 — Terrain_LoadLight(path)
+-// Loads TerrainLight.jpg into TerrainLight (RGB float buffer, 256x256x3),
+-// then processes via FUN_004f70b0 / FUN_004f71c0.
+-void __cdecl OpenTerrainLight(const char *path) {
+-    OpenJpegBuffer((char*)path, TerrainLight);
+-    CreateTerrainNormal(); // FUN_004f70b0 (IDA)
+-    CreateTerrainLight(); // IDA: CreateTerrainLight (0x004F71C0)
+-}
+-
+-// CreateTerrain @ 0x004F7270 — Terrain_LoadHeight(path)
+-// Sets flag, loads height bitmap, flushes.
+-void __cdecl CreateTerrain(const char *path) {
+-    ActiveTerrain = 1;
+-    OpenTerrainHeight((char*)path); // FUN_004f7290 (IDA)
+-    Terrain_SetupCulling();
+-}
+-
+ // ClearItems @ 0x00502B80 — ClearItems / Map_InitEntities
+ // Limpia el flag "vivo" de cada slot del pool de GroundItem (DAT_07e12840,
+ // 1000 slots × 0x204 bytes). Como IDA, arranca en `&Items[0][72]`: el flag vive
+@@ -204,20 +16,10 @@ void __cdecl ClearItems(void) {
+     }
+ }
+ 
+-// DeleteNpcs @ 0x00509190 — Terrain_InitLayers
+-// Frees tile model slots (0xf604..0x11710), then frees sound channels 0x78..0xa9.
++// Only two NPC models can be allocated by NpcSpawnTable.
+ void __cdecl DeleteNpcs(void) {
+-    for (int slot = 0x14f; slot < 0x17c; ++slot)
++    for (int slot : {338, 346})
+         BMD__Release(AsModel(Models) + slot);
+-    for (int i = 0x78; i < 0xaa; i++) Sound_ReleaseBuffer(i); // IDA: FUN_00404AD0
+-}
+-
+-// DeleteMonsters @ 0x00509880 — Terrain_InitWater
+-// Frees water model slots (0xc648..0xf604), then frees sound channels 0xaa..0x1a3.
+-void __cdecl DeleteMonsters(void) {
+-    for (int slot = 0x10e; slot < 0x14f; ++slot)
+-        BMD__Release(AsModel(Models) + slot);
+-    for (int i = 0xaa; i < 0x1a4; i++) Sound_ReleaseBuffer(i); // IDA: FUN_00404AD0
+ }
+ 
+ // OpenWorldModels @ 0x0050C4D0 — Map_LoadObjectModels
+@@ -226,149 +28,28 @@ void __cdecl OpenWorldModels(void) {
+     char cVar2 = DAT_0055a7c4;
+     if (DAT_083a410c != '\0') {
+         DAT_0055a7c4 = '\0';
+-        gMapManager.SetCurrentMap(7);
+-    }
+-
+-    OpenJPG("Object8/drop01.jpg", 0x4d9, 0x2600, 0x2900, 0, '\x01');
+-
+-    if (DAT_0055a7c4 == '\0') {
+-        switch (gMapManager.GetCurrentMap()) {
+-        case MAP_LORENCIA:
+-            break;
+-        case MAP_DUNGEON:
+-        case MAP_LOST_TOWER:
+-            break;
+-        case MAP_NORIA:
+-            break;
+-        case MAP_EXILE:
+-            break;
+-        case MAP_ARENA:
+-            *(unsigned char *)((uintptr_t)AsModel(Models + BMD_STRIDE * 178)->Actions + 0x1a) = 1;
+-            break;
+-        case MAP_ATLANS:
+-            for (int iVar7 = 0xbc; iVar7 < 0x69c; iVar7 += 0xbc)
+-                *(unsigned char *)((intptr_t)AsModel(Models + BMD_STRIDE * (181 + iVar7 / 0xbc))->Actions + 10) = 1;
+-            break;
+-        case MAP_TARKAN:
+-            break;
+-        case MAP_ICARUS:
+-            OpenJPG("Effect/clouds.jpg",      0x4f4, 0x2601, 0x2900, 0, '\x01');
+-            AccessModel(0xb6, "Data/Object11/", "cloud", -1);
+-            OpenTexture(0xb6, "Object11/", 0x2600, '\x01');
+-            OpenJPG("Effect/cloudLight.jpg",  0x4f5, 0x2601, 0x2900, 0, '\x01');
+-            break;
+-        case MAP_BLOOD_CASTLE1: case MAP_BLOOD_CASTLE2: case MAP_BLOOD_CASTLE3: case MAP_BLOOD_CASTLE4: case MAP_BLOOD_CASTLE5: case MAP_BLOOD_CASTLE6:
+-            OpenJPG("Effect/clouds.jpg", 0x4f4, 0x2601, 0x2900, 0, '\x01');
+-            LoadWaveFile(0x6e, "Data/Sound/iBloodCastle.wav", 1, '\0');
+-            DAT_0055a7c4 = '\x01';
+-            break;
+-        }
++        Tower::ready = true;
+     }
+ 
+-    // Cargas propias de cada mapa (IDA 0x50C4D0, segundo switch, el que corre en
+-    // cada entrada): [[map.N.load]] de Content/map/maps.toml, en su orden.
++    // The five ambient bats share a single model across guest switches.
+     SetMaxTextures(0x69);
+-    const int map = gMapManager.GetCurrentMap();
+-    const MapInfo& info = gMapManager.Info(map);
+-    for (const MapLoad& load : info.loads) {
+-        switch (load.kind) {
+-        case MapLoad::Kind::Model:
+-            AccessModel(load.slot, load.path.c_str(), load.name.c_str(), load.index);
+-            break;
+-        case MapLoad::Kind::Texture:
+-            OpenTexture(load.slot, load.path.c_str(), 0x2600, '\x01');
+-            break;
+-        case MapLoad::Kind::Jpg:
+-            OpenJPG(load.path.c_str(), load.slot, 0x2601, load.repeat ? 0x2901 : 0x2900, 0, '\x01');
+-            break;
+-        }
++    if (AsModel(Models + BMD_STRIDE * TowerBatModel)->NumBones <= 0) {
++        AccessModel(TowerBatModel, "Data/Object5/", "Bat", 1);
++        OpenTexture(TowerBatModel, "Object5/", 0x2600, '\x01');
+     }
+-    if (map == MAP_ATLANS) {
+-        // Texturas de agua de Atlans (IDA L175-199). Carga wt00..wt31 en Bitmaps[65..96] y además
+-        // copia el nombre corto en Bitmaps[n].FileName (offset 0 del slot,
+-        // stride 0x38), que es de donde lo lee el render de tiles de agua.
+-        // El "if (v5 >= &Bitmaps[75])" del decompile es simplemente v4 >= 10:
+-        // wt00..wt09 llevan cero a la izquierda, wt10..wt31 no.
+-        {
+-            char Buffer[64];
+-            for (int v4 = 0; v4 < 32; v4++) {
+-                const char* fmtFull = (v4 >= 10) ? "Object8/wt%d.jpg" : "Object8/wt0%d.jpg";
+-                Platform::TextFormatTruncated(Buffer, sizeof(Buffer), Platform::TruncateText, fmtFull, v4);
+-                OpenJPG(Buffer, v4 + 65, 0x2601, 0x2901, 0, '\0');
+ 
+-                const char* fmtLeaf = (v4 >= 10) ? "wt%d.jpg" : "wt0%d.jpg";
+-                Platform::TextFormatTruncated(Buffer, sizeof(Buffer), Platform::TruncateText, fmtLeaf, v4);
+-                Platform::TextCopy(&g_BitmapsRaw[(v4 + 65) * TEXTURE_STRIDE], Buffer, 0x20);
+-            }
+-        }
+-    }
+-    // El sonido del evento de Blood Castle (PlayBuffer(110) del estado 0 del 0x9B).
+-    SoundTable_LoadMap(map);
+-
+-    // Object model loading for all maps (SetMaxTextures(0x2ee) then per-map loading)
++    const auto& info = TowerSettings();
+     SetMaxTextures(0x2ee);
+-    const int objFolder = MapInfo_ObjectFolder(map);
+-    char objectDir[32], textureDir[32];
+-    crt_sprintf(objectDir, "Data/Object%d/", objFolder);
+-    crt_sprintf(textureDir, "Object%d/", objFolder);
+-    if (!info.objects.empty()) {
+-        // Objetos con nombre propio ([map.N.objects]; en vanilla, Lorencia).
+-        if (map == MAP_LORENCIA && DAT_0055a7c4 == '\0') {
+-            // IDA 0x0050C4D0: mushrooms are 26..27; stones are 30..34.
+-            // These IDs are consumed directly as Models[Object.Type].
+-            DAT_083a4100 = 1;
+-        }
+-        // Los IDs de modelo son los del binario; los nombres son los .bmd del
+-        // pack (jar_01.smd es Well01.bmd, por ejemplo).
+-        for (const auto& object : info.objects) {
+-            char* slotPtr = (char*)((uintptr_t)Models + (uintptr_t)BMD_STRIDE * object.first);
+-            if (AsModel(slotPtr)->NumBones > 0) continue;  // already loaded (e.g. SMD worked)
+-            AccessModel(object.first, objectDir, object.second.c_str(), -1);
+-        }
+-        for (int i = 0; i < 0xa0; i++)
+-            OpenTexture(i, textureDir, 0x2600, '\x01');
+-    } else {
+-        // Carpeta de objetos (IDA 0x50C4D0: World + 1, 12 en Blood Castle):
+-        // object_folder de maps.toml.
+-        // Dynamic map: load from per-map object file
+-        if (DAT_0055a7c4 == '\0') {
+-            char local_384[32];
+-            crt_sprintf(local_384, "Data2/Object%d/", objFolder);
+-            ParserFileHandle = Platform::GetFileSystem().Open(local_384, "rt");
+-            if (ParserFileHandle != nullptr) {
+-                char local_300[256], local_200[256], local_100[256];
+-                while (ParseNextToken() != 2) {
+-                    int objIdx = ParserCurrentToken;
+-                    ParseNextToken(); strncpy(local_300, ParserTokenString, 255);
+-                    ParseNextToken(); strncpy(local_200, ParserTokenString, 255);
+-                    ParseNextToken(); strncpy(local_100, ParserTokenString, 255);
+-                    char pathBuf[32];
+-                    crt_sprintf(pathBuf, "Data2/Object%d/", objFolder);
+-                }
+-                fclose(ParserFileHandle);
+-            }
+-        }
+-        // Register data paths for all 0xa0 object slots
+-        for (int i = 0; i < 0xa0; i++)
+-            AccessModel(i, objectDir, "Object", i + 1);
+-        SetMaxTextures(0x2ee);
+-        for (int i = 0; i < 0xa0; i++)
+-            OpenTexture(i, textureDir, 0x2600, '\x01');
+-        // Map-specific post-load fixups
+-        if (map == MAP_DUNGEON)
+-            *(unsigned int *)((uintptr_t)AsModel(Models + BMD_STRIDE * 40)->Actions + sizeof(ModelAnimationAction) + 4) = 0x3ecccccd; // 0.4f
+-        else if (map == MAP_TARKAN) {
+-            *(unsigned char *)(Models + BMD_STRIDE * 11 + 0x88 + BMD_FIELD_SHIFT) = 0;
+-            *(unsigned char *)(Models + BMD_STRIDE * 12 + 0x88 + BMD_FIELD_SHIFT) = 0;
+-            *(unsigned char *)(Models + BMD_STRIDE * 13 + 0x88 + BMD_FIELD_SHIFT) = 0;
+-            *(unsigned char *)(Models + BMD_STRIDE * 73 + 0x88 + BMD_FIELD_SHIFT) = 0;
+-            *(unsigned char *)(Models + BMD_STRIDE * 75 + 0x88 + BMD_FIELD_SHIFT) = 0;
+-            *(unsigned char *)(Models + BMD_STRIDE * 79 + 0x88 + BMD_FIELD_SHIFT) = 0;
+-        }
++    // Only load the registered first-floor object slots.
++    for (const auto& object : info.objects) {
++        if (object.first < 0 || object.first >= 160) continue;
++        if (AsModel(Models + BMD_STRIDE * object.first)->NumBones <= 0)
++            AccessModel(object.first, "Data/Object5/", object.second.c_str(), -1);
+     }
++    for (const auto& object : info.objects)
++        if (object.first >= 0 && object.first < 160)
++            OpenTexture(object.first, "Object5/", 0x2600, '\x01');
+ 
+     if (DAT_083a410c != '\0')
+         DAT_0055a7c4 = cVar2;
+ }
+-
+-// Font helpers (called from OpenFont)

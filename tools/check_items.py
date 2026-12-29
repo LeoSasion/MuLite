@@ -31,7 +31,7 @@ def verify_items(root, data):
     retired.update((14, i) for i in (17, 18, 19, 23, 24, 25, 26))
     if retired & items or not {(4, 7), (4, 15)} <= items:
         raise ValueError("特殊物品或弹药异常")
-    configs = sorted((data / "Items").glob("[0-9][0-9]-*.toml"))
+    configs = sorted((data / "Item/Extras").glob("[0-9][0-9]-*.toml"))
     if [int(cfg.name[:2]) for cfg in configs] != [0, *range(2, 15)]:
         raise ValueError("物品附加配置缺失或分组重复")
     for cfg in configs:
@@ -44,10 +44,15 @@ def verify_items(root, data):
         if not (content / target).exists():
             raise ValueError(f"资源别名 {key} 缺少目标 {target}")
     for name in ("item/14-potions/031/RoleCard.bmd", "item/14-potions/031/Ktext.OZJ",
-                 "item/unused/RedDragonT.OZJ", "item/unused/EventBloodCastle04.bmd"):
+                 "item/13-helpers/003/Reddragont.ozj", "item/14-potions/021/EventBloodCastle03.bmd",
+                 "item/14-potions/021/stone02.OZJ", "set/18-GrandSoul/lower_14m.OZT"):
         if not (content / name).is_file():
             raise ValueError(f"缺少角色卡或共享资源 {name}")
-    for name in ("ChaosMix", "Shop", "ShopManager.txt", "EventItemBag", "EventItemBagManager.txt", "Move/Move.txt",
+    for folder in ("item/unused", "player/unused", "item/_sueltos", "effect/model/_texturas"):
+        if (content / folder).exists():
+            raise ValueError(f"不应依赖旧资源目录 {folder}")
+    for name in ("Items", "Npc/Models.txt", "Terrain/LostTower1.lt1", "Custom/Encoder/MapFog.txt",
+                 "ChaosMix", "Shop", "ShopManager.txt", "EventItemBag", "EventItemBagManager.txt", "Move/Move.txt",
                  "Item/ItemOptionRate.txt", "Util/GameMaster.txt", "Text/Reference/Eng/GlobalText.txt"):
         if (data / name).exists():
             raise ValueError(f"旧系统仍在安装目录中 {name}")

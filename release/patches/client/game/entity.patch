@@ -1,0 +1,3514 @@
+diff --git a/client/src/game/entity/CharacterActions.cpp b/client/src/game/entity/CharacterActions.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..85af5e607d691362658a1e4b1616afcb3622df47
+--- /dev/null
++++ b/client/src/game/entity/CharacterActions.cpp
+@@ -0,0 +1,204 @@
++#include <cstdint>
++
++#include "stdafx.h"
++#include "assets/model/ModelTypes.h"
++
++// ─────────────────────────────────────────────────────────────────────────────
++// Entity / Character helpers
++// ─────────────────────────────────────────────────────────────────────────────
++
++// SetPlayerTeleport @ 0x00444B30 - SetPlayerTeleport (nombre confirmado contra el
++// source de MU 5.2, ZzzCharacter.cpp:1243; alli toma CHARACTER* y usa &c->Object,
++// que en el 0.97k es el mismo puntero).
++// Anima el casteo de teleport: jugador (tipo 0x186 = MODEL_PLAYER) -> accion 0x57
++// (PLAYER_SKILL_TELEPORT), cualquier otra entidad -> 5 (MONSTER01_SHOCK).
++// Su unico caller en el binario es Attack (0x0049CBF0), en las colas de los
++// skills 6 (teleport propio) y 15 (recall de party).
++// El nombre viejo ("Entity_SetIdleAction", "DK") era una suposicion del port.
++void __cdecl SetPlayerTeleport(OBJECT* param_1)
++{
++    if (param_1->Type == 0x186) {
++        SetAction(param_1, 0x57);
++    } else {
++        SetAction(param_1, 5);
++    }
++}
++
++char Sound_PlayFootstep()
++{
++  char result; // al
++
++  result = *(BYTE *)&((OBJECT*)(uintptr_t)(Hero))->CurrentAction;
++  if ( result != 30 && result != 31 )
++  {
++    return (char)PlayBuffer(8, 0, 0);
++  }
++  return result;
++}
++
++// IDA: SetPlayerAttack (0x00444410)
++void __cdecl SetPlayerAttack(CHARACTER* character, int /*type*/, int /*flag*/, int /*extra*/) {
++    CHARACTER* c = character;
++    if (!c || c->Object.Type != 390) return;
++
++    // Player path
++    SetAttackSpeed();  // SetAttackSpeed
++    { // El salto de salida no entra en el ámbito de estas variables.
++    short v2 = AsCharacter(c)->Helper.Type;  // Helper.Type
++
++    // Helper path (818/819 = pet/fairy ranged)
++    if ((v2 != 818 && v2 != 819) || AsCharacter(c)->SafeZone) {
++        // No helper → weapon-based
++        short v5 = AsCharacter(c)->Weapon[0].Type;  // Helmet/LH? Actually weapon left
++        if (v5 != -1 || *(unsigned short *)&AsCharacter(c)->Weapon[1].Type != 0xFFFF) {
++            // Sword (400-495) — ItemAttribute[v5-399].TwoHand at offset -34
++            if (v5 >= 400 && v5 < 496) {
++                if (*((unsigned char*)&((ITEM_ATTRIBUTE*)(uintptr_t)DAT_07d78068)[v5 - 399] - 34)) {
++                    if (v5 == 431) {
++                        SetAction(AsObject(c), 81);
++                    } else {
++                        SetAction(AsObject(c), *(unsigned char*)&((CHARACTER*)(uintptr_t)(c))->SwordCount % 3 + 39);
++                    }
++                } else {
++                    short v6 = AsCharacter(c)->Weapon[1].Type;
++                    if (v6 < 400 || v6 >= 496) {
++                        SetAction(AsObject(c), (*(unsigned char*)&((CHARACTER*)(uintptr_t)(c))->SwordCount & 1) + 35);
++                    } else {
++                        switch (*(unsigned char*)&((CHARACTER*)(uintptr_t)(c))->SwordCount & 3) {
++                        case 0: SetAction(AsObject(c), 35); break;
++                        case 1: SetAction(AsObject(c), 37); break;
++                        case 2: SetAction(AsObject(c), 36); break;
++                        case 3: SetAction(AsObject(c), 38); break;
++                        }
++                    }
++                }
++                goto LABEL_85;
++            }
++            short v7 = AsCharacter(c)->Weapon[1].Type;
++            if (v7 >= 400 && v7 < 496) {
++                SetAction(AsObject(c), rand() % 2 + 37);
++                goto LABEL_85;
++            }
++            // Spear (560-591)
++            if (v5 >= 560 && v5 < 592) {
++                if (*((unsigned char*)&((ITEM_ATTRIBUTE*)(uintptr_t)DAT_07d78068)[v5 - 399] - 34)) {
++                    SetAction(AsObject(c), rand() % 2 + 84);
++                } else {
++                    SetAction(AsObject(c), rand() % 2 + 35);
++                }
++                goto LABEL_85;
++            }
++            // Mace/staff (496-527)
++            if (v5 >= 496 && v5 < 528) {
++                SetAction(AsObject(c), *(unsigned char*)&((CHARACTER*)(uintptr_t)(c))->SwordCount % 3 + 43);
++                goto LABEL_85;
++            }
++            // Bow/crossbow type detection on right hand
++            if ((v7 >= 528 && v7 < 535) || v7 == 545) {
++                SetAction(AsObject(c), (*(unsigned short *)&AsCharacter(c)->Wing.Type == 0xFFFF) ? 46 : 48);
++                goto LABEL_85;
++            }
++            if ((v5 >= 536 && v5 < 543) || (v5 >= 544 && v5 < 545) || v5 == 546) {
++                SetAction(AsObject(c), (*(unsigned short *)&AsCharacter(c)->Wing.Type == 0xFFFF) ? 47 : 49);
++                goto LABEL_85;
++            }
++        }
++        SetAction(AsObject(c), 34);
++        goto LABEL_85;
++    }
++
++    // Helper-active path (helper attack animations)
++    {
++        short v3 = AsCharacter(c)->Weapon[0].Type;
++        if (v3 < 496) {
++            // fall through to LABEL_11 (right-hand weapon check)
++        } else if (v3 < 501) {
++            SetAction(AsObject(c), 52);
++            goto LABEL_85;
++        } else if (v3 >= 528) {
++            // continue to LABEL_11
++        } else {
++            SetAction(AsObject(c), 53);
++            goto LABEL_85;
++        }
++        // LABEL_11: weapon checks
++        short v4 = AsCharacter(c)->Weapon[1].Type;
++        if ((v4 >= 528 && v4 < 535) || v4 == 545) {
++            SetAction(AsObject(c), 54);
++        } else if ((v3 >= 536 && v3 < 543) || (v3 >= 544 && v3 < 545) || v3 == 546) {
++            SetAction(AsObject(c), 55);
++        } else if (v3 != -1 &&
++                   *((unsigned char*)&((ITEM_ATTRIBUTE*)(uintptr_t)DAT_07d78068)[v3 - 399] - 34)) {
++            SetAction(AsObject(c), 51);
++        } else {
++            SetAction(AsObject(c), 50);
++        }
++    }
++
++    }
++LABEL_85:
++    if (c->Object.AnimationFrame == 0.0f) {
++        const short left = c->Weapon[1].Type;
++        const short right = c->Weapon[0].Type;
++        if ((left >= 528 && left < 535) || left == 545)
++            PlayBuffer(65, AsObject(c), 0);
++        else if ((right >= 536 && right < 543) || right == 544 || right == 546)
++            PlayBuffer(66, AsObject(c), 0);
++        else if (right == 505 || right == 506)
++            PlayBuffer(42, AsObject(c), 0);
++        else if (right != -1 || left != -1)
++            PlayBuffer(rand() % 2 + 40, AsObject(c), 0);
++    }
++    ++*(unsigned char*)&((CHARACTER*)(uintptr_t)(c))->SwordCount;
++}
++
++// SetPlayerMagic @ 0x00444a80 (38 líneas) — setea la animación de casteo en la entidad del héroe
++// Si el tipo de entidad != 0x186: alterna la acción 3/4 según el contador de combo % 3
++// If entity type == 0x186 (special): SetAttackSpeed, class-specific action (0x52/0x53 random, 0x56 swim, 0x5b certain classes)
++// Declarada en functions.h como SetPlayerMagic(CHARACTER* c)
++// IDA: SetPlayerMagic (0x00444A80)
++void __cdecl SetPlayerMagic(CHARACTER* c) {
++    if (c == 0) return;
++    short entityType = AsCharacter(c)->Object.Type;
++    if (entityType != 0x186) {
++        int action;
++        if ((UINT)AsCharacter(c)->SwordCount % 3 == 0) {
++            action = 3;
++        } else {
++            action = 4;
++        }
++        // SetAction(entity, action) — SetAction
++        SetAction(AsObject(c), action);
++        *(char *)&AsCharacter(c)->SwordCount = *(char *)&AsCharacter(c)->SwordCount + 1;
++        return;
++    }
++    // Special entity type 0x186: SetAttackSpeed then class-based action
++    SetAttackSpeed();  // SetAttackSpeed
++    short charClass = AsCharacter(c)->Helper.Type;
++    if ((charClass == 0x332 || charClass == 0x333) && *(char *)&AsCharacter(c)->SafeZone == '\0') {
++        SetAction(AsObject(c), 0x5b);
++        return;
++    }
++    if ((AsCharacter(c)->Class & 7) == 2) {
++        SetAction(AsObject(c), 0x56);
++        return;
++    }
++    int r = rand();
++    UINT v = r & 0x80000001;
++    if ((int)v < 0) {
++        v = (v - 1 | 0xFFFFFFFE) + 1;
++    }
++    SetAction(AsObject(c), (int)(v + 0x52));
++}
++
++// SetPlayerShock @ 0x00444B60. Only players can take damage in the arena.
++void __cdecl SetPlayerShock(CHARACTER* c, int Hit)
++{
++    if (!c || c->Dead || c->Object.Type != 390 || Hit <= 0) return;
++    if (c->Helper.Type == 818 || c->Helper.Type == 819) return;
++    if (c->Object.CurrentAction == 62 || c->Object.CurrentAction == 63) return;
++    SetAction(AsObject(c), 130);
++    c->Movement = 0;
++    if (c->Object.AnimationFrame == 0.0f)
++        PlayBuffer((c->Class & 7) == 2 ? 79 + rand() % 2 : 75 + rand() % 3, AsObject(c), 0);
++}
+diff --git a/client/src/game/entity/CharacterAppearance.cpp b/client/src/game/entity/CharacterAppearance.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..851280fe5ff5e74e3e4a177893168d8bbf3fb858
+--- /dev/null
++++ b/client/src/game/entity/CharacterAppearance.cpp
+@@ -0,0 +1,227 @@
++#include <cstdint>
++
++#include "stdafx.h"
++#include "assets/model/ModelTypes.h"
++
++#include "assets/data/ContentCatalog.h"
++
++int __cdecl LevelConvert(BYTE Level);
++
++// Character_UpdateEquipSlotAnimations @ 0x0045C720 — Character_UpdateEquipSlotAnimations
++// Para personajes de tipo DK: valida el estado de animación y actualiza los cinco
++// equipment-slot model indices, selecting the correct animated variant based
++// on Class (bits 0-2 = clase, bits 3+ = segunda clase).
++void __cdecl Character_UpdateEquipSlotAnimations(CHARACTER* param_1)
++{
++    if (AsCharacter(param_1)->Object.Type != 0x186) return;
++    // 0.97.51: SetCharacterScale rehace la cabeza (BodyPart[0]) con el casco
++
++    BYTE v1 = AsCharacter(param_1)->Object.CurrentAction;
++    bool v2 = true;
++    if (v1 >= 0x85u && v1 <= 0x8Cu) {
++        v2 = false;
++    }
++    if ((v1 < 0x22u || v1 > 0x5Bu) && v2) {
++        SetPlayerStop(AsCharacter(param_1));
++    }
++
++    int v3 = AsCharacter(param_1)->Class & 7;
++    int v4 = AsCharacter(param_1)->Class >> 3;
++    if (AsCharacter(param_1)->BodyPart[1].Type == v3 + 912) {
++        AsCharacter(param_1)->BodyPart[1].Level = 0;
++        *(WORD *)&AsCharacter(param_1)->BodyPart[1].Type = (WORD)(v3 + 4 * v4 + 912);
++        AsCharacter(param_1)->BodyPart[1].Option1 = 0;
++    }
++    if (AsCharacter(param_1)->BodyPart[3].Type == v3 + 919) {
++        AsCharacter(param_1)->BodyPart[2].Level = 0;
++        *(WORD *)&AsCharacter(param_1)->BodyPart[2].Type = (WORD)(v3 + 4 * v4 + 919);
++        AsCharacter(param_1)->BodyPart[2].Option1 = 0;
++    }
++    if (AsCharacter(param_1)->BodyPart[4].Type == v3 + 926) {
++        AsCharacter(param_1)->BodyPart[3].Level = 0;
++        *(WORD *)&AsCharacter(param_1)->BodyPart[3].Type = (WORD)(v3 + 4 * v4 + 926);
++        AsCharacter(param_1)->BodyPart[3].Option1 = 0;
++    }
++    if (AsCharacter(param_1)->BodyPart[5].Type == v3 + 933) {
++        AsCharacter(param_1)->BodyPart[4].Level = 0;
++        *(WORD *)&AsCharacter(param_1)->BodyPart[4].Type = (WORD)(v3 + 4 * v4 + 933);
++        AsCharacter(param_1)->BodyPart[4].Option1 = 0;
++    }
++    if (AsCharacter(param_1)->Weapon[0].Type == v3 + 940) {
++        AsCharacter(param_1)->BodyPart[5].Level = 0;
++        *(WORD *)&AsCharacter(param_1)->BodyPart[5].Type = (WORD)(v3 + 4 * v4 + 940);
++        AsCharacter(param_1)->BodyPart[5].Option1 = 0;
++    }
++    SetCharacterScale(AsCharacter(param_1));
++}
++
++// IDA: FindCharacterIndex (0x0045AC80)
++// Devuelve el índice de slot 0-399, o 400 si no lo encontró.
++int __cdecl FindCharacterIndex(int param_1)
++{
++    char *pcVar2 = (char*)(uintptr_t)CharactersClient;
++    for (int iVar1 = 0; iVar1 <= 399; iVar1++, pcVar2 += CHARACTER_STRIDE) {
++        if (*pcVar2 != '\0' && *(short*)&((CHARACTER*)(uintptr_t)(pcVar2))->Key == (short)param_1)
++            return iVar1;
++    }
++    return 400;
++}
++
++// IDA: ChangeCharacterExt (0x0045C8C0)
++// Decodes a 10-byte CharSet[] payload (helmet/armor/pants/gloves/boots type+level packed bits) and
++// escribe campos WORD/BYTE repartidos por el slot de entidad en +624..+651 (slots de cabeza/alas) y
++// +504..+603 (5 body parts × 24-byte stride: type, lvl, exc-flag).
++// Side effects:
++//   • DeleteBug(c)       — limpia las mariposas de FX de clase viejas atadas al personaje
++//   • CreateBug(...)     — spawn new wing FX (type 816/195/267/819) per Equipment[4]&3
++//   • SetCharacterScale  — recompute height/weight after equipment changes
++// Guard: sólo corre cuando la clase de la entidad (+2) == 390 (jugador). 0xFF en un slot de equipo = "vacío"
++// (writes -1/0 sentinel). Bit-pattern (Equipment[2/3/4]>>4) + ((Equipment[8] >> N) & 1) == 31
++// indica un set "antiguo/especial", que usa entity+444 (el nibble de skin de clase) como ID de sprite.
++// Ported verbatim from IDA reference 0045C8C0_ChangeCharacterExt.c.
++// IDA: ChangeCharacterExt (0x0045C8C0)
++void __cdecl ChangeCharacterExt(int Key, BYTE *Equipment) {
++    // DAT_07abf5d0 guarda la dirección base del array de entidades como entero.
++    // 916 (0x394) = entity stride. Slot at DAT_07abf5d0 + 916*Key.
++    intptr_t c = CharactersClient + CHARACTER_STRIDE * Key;
++    if (*(WORD *)&AsCharacter(c)->Object.Type != 390) return;
++    // 0.97.20: el CharSet sólo lleva vanilla; el único agregado que viaja es
++    // el ala custom (más abajo).
++    gContentCatalog.ClearEntityParts((const void*)(uintptr_t)c);
++
++    // Helmet (slot 0)
++    if (Equipment[0] == 0xFF) {
++        *(WORD *)&AsCharacter(c)->Weapon[0].Type = (WORD)-1;
++        AsCharacter(c)->Weapon[0].Option1 = 0;
++    } else {
++        *(WORD *)&AsCharacter(c)->Weapon[0].Type = (WORD)(Equipment[0] + 400);
++    }
++    // Armor (slot 1)
++    BYTE Type = Equipment[1];
++    if (Type == 0xFF) {
++        *(WORD *)&AsCharacter(c)->Weapon[1].Type = (WORD)-1;
++        AsCharacter(c)->Weapon[1].Option1 = 0;
++    } else {
++        *(WORD *)&AsCharacter(c)->Weapon[1].Type = (WORD)(Type + 400);
++    }
++    // Right-hand weapon (slot at +672 / 0x2A0)
++    if (((Equipment[4] >> 2) & 3) == 3) {
++        if ((Equipment[8] & 7) != 0) {
++            *(WORD *)&AsCharacter(c)->Wing.Type = (WORD)((Equipment[8] & 7) + 786);
++        } else {
++            *(WORD *)&AsCharacter(c)->Wing.Type = (WORD)-1;
++            AsCharacter(c)->Wing.Option1 = 0;
++        }
++    } else if ((Equipment[8] & 7) != 0) {
++        // DESVIACION (DLL CustomWingChangeCharacterExt, ahora catálogo
++        // 0.97.20): con los bits del ala vanilla en 0..2, Equipment[8] & 7 es
++        // el índice + 1 del ala custom (ObjectManager del server).
++        const int wingItem = gContentCatalog.GetWingItem((Equipment[8] & 7) - 1);
++        if (wingItem >= 0) {
++            *(WORD *)&AsCharacter(c)->Wing.Type = (WORD)ItemEntityModel(wingItem);
++            gContentCatalog.SetEntityPart((const void*)(uintptr_t)c, 7, wingItem);
++        } else {
++            *(WORD *)&AsCharacter(c)->Wing.Type = (WORD)-1;
++            AsCharacter(c)->Wing.Option1 = 0;
++        }
++    } else {
++        *(WORD *)&AsCharacter(c)->Wing.Type = (WORD)(((Equipment[4] >> 2) & 3) + 784);
++    }
++
++    // Wings: clear class-FX, then spawn type-specific
++    DeleteBug(c);  // DeleteBug
++    Type = Equipment[4] & 3;
++    if (Type == 3) {
++        if ((Equipment[9] & 1) == 1) {
++            *(WORD *)&AsCharacter(c)->Helper.Type = 819;
++            float* pos = (float*)(c + 16);
++            CreateBug(267, (void*)pos, (void*)(uintptr_t)c, 0);
++        } else {
++            *(WORD *)&AsCharacter(c)->Helper.Type = (WORD)-1;
++            AsCharacter(c)->Helper.Option1 = 0;
++        }
++    } else {
++        *(WORD *)&AsCharacter(c)->Helper.Type = (WORD)(Type + 816);
++        float* pos = (float*)(c + 16);
++        if (Type == 0) {
++            CreateBug(816, (void*)pos, (void*)(uintptr_t)c, 0);
++        } else if (Type == 2) {
++            CreateBug(195, (void*)pos, (void*)(uintptr_t)c, 0);
++        } else if (Type == 3) {
++            // inalcanzable — ya se atrapó arriba; se deja por paridad con IDA
++            CreateBug(267, (void*)pos, (void*)(uintptr_t)c, 0);
++        }
++    }
++
++    // 19-bit packed level field (Equipment[5..7] bigendian)
++    int Level = Equipment[7] + ((Equipment[6] + (Equipment[5] << 8)) << 8);
++    AsCharacter(c)->Weapon[0].Level = (BYTE)LevelConvert(Equipment[7] & 7);          // weapon[0] exc lvl
++    AsCharacter(c)->Weapon[1].Level = (BYTE)LevelConvert((Level >> 3) & 7);          // weapon[1] exc lvl
++    char Change = *(char *)&AsCharacter(c)->Change;  // class change flag
++    AsCharacter(c)->Wing.Level = 0;
++    AsCharacter(c)->Helper.Level = 0;
++    if (Change) return;  // class-changed chars get default body parts; skip detailed slots
++
++    // 5 body-part slots at c+504, +528, +552, +576, +600 (stride 24)
++    {
++        short v7 = Equipment[2] >> 4;
++        if ((BYTE)v7 + 16 * (Equipment[8] >> 7) == 31) {
++            BYTE v8 = AsCharacter(c)->Class;
++            v7 = v8 >> 3;
++            *(WORD *)&AsCharacter(c)->BodyPart[1].Type = (WORD)((v8 & 7) + 4 * (BYTE)v7 + 912);
++        } else {
++            v7 = (BYTE)v7 + 16 * (Equipment[8] >> 7);
++            *(WORD *)&AsCharacter(c)->BodyPart[1].Type = (WORD)((BYTE)v7 + 624);
++        }
++    }
++    {
++        short v9 = Equipment[2] & 0xF;
++        if ((BYTE)v9 + 16 * ((Equipment[8] & 0x40) != 0) == 31) {
++            BYTE b = AsCharacter(c)->Class;
++            *(WORD *)&AsCharacter(c)->BodyPart[2].Type = (WORD)((b & 7) + 4 * (b >> 3) + 919);
++        } else {
++            v9 = (BYTE)v9 + 16 * ((Equipment[8] & 0x40) != 0);
++            *(WORD *)&AsCharacter(c)->BodyPart[2].Type = (WORD)((BYTE)v9 + 656);
++        }
++    }
++    {
++        char v10 = Equipment[3] >> 4;
++        if (v10 + 16 * ((Equipment[8] & 0x20) != 0) == 31) {
++            BYTE b = AsCharacter(c)->Class;
++            *(WORD *)&AsCharacter(c)->BodyPart[3].Type = (WORD)((b & 7) + 4 * (b >> 3) + 926);
++        } else {
++            *(WORD *)&AsCharacter(c)->BodyPart[3].Type = (WORD)((BYTE)(v10 + 16 * ((Equipment[8] & 0x20) != 0)) + 688);
++        }
++    }
++    {
++        char v11 = Equipment[3] & 0xF;
++        if (v11 + 16 * ((Equipment[8] & 0x10) != 0) == 31) {
++            BYTE b = AsCharacter(c)->Class;
++            *(WORD *)&AsCharacter(c)->BodyPart[4].Type = (WORD)((b & 7) + 4 * (b >> 3) + 933);
++        } else {
++            *(WORD *)&AsCharacter(c)->BodyPart[4].Type = (WORD)((BYTE)(v11 + 16 * ((Equipment[8] & 0x10) != 0)) + 720);
++        }
++    }
++    {
++        char v12 = Equipment[4] >> 4;
++        if (v12 + 16 * ((Equipment[8] & 8) != 0) == 31) {
++            BYTE b = AsCharacter(c)->Class;
++            *(WORD *)&AsCharacter(c)->BodyPart[5].Type = (WORD)((b & 7) + 4 * (b >> 3) + 940);
++        } else {
++            *(WORD *)&AsCharacter(c)->BodyPart[5].Type = (WORD)((BYTE)(v12 + 16 * ((Equipment[8] & 8) != 0)) + 752);
++        }
++    }
++    AsCharacter(c)->BodyPart[1].Level = (BYTE)LevelConvert((Level >> 6) & 7);
++    AsCharacter(c)->BodyPart[2].Level = (BYTE)LevelConvert((Level >> 9) & 7);
++    AsCharacter(c)->BodyPart[3].Level = (BYTE)LevelConvert((Level >> 12) & 7);
++    AsCharacter(c)->BodyPart[4].Level = (BYTE)LevelConvert((Level >> 15) & 7);
++    AsCharacter(c)->BodyPart[5].Level = (BYTE)LevelConvert((Level >> 18) & 7);
++    AsCharacter(c)->BodyPart[1].Option1 = Equipment[9] >> 7;
++    AsCharacter(c)->BodyPart[2].Option1 = (Equipment[9] & 0x40) != 0;
++    AsCharacter(c)->BodyPart[3].Option1 = (Equipment[9] & 0x20) != 0;
++    AsCharacter(c)->BodyPart[4].Option1 = (Equipment[9] & 0x10) != 0;
++    AsCharacter(c)->BodyPart[5].Option1 = (Equipment[9] & 8) != 0;
++    AsCharacter(c)->Weapon[0].Option1 = (Equipment[9] & 4) != 0;
++    AsCharacter(c)->Weapon[1].Option1 = (Equipment[9] & 2) != 0;
++    SetCharacterScale(AsCharacter(c));
++}
+diff --git a/client/src/game/entity/CharacterCloth.cpp b/client/src/game/entity/CharacterCloth.cpp
+index cbf640027b569be91df76ddbc5a226cf3cb86a72..9272efa61e73c55801dd0d4bb8fdf1f62600ac37 100644
+--- a/client/src/game/entity/CharacterCloth.cpp
++++ b/client/src/game/entity/CharacterCloth.cpp
+@@ -1,11 +1,8 @@
+ #include "stdafx.h"
+ #include "game/physics/ClothTypes.h"
+ #include "game/entity/CharacterCloth.h"
+-#include "game/entity/ObjectPose.h"
+-#include "render/EquipmentVisuals.h"
+ #include "assets/data/ContentCatalog.h"
+ 
+-extern "C" const char* Guild_GetMarkName(int row);
+ // El owner se transporta como puntero nativo, sin pasar sus bits por float.
+ // IDA aloca los widgets de tela con el prefijo de count del `eh vector
+ // constructor iterator`: `raw = operator_new(sizeof(ClothWidget)+4); *raw = 1; obj = raw + 1;`
+@@ -19,126 +16,13 @@ static inline void *ClothNew(void) {
+     return Widget_CtorBase(raw + 1);     // el ctor recibe el objeto, no el bloque
+ }
+ 
+-
+-
+-
+-// IDA: Calc_RenderObject precedía a SpringMesh_Create dentro de RenderCharacter.
+-// DESVIACION: recrear su geometría SIM antes del alta, sin heredar vértices del draw.
+-static void PrepareMeshClothVertices(CHARACTER* entity) {
+-    OBJECT &owner=*AsObject(entity);
+-    void *model=static_cast<void*>(AsModel(Models)+owner.Type);
+-    EquipmentModelContext context(model);
+-    float *bones=owner.EnableBoneMatrix ? (float *)owner.BoneMatrices : (float *)g_BoneScratch;
+-    AsModel(model)->BodyHeight=0;
+-    ObjectPose_PrepareBones(AsObject(entity),model,bones,1);
+-    float minimum[3],maximum[3],bounds[15];
+-    memcpy(minimum,owner.BoundingBoxMin,sizeof(minimum)); memcpy(maximum,owner.BoundingBoxMax,sizeof(maximum));
+-    const float lod=_DAT_005597c8;
+-    _DAT_005597c8=1;
+-    Skeleton_Transform(model,bones,minimum,maximum,bounds,1);
+-    _DAT_005597c8=lod;
+-}
+-
+ // IDA: rutas de tela de RenderCharacter (0x00456770).
+ // DESVIACION: creación, cinco subpasos y destrucción se ejecutan por tick;
+ // los callers de render conservan sólo la llamada al dibujo de la tela viva.
+ void CharacterCloth_Tick(CHARACTER* entity)
+ {
+     CHARACTER* character = entity;
+-    const BYTE bVar7 = AsCharacter(entity)->MonsterIndex;
+-    if (bVar7 == 89 || bVar7 == 95 || bVar7 == 112 || bVar7 == 118 ||
+-        bVar7 == 124 || bVar7 == 130 || bVar7 == 136) {
+-        if (character->Object.Cloth == 0) {
+-            // IDA 0x456770 L308-323:
+-            //     v9 = (float *)(block + 4);
+-            //     *(_DWORD *)block = 1;                  // prefijo de count
+-            //     eh_vector_ctor(block + 4, 0x60, 1, sub_4093A0, sub_4093C0);
+-            //     sub_4093E0(v9, ...); sub_409250(v9, ...); sub_409250(v9, ...);
+-            //     *(_DWORD *)(c + 388) = v9;             // guarda el OBJETO
+-            //
+-            // En c+388 va el objeto (`block + 4`), no `block`: el tick de la tela
+-            // (`sub_408CB0`) arranca con una llamada por vtable --
+-            // `(*(void(**)(_DWORD*))(*a1 + 8))(a1)` -- y leeria el prefijo de count como
+-            // si fuera la vtable.
+-            //
+-            // Los tipos de monstruo de este case (+0x2EB: 89, 95, 112, 118, 124,
+-            // 130, 136) incluyen el 130 = "Magic Skeleton", que es el que aparece
+-            // al caer la puerta del evento de Blood Castle.
+-            void *puVar8 = operator_new(sizeof(ClothMeshWidget)+4);
+-            *(int *)puVar8 = 1;                    // count del eh vector ctor
+-            void *clothObj = (char *)puVar8 + 4;   // el objeto vive en +4
+-            ClothConstruct(static_cast<ClothMeshWidget*>(clothObj), 1, Widget_Ctor);
+-            PrepareMeshClothVertices(entity);
+-            SpringMesh_Create(clothObj, &character->Object, 2, 0x12, 0x400, -1);
+-            VerletNode_AddToSystem(clothObj, 0.0f,   0.0f, 0.0f, 50.0f, 18);
+-            VerletNode_AddToSystem(clothObj, 0.0f, -20.0f, 0.0f, 30.0f, 18);
+-            character->Object.Cloth = clothObj;
+-            character->Object.ClothCount = 1;
+-        }
+-        ClothWidget* piVar16 = static_cast<ClothWidget*>(character->Object.Cloth);
+-        if (piVar16) {
+-            int iVar9 = (int)(size_t)Widget_CheckState(piVar16, 0x3ba3d70a, 5);
+-            if (iVar9 == 0)
+-                DeleteCloth(character, &character->Object, nullptr);
+-        }
+-
+-    }
+-    if (bVar7 == 71 || bVar7 == 74) {
+-
+-        // Glow bar widget for special skill (0x1ed = Meteor / 0x1ef = another)
+-        if (character->Object.Cloth == 0) {
+-            int iType = (bVar7 == 0x47) ? 0x1ed : 0x1ef;
+-            void *puVar8 = ClothNew();
+-            // IDA L493: sub_408130(v33, c, 19, 10.0, 0, 5, 15, 30.0, 300.0, tex, tex, 0x1100)
+-            // (los enteros del decompile: 1106247680 = 0x41F00000 = 30.0;
+-            // 1133903872 = 0x43960000 = 300.0).
+-            GridSpring_Create(puVar8, &character->Object, 0x13, 10.0f, 0.0f,
+-                         5, 0xf, 30.0f, 300.0f, iType, iType, 0x1100);
+-            character->Object.Cloth = puVar8;
+-            character->Object.ClothCount = 1;
+-        }
+-        ClothWidget* piVar16 = static_cast<ClothWidget*>(character->Object.Cloth);
+-        if (piVar16) {
+-            int iVar9 = (int)(size_t)Widget_CheckState(piVar16, 0x3ba3d70a, 5);
+-            if (iVar9 == 0) DeleteCloth(character, &character->Object, nullptr);
+-        }
+-
+-    }
+-    if (bVar7 == 77) {
+-        OBJECT &o = AsCharacter(entity)->Object;
+-        float *bones = (float *)o.BoneMatrices;
+-        if (bones) memcpy(g_AttackEffectMatrix_04D, bones + 1152 / sizeof(float), sizeof(g_AttackEffectMatrix_04D));
+-        ++o.Type;
+-        void *selectModel = static_cast<void*>(AsModel(Models) + o.Type);
+-        char context[sizeof(BMD)];
+-        memcpy(context, selectModel, sizeof(context));
+-        ObjectPose_PrepareSimulation(AsObject(entity), 1);
+-        if (bones) {
+-            memcpy(g_AttackEffectMatrix_04D_Alt, bones + 1104 / sizeof(float), sizeof(g_AttackEffectMatrix_04D_Alt));
+-            memcpy(g_AttackEffectMatrix_04D_Aux, bones + 672 / sizeof(float), sizeof(g_AttackEffectMatrix_04D_Aux));
+-        }
+-        if (character->Object.Cloth == 0) {
+-            void *puVar8 = ClothNew();
+-            // IDA L598: sub_408130(v27, o, 10, -10.0, 0, 5, 12, 15.0, 240.0, 1275, 1275, 0x1100)
+-            // El ancho era 60.0; 1097859072 = 0x41700000 = 15.0.
+-            GridSpring_Create(puVar8, &character->Object, 10, -10.0f, 0.0f,
+-                         5, 0xc, 15.0f, 240.0f, 0x4fb, 0x4fb, 0x1100);
+-            VerletNode_AddToSystem(puVar8, 0.0f, 0.0f, 40.0f, 30.0f, 10);
+-            character->Object.Cloth = puVar8;
+-            character->Object.ClothCount = 1;
+-        }
+-        ClothWidget* piVar16 = static_cast<ClothWidget*>(character->Object.Cloth);
+-        if (piVar16) {
+-            int iVar9 = (int)(size_t)Widget_CheckState(piVar16, 0x3ba3d70a, 5);
+-            if (iVar9 == 0) DeleteCloth(character, &character->Object, nullptr);
+-        }
+-
+-        memcpy(selectModel, context, sizeof(context));
+-        --o.Type;
+-    }
+-    OBJECT &object = AsCharacter(entity)->Object;
+-    const bool subtypeNpc = object.Type == 390 && object.SubType >= 206 && object.SubType <= 208;
+-    if (!subtypeNpc && !AsCharacter(entity)->Change) {
++    if (!character->Change) {
+         PART_t *piVar16 = character->BodyPart;
+         for (int slot = 0; slot < 6; ++slot, ++piVar16) {
+             const short raw = piVar16->Type;
+@@ -168,63 +52,22 @@ void CharacterCloth_Tick(CHARACTER* entity)
+ 
+         }
+     }
+-    if (object.Type == 390) {
+-        BYTE* cb = reinterpret_cast<BYTE*>(character);
+-        bool bCape = false;
+-        if (((AsCharacter(cb)->Class & 7) == 3) && (character->Object.Type == 390))
+-            bCape = true;                    // Magic Gladiator
+-        if (AsCharacter(cb)->MonsterIndex == 55)
+-            bCape = true;
+-
+-        // IDA RenderCharacter: Soccer gives the standard cloth cape to
+-        // both participating guilds.  The observer branch is also kept
+-        // because it is part of the same original predicate, even though
+-        // the current MuEmu build does not emit F3/23 observer state.
+-        const short guildIndex = AsCharacter(cb)->GuildMarkIndex;
+-        if (guildIndex != -1) {
+-            const char* guildName = Guild_GetMarkName(guildIndex);
+-            if (EnableSoccer && Hero) {
+-                const short heroGuild = AsCharacter(Hero)->GuildMarkIndex;
+-                if (heroGuild != -1 &&
+-                    (strcmp(Guild_GetMarkName(heroGuild), guildName) == 0 ||
+-                     strcmp(GuildWarName, guildName) == 0)) {
+-                    bCape = true;
+-                }
+-            }
+-            if (SoccerObserver &&
+-                (strcmp(SoccerTeamName[0], guildName) == 0 ||
+-                 strcmp(SoccerTeamName[1], guildName) == 0)) {
+-                bCape = true;
+-            }
+-        }
++    if (character->Object.Type != 390 || (character->Class & 7) != 3) return;
+ 
+-        if (bCape) {
+-            if (character->Object.Cloth == 0) {
+-                void* cloth = ClothNew();
+-                if (AsCharacter(cb)->MonsterIndex == 55) {
+-                    GridSpring_Create(cloth, &character->Object, 19, 10.0f, 0.0f,
+-                                 10, 10, 55.0f, 140.0f, 492, 492, 4097);
+-                    VerletNode_AddToSystem(cloth, -10.0f, -10.0f, -10.0f, 35.0f, 17);
+-                    VerletNode_AddToSystem(cloth,  10.0f, -10.0f, -10.0f, 35.0f, 17);
+-                    VerletNode_AddToSystem(cloth,   0.0f, -10.0f, -20.0f, 50.0f, 19);
+-                } else {
+-                    GridSpring_Create(cloth, &character->Object, 19, 10.0f, 0.0f,
+-                                 10, 10, 75.0f, 120.0f, 490, 491, 1029);
+-                    VerletNode_AddToSystem(cloth, -10.0f, -10.0f, -10.0f, 25.0f, 17);
+-                    VerletNode_AddToSystem(cloth,  10.0f, -10.0f, -10.0f, 25.0f, 17);
+-                    VerletNode_AddToSystem(cloth, -10.0f, -10.0f,  20.0f, 27.0f, 17);
+-                    VerletNode_AddToSystem(cloth,  10.0f, -10.0f,  20.0f, 27.0f, 17);
+-                }
+-                character->Object.Cloth = cloth;
+-                character->Object.ClothCount = 1;
+-            }
+-            ClothWidget* pCloth = static_cast<ClothWidget*>(character->Object.Cloth);
+-            if (pCloth) {
+-                int alive = (int)(size_t)Widget_CheckState(pCloth, 0x3ba3d70a, 5);
+-                if (alive == 0) {
+-                    DeleteCloth(character, &character->Object, nullptr);
+-                }
+-            }
+-        }
++    // Magic Gladiator cape.
++    if (!character->Object.Cloth) {
++        void* cloth = ClothNew();
++        if (!cloth) return;
++        GridSpring_Create(cloth, &character->Object, 19, 10.0f, 0.0f,
++                          10, 10, 75.0f, 120.0f, 490, 491, 1029);
++        VerletNode_AddToSystem(cloth, -10.0f, -10.0f, -10.0f, 25.0f, 17);
++        VerletNode_AddToSystem(cloth,  10.0f, -10.0f, -10.0f, 25.0f, 17);
++        VerletNode_AddToSystem(cloth, -10.0f, -10.0f,  20.0f, 27.0f, 17);
++        VerletNode_AddToSystem(cloth,  10.0f, -10.0f,  20.0f, 27.0f, 17);
++        character->Object.Cloth = cloth;
++        character->Object.ClothCount = 1;
+     }
++    ClothWidget* cape = static_cast<ClothWidget*>(character->Object.Cloth);
++    if (!Widget_CheckState(cape, 0x3ba3d70a, 5))
++        DeleteCloth(character, &character->Object, nullptr);
+ }
+diff --git a/client/src/game/entity/CharacterEffects.cpp b/client/src/game/entity/CharacterEffects.cpp
+index 1bea14204107def9b51c516d4e51c4b6e4e3c17b..5c4ab5cc924be5d9ba2d3329ed9f554377cb6ed4 100644
+--- a/client/src/game/entity/CharacterEffects.cpp
++++ b/client/src/game/entity/CharacterEffects.cpp
+@@ -1,402 +1,107 @@
+ #include "stdafx.h"
+ #include "game/item/ItemGlow.h"
+ #include "game/entity/CharacterEffects.h"
+-#include "render/EquipmentVisuals.h"
+-#include "assets/data/ContentCatalog.h"
++#include "render/entity/EquipmentVisuals.h"
+ #include "app/config/UserSettings.h"
+-#include "game/core/MapManager.h"
++#include <initializer_list>
+ 
+-#define local_60 (scratch.light[0])
+-#define local_5c (scratch.light[1])
+-#define local_58 (scratch.light[2])
+-#define local_48 (scratch.offset[0])
+-#define local_44 (scratch.offset[1])
+-#define local_40 (scratch.offset[2])
+-#define local_54 (scratch.position[0])
+-#define local_50 (scratch.position[1])
+-#define local_4c (scratch.position[2])
+-#define local_30 (scratch.previous[0])
+-#define local_2c (scratch.previous[1])
+-#define local_28 (scratch.previous[2])
+-#define local_3c (scratch.extra[0])
+-#define local_38 (scratch.extra[1])
+-#define local_34 (scratch.extra[2])
+-
+-// IDA: emisores iniciales de RenderCharacter (0x00456770).
+-// DESVIACION: azar y emisiones persistentes se evalúan sólo en el paso SIM.
+-void CharacterEffects_TickEarly(intptr_t entity, CharacterEffectScratch &scratch) {
+-    int *param_1 = (int *)entity, *puVar13 = (int *)entity;
+-    short sVar2 = AsObject(entity)->Type;
+-    int entity_type = sVar2;
+-    BYTE bVar7 = AsCharacter(entity)->MonsterIndex;
+-    void *model = (void *)(Models + entity_type * BMD_STRIDE);
+-    const CatalogMonster *monster = entity_type != 390 ? gContentCatalog.GetMonster(bVar7) : nullptr;
+-    if (monster && monster->Golden) return;
+-    if (bVar7 == 0x45) {
+-        // 9-bone glitter + 3 random-bone sparks
+-        const float sparkle = (float)(rand() % 30 + 70) * 0.01f;
+-        local_60 = sparkle * 0.8f;
+-        local_5c = sparkle * 0.9f;
+-        local_58 = sparkle;
+-        BYTE *boneIdxTable = (BYTE *)&DAT_0055984c;
+-        for (int i = 0; i < 9; i++) {
+-            BMD_TransformPosition(model,
+-                (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + (int)(UINT)boneIdxTable[i] * 0x30),
+-                &local_48, &local_54, '\x01');
+-            Equipment_AddSprite(0x47e, &local_54, 0.6f, &local_60, (intptr_t)puVar13, 0.0f, 0);
+-        }
+-        // IDA changes only the random-particle tint after the nine sprites.
+-        local_60 = sparkle * 0.6f;
+-        local_5c = sparkle * 0.7f;
+-        local_58 = sparkle * 0.8f;
+-        int nBones = *(short *)((char *)model + 0x22);
+-        for (int i = 0; i < 3; i++) {
+-            // IDA: v242[0..2] = rand() % 20 - 10 antes de cada particula.
+-            // Sin esto las tres chispas nacen clavadas en el hueso.
+-            local_48 = (float)(rand() % 20 - 10);
+-            local_44 = (float)(rand() % 20 - 10);
+-            local_40 = (float)(rand() % 20 - 10);
+-            int r = rand();
+-            BMD_TransformPosition(model,
+-                (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + (r % nBones) * 0x30),
+-                &local_48, &local_54, '\x01');
+-            Particle_Spawn(BITMAP_SPARK + 1, &local_54, (float *)(puVar13 + 7),
+-                         &local_60, 3, 1.0f, 0);
+-        }
+-    }
+-    else if (bVar7 == 0x46) {
+-        BMD_TransformPosition(model, (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + 0x3c0),
+-                     &local_48, &local_54, '\x01');
+-        Equipment_AddSprite(0x47e, &local_54, 0.8f, &local_60, (intptr_t)puVar13, 0.0f, 0);
+-    }
+-    else if (bVar7 == 0x49) {
+-        // Drakan (MonsterID 73). IDA 00456770 `case 'I'` con 747 == 73.
+-        // Sprites 1150 sobre dos tramos de huesos, mas una cadena de joints
+-        // 1254 entre huesos consecutivos.
+-        //
+-        // IDA fija el color ANTES de la cadena: Light = (0.1, 0.1, 1.0), o sea
+-        // AZUL. El port no lo hacia y heredaba el (1,1,1) que queda seteado
+-        // antes del switch (raw L290-292), asi que la cadena salia blanca.
+-        local_60 = 0.1f;   // Light[0]
+-        local_5c = 0.1f;   // Light[1]
+-        local_58 = 1.0f;   // Light[2]
+-        for (int off = 0x270; off < 0x510; off += 0x30) {
+-            BMD_TransformPosition(model, (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + off),
+-                         &local_48, &local_54, '\x01');
+-            Equipment_AddSprite(0x47e, &local_54, 0.8f, &local_60, (intptr_t)puVar13, 0.0f, 0);
+-            // IDA: `if (v29 >= 672 && v29 <= 768 || v29 == 1104)`.
+-            // Al port le faltaba el `|| off == 0x450` (hueso 23), o sea un
+-            // tramo de la cadena no se dibujaba.
+-            if ((off >= 0x2a0 && off <= 0x300) || off == 0x450) {
+-                Joint_Create(0x4e6, &local_30, &local_54,
+-                             (float *)(puVar13 + 7), 7, 0, 20.0f, -1, 0);
+-            }
+-            local_30 = local_54; local_2c = local_50; local_28 = local_4c;
+-        }
+-        for (int off = 0x9c0; off < 0xb10; off += 0x30) {
+-            BMD_TransformPosition(model, (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + off),
+-                         &local_48, &local_54, '\x01');
+-            Equipment_AddSprite(0x47e, &local_54, 0.8f, &local_60, (intptr_t)puVar13, 0.0f, 0);
+-        }
+-    }
+-    else if (bVar7 == 0x4b) {
+-        BMD_TransformPosition(model, (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + 0x360),
+-                     &local_48, &local_54, '\x01');
+-        Particle_Spawn(BITMAP_FIRE, &local_54, (float *)(puVar13 + 7),
+-                     &local_60, 0, 0.3f, 0);
+-    }
+-}
+-
+-// IDA: switch final por modelo de RenderCharacter (0x00456770).
+ void *CharacterEffects_TickLate(intptr_t entity, CharacterEffectScratch &scratch) {
+-    int *param_1 = (int *)entity, *puVar13 = (int *)entity;
+-    short sVar2 = AsObject(entity)->Type;
+-    int entity_type = sVar2;
+-    BYTE bVar7 = AsCharacter(entity)->MonsterIndex;
+-    void *model = (void *)(Models + entity_type * BMD_STRIDE);
+-    void *pvVar23 = model;
+-    RequestTerrainLight(AsObject(entity)->Position[0], AsObject(entity)->Position[1], scratch.light);
+-    // ── 8. Death / PvP color tint ────────────────────────────────────────────
+-    // [hash-table obfuscation blocks skipped — anti-tamper, not game logic]
+-    if ((*(BYTE *)((char *)CharacterAttribute + 0x28) & 1) != 0) {
+-        local_44 = 0.9f; local_40 = 0.5f; local_3c = 0.5f;
+-    }
+-    if ((*(BYTE *)((char *)CharacterAttribute + 0x28) & 2) != 0) {
+-        local_44 *= 0.5f;
+-        local_40 *= 0.9f;
+-        local_3c *= 0.5f;
++    CHARACTER* c = AsCharacter(entity);
++    OBJECT& o = c->Object;
++    if (o.Type != 390) return c;
++
++    void* model = reinterpret_cast<void*>(Models + o.Type * BMD_STRIDE);
++    RequestTerrainLight(o.Position[0], o.Position[1], scratch.light);
++    // CheckFullSet detecta si las 5 piezas de armadura forman un set
++    // matcheado con level >= 9 → setea `EquipmentLevelSet` global y devuelve
++    // true si el char tiene 5 piezas (aunque no matcheen, para fullSet=true).
++    const bool fullSet = CheckFullSet(static_cast<uintptr_t>(entity));
++    scratch.offset[0] = scratch.offset[1] = scratch.offset[2] = 0.0f;
++    const auto transform = [&](int bone) {
++        BMD_TransformPosition(model, &o.BoneMatrices[bone][0][0],
++                              scratch.offset, scratch.position, 1);
++    };
++    // The hand, forearm and shoulder share both the fire and set emitters.
++    const auto emitArm = [&](int hand, unsigned short sprite, float size) {
++        for (int bone : {hand, hand - 6, hand - 7}) {
++            transform(bone);
++            Equipment_AddSprite(sprite, scratch.position, size, scratch.light, entity, 0, 0);
++        }
++    };
++
++    // ── 1. Glove sparkle: class byte (cls&7)==0 + (cls_skin&0xF8)==8 ───
++    // (DK 2nd-tier with specific skin range): sprite + sin halo at bone 19
++    if (((c->Class & 7) == 0) &&
++        ((c->Skin & 0xf8) == 8)) {
++        scratch.offset[0] = -4.0f; scratch.offset[1] = 11.0f; scratch.offset[2] = 0.0f;
++        scratch.light[0] = 1.0f; scratch.light[1] = 1.0f; scratch.light[2] = 1.0f;
++        transform(19);
++        Equipment_AddSprite(0x498, scratch.position, 0.6f, scratch.light, 0, 0, 0);
++        float fS = (float)(double)fsin((double)(WorldTime * 0.001f));
++        Equipment_AddSprite(0x4cf, scratch.position, (float)(fS * 0.4f),
++                     scratch.light, 0, 0, 0);
+     }
+ 
+-    // ── 9. Entity-type outer switch — NPC / monster special effects ──────────
+-    // Se conserva el modelo de la pose SIM para los emisores del cuerpo.
+-    pvVar23 = model;
+-
+-    switch (sVar2) {
+-
+-    case 0x10e:  // Boat-like entity type 270
+-    case 300:
+-        // If weapon anim state == 1 (armed standing) or type == 300: sail effect
+-        if (((sVar2 == 0x10e) && (*(short *)&((CHARACTER*)(uintptr_t)(param_1))->Level == 1)) ||
+-            (sVar2 == 300)) {
+-            puVar13 = (int *)Entity_SpawnBoneRangeEffect((intptr_t)puVar13, 0x16, 0x17, 1.0f);
+-            return puVar13;
+-        }
+-        break;
+-
+-    case 0x12a:  // Entity 298 — multi-bone particle rain (two tints based on flag)
+-    {
+-        int iVar9  = 0;
+-        int iVar18 = 0;
+-        local_48 = 0.0f; local_44 = 0.0f; local_40 = 0.0f;
+-        bool bAlt = (*(short *)&((CHARACTER*)(uintptr_t)(param_1))->Level != 0);
+-        if (bAlt) {
+-            local_60 = 0.2f; local_5c = 0.7f; local_58 = 0.1f;
+-        } else {
+-            local_60 = 1.0f; local_5c = 1.0f; local_58 = 1.0f;
+-        }
+-        int nBones = *(short *)((char *)pvVar23 + 0x22);
+-        while (iVar18 < nBones) {
+-            // Skip bones in exclusion ranges (model-specific blank bones)
+-            if ((*(char *)((char*)AsModel(pvVar23)->Bones + iVar9 / 0x8c * sizeof(ModelAnimationBone) + 0x22) == '\0') &&
+-                ((iVar9 < 0x834 || iVar9 > 0xaf0)) &&
+-                ((iVar9 < 0xec4 || iVar9 > 0x1180))) {
+-                BMD_TransformPosition(pvVar23, (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + iVar18 * 0x30),
+-                             &local_48, &local_54, '\x01');
+-                UINT uType = bAlt ? 0x4f0 : 0x4cf;
+-                float fSc  = bAlt ? 1.3f : 2.5f;
+-                Equipment_AddSprite((int)uType, &local_54, fSc, &local_60, (intptr_t)puVar13, 0, (int)!bAlt);
+-                // Random 1/4 chance: add spark if walking
+-                BYTE bAnimState = *(BYTE *)&((OBJECT*)(uintptr_t)(puVar13))->CurrentAction;
+-                if ((rand() & 3) == 0 && bAnimState >= 3 && bAnimState <= 4)
+-                    Particle_Spawn(BITMAP_ENERGY, &local_54, (float *)(puVar13 + 7),
+-                                 &local_60, 0, 1.0f, 0);
+-            }
+-            iVar9  += 0x8c;
+-            iVar18 += 1;
+-        }
+-        break;
++    // ── 2. PLAYER_SPELL anim (88 = 'X') — orbit sparkles (3 sprites) ──
++    // IDA línea 2133-2152. Bone idx en c+628 (= LinkBone Weapon[0]),
++    // tres Equipment_AddSprite(1191) con rotación basada en WorldTime.
++    if (o.CurrentAction == 88) {
++        transform(c->Weapon[0].LinkBone);
++        const float scale = o.AnimationFrame * 0.1f;  // anim frame * 0.1
++        scratch.light[0] = 0.1f; scratch.light[1] = 0.1f; scratch.light[2] = 1.0f;
++        Equipment_AddSprite(0x4a7, scratch.position, scale * 0.30000001f,
++                     scratch.light, entity, 0, 0);
++        Equipment_AddSprite(0x4a7, scratch.position, scale, o.Light,
++                     entity, -WorldTime * 0.1f, 0);
++        Equipment_AddSprite(0x4a7, scratch.position, scale * 2.5f, o.Light,
++                     entity, WorldTime * 0.1f, 0);
+     }
+ 
+-    case 0x12f:  // Entity 303 — dual smoke/fire column
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x497, 4.0f, 9, 0.0f, 0, 5.0f);
+-        puVar13 = (int *)Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4d0, 3.0f, 9, 0.0f, 0, 5.0f);
+-        return puVar13;
+-
+-    case 0x130:  // Entity 304 — six-point smoke/fire/magic
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4a7, 0.5f, 0x1e, 0.0f, 0, -5.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4a7, 0.5f, 0x27, 0.0f, 0, -5.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x497, 4.0f, 0x1e, 0.0f, 0, -5.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x497, 4.0f, 0x27, 0.0f, 0, -5.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4d0, 2.0f, 0x1e, 0.0f, 0, -5.0f);
+-        puVar13 = (int *)Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4d0, 2.0f, 0x27, 0.0f, 0, -5.0f);
+-        return puVar13;
+-
+-    case 0x132:  // Entity 306 — claw/spider: beam + 8 effect bones
+-        Entity_SpawnBoneRangeEffect((intptr_t)puVar13, 0x2a, 0x2b, 1.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x497, 2.0f, 0x1a, 0.0f, 0, 0.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x497, 2.0f, 0x1f, 0.0f, 0, 0.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x497, 2.0f, 0x24, 0.0f, 0, 0.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x497, 2.0f, 0x29, 0.0f, 0, 0.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4d0, 1.0f, 0x1a, 0.0f, 0, 0.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4d0, 1.0f, 0x1f, 0.0f, 0, 0.0f);
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4d0, 1.0f, 0x24, 0.0f, 0, 0.0f);
+-        puVar13 = (int *)Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4d0, 1.0f, 0x29, 0.0f, 0, 0.0f);
+-        return puVar13;
+-
+-    case 0x133:  // Entity 307 — large fire/smoke at bone 0x3f
+-        Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4a7, 1.0f, 0x3f, 0.0f, 0, 20.0f);
+-        puVar13 = (int *)Entity_SpawnBoneEffect((intptr_t)puVar13, 0x4d0, 4.0f, 0x3f, 0.0f, 0, 20.0f);
+-        return puVar13;
+-
+-    case 0x142:  // Entity 322 — dual beam bones 0x1a/0x1b  scale=2
+-        puVar13 = (int *)Entity_SpawnBoneRangeEffect((intptr_t)puVar13, 0x1a, 0x1b, 2.0f);
+-        return puVar13;
+-
+-    case 0x15c:  // Entity 348 — soft sparkle at bone 0x20
+-        puVar13 = (int *)Entity_SpawnBoneEffect((intptr_t)puVar13, 0x47e, 1.5f, 0x20, 0.0f, 0, 0.0f);
+-        return puVar13;
+-
+-    case 0x15d:  // Entity 349 — sin-wave orb cloud + occasional lightning joint
+-    {
+-        float fSin = (float)(double)fsin((double)(WorldTime * 0.002f));
+-        local_48 = 3.5f; local_44 = -12.0f; local_40 = 10.0f;
+-        float fCol = fSin * 0.35f + 0.65f;
+-        local_60 = fCol; local_5c = fCol; local_58 = fCol;
+-        BMD_TransformPosition(pvVar23, (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + 0x3c0),
+-                     &local_48, &local_54, '\x01');
+-        Equipment_AddSprite(0x4a7, &local_54, 0.3f, &local_60, (intptr_t)puVar13,
+-                     (float)WorldTime * 0.02f, 0);
+-        Equipment_AddSprite(0x4a7, &local_54, 0.3f, &local_60, (intptr_t)puVar13,
+-                     -(float)WorldTime * 0.02f, 0);
+-        if (rand() % 0x1e == 0) {
+-            // Scatter lightning from random offsets around bone position
+-            local_48 = (float)(rand() % 100) + local_54 - 50.0f;
+-            local_44 = (float)(rand() % 100) + local_50 - 50.0f;
+-            local_40 = (float)(rand() % 100) + local_4c - 50.0f;
+-            puVar13 = (int *)Joint_Create(0x4ea, &local_48, &local_54,
+-                                          (float *)(puVar13 + 7), 6, 0, 20.0f, -1, 0);
+-            return puVar13;
++    // ── 3. Dragon mode (entity flags bit 2) — fire spray from hand bones ──
++    if ((reinterpret_cast<BYTE*>(&o)[0x78] & 4) == 4) {
++        for (const PART_t& weapon : c->Weapon) {
++            scratch.light[0] = (rand() % 30 + 70) * 0.01f;
++            scratch.light[1] = scratch.light[0] * 0.3f;
++            scratch.light[2] = scratch.light[0] * 0.2f;
++            emitArm(weapon.LinkBone, 0x4cf, 1.5f);
+         }
+-        break;
+     }
+ 
+-    case 0x176:  // Entity 374 — sparkle at bone 6  scale=2
+-        puVar13 = (int *)Entity_SpawnBoneEffect((intptr_t)puVar13, 0x47e, 2.0f, 6, 0.0f, 0, 0.0f);
+-        return puVar13;
+-
+-    case 0x186:  // Entity 390 (Player) — port completo IDA case 390 (líneas 2111-2269)
+-    {
+-        // CheckFullSet detecta si las 5 piezas de armadura forman un set
+-        // matcheado con level >= 9 → setea `EquipmentLevelSet` global y devuelve
+-        // true si el char tiene 5 piezas (aunque no matcheen, para v230=true).
+-        bool v230 = CheckFullSet(reinterpret_cast<uintptr_t>(param_1));
+-        local_48 = 0.0f; local_44 = 0.0f; local_40 = 0.0f;
+-
+-        if (SceneFlag == 2) {
+-            return puVar13;
+-        }
+-
+-        // ── 1. Glove sparkle: class byte (cls&7)==0 + (cls_skin&0xF8)==8 ───
+-        // (DK 2nd-tier with specific skin range): sprite + sin halo at bone 19
+-        if (((*(BYTE *)&((CHARACTER*)(uintptr_t)(param_1))->Class & 7) == 0) &&
+-            ((*(char *)&((CHARACTER*)(uintptr_t)(param_1))->Skin & (char)~7) == '\b')) {
+-            local_48 = -4.0f; local_44 = 11.0f; local_40 = 0.0f;
+-            local_60 = 1.0f; local_5c = 1.0f; local_58 = 1.0f;
+-            BMD_TransformPosition(pvVar23, (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + 0x390),
+-                         &local_48, &local_54, '\x01');
+-            Equipment_AddSprite(0x498, &local_54, 0.6f, &local_60, 0, 0, 0);
+-            float fS = (float)(double)fsin((double)(WorldTime * 0.001f));
+-            Equipment_AddSprite(0x4cf, &local_54, (float)(fS * 0.4f),
+-                         &local_60, 0, 0, 0);
+-        }
+-
+-        // ── 2. PLAYER_SPELL anim (88 = 'X') — orbit sparkles (3 sprites) ──
+-        // IDA línea 2133-2152. Bone idx en c+628 (= LinkBone Weapon[0]),
+-        // tres Equipment_AddSprite(1191) con rotación basada en WorldTime.
+-        if (*(char *)&((OBJECT*)(uintptr_t)(puVar13))->CurrentAction == 'X') {
+-            BYTE bone = *&AsCharacter(puVar13)->Weapon[0].LinkBone;  // = (param_1+0x9d*4-1)? no: int-idx 0x9d * 4 = byte 0x274 = c+628 LinkBone[0]
+-            // Wait int-arithmetic: param_1 (int*) + 0x9d ints == byte+0x274 == c+628 ✓
+-            BMD_TransformPosition(pvVar23,
+-                (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + (UINT)bone * 0x30),
+-                &local_48, &local_54, '\x01');
+-            float Scalep = *(float *)&((OBJECT*)(uintptr_t)(puVar13))->AnimationFrame * 0.1f;  // anim frame * 0.1
+-            local_60 = 0.1f; local_5c = 0.1f; local_58 = 1.0f;
+-            Equipment_AddSprite(0x4a7, &local_54, Scalep * 0.30000001f,
+-                         &local_60, (intptr_t)puVar13, 0, 0);
+-            Equipment_AddSprite(0x4a7, &local_54, Scalep, (float*)(puVar13 + 0x3a),
+-                         (intptr_t)puVar13, -WorldTime * 0.1f, 0);
+-            Equipment_AddSprite(0x4a7, &local_54, Scalep * 2.5f, (float*)(puVar13 + 0x3a),
+-                         (intptr_t)puVar13, WorldTime * 0.1f, 0);
+-        }
+-
+-        // ── 3. Dragon mode (entity flags bit 2) — fire spray from hand bones ──
+-        if ((*(BYTE *)(puVar13 + 0x1e) & 4) == 4) {
+-            BYTE *pbVar20 = &AsCharacter(puVar13)->Weapon[0].LinkBone;  // c+628 = first weapon LinkBone
+-            for (int iSlot = 2; iSlot > 0; iSlot--, pbVar20 += sizeof(PART_t)) {
+-                int iRnd = rand();
+-                local_60 = (float)(iRnd % 0x1e + 0x46) * 0.01f;
+-                local_5c = (float)local_60 * 0.3f;
+-                local_58 = (float)local_60 * 0.2f;
+-                BMD_TransformPosition(pvVar23,
+-                    (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + (UINT)*pbVar20 * 0x30),
+-                    &local_48, &local_54, '\x01');
+-                Equipment_AddSprite(0x4cf, &local_54, 1.5f, &local_60, (intptr_t)puVar13, 0, 0);
+-                BMD_TransformPosition(pvVar23,
+-                    (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + ((int)*pbVar20 - 6) * 0x30),
+-                    &local_48, &local_54, '\x01');
+-                Equipment_AddSprite(0x4cf, &local_54, 1.5f, &local_60, (intptr_t)puVar13, 0, 0);
+-                BMD_TransformPosition(pvVar23,
+-                    (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + ((int)*pbVar20 - 7) * 0x30),
+-                    &local_48, &local_54, '\x01');
+-                Equipment_AddSprite(0x4cf, &local_54, 1.5f, &local_60, (intptr_t)puVar13, 0, 0);
+-            }
+-        }
+-
+-        // ── 4. Sin full set (v230==false) → no glow, exit ─────────────────
+-        // DESVIACION (antilag propio): sin el brillo del set completo.
+-        if (!v230 || gUserSettings.GetAntilag(ANTILAG_GLOW)) {
+-            return puVar13;
+-        }
+-
+-        // ── 5. Full set body glow: PartObjectColor + 6 sparkles (3 bones × 2) ──
+-        // IDA línea 2191: PartObjectColor(c->Boot.Type, alpha, 0.5, Light, 0)
+-        // → escribe en Light[3] el RGB del glow basado en el tipo de bota.
+-        // El color del set sigue al de las botas si están teñidas.
+-        ItemGlow::Scope setGlow(((CHARACTER*)(uintptr_t)(param_1))->BodyPart[5].Glow);
+-        PartObjectColor(*(short*)&((CHARACTER*)(uintptr_t)(param_1))->BodyPart[5].Type,
+-                     *(float *)&((OBJECT*)(uintptr_t)(puVar13))->Alpha,
+-                     0.5f, &local_60, '\0');
+-
+-        // Light = local_60..local_58 (RGB output del PartObjectColor)
+-        // Spawn 3 sprites por weapon slot (Weapon[0] y Weapon[1]) en bones
+-        // [bone, bone-6, bone-7] — esos son los huesos cercanos a la mano:
+-        //   bone (≈19/20)   = mano principal
+-        //   bone-6 (≈13/14) = brazo
+-        //   bone-7 (≈12/13) = hombro
+-        {
+-            BYTE *pbV193 = &AsCharacter(puVar13)->Weapon[0].LinkBone;  // c+628 = LinkBone[Weapon0]
+-            for (int v194 = 2; v194 > 0; v194--, pbV193 += sizeof(PART_t)) {
+-                BMD_TransformPosition(pvVar23,
+-                    (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + (UINT)*pbV193 * 0x30),
+-                    &local_48, &local_54, '\x01');
+-                Equipment_AddSprite(0x47e, &local_54, 1.3f, &local_60, (intptr_t)puVar13, 0, 0);  // CreateSprite 1150
+-                BMD_TransformPosition(pvVar23,
+-                    (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + ((int)*pbV193 - 6) * 0x30),
+-                    &local_48, &local_54, '\x01');
+-                Equipment_AddSprite(0x47e, &local_54, 1.3f, &local_60, (intptr_t)puVar13, 0, 0);
+-                BMD_TransformPosition(pvVar23,
+-                    (float *)((intptr_t)AsObject(puVar13)->BoneMatrices + ((int)*pbV193 - 7) * 0x30),
+-                    &local_48, &local_54, '\x01');
+-                Equipment_AddSprite(0x47e, &local_54, 1.3f, &local_60, (intptr_t)puVar13, 0, 0);
+-            }
+-        }
+-
+-        // ── 5b. WATERFALL particles at bone 0 — REVERTIDO ───────────────────
+-        // Port de 5.2 quitado: 0.97k NO tiene esto, y el spawn rate provocaba
+-        // particle whiteout (todos accumulating sin morir). El +9 glow del
+-        // 0.97k es solo los 6 weapon-bone sprites + lightning crackle 1/20.
+-
+-        // ── 6. EquipmentLevelSet >= 10 — extra lightning trail (1/20 chance) ──
+-        if (EquipmentLevelSet <= 9 || (rand() % 20)) {
+-            return puVar13;
+-        }
+-        // Save entity light, set to white temporarily for the lightning render
+-        float fSaveX = *(float *)(puVar13 + 0x3a);
+-        float fSaveY = *(float *)(puVar13 + 0x3b);
+-        float fSaveZ = *(float *)(puVar13 + 0x3c);
+-        *(float *)(puVar13 + 0x3a) = 1.0f;
+-        *(float *)(puVar13 + 0x3b) = 1.0f;
+-        *(float *)(puVar13 + 0x3c) = 1.0f;
+-        float *pfVar14 = (float *)(puVar13 + 0x3a);
+-
+-        if (EquipmentLevelSet == 10) {
+-            // Single lightning particle around the entity
+-            Particle_Spawn(BITMAP_FLARE, (float *)(puVar13 + 4),
+-                         (float *)(puVar13 + 7), pfVar14, 0, 0.19f, (intptr_t)puVar13);
+-        } else if (EquipmentLevelSet == 11) {
+-            // 1/8: lightning joint, 7/8: particle
+-            int v198 = rand() & 0x80000007;
+-            bool v197 = (v198 == 0);
+-            if (v198 < 0) {
+-                v197 = (((BYTE)v198 - 1) | 0xFFFFFFF8) == 0xFFu;
+-            }
+-            if (v197) {
+-                Joint_Create(0x4e1, (float *)(puVar13 + 4),
+-                             (float *)(puVar13 + 4), (float *)(puVar13 + 7),
+-                             0, (intptr_t)puVar13, 10.0f, -1, 0);
+-            } else {
+-                Particle_Spawn(BITMAP_FLARE, (float *)(puVar13 + 4),
+-                             (float *)(puVar13 + 7), pfVar14, 0, 0.19f, (intptr_t)puVar13);
+-            }
+-        }
+-        // Restore entity light
+-        *(float *)(puVar13 + 0x3a) = fSaveX;
+-        *(float *)(puVar13 + 0x3b) = fSaveY;
+-        *(float *)(puVar13 + 0x3c) = fSaveZ;
+-        return puVar13;
++    // ── 4. Sin full set (fullSet==false) → no glow, exit ─────────────────
++    // DESVIACION (antilag propio): sin el brillo del set completo.
++    if (!fullSet || gUserSettings.GetAntilag(ANTILAG_GLOW)) {
++        return c;
+     }
+ 
+-    } // end switch(sVar2)
+-
+-    return puVar13;
++    // ── 5. Full set body glow: PartObjectColor + 6 sparkles (3 bones × 2) ──
++    // IDA línea 2191: PartObjectColor(c->Boot.Type, alpha, 0.5, Light, 0)
++    // → escribe en Light[3] el RGB del glow basado en el tipo de bota.
++    // El color del set sigue al de las botas si están teñidas.
++    ItemGlow::Scope setGlow(c->BodyPart[5].Glow);
++    PartObjectColor(c->BodyPart[5].Type, o.Alpha, 0.5f, scratch.light, 0);
++    for (const PART_t& weapon : c->Weapon)
++        emitArm(weapon.LinkBone, 0x47e, 1.3f);
++
++    // ── 6. EquipmentLevelSet >= 10 — extra lightning trail (1/20 chance) ──
++    if (EquipmentLevelSet <= 9 || (rand() % 20)) {
++        return c;
++    }
++    // Save entity light, set to white temporarily for the lightning render
++    float fSaveX = o.Light[0];
++    float fSaveY = o.Light[1];
++    float fSaveZ = o.Light[2];
++    o.Light[0] = 1.0f;
++    o.Light[1] = 1.0f;
++    o.Light[2] = 1.0f;
++
++    if (EquipmentLevelSet == 11 && rand() % 8 == 0) {
++        Joint_Create(0x4e1, o.Position, o.Position, o.Angle, 0, entity, 10.0f, -1, 0);
++    } else if (EquipmentLevelSet == 10 || EquipmentLevelSet == 11) {
++        Particle_Spawn(BITMAP_FLARE, o.Position, o.Angle, o.Light, 0, 0.19f, entity);
++    }
++    // Restore entity light
++    o.Light[0] = fSaveX;
++    o.Light[1] = fSaveY;
++    o.Light[2] = fSaveZ;
++    return c;
+ }
+diff --git a/client/src/game/entity/CharacterEffects.h b/client/src/game/entity/CharacterEffects.h
+index f20254383ddbc6288a2354dfbd57dfeec2605bce..d1b67225845a1f6eae9f724650af9b0e1a84c84a 100644
+--- a/client/src/game/entity/CharacterEffects.h
++++ b/client/src/game/entity/CharacterEffects.h
+@@ -6,7 +6,5 @@ struct CharacterEffectScratch {
+     float light[3] = {1.0f, 1.0f, 1.0f};
+     float offset[3] = {}, position[3] = {}, previous[3] = {}, extra[3] = {};
+ };
+-constexpr int CharacterEffects_EarlyStage = 3;
+ constexpr int CharacterEffects_LateStage = 4;
+-void CharacterEffects_TickEarly(intptr_t entity, CharacterEffectScratch &scratch);
+ void *CharacterEffects_TickLate(intptr_t entity, CharacterEffectScratch &scratch);
+diff --git a/client/src/game/entity/CharacterVisual_Models.cpp b/client/src/game/entity/CharacterVisual_Models.cpp
+index 9d6d51d905bb7833e3d335d87ca651761efec08e..4a7bf307dc7aab570142d8eb499d5f776ec6b01a 100644
+--- a/client/src/game/entity/CharacterVisual_Models.cpp
++++ b/client/src/game/entity/CharacterVisual_Models.cpp
+@@ -1,480 +1,50 @@
+-// CharacterVisual_Models.cpp
+-// Efectos ambientales por modelo de monstruo y NPC: el switch por tipo de
+-// MoveCharacterVisual (IDA 0x004520C0, L764-1342).
+-//
+-// Los patrones que se repiten van como tablas (textura que se desplaza, huesos
+-// que se copian a los puntos del arma, sonido al azar) y el resto queda como
+-// una función por modelo.  El orden en que corre cada cosa es el del binario:
+-// para un mismo modelo la tabla se aplica antes que su función, igual que en
+-// el case original, y ninguna tabla consume rand().
+-//
+-// Los nombres salen de Content/monster (MonsterNN.bmd = modelo 0x10E + NN - 1)
+-// y de Content/npc/models.toml.
+-#include <cstdint>
+ #include "stdafx.h"
+-#include "game/core/MapManager.h"
+-#include "structs.h"
+-#include "globals.h"
+-#include "functions.h"
+ #include "game/entity/CharacterVisual_Models.h"
+ 
+-extern void __cdecl AddTerrainLight(float x, float y, float* light, int range, float* buffer);
+-extern int __cdecl FloatingLabel_Add(intptr_t a1, DWORD *a2, int a3, DWORD *a4, int a5);
+-
+ namespace {
+ 
+-// ── Tablas ───────────────────────────────────────────────────────────────────
+-
+-// Textura de la malla de blend que se desplaza con WorldTime:
+-//     coord = (WorldTime % period) * step
+-struct TexScroll { short type; bool v; int period; float step; };
+-constexpr TexScroll kTexScroll[] = {
+-    { 0x11D, true,   2000, -0.00050000002f },  // Ice Monster
+-    { 0x128, false, 10000, -0.000099999997f }, // Devil
+-    { 0x129, true,   1000, -0.001f },          // Balrog
+-    { 0x142, false, 10000, -0.00039999999f },  // Mega Crust
+-    { 0x145, true,  10000,  0.000099999997f }, // Phoenix of Darkness
+-};
+-
+-// Dos huesos que se copian a los puntos del arma de la entidad (+76 y +64);
+-// los usan el trail y los efectos del ataque.
+-struct WeaponBones { short type; short toPos76; short toPos64; };
+-constexpr WeaponBones kWeaponBones[] = {
+-    { 0x135, 28, 27 },  // Golden Titan
+-    { 0x137,  8,  9 },  // Iron Wheel
+-    { 0x138, 24, 25 },  // Tantalos
+-    { 0x139, 11, 12 },  // Bloody Wolf
+-    { 0x13A,  8,  9 },  // Beam Knight
+-    { 0x13B,  8,  9 },  // Mutant
+-};
+-
+-// Sonido al azar: suena cuando (rand() & mask) == 0.
+-struct AmbientSound { short type; int mask; int sound; };
+-constexpr AmbientSound kAmbientSound[] = {
+-    { 0x157, 0xFF, 120 },  // ElfWizard (343)
+-    { 0x15C, 0x3F, 121 },  // MixNpc (348)
+-};
+-
+-template <class T, size_t N>
+-const T* Find(const T (&table)[N], short type)
+-{
+-    for (const T& row : table)
+-        if (row.type == type) return &row;
+-    return nullptr;
+-}
+-
+-float* Bone(intptr_t entity_ptr, int byteOffset)
+-{
+-    return (float *)((intptr_t)AsCharacter(entity_ptr)->Object.BoneMatrices + byteOffset);
+-}
+-
+-// ── Un modelo por función ────────────────────────────────────────────────────
+-
+-// 0x10E Bull Fighter — IDA raw L766-796.
+-void BullFighter(intptr_t entity_ptr, void* model)
+-{
+-    const unsigned char curAction = AsCharacter(entity_ptr)->Object.CurrentAction;
+-    const float animFrame = AsCharacter(entity_ptr)->Object.AnimationFrame;
+-    const bool sparkWindow =
+-        (!curAction && animFrame >= 15.0f && animFrame <= 20.0f) ||
+-        (curAction == 1 && animFrame >= 20.0f && animFrame <= 25.0f) ||
+-        (curAction == 2 && ((animFrame >= 2.0f && animFrame <= 3.0f) ||
+-                            (animFrame >= 5.0f && animFrame <= 6.0f)));
+-    if (sparkWindow && !(rand() & 1)) {
+-        float origin[3], local[3] = { 0.0f, -4.0f, 0.0f };
+-        BMD_TransformPosition(model, Bone(entity_ptr, 1152), local, origin, '\x01');
+-        Particle_Spawn(BITMAP_SMOKE, origin, (float *)(entity_ptr + 28), (float *)(entity_ptr + 232), 0, 1.0f, 0);
+-    }
+-}
+-
+-// 0x110 Budge Dragon — IDA raw L797-805: fuego de la boca en la acción 3.
+-// Después sigue con el humo compartido (el case cae en LABEL_253).
+-void BudgeDragonBreath(intptr_t entity_ptr, void* model, float* Light)
+-{
+-    if (AsCharacter(entity_ptr)->Object.CurrentAction == 3 && AsCharacter(entity_ptr)->Object.AnimationFrame <= 4.0f) {
+-        float p[3], local[3] = {0.0f, (float)(rand() % 32 + 32), 0.0f};
+-        BMD_TransformPosition(model, Bone(entity_ptr, 336), local, p, '\x01');
+-        Particle_Spawn(BITMAP_FIRE, p, (float *)(entity_ptr + 28), Light, 1, 1.0f, 0);
+-    }
+-}
+-
+-// 0x110 Budge Dragon / 0x111 Dark Knight / 0x114 Larva / 0x122 Chain Scorpion —
+-// IDA raw L806-847 (LABEL_253): humo alrededor del cuerpo; el escorpión suma
+-// una luz en el hueso 7.
+-void SmokeAroundBody(intptr_t entity_ptr, void* model, short entType, float* Light,
+-                     float* WorldPosition, float Luminosity)
+-{
+-    if (entType == 0x122) {
+-        float p[3];
+-        BMD_TransformPosition(model, Bone(entity_ptr, 336), WorldPosition, p, '\x01');
+-        float spriteLight[3] = {Luminosity, Luminosity * 0.40000001f, Luminosity * 0.2f};
+-        CreateSprite(BITMAP_LIGHT, p, 1.0f, spriteLight, entity_ptr, 0.0f, 0);
+-    }
+-    if (!AsCharacter(entity_ptr)->Dead && !(rand() & 3)) {
+-        float p[3] = {(float)(rand() % 64 - 32) + AsCharacter(entity_ptr)->Object.Position[0],
+-                      (float)(rand() % 64 - 32) + AsCharacter(entity_ptr)->Object.Position[1],
+-                      (float)(rand() % 32 - 16) + AsCharacter(entity_ptr)->Object.Position[2]};
+-        Particle_Spawn(gMapManager.GetCurrentMap() == MAP_DEVIAS ? 1220 : 1221, p, (float *)(entity_ptr + 28),
+-                      gMapManager.GetCurrentMap() == MAP_DEVIAS ? (float *)(entity_ptr + 232) : Light, 0, 1.0f, 0);
+-    }
+-}
+-
+-// 0x119 Gorgon — IDA raw L851-873.  Con Level == 2 escupe 10 partículas de
+-// fuego desde huesos al azar de todo el cuerpo (`v2 + 34` = NumBones).
+-void Gorgon(intptr_t entity_ptr, void* model, float* Light, float* WorldPosition, float Luminosity)
++void Smith(OBJECT& smith, BMD& model)
+ {
+-    AsCharacter(entity_ptr)->Object.BlendMeshLight = (float)(rand() % 10) * 0.1f;
+-    if (AsCharacter(entity_ptr)->Level == 2)
+-    {
+-        short numBones = *(short *)((char *)model + 0x22);
+-        if (numBones > 0)
+-        {
+-            float origin[3];
+-            for (int i = 0; i < 10; ++i)
+-            {
+-                BMD_TransformPosition(model, Bone(entity_ptr, 48 * (rand() % numBones)),
+-                             WorldPosition, origin, '\x01');
+-                Particle_Spawn(BITMAP_FIRE, origin, (float *)(entity_ptr + 28), Light, 0, 1.0f, 0);
+-            }
+-        }
+-        float L2[3] = { Luminosity, Luminosity * 0.2f, 0.0f };
+-        AddTerrainLight(AsCharacter(entity_ptr)->Object.Position[0], AsCharacter(entity_ptr)->Object.Position[1], (float*)L2, 2, (float*)PrimaryTerrainLight[0]);
+-    }
+-}
++    // Mesh 4 is the fire in the forge. Its flicker also lights the ground.
++    const float luminosity = (rand() % 8 + 2) * 0.1f;
++    smith.BlendMesh = 4;
++    smith.BlendMeshLight = luminosity;
++    float light[3] = {luminosity, luminosity * 0.4f, 0.0f};
++    AddTerrainLight(smith.Position[0], smith.Position[1], light, 3, (float*)PrimaryTerrainLight[0]);
+ 
+-// 0x11A Yeti / 0x11B Elite Yeti — IDA raw L874-891: vaho en el hueso 22.
+-void YetiBreath(intptr_t entity_ptr, void* model)
+-{
+-    if (!(rand() & 3)) {
+-        float local[3] = { 0.0f, 0.0f, 0.0f }, origin[3];
+-        BMD_TransformPosition(model, Bone(entity_ptr, 1056), local, origin, '\x01');
+-        Particle_Spawn(BITMAP_SMOKE, origin, (float *)(entity_ptr + 28), (float *)(entity_ptr + 232), 0, 1.0f, 0);
+-    }
+-}
+-
+-// 0x12B Death Knight — IDA raw L901-915.
+-void DeathKnight(intptr_t entity_ptr, void* model, float* Light, float* WorldPosition)
+-{
+-    AsCharacter(entity_ptr)->Object.BlendMesh = 3;
+-    AsCharacter(entity_ptr)->Object.BlendMeshTexCoordV = (float)((long long)WorldTime % 1000) * -0.001f;
+-    if (!(rand() & 1)) {
+-        float p[3];
+-        BMD_TransformPosition(model, Bone(entity_ptr, 96), WorldPosition, p, '\x01');
+-        Particle_Spawn(BITMAP_FIRE, p, (float *)(entity_ptr + 28), Light, 0, 1.0f, 0);
+-    }
+-}
++    // The hammer strikes the anvil at bone 17 during frames 5 and 6.
++    constexpr int anvil = 17;
++    if (smith.CurrentAction != 0 || smith.AnimationFrame < 5.0f || smith.AnimationFrame > 6.0f ||
++        !smith.BoneMatrices || model.NumBones <= anvil) return;
+ 
+-// 0x12E Bali — IDA raw L916-971.
+-void Bali(intptr_t entity_ptr, void* model)
+-{
+-    float local[3] = { 0.0f, 0.0f, 0.0f }, origin[3];
+-    float light[3] = { 0.60000002f, 1.0f, 0.80000001f };
+-    const unsigned char action = AsCharacter(entity_ptr)->Object.CurrentAction;
+-    int bone = action == 3 ? 33 : action == 4 ? 20 : action == 8 ? 41 : action == 9 ? 49 : -1;
+-    if (bone >= 0) {
+-        BMD_TransformPosition(model, Bone(entity_ptr, 48 * bone), local, origin, '\x01');
+-        Particle_Spawn(BITMAP_ENERGY, origin, (float *)(entity_ptr + 28), light, 0, 1.0f, 0);
+-        float whitePink[3] = { 1.0f, 0.60000002f, 1.0f };
+-        Particle_Spawn(BITMAP_FIRE, origin, (float *)(entity_ptr + 28), whitePink, 0, 1.0f, 0);
+-    }
+-    if (action == 6 && AsCharacter(entity_ptr)->Object.AnimationFrame < 12.0f) {
+-        float green[3] = { 0.1f, 0.80000001f, 0.60000002f };
+-        for (int i = 0; i < 20; ++i) {
+-            const int randomBone = rand() % *(short *)(static_cast<BYTE*>(model) + 34);
+-            BMD_TransformPosition(model, Bone(entity_ptr, 48 * randomBone), local, origin, '\x01');
+-            Particle_Spawn(BITMAP_FIRE, origin, (float *)(entity_ptr + 28), green, 0, 1.0f, 0);
+-        }
++    float local[3] = {};
++    float origin[3];
++    BMD_TransformPosition(&model, smith.BoneMatrices[anvil][0], local, origin, 1);
++    float white[3] = {1.0f, 1.0f, 1.0f};
++    for (int i = 0; i < 4; ++i) {
++        float angle[3] = {(float)(rand() % 60 + 150), 0.0f, (float)(rand() % 30)};
++        Joint_Create(1257, origin, origin, angle, 0, 0, 10.0f, -1, 0);
++        Particle_Spawn(BITMAP_SPARK, origin, angle, white, 0, 1.0f, 0);
+     }
+ }
+ 
+-// 0x12F Bahamut — IDA raw L972-990.
+-void Bahamut(intptr_t entity_ptr, float* Light)
++void PlayerFire(OBJECT& player, BMD& model)
+ {
+-    if (!AsCharacter(entity_ptr)->Dead && AsCharacter(entity_ptr)->Level == 1 && !(rand() & 3)) {
+-        float p[3] = {(float)(rand() % 64 - 32) + AsCharacter(entity_ptr)->Object.Position[0],
+-                      (float)(rand() % 64 - 32) + AsCharacter(entity_ptr)->Object.Position[1],
+-                      (float)(rand() % 32 - 16) + AsCharacter(entity_ptr)->Object.Position[2]};
+-        Particle_Spawn(BITMAP_SMOKE + 1, p, (float *)(entity_ptr + 28), Light, 0, 1.0f, 0);
++    if (player.CurrentAction != 90 || !player.BoneMatrices || model.NumBones <= 0) return;
++    float local[3] = {-15.0f, 0.0f, 0.0f};
++    float white[3] = {1.0f, 1.0f, 1.0f};
++    for (int i = 0; i < 10; ++i) {
++        float point[3];
++        const int bone = rand() % model.NumBones;
++        BMD_TransformPosition(&model, player.BoneMatrices[bone][0], local, point, 1);
++        Particle_Spawn(BITMAP_FIRE, point, player.Angle, white, 0, 1.0f, 0);
+     }
+ }
+ 
+-// 0x133 Hydra — IDA raw L991-1007: el brillo sube en las acciones 3-4 y baja en el resto.
+-void Hydra(intptr_t entity_ptr)
+-{
+-    if (AsCharacter(entity_ptr)->Object.CurrentAction >= 3 && AsCharacter(entity_ptr)->Object.CurrentAction <= 4)
+-        AsCharacter(entity_ptr)->Object.BlendMeshLight = (AsCharacter(entity_ptr)->Object.BlendMeshLight + 0.1f > 1.0f) ? 1.0f : AsCharacter(entity_ptr)->Object.BlendMeshLight + 0.1f;
+-    else
+-        AsCharacter(entity_ptr)->Object.BlendMeshLight = (AsCharacter(entity_ptr)->Object.BlendMeshLight - 0.1f < 0.0f) ? 0.0f : AsCharacter(entity_ptr)->Object.BlendMeshLight - 0.1f;
+-}
+-
+-// 0x138 Tantalos — IDA raw L1016-1034.  SubType 1 es la variante oscura.
+-void Tantalos(intptr_t entity_ptr, void* model, float* Light, float* WorldPosition)
+-{
+-    if (AsCharacter(entity_ptr)->Object.SubType == 1) {
+-        float p[3];
+-        BMD_TransformPosition(model, Bone(entity_ptr, 288), WorldPosition, p, '\x01');
+-        Particle_Spawn(BITMAP_FIRE, p, (float *)(entity_ptr + 28), Light, 0, 1.0f, 0);
+-        BMD_TransformPosition(model, Bone(entity_ptr, 624), WorldPosition, p, '\x01');
+-        Particle_Spawn(BITMAP_FIRE, p, (float *)(entity_ptr + 28), Light, 0, 1.0f, 0);
+-        float darkness[3] = {-1.3f,-1.3f,-1.3f};
+-        AddTerrainLight(AsCharacter(entity_ptr)->Object.Position[0], AsCharacter(entity_ptr)->Object.Position[1], (float*)darkness, 3, (float*)PrimaryTerrainLight[0]);
+-    } else { Combat_SpawnIdleAmbientParticle(AsObject(entity_ptr)); Combat_SpawnDeathDustParticles(AsObject(entity_ptr)); }
+-}
+-
+-// 0x13A Beam Knight — IDA raw L1039-1113.  Las tablas se leyeron de IDA en
+-// 0x5597D8 (118 bytes: las últimas lecturas alcanzan 0x55984B).  Hex-Rays
+-// separa los aliases v169/v170/v171, pero están en el mismo bloque contiguo:
+-// bones[0], bones[1], bones[30].  El MonsterIndex 63 es la variante con el
+-// esqueleto de llamas.
+-void BeamKnight(intptr_t entity_ptr, void* model, float* WorldPosition, float Luminosity)
+-{
+-    static const unsigned char boneOrder[35] = {
+-        5, 6, 33, 53, 35, 49, 50, 45, 46, 41, 42, 37, 38, 11, 31, 13,
+-        27, 28, 23, 24, 19, 20, 15, 16, 54, 55, 62, 69, 70, 77, 2, 79,
+-        81, 84, 86
+-    };
+-    static const unsigned char linksA[32] = {
+-        0, 2, 2, 3, 2, 4, 4, 5, 5, 6, 4, 7, 7, 8, 4, 9,
+-        9, 10, 4, 11, 11, 12, 6, 5, 8, 7, 10, 9, 12, 11, 0, 0
+-    };
+-    static const unsigned char linksB[32] = {
+-        0, 13, 13, 14, 13, 15, 15, 16, 16, 17, 17, 16, 15, 18, 18, 19,
+-        15, 20, 20, 21, 15, 22, 22, 23, 15, 20, 20, 21, 18, 19, 21, 22
+-    };
+-    static const unsigned char linksC[8] = {29, 28, 28, 27, 34, 33, 33, 30};
+-    static const unsigned char linksD[8] = {26, 25, 25, 24, 32, 31, 31, 30};
+-
+-    float zero[3] = {0.0f, 0.0f, 0.0f};
+-    if (AsCharacter(entity_ptr)->MonsterIndex == 63) {
+-        float targetPosition[3] = {0.0f, 0.0f, 0.0f};
+-        float bones[35][3] = {};
+-
+-        for (int bone = 0; bone < 35; ++bone) {
+-            BMD_TransformPosition(model, Bone(entity_ptr, 48 * boneOrder[bone]),
+-                          zero, bones[bone], '\x01');
+-        }
+-
+-        for (int link = 0; link < 30; link += 2) {
+-            float particleLight[3];
+-            MoveHumming(bones[linksA[link + 1]], targetPosition, bones[linksA[link]], 360.0f);
+-            particleLight[0] = Luminosity; // IDA sólo escribe este componente (Position[0] = v63).
+-            Particle_Spawn(BITMAP_FLAME, bones[linksA[link]], targetPosition, particleLight, 2,
+-                          link < 22 ? 1.0f : 0.5f, 0);
+-            MoveHumming(bones[linksB[link + 1]], targetPosition, bones[linksB[link]], 360.0f);
+-            particleLight[0] = Luminosity;
+-            Particle_Spawn(BITMAP_FLAME, bones[linksB[link]], targetPosition, particleLight, 2,
+-                          link < 22 ? 1.0f : 0.5f, 0);
+-        }
+-
+-        for (int link = 0; link < 8; link += 2) {
+-            float particleLight[3];
+-            MoveHumming(bones[linksC[link + 1]], targetPosition, bones[linksC[link]], 360.0f);
+-            particleLight[0] = Luminosity;
+-            Particle_Spawn(BITMAP_FLAME, bones[linksC[link]], targetPosition, particleLight, 2, 0.60000002f, 0);
+-            MoveHumming(bones[linksD[link + 1]], targetPosition, bones[linksD[link]], 360.0f);
+-            particleLight[0] = Luminosity;
+-            Particle_Spawn(BITMAP_FLAME, bones[linksD[link]], targetPosition, particleLight, 2, 0.60000002f, 0);
+-        }
+-
+-        if (!((long long)WorldTime % 2)) {
+-            float particleLight[3];
+-            MoveHumming(bones[0], targetPosition, bones[30], 360.0f);
+-            particleLight[0] = (float)WorldTime;
+-            Particle_Spawn(BITMAP_FLAME, bones[30], targetPosition, particleLight, 2, 1.3f, 0);
+-            Particle_Spawn(BITMAP_FLAME, bones[1], targetPosition, particleLight, 3, 0.5f, 0);
+-        }
+-
+-        float darkness[3] = {-1.3f, -1.3f, -1.3f};
+-        AddTerrainLight(AsCharacter(entity_ptr)->Object.Position[0], AsCharacter(entity_ptr)->Object.Position[1], (float*)darkness, 3, (float*)PrimaryTerrainLight[0]);
+-    } else {
+-        float targetPosition[3] = {0.0f, 0.0f, 0.0f};
+-        float effectLight = sinf((float)WorldTime * 0.0020000001f) * 0.30000001f + 0.69999999f;
+-        float light[3] = {effectLight, effectLight * 0.5f, effectLight * 0.5f};
+-        float source[3], destination[3];
+-
+-        BMD_TransformPosition(model, Bone(entity_ptr, 2640), WorldPosition, source, '\x01');
+-        BMD_TransformPosition(model, Bone(entity_ptr, 2976), WorldPosition, destination, '\x01');
+-        MoveHumming(source, targetPosition, destination, 360.0f);
+-        Particle_Spawn(BITMAP_FLAME, destination, targetPosition, light, 1, 0.2f, 0);
+-
+-        BMD_TransformPosition(model, Bone(entity_ptr, 3360), WorldPosition, source, '\x01');
+-        BMD_TransformPosition(model, Bone(entity_ptr, 3696), WorldPosition, destination, '\x01');
+-        MoveHumming(source, targetPosition, destination, 360.0f);
+-        Particle_Spawn(BITMAP_FLAME, destination, targetPosition, light, 1, 0.2f, 0);
+-        Combat_SpawnIdleAmbientParticle(AsObject(entity_ptr));
+-        Combat_SpawnDeathDustParticles(AsObject(entity_ptr));
+-    }
+-}
+-
+-// 0x13E Cursed King — IDA raw L1118-1128; sub_4793F0 == FloatingLabel_Add (verificado en IDA).
+-void CursedKing(intptr_t entity_ptr)
+-{
+-    if (!(rand() % 5)) {
+-        float p[3] = {(float)(rand() % 21 - 10) * 3.6571429f + AsCharacter(entity_ptr)->Object.Position[0],
+-                      (float)(rand() % 21 - 10) * 3.6571429f + AsCharacter(entity_ptr)->Object.Position[1], 0.0f};
+-        FloatingLabel_Add(1205, (DWORD *)p, *(int *)&AsCharacter(entity_ptr)->Object.Angle[0], (DWORD *)(entity_ptr + 232), 0x3F266666);
+-    }
+-}
+-
+-// 0x141 Queen Rainier — IDA raw L1129-1178: cadena de rayos entre huesos.
+-void QueenRainier(intptr_t entity_ptr, void* model)
+-{
+-    float local[3] = { 0.0f, 0.0f, 0.0f }, a[3], b[3];
+-    const intptr_t boneBase = (intptr_t)AsCharacter(entity_ptr)->Object.BoneMatrices;
+-    for (int offset = 96; offset < 240; offset += 48) {
+-        BMD_TransformPosition(model, (float *)(boneBase + offset), local, a, '\x01');
+-        BMD_TransformPosition(model, (float *)(boneBase + offset + 48), local, b, '\x01');
+-        Joint_Create(1254, a, b, (float *)(entity_ptr + 28), 7, 0, 14.0f, -1, 0);
+-    }
+-    // IDA's j=9 special case reuses bone 2 (+96) and targets
+-    // 16*(3*j+3) = +480, i.e. bone 10.  Using bone 9 joined the
+-    // lightning chain back into the wrong segment and made it appear
+-    // to bounce/reverse at the first branch.
+-    const int pairs[][2] = {{2,10},{10,11},{2,18},{18,22},{22,23},{23,24},{24,25},{18,31},{31,32},{32,33},{33,34}};
+-    for (int i = 0; i < 11; ++i) {
+-        BMD_TransformPosition(model, (float *)(boneBase + 48 * pairs[i][0]), local, a, '\x01');
+-        BMD_TransformPosition(model, (float *)(boneBase + 48 * pairs[i][1]), local, b, '\x01');
+-        Joint_Create(1254, a, b, (float *)(entity_ptr + 28), 7, 0, 14.0f, -1, 0);
+-    }
+-}
+-
+-// 0x152 Smith (Hanzo el herrero, OpenNpc case 338) — IDA raw L1185-1221.
+-void Smith(intptr_t entity_ptr, void* model, float Luminosity)
+-{
+-    unsigned char curAction = AsCharacter(entity_ptr)->Object.CurrentAction;  // +0x105
+-    float         animFrame = AsCharacter(entity_ptr)->Object.AnimationFrame;          // +0x108
+-
+-    // Golpe de martillo: suena entre los frames 5 y 10 de la anim 0.
+-    // El buffer 120 (0x78) lo carga OpenNpc justo para este NPC.
+-    if (curAction == 0 && animFrame >= 5.0f && animFrame <= 10.0f)
+-        PlayBuffer(120, 0, 0);
+-
+-    // BlendMesh = 4 → la mesh 4 de Smith01.bmd es `fire_02.jpg`, el
+-    // fuego de la fragua: se dibuja en modo blend en vez de opaca.
+-    // BlendMeshLight le da el parpadeo.
+-    AsCharacter(entity_ptr)->Object.BlendMesh = 4;            // +0x64 BlendMesh
+-    AsCharacter(entity_ptr)->Object.BlendMeshLight = Luminosity;   // +0x68 BlendMeshLight
+-
+-    // Luz naranja proyectada sobre el terreno alrededor de la fragua.
+-    float Light[3] = { Luminosity, Luminosity * 0.40000001f, 0.0f };
+-    AddTerrainLight(AsCharacter(entity_ptr)->Object.Position[0], AsCharacter(entity_ptr)->Object.Position[1], (float*)Light, 3, (float*)PrimaryTerrainLight[0]);
+-
+-    // Chispas: 4 por golpe, en la ventana de frames 5..6 (el impacto).
+-    // El origen es el hueso 17 (BoneTransform + 48*17 = +816) = el yunque.
+-    Light[0] = 1.0f; Light[1] = 1.0f; Light[2] = 1.0f;
+-    float WorldPosition[3] = { 0.0f, 0.0f, 0.0f };
+-    if (curAction == 0 && animFrame >= 5.0f && animFrame <= 6.0f)
+-    {
+-        float sparkOrigin[3];
+-        BMD_TransformPosition(model, Bone(entity_ptr, 816),
+-                     WorldPosition, sparkOrigin, '\x01');
+-        for (int i = 0; i < 4; ++i)
+-        {
+-            float Angle[3];
+-            Angle[0] = (float)(rand() % 60 + 150);
+-            Angle[1] = 0.0f;
+-            Angle[2] = (float)(rand() % 30);
+-            Joint_Create(1257, sparkOrigin, sparkOrigin, Angle, 0, 0, 10.0f, -1, 0);
+-            Particle_Spawn(BITMAP_SPARK, sparkOrigin, Angle, Light, 0, 1.0f, 0);
+-        }
+-    }
+-}
+-
+-// 0x179 DeviasTrader (377) — IDA raw L1246-1281: chispas y luz de la fragua en la acción 0.
+-void DeviasTrader(intptr_t entity_ptr, void* model, float Luminosity)
+-{
+-    if (!AsCharacter(entity_ptr)->Object.CurrentAction) {
+-        float white[3] = { 1.0f, 1.0f, 1.0f };
+-        float local[3] = { 0.0f, 5.0f, 10.0f }, origin[3];
+-        float terrainLight[3] = { Luminosity * 0.5f, Luminosity * 0.30000001f, 0.0f };
+-        AddTerrainLight(AsCharacter(entity_ptr)->Object.Position[0], AsCharacter(entity_ptr)->Object.Position[1], (float*)terrainLight, 3, (float*)PrimaryTerrainLight[0]);
+-        BMD_TransformPosition(model, Bone(entity_ptr, 1776), local, origin, '\x01');
+-        for (int i = 0; i < 4; ++i) {
+-            float angle[3] = { (float)(rand() % 60 + 90), 0.0f, (float)(rand() % 30) };
+-            Joint_Create(1257, origin, origin, angle, 0, 0, 10.0f, -1, 0);
+-            if (rand() & 1)
+-                Particle_Spawn(BITMAP_SPARK, origin, angle, white, 0, 1.0f, 0);
+-        }
+-    }
+-}
+-
+-// 0x186 Player — IDA raw L1282-1342: burbujas en Atlans, chispas en Devil Square
+-// y fuego en la acción 90.
+-void Player(intptr_t entity_ptr, void* model, float* Light)
+-{
+-    float p[3];
+-    if (SceneFlag == 5 && gMapManager.GetCurrentMap() == MAP_ATLANS && (long long)WorldTime % 10000 < 1000) {
+-        float local[3] = {0.0f,20.0f,-10.0f};
+-        BMD_TransformPosition(model, Bone(entity_ptr, 48 * *(int *)(static_cast<BYTE*>(model) + 84)), local, p, '\x01');
+-        Particle_Spawn(BITMAP_BUBBLE, p, (float *)(entity_ptr + 28), Light, 0, 1.0f, 0);
+-    }
+-    float local[3] = {-15.0f,0.0f,0.0f};
+-    if (gMapManager.GetCurrentMap() == MAP_DEVIL_SQUARE1) {
+-        if (!(rand() & 3)) { BMD_TransformPosition(model, Bone(entity_ptr, 1248), local, p, '\x01'); Particle_Spawn(104,p,(float *)(entity_ptr+28),Light,0,1.0f,0); }
+-        if (!(rand() & 3)) { BMD_TransformPosition(model, Bone(entity_ptr, 1680), local, p, '\x01'); Particle_Spawn(104,p,(float *)(entity_ptr+28),Light,0,1.0f,0); }
+-    }
+-    if (AsCharacter(entity_ptr)->Object.CurrentAction == 90) {
+-        const short n = *(short *)(static_cast<BYTE*>(model) + 34);
+-        if (n > 0) for (int i = 0; i < 10; ++i) {
+-            BMD_TransformPosition(model, Bone(entity_ptr, 48 * (rand() % n)), local, p, '\x01');
+-            Particle_Spawn(BITMAP_FIRE,p,(float *)(entity_ptr+28),Light,0,1.0f,0);
+-        }
+-    }
+-    float tail[3] = {0.0f,-30.0f,0.0f};
+-    BMD_TransformPosition(model, Bone(entity_ptr, 48 * AsCharacter(entity_ptr)->Weapon[0].LinkBone), tail, p, '\x01');
+-}
+-
+ } // namespace
+ 
+-void CharacterVisual_ModelEffects(intptr_t entity_ptr, void* model, float* Light,
+-                                  float* WorldPosition, float Luminosity)
++void CharacterVisual_ModelEffects(OBJECT& object, BMD& model)
+ {
+-    const short entType = AsCharacter(entity_ptr)->Object.Type;
+-
+-    if (const TexScroll* s = Find(kTexScroll, entType)) {
+-        const float coord = (float)((long long)WorldTime % s->period) * s->step;
+-        if (s->v) AsCharacter(entity_ptr)->Object.BlendMeshTexCoordV = coord;
+-        else      AsCharacter(entity_ptr)->Object.BlendMeshTexCoordU = coord;
+-        return;
+-    }
+-    if (const AmbientSound* s = Find(kAmbientSound, entType)) {
+-        if (!(rand() & s->mask)) PlayBuffer(s->sound, 0, 0);
+-        return;
+-    }
+-    if (const WeaponBones* w = Find(kWeaponBones, entType)) {
+-        float zero[3] = {0.0f, 0.0f, 0.0f};
+-        BMD_TransformPosition(model, Bone(entity_ptr, 48 * w->toPos76), zero, (float *)(entity_ptr + 76), '\x01');
+-        BMD_TransformPosition(model, Bone(entity_ptr, 48 * w->toPos64), zero, (float *)(entity_ptr + 64), '\x01');
+-    }
+-
+-    switch (entType)
+-    {
+-    case 0x10E: BullFighter(entity_ptr, model); break;
+-    case 0x110:
+-        BudgeDragonBreath(entity_ptr, model, Light);
+-        SmokeAroundBody(entity_ptr, model, entType, Light, WorldPosition, Luminosity);
+-        break;
+-    case 0x111: case 0x114: case 0x122:
+-        SmokeAroundBody(entity_ptr, model, entType, Light, WorldPosition, Luminosity);
+-        break;
+-    case 0x113: Combat_SpawnDeathDustParticles(AsObject(entity_ptr)); break;  // Giant
+-    case 0x119: Gorgon(entity_ptr, model, Light, WorldPosition, Luminosity); break;
+-    case 0x11A: case 0x11B: YetiBreath(entity_ptr, model); break;
+-    case 0x12B: DeathKnight(entity_ptr, model, Light, WorldPosition); break;
+-    case 0x12E: Bali(entity_ptr, model); break;
+-    case 0x12F: Bahamut(entity_ptr, Light); break;
+-    case 0x133: Hydra(entity_ptr); break;
+-    case 0x137:  // Iron Wheel
+-        Combat_SpawnIdleAmbientParticle(AsObject(entity_ptr)); Combat_SpawnDeathDustParticles(AsObject(entity_ptr));
+-        break;
+-    case 0x138: Tantalos(entity_ptr, model, Light, WorldPosition); break;
+-    case 0x139: case 0x13B: Combat_SpawnIdleAmbientParticle(AsObject(entity_ptr)); break;  // Bloody Wolf, Mutant
+-    case 0x13A: BeamKnight(entity_ptr, model, WorldPosition, Luminosity); break;
+-    case 0x13E: CursedKing(entity_ptr); break;
+-    case 0x141: QueenRainier(entity_ptr, model); break;
+-    case 0x152: Smith(entity_ptr, model, Luminosity); break;
+-    case 0x179: DeviasTrader(entity_ptr, model, Luminosity); break;
+-    case 0x186: Player(entity_ptr, model, Light); break;
+-    default: break;
+-    }
++    if (object.Type == 338) Smith(object, model);
++    else if (object.Type == 390) PlayerFire(object, model);
+ }
+diff --git a/client/src/game/entity/CharacterVisual_Models.h b/client/src/game/entity/CharacterVisual_Models.h
+index d11bdcfeb2ea3388d2ba7823e33f670776e83279..539e5ae4208ae570618c6d8908c2e1d796e5b157 100644
+--- a/client/src/game/entity/CharacterVisual_Models.h
++++ b/client/src/game/entity/CharacterVisual_Models.h
+@@ -1,8 +1,7 @@
+ #pragma once
+-#include <cstdint>
+ 
+-// Efectos ambientales por modelo (el switch por tipo de MoveCharacterVisual,
+-// IDA 0x004520C0 L764-1342).  Light, WorldPosition y Luminosity son el estado
+-// común que MoveCharacterVisual arma antes del switch (IDA L756-763).
+-void CharacterVisual_ModelEffects(intptr_t entity_ptr, void* model, float* Light,
+-                                  float* WorldPosition, float Luminosity);
++struct BMD;
++struct OBJECT;
++
++// Model-specific effects produced by MoveCharacterVisual on each simulation tick.
++void CharacterVisual_ModelEffects(OBJECT& object, BMD& model);
+diff --git a/client/src/game/entity/Character_Motion.cpp b/client/src/game/entity/Character_Motion.cpp
+index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..347a638b7acb2f6ba46f3061546d192c30870f59 100644
+--- a/client/src/game/entity/Character_Motion.cpp
++++ b/client/src/game/entity/Character_Motion.cpp
+@@ -4,19 +4,15 @@
+ #include <cstdint>
+ #include "stdafx.h"
+ #include "app/core/ResourceLimits.h"
+-#include "game/item/Skins.h"
+ #include "game/item/ItemGlow.h"
+-#include "assets/model/Model_CustomAnim.h"
+-#include "ui/ChatListBox.h"
+-extern "C" const char* Guild_GetMarkName(int row);
++#include "ui/chat/ChatListBox.h"
+ #include "render/text/TextCore.h"
+ #include "game/party/Party.h"
+-#include "game/entity/EntityName.h"
+ #include "net/NetText.h"
+-#include "render/TerrainDraw.h"
++#include "render/terrain/TerrainDraw.h"
+ void Terrain_BeginBufferedPass();
+ #include "render/BufferedDraw.h"
+-#include "game/core/RenderFxSnapshots.h"
++#include "game/frame/RenderFxSnapshots.h"
+ #include "game/entity/ObjectBounds.h"
+ #include "game/entity/CharacterVisual_Models.h"
+ #include "platform/Text.h"
+@@ -27,28 +23,15 @@ void Terrain_BeginBufferedPass();
+ #include "game/item/ItemDefines.h"
+ #include "game/item/RightClickMove.h"
+ #include "app/config/UserSettings.h"
+-#include "game/core/MapManager.h"
++#include "game/terrain/Tower.h"
+ #include "structs.h"
+ #include "globals.h"
+ #include "functions.h"
+ #include "net/Net.h"
+-#include "ui/DuelWindow.h"
+ 
+-// El rango de guild pide C1 plano (Encrypt=0).
+-extern "C" void GuildCreator_CloseFromResult(void);
+-
+-// Inventory pool bases — defined in src/render/HUD_Pass3.cpp.
++// Inventory pool bases — defined in src/ui/hud/HUD_Pass3.cpp.
+ // Lo usan los llamadores de InventoryGrid_Tick de abajo para recorrer los arrays de grilla correctos.
+ extern "C" BYTE OffsetInventoryItems[];
+-extern "C" BOOL ChaosBoxRequestClose(void);
+-extern "C" BYTE Inventory[];
+-extern "C" BYTE ShopItems[];   // pool dedicado de la tienda
+-extern "C" BYTE OffsetTradeItems[];
+-extern "C" BYTE OffsetWarehouseItems[];
+-extern "C" BYTE OffsetMixItems[];
+-// Evento propio del Golden Archer (UI/GoldenArcher.cpp).
+-extern "C" int g_GoldenArcherCustom;
+-extern "C" bool __cdecl GoldenArcher_CustomNpcIdle(intptr_t c, int action);
+ 
+ // Player input helpers
+ // SetPlayerStop @ 0x004430C0 — SetPlayerStop(entity_ptr)
+@@ -114,7 +97,7 @@ void __cdecl SetPlayerStop(CHARACTER* c) {
+             unsigned char act = (*(unsigned short *)&AsCharacter(c)->Weapon[0].Type == 0xFFFF
+                               && *(unsigned short *)&AsCharacter(c)->Weapon[1].Type == 0xFFFF) ? 11 : 12;
+             SetAction_local(act);
+-            goto LABEL_129;
++            return;
+         }
+ 
+         // Fly = 1 si NO está cambiando clase y Wing.Type != 0xFFFF
+@@ -123,108 +106,59 @@ void __cdecl SetPlayerStop(CHARACTER* c) {
+             Fly = 1;
+         }
+ 
+-        // Terrain wall check: en agua/Atlans (World==7) sin pared y SceneFlag==5
+-        // también dispara la animación de flotar. En char-select (SceneFlag==4)
+-        // queda solo Fly.
+-        bool gateA = false;
+-        if (SceneFlag == 5 && gMapManager.IsSwimmable(gMapManager.GetCurrentMap())) {   // IDA: World == 7
+-            int gx = (int)(AsCharacter(c)->Object.Position[0] * 0.0099999998f);
+-            int gy = (int)(AsCharacter(c)->Object.Position[1] * 0.0099999998f);
+-            int v3 = Terrain_GetTileIndex((unsigned int)gx, (unsigned int)gy);
+-            if ((TerrainWall[v3] & 1) != 1) gateA = true;
+-        }
+-        if (gateA || Fly) {
++        if (Fly) {
+             short v4 = AsCharacter(c)->Weapon[0].Type;  // Helm
+             // bow/crossbow helms: 536-542, 544, 546 → action 10 (fly w/ bow)
+             bool bowHelm = (v4 >= 536 && v4 < 543) || (v4 >= 544 && v4 < 545) || (v4 == 546);
+             SetAction_local(bowHelm ? 10 : 9);
+-            goto LABEL_129;
++            return;
+         }
+ 
+         short v5 = AsCharacter(c)->Weapon[0].Type;  // Helm
+         // Sin helm/armor o cambiando clase fuera de mapas 11-16 → idle estándar
+         if ((v5 == -1 && *(unsigned short *)&AsCharacter(c)->Weapon[1].Type == 0xFFFF)
+-            || (AsCharacter(c)->SafeZone
+-                && (!IsBloodCastleMap(gMapManager.GetCurrentMap())))) {
++            || AsCharacter(c)->SafeZone) {
+             bool isElf = ((AsCharacter(c)->Class & 7) == 2);
+             SetAction_local(isElf ? 2 : 1);
+-            goto LABEL_129;
++            return;
+         }
+ 
+         // Helm 400-495: arma de melee → action 3 (one-hand) / 4 (two-hand) / 78 (special 431)
+         if (v5 >= 400 && v5 < 496) {
+             if (!ItemTwoHand(v5)) {
+                 SetAction_local(3);
+-                goto LABEL_129;
++                return;
+             }
+             unsigned char act = (v5 == 431) ? 78 : 4;
+             SetAction_local(act);
+-            goto LABEL_129;
+-        }
+-
+-        // Helm 497-498: special weapons → action 5
+-        if (v5 == 497 || v5 == 498) {
+-            SetAction_local(5);
+-            goto LABEL_129;
++            return;
+         }
+ 
+         // Helm 496-527 ó 560-591: depende de TwoHand → action 3 / 6
+         if ((v5 >= 496 && v5 < 528) || (v5 >= 560 && v5 < 592)) {
+             unsigned char act = ItemTwoHand(v5) ? 6 : 3;
+             SetAction_local(act);
+-            goto LABEL_129;
++            return;
+         }
+ 
+         // Resto: chequear armor (bow/crossbow staff/etc.) y clase Elf
+         short v8 = AsCharacter(c)->Weapon[1].Type;
+         if ((v8 >= 528 && v8 < 535) || v8 == 545) {  // Bows
+             SetAction_local(7);
+-            goto LABEL_129;
++            return;
+         }
+         if ((v5 >= 536 && v5 < 543) || (v5 >= 544 && v5 < 545) || v5 == 546) {  // Crossbows
+             SetAction_local(8);
+-            goto LABEL_129;
++            return;
+         }
+         {
+             bool isElf = ((AsCharacter(c)->Class & 7) == 2);
+             SetAction_local(isElf ? 2 : 1);
+         }
+     } else {
+-        // ── Non-player path (NPCs, monsters) ───────────────────────────────
+-        // IDA líneas 181-433: 4 hash-table operations sobre c+908 y c+904
+-        // (refcount + obfuscación XOR). Anti-tamper, no afecta el render.
+-        // Sólo el resultado final importa: terrain check + SetAction.
+-        int gx = (int)(AsCharacter(c)->Object.Position[0] * 0.0099999998f);
+-        int gy = (int)(AsCharacter(c)->Object.Position[1] * 0.0099999998f);
+-        int v50 = Terrain_GetTileIndex((unsigned int)gx, (unsigned int)gy);
+-        if (AsCharacter(c)->Object.Type == 302 && (TerrainWall[v50] & 1) == 1) {
+-            SetAction_local(7);
+-        } else {
+-            SetAction_local(0);
+-        }
++        SetAction_local(0);
+     }
+ 
+-LABEL_129:
+-    // 1/16 chance de reproducir un sonido random (idle voice)
+-    int rnd = rand() & 0x8000000F;
+-    bool zero = (rnd == 0);
+-    if (rnd < 0) {
+-        zero = (((unsigned char)rnd - 1) | 0xFFFFFFF0) == 0xFFFFFFFFu;
+-    }
+-    if (zero) {
+-        short v53 = AsCharacter(c)->Object.Type;
+-        if (v53 != 390 || (AsCharacter(c)->Object.SubType >= 206 && AsCharacter(c)->Object.SubType <= 208)) {
+-            // Models[v53].SoundIdle (offset 170)
+-            short modSnd = *(short*)((char*)(uintptr_t)Models + BMD_STRIDE * v53 + 170 + BMD_FIELD_SHIFT);
+-            if (modSnd != (short)0xFFFF) {
+-                int v55 = rand() % 2;
+-                short s = *(short*)((char*)(uintptr_t)Models
+-                                    + BMD_STRIDE * v53 + 2 * v55 + 170 + BMD_FIELD_SHIFT);
+-                // PlayBuffer(s + 170, c, 0) — sound playback (PlayBuffer en nuestra port)
+-                PlayBuffer(s + 170, AsObject(c), 0);
+-            }
+-        }
+-    }
+ }
+ 
+ // SetPlayerWalk @ 0x00443930 — SetPlayerWalk (1337 bytes IDA)
+@@ -234,10 +168,7 @@ LABEL_129:
+ //   14 (0x0e) = run no-weapon
+ //   15-28     = walk/run with various weapon combos (sword/bow/staff/spear/wand)
+ //   30-33     = wings active
+-//   76-77     = wings + Atlans world (8) or Aida (10) (swim)
+ //   79-80     = walk/run with item 431 (special weapon)
+-//   29        = exhausted walk in Atlans (world 7)
+-//   21        = walk in Atlans (world 7)
+ //   22        = run no-weapon (exhausted)
+ //   32-33     = wings stand/walk
+ //   2         = non-player default (NPC/monster)
+@@ -253,15 +184,8 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+     } else {
+         unsigned char v2 = AsCharacter(param_1)->Run;
+         if (v2 < 0x28) {
+-            // 1) move_type bit = 3 (running): always increment.
+-            // 2) World 7 (Atlans): si c+0x240 (Wings1) != -1 Y c+0x242 (Wings1.lvl) > 4, incrementa.
+-            // 3) Si no, si c+0x258 (Helper) != -1 Y c+0x25a > 4, incrementa.
+             if ((AsCharacter(param_1)->Class & 7) == 3) {
+                 AsCharacter(param_1)->Run = v2 + 1;
+-            } else if (gMapManager.IsSwimmable(gMapManager.GetCurrentMap())) {   // IDA: World == 7
+-                if (AsCharacter(param_1)->BodyPart[4].Type != -1 &&
+-                    AsCharacter(param_1)->BodyPart[4].Level > 4)
+-                    AsCharacter(param_1)->Run = v2 + 1;
+             } else if (AsCharacter(param_1)->BodyPart[5].Type != -1 &&
+                        AsCharacter(param_1)->BodyPart[5].Level > 4) {
+                 AsCharacter(param_1)->Run = v2 + 1;
+@@ -275,12 +199,11 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+     // Non-player (NPC/monster): always action 2.
+     if (etype != 390) {
+         SetAction(AsObject(param_1), 2);
+-        goto label_119;
++        return;
+     }
+ 
+     // Player path. Read pendant (c+696), L-hand (c+624), R-hand (c+648),
+     // wings (c+672), stamina (c+768), is-dead (c+846).
+-    { // El salto de salida no entra en el ámbito de estas variables.
+     short pendant = AsCharacter(param_1)->Helper.Type;
+     short LH      = AsCharacter(param_1)->Weapon[0].Type;
+     short RH      = AsCharacter(param_1)->Weapon[1].Type;
+@@ -292,10 +215,10 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+     if (pendant == 818 && !bSafeZone) {
+         if ((unsigned short)LH == 0xFFFF && (unsigned short)RH == 0xFFFF) {
+             SetAction(AsObject(param_1), 32);
+-            goto label_119;
++            return;
+         }
+         SetAction(AsObject(param_1), 33);
+-        goto label_119;
++        return;
+     }
+ 
+     // Pendant 819 alive (master/wing pendant): special anim by world.
+@@ -303,36 +226,25 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+         // Las alas están activas cuando c+672 != -1 (sólo si está vivo).
+         if (!bSafeZone && wings != -1) {
+             // Wings flying: action 30 (no spear) or 31 (spear 536-543, 544, 546).
+-            if (LH >= 536 && LH < 543) { SetAction(AsObject(param_1), 31); goto label_119; }
+-            if (LH == 544 || LH == 546)    { SetAction(AsObject(param_1), 31); goto label_119; }
++            if (LH >= 536 && LH < 543) { SetAction(AsObject(param_1), 31); return; }
++            if (LH == 544 || LH == 546)    { SetAction(AsObject(param_1), 31); return; }
+             SetAction(AsObject(param_1), 30);
+-            goto label_119;
+-        }
+-        // World 7 (Atlans): swim animations. Stamina < 0x28 → 21, else 29.
+-        // IDA L98: `if ( v7 && World == 7 )` — el gate `v7` faltaba. Analizando
+-        // los caminos que llegan acá, v7 == !SafeZone siempre:
+-        //   v6 = c+846 (SafeZone); v7 = (v6 == 0);
+-        //   if (!v6) { si hay alas → SetAction 30/31 y sale; si no, v7 = 1; }
+-        // O sea en zona segura NO se nada (ni se vuela): se camina.
+-        if (!bSafeZone && gMapManager.IsSwimmable(gMapManager.GetCurrentMap())) {   // IDA: World == 7
+-            SetAction(AsObject(param_1), (stamina < 0x28) ? 21 : 29);
+-            goto label_119;
++            return;
+         }
+-        // No weapons equipped (or dead in non-event-map world):
+         bool noWeapons = ((unsigned short)LH == 0xFFFF) && ((unsigned short)RH == 0xFFFF);
+-        bool bSafeZoneNonEvent = bSafeZone && (!IsBloodCastleMap(gMapManager.GetCurrentMap()));
+-        if (noWeapons || bSafeZoneNonEvent) {
++
++        if (noWeapons || bSafeZone) {
+             if (stamina >= 0x28) {
+                 // Exhausted: action 22.
+                 SetAction(AsObject(param_1), 22);
+-                goto label_119;
++                return;
+             }
+             // Non-exhausted no-weapon walk/run: 13 (walk) or 14 (run).
+             unsigned int act = ((AsCharacter(param_1)->Class & 7) == 2) ? 14u : 13u;
+             SetAction(AsObject(param_1), act);
+-            goto label_119;
++            return;
+         }
+-        // Tiene armas, está vivo, no es Atlans, no está exhausto:
++        // Tiene armas, está vivo, no está exhausto:
+         // TwoHand: lookup REAL en
+         // ItemAttribute table (DAT_07d78068, stride 64). IDA hace
+         // *((BYTE*)&ItemAttribute[N-399] - 34) — stride 64, byte-offset 30
+@@ -346,124 +258,82 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+             if (LH >= 400 && LH < 496) {
+                 if (ItemTwoHand(LH)) {
+                     SetAction(AsObject(param_1), (LH == 431) ? 79 : 16);
+-                    goto label_119;
++                    return;
+                 }
+                 SetAction(AsObject(param_1), 15);   // 1H sword walk
+-                goto label_119;
++                return;
+             }
+             // Lanza (560..591): IDA chequea TwoHand → 18, si no cae a LABEL_64 (15)
+             if (LH >= 560 && LH < 592) {
+                 if (!ItemTwoHand(LH)) {
+                     SetAction(AsObject(param_1), 15);  // LABEL_64
+-                    goto label_119;
++                    return;
+                 }
+                 SetAction(AsObject(param_1), 18);
+-                goto label_119;
++                return;
+             }
+-            // Mace (497) / War-axe (530):
+-            if (LH == 497 || LH == 530) { SetAction(AsObject(param_1), 17); goto label_119; }
+             // IDA L155-176: NOT magic-book range (LH < 496 || LH >= 528):
+             //   Bow RH → 19, Staff LH → 20, fallthrough → LABEL_87 (13/14).
+             // SI NO (mano izquierda en [496, 528)): SetAction 18 (terminal).
+             if (LH < 496 || LH >= 528) {
+                 if ((RH >= 528 && RH < 535) || RH == 545) {
+                     SetAction(AsObject(param_1), 19);
+-                    goto label_119;
++                    return;
+                 }
+                 if ((LH >= 536 && LH < 543) || LH == 544 || LH == 546) {
+                     SetAction(AsObject(param_1), 20);
+-                    goto label_119;
++                    return;
+                 }
+                 // LABEL_87: no-weapon walk class-conditional
+                 unsigned int act = ((AsCharacter(param_1)->Class & 7) == 2) ? 14u : 13u;
+                 SetAction(AsObject(param_1), act);
+-                goto label_119;
++                return;
+             }
+             // LH in [496, 528): magic books — terminal action 18
+             SetAction(AsObject(param_1), 18);
+-            goto label_119;
++            return;
+         }
+         // Stamina >= 0x28 (exhausted) with weapons:
+         if (LH >= 400 && LH < 496) {
+             if (RH >= 400 && RH < 496) {
+                 SetAction(AsObject(param_1), 24);     // dual-sword exhausted
+-                goto label_119;
++                return;
+             }
+             if (ItemTwoHand(LH)) {
+                 SetAction(AsObject(param_1), (LH == 431) ? 80 : 25);
+-                goto label_119;
++                return;
+             }
+             SetAction(AsObject(param_1), 23);
+-            goto label_119;
++            return;
+         }
+         // Spear exhausted: TwoHand → 26, else 23 (LABEL_97)
+         if (LH >= 560 && LH < 592) {
+             if (!ItemTwoHand(LH)) {
+                 SetAction(AsObject(param_1), 23);  // LABEL_97
+-                goto label_119;
++                return;
+             }
+             SetAction(AsObject(param_1), 26);
+-            goto label_119;
++            return;
+         }
+         if (LH >= 496 && LH < 528) {
+             SetAction(AsObject(param_1), 26);
+-            goto label_119;
++            return;
+         }
+         if ((RH >= 528 && RH < 535) || RH == 545) {
+             SetAction(AsObject(param_1), 27);
+-            goto label_119;
++            return;
+         }
+         if ((LH >= 536 && LH < 543) || LH == 544 || LH == 546) {
+             SetAction(AsObject(param_1), 28);
+-            goto label_119;
++            return;
+         }
+         SetAction(AsObject(param_1), 22);  // exhausted no-weapon walk (LABEL_59)
+-        goto label_119;
++        return;
+     }
+ 
+-    // Pendant 819 alive: world 8 (Tarkan) / world 10 (Aida) wings:
+-    if (!gMapManager.Current().mountFlies) {
+-        if ((unsigned short)LH == 0xFFFF && (unsigned short)RH == 0xFFFF) {
+-            SetAction(AsObject(param_1), 32);
+-            goto label_119;
+-        }
+-        SetAction(AsObject(param_1), 33);
+-        goto label_119;
+-    }
+-    // Wings + Atlans/Aida: swim wings.
++    // Mounted movement, unarmed or armed.
+     SetAction(AsObject(param_1),
+-                 ((unsigned short)LH == 0xFFFF && (unsigned short)RH == 0xFFFF) ? 76 : 77);
+-
+-    }
+-label_119:
+-
+-    // Entity type 0x129 — special case with a fixed sound
+-    if (etype == 0x129) {
+-        PlayBuffer(0x5e, AsObject(param_1), 0);
+-        return;
+-    }
+-    // Sonido de movimiento aleatorizado (1/64 para el jugador, 1/16 para el resto)
+-    if (param_1 == AsCharacter(Hero)) {
+-        if ((rand() & 0x3f) != 0) return;
+-    } else {
+-        if ((rand() & 0xf) != 0) return;
+-    }
+-    // Reproduce el sonido de paso de la tabla de sonidos del modelo si no es DarkLord (o si está en el rango de altura de paso)
+-    if (etype != 0x186 || (AsCharacter(param_1)->Object.SubType > 0xcd && AsCharacter(param_1)->Object.SubType < 0xd1)) {
+-        if (AsCharacter(param_1)->Object.SubType > 0xcd && AsCharacter(param_1)->Object.SubType < 0xd1)
+-            PlayBuffer(0x5d, AsObject(param_1), 0);
+-        if (*(short *)(Models + 0xaa + BMD_FIELD_SHIFT + etype * BMD_STRIDE) != -1) {
+-            // IDA 0x443930 L288-289:
+-            //     v19 = rand() % 2;
+-            //     PlayBuffer(*(short*)(Models + 2*(v19 + 94*type) + 170) + 170, c, 0);
+-            // o sea la tabla tiene SOLO 2 entradas (los dos sonidos de paso del
+-            // modelo) y se elige una al azar. Indexarla con el action ID (+0x105)
+-            // leería campos ajenos del struct de modelo.
+-            int v19 = rand() % 2;
+-            int iVar9 = 0;
+-            PlayBuffer(AsModel(Models + etype * BMD_STRIDE)->Sounds[v19] + 0xaa, AsObject(param_1), iVar9);
+-        }
+-    }
++                 ((unsigned short)LH == 0xFFFF && (unsigned short)RH == 0xFFFF) ? 32 : 33);
+ }
+ 
+ // MoveCharacterPosition @ 0x00454BA0 — Entity_StopMove(entity_ptr)
+@@ -487,21 +357,12 @@ void __cdecl MoveCharacterPosition(CHARACTER* character) {
+     // IDA: `if (World == -1 || Helper != 819 || SafeZone) altura del terreno;`
+     // En zona segura se desmonta (SetPlayerStop/Walk usan la anim a pie), así
+     // que el Dinorant no levanta al personaje: sin este gate quedaba flotando.
+-    if (gMapManager.GetCurrentMap() != -1 &&
++    if (Tower::CurrentId() != -1 &&
+         *(short*)&((CHARACTER*)(uintptr_t)(param_1))->Helper.Type == 0x333 &&
+         !AsCharacter(param_1)->SafeZone) {
+-        if (gMapManager.Current().mountFlies)
+-            terrainH += 90.0f;
+-        else
+             terrainH += 30.0f;
+     }
+     *(float*)(param_1 + 0x18) = terrainH;
+-    // IDA 00454BA0: el modelo 272 (Budge Dragon) aletea sobre el terreno.
+-    // sub_5129F0 es fabs y deja su resultado en st0, por eso el decompile no lo muestra.
+-    if (*(short*)(param_1 + 2) == 272) {
+-        const float bob = (float)fabs(sin(*(float*)(param_1 + 0x80)));
+-        *(float*)(param_1 + 0x18) = *(float*)(param_1 + 0x18) - bob * 70.0f + 70.0f;
+-    }
+     *(float*)(param_1 + 0x80) = *(float*)(param_1 + 0x80) + 0.15f;
+ }
+ 
+@@ -514,8 +375,6 @@ void Hero_ApplyCatalogEquipment(CHARACTER* character)
+ {
+     BYTE* c = reinterpret_cast<BYTE*>(character);
+     if (!CharacterMachine || *(short*)(c + 2) != 390) return;
+-    // 0.97.51: con skin, se escribe sobre las piezas reales (game/item/Skins.h).
+-    Skins::WriteScope skinScope(character);
+     const BYTE* v7 = static_cast<const BYTE*>(CharacterMachine) + 536;
+     static const int kWearOff[9] = { 136, 204, 272, 340, 408, 0, 68, 476, 544 };
+     for (int part = 0; part < 9; ++part)
+@@ -547,8 +406,6 @@ void Hero_ApplyCatalogEquipment(CHARACTER* character)
+ void __cdecl SetCharacterClass(CHARACTER* character) {
+     BYTE* c = reinterpret_cast<BYTE*>(character);
+     if (AsCharacter(c)->Object.Type != 390) return;   // 390 = 0x186 = local player
+-    // 0.97.51: con skin, se escribe sobre las piezas reales (game/item/Skins.h).
+-    Skins::WriteScope skinScope(character);
+ 
+     char* cd = (char*)CharacterMachine;
+     BYTE* v7 = reinterpret_cast<BYTE*>(cd) + 536;   // matches IDA: CharacterMachine + 536
+@@ -586,19 +443,6 @@ void __cdecl SetCharacterClass(CHARACTER* character) {
+     //     CreateBug(816 | 195 | 267, c + 16, c, 0, 0);
+     // — y de ahi lo tickea MoveBugs y lo dibuja RenderBugs. Por eso
+     // RenderCharacter solo tiene rama para el Imp (817) y ninguna para el 816.
+-    //
+-    // Pero `ChangeCharacterExt` se llama SOLO con el CharSet que llega por red:
+-    // char-select (ReceiveCharacterList L68), otros jugadores del viewport
+-    // (Combat_PacketDispatch L317) y el F3/13 (ProtocolCore L1629). El equipo
+-    // del HEROE in-world no viene por ahi sino de CharacterMachine, o sea pasa
+-    // por esta funcion.
+-    //
+-    // DESVIACION documentada: IDA no crea el bug en SetCharacterClass. No
+-    // encontre el camino por el que el original se lo da al heroe; puede estar
+-    // en el arrastre del pool desde char-select. Replicamos aca el par
+-    // DeleteBug+CreateBug de ChangeCharacterExt, gateado al CAMBIO de tipo para
+-    // no re-spawnear en cada llamada (esta funcion corre al cambiar el equipo,
+-    // no por frame).
+     {
+         const short newHelper = AsCharacter(c)->Helper.Type;
+         if (newHelper != prevHelper) {
+@@ -753,77 +597,10 @@ int __cdecl CalculateAll(BYTE* characterMachine, int /*p2*/, int /*p3*/) {
+ //  - los avisos van con etiqueta vacia (byte_7E11E50.. son BSS sin escritor),
+ //    no "ERROR".
+ 
+-
+ // ─────────────────────────────────────────────────────────────────────────────
+ // IDA: MoveCharacter (0x00449900)
+ // ─────────────────────────────────────────────────────────────────────────────
+-// Tick de entidad por frame. Decompile de IDA: 2773 líneas / 32793 bytes; ~70% es
+-// anti-tamper hash-table noise (dword_55C9BC8/BCC/BD0/BD4 + sub_403F80/04280/
+-// 04330/0423710/0404400 ref-count + XOR encryption around CharacterMachine
+-// lecturas). Per la política del proyecto todas las operaciones de hash-table se saltean
+-// — son ofuscación, no lógica de juego.
+-//
+-// El llamador pasa la misma entidad como `c` y como `o` (MoveCharacterClient → cc, cc).
+-// Mapped: `c == o == ent`. Behavior:
+-//   1. Sync entity world pos+rot → Models[entType] render slot
+-//   2. Hero-only: decrement attack/magic speed buff timers (CA+42/44),
+-//      recalc stats when timer expires
+-//   3. Stationary NPC tagging (event NPCs 206..208 in cities)
+-//   4. Knockback/tambaleo (c+772) y deslizamiento al objetivo (c+773)
+-//   5. Pickup-bag bouncing physics (entType=236)
+-//   6. Death dissolve (c+765 ragdoll)
+-//   7. CharacterAnimation() drives idle action selection
+-//   8. Attack swing (c+757) → AttackStage / AttackEffect
+-//   9. Bone particle effect spawn (o+404)
+-//  10. Skill effect dispatch from c+770 queue (cases 5/8/9/10/12/13/14/30..36/
+-//      41/42/48/49/55/56) → CreateEffect/CreateJoint/PlayBuffer
+-//  11. Targeted-skill effects when c+784 != -1 (cases 1/2/4/7/11/16/17/24/26/27/
+-//      28/51/52)
+-//  12. Joint chain rendering (c+816 ∈ 1253/1254/1256/1260) — sword/spear trail
+-//  13. Weapon blur trail (CreateBlur) when AnimFrame >= 3.0
+-//  14. Pickup-bag splash (entType=236)
+-//
+-// Original signature: `void __cdecl MoveCharacter(DWORD c, DWORD o)`. Our ABI
+-// es `void __cdecl MoveCharacter(int p1)`; los dos argumentos son la misma entidad.
+-//
+-// Dependencias (todas ya en el árbol como FUN_xxxxxxxx):
+-//   Stats_CalcBase   Stats_CalcBase (sub_47D410)
+-//   Stats_CalcMagicDmgRange   Stats_CalcMagicDmgRange (sub_47DAE0)
+-//   CalculateAttackSpeed   CHARACTER_MACHINE::CalculateAttackSpeed
+-//   RequestTerrainHeight   RequestTerrainHeight
+-//   Particle_Spawn   Particle_Spawn
+-//   CharacterAnimation
+-//   SetPlayerStop   SetPlayerStop
+-//   SetAction   SetAction
+-//   CreateChat   CreateChat
+-//   CreateBlood
+-//   DeleteCloth   DeleteCloth
+-//   AttackStage
+-//   AttackEffect   AttackEffect
+-//   CreateEffect   CreateEffect
+-//   Joint_Create   CreateJoint
+-//   Effect_SpawnSmokeBurst   CreateBomb
+-//   BMD_TransformPosition   BMD::TransformPosition
+-//   BMD_Animation   BMD::Animation
+-//   AngleMatrix    (no FUN_)
+-//   VectorRotate   = Vector_InverseRotate
+-//   FUN_004b1170   FindHotKey
+-//   CreateArrows
+-//   Math_Fabs   fabs
+-//   FUN_0046fe40   Joint_Find
+-//   FUN_004451c0   AngleVectorOffset
+-//   Effect_SpawnBombRing   bomb-ring effect
+-//   Effect_SkillImpactBurst   skill impact particles
+-//   WorldObject_EmitFireSmoke   directional blood
+-//   HashTable_ReadByte   lectura hash de 1 byte (lectura de la cola de skills)
+-//   Alpha   Alpha
+-//   PlayBuffer   PlayBuffer
+-//   SetPlayerDie / DeleteJoint / CreateBlur — local helpers below
+-//
+-// Anti-tamper SKIPPED everywhere — all `if (c == Hero) { hash-decrypt; ...
+-// hash-encrypt; }` colapsan a una lectura directa de los campos de CharacterMachine.
+-//
+-// Declaraciones externas locales a esta unidad de traducción:
++// MoveCharacterClient passes the character and its embedded OBJECT at the same address.
+ extern "C" bool __cdecl CharacterAnimation(intptr_t c, intptr_t o);
+ 
+ extern bool __cdecl AttackStage(intptr_t c, intptr_t o);
+@@ -924,90 +701,14 @@ static inline char mc_JointFind(int Type, intptr_t Owner, int flag)
+     return 0;
+ }
+ 
+-// SetPlayerDie @ 0x00444D90 — SetPlayerDie (1057 bytes IDA, port FIEL).
+-// Real signature: void __cdecl SetPlayerDie(DWORD c).
+-//
+-// Differentiation:
+-//   - Player (type 390), normal class (NOT 206-208): SetAction(c, 131)  ← death anim
+-//   - Player class 206-208 (special): explosion FX (210 + 211×10), c[0]=0
+-//   - NPC type 295 (=v13==0): explosion FX (226+227)×8, c[0]=0
+-//   - NPC type 300 (=v13==5): explosion FX (210 + 211×10), c[0]=0
+-//   - Other NPCs: SetAction(c, 6)  ← death anim
+-// El ruido de hash table (camino sólo-Hero, L32-119) se saltea per la política del proyecto.
+-// IDA: SetPlayerDie (0x00444D90)
+-void __cdecl SetPlayerDie(CHARACTER* c_in)
++// SetPlayerDie @ 0x00444D90. ReceiveDie owns the death flags.
++void __cdecl SetPlayerDie(CHARACTER* c)
+ {
+-    BYTE* c = reinterpret_cast<BYTE*>(c_in);
+     if (!c) return;
+-
+-    short v11 = *(short*)(c + 2);
+-    bool playFxBuf = false;
+-
+-    if (v11 == 390) {
+-        int v12 = *(int*)(c + 4);
+-        if (v12 < 206 || v12 > 208) {
+-            SetAction(AsObject(c), 131);
+-            goto LABEL_41;
+-        }
+-        // Player special class 206-208: explosion
+-        *(BYTE*)c = 0;
+-        CreateEffect(210, (float*)(c + 16), (float*)(c + 28), (float*)(c + 232),
+-                     nullptr, nullptr, (float*)(uintptr_t)-1, nullptr, 0);
+-        for (int i = 0; i < 10; ++i) {
+-            CreateEffect(211, (float*)(c + 16), (float*)(c + 28), (float*)(c + 232),
+-                         nullptr, nullptr, (float*)(uintptr_t)-1, nullptr, 0);
+-        }
+-        playFxBuf = true;
+-    } else {
+-        int v13 = v11 - 295;
+-        if (v13 == 0) {
+-            // Type 295: 8x (226+227)
+-            *(BYTE*)c = 0;
+-            for (int i = 0; i < 8; ++i) {
+-                CreateEffect(226, (float*)(c + 16), (float*)(c + 28), (float*)(c + 232),
+-                             nullptr, nullptr, (float*)(uintptr_t)-1, nullptr, 0);
+-                CreateEffect(227, (float*)(c + 16), (float*)(c + 28), (float*)(c + 232),
+-                             nullptr, nullptr, (float*)(uintptr_t)-1, nullptr, 0);
+-            }
+-            playFxBuf = true;
+-        } else if (v13 == 5) {
+-            // Type 300: 1x 210 + 10x 211
+-            *(BYTE*)c = 0;
+-            CreateEffect(210, (float*)(c + 16), (float*)(c + 28), (float*)(c + 232),
+-                         nullptr, nullptr, (float*)(uintptr_t)-1, nullptr, 0);
+-            for (int i = 0; i < 10; ++i) {
+-                CreateEffect(211, (float*)(c + 16), (float*)(c + 28), (float*)(c + 232),
+-                             nullptr, nullptr, (float*)(uintptr_t)-1, nullptr, 0);
+-            }
+-            playFxBuf = true;
+-        } else {
+-            SetAction(AsObject(c), 6);
+-            goto LABEL_41;
+-        }
+-    }
+-    if (playFxBuf) PlayBuffer(94, AsObject(c), 0);
+-
+-LABEL_41:
+-    // Death sound
+-    if (*(float*)&((OBJECT*)(uintptr_t)(c))->AnimationFrame == 0.0f) {
+-        short v14 = *(short*)(c + 2);
+-        if (v14 == 390) {
+-            int v15 = *(int*)(c + 4);
+-            if (v15 < 206 || v15 > 208) {
+-                if ((*(BYTE*)&((CHARACTER*)(uintptr_t)(c))->Class & 7) == 2) {
+-                    PlayBuffer(80, AsObject(c), 0);
+-                } else {
+-                    PlayBuffer(78, AsObject(c), 0);
+-                }
+-                return;
+-            }
+-        }
+-        // Non-player or player[206-208]: model action sound at +178
+-        short modSnd = *(short*)((char*)(uintptr_t)Models + BMD_STRIDE * v14 + 178 + BMD_FIELD_SHIFT);
+-        if (modSnd != -1) {
+-            PlayBuffer(modSnd + 170, AsObject(c), 0);
+-        }
+-    }
++    const bool player = c->Object.Type == 390;
++    SetAction(AsObject(c), player ? 131 : 6);
++    if (player && c->Object.AnimationFrame == 0.0f)
++        PlayBuffer((c->Class & 7) == 2 ? 80 : 78, AsObject(c), 0);
+ }
+ 
+ // mc_SetPlayerDie — wrapper que usa la lógica de envejecimiento del ragdoll de MoveCharacter.
+@@ -1056,14 +757,12 @@ void __cdecl MoveCharacter(intptr_t p1)
+     // BMD_Animation no escribe quedarian con basura de stack.
+     float (* const BoneMatrix)[3][4] = (float (*)[3][4])g_BoneScratch;
+     intptr_t   v422 = BMD_STRIDE * (AsObject(o)->Type) + (intptr_t)Models;  // model slot
+-    bool  bEventNpc = false;
+     intptr_t Owner = 0;
+     intptr_t v390  = 0;
+     int   v392 = 0;     // ground-item flag
+     int   v393 = 0;     // skill-id captured (24)
+     int   v375 = 0, Type = 0, v376 = 0, v378 = 0, v377 = 0;
+-    float v412, v413, v414;
+-    int   v48;          // entType16
++
+ 
+     // ─── IDA L431-436: sync entity world pos → model render slot
+     *(DWORD *)&AsModel(v422)->BodyOrigin[0] = *(DWORD *)&AsObject(o)->Position[0];   // x
+@@ -1095,26 +794,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+         }
+     }
+ 
+-    // ─── IDA L478-498: tag stationary event NPCs in cities (Lorencia,Dungeon)
+-    // Evento propio del Golden Archer (DLL MoveCharacter_GoldenArcherMovement,
+-    // hook en 0x44A31A): tambien en Noria, con la orientacion de Lorencia.
+-    if (AsObject(o)->Kind == 4
+-        && (!gMapManager.GetCurrentMap() || gMapManager.GetCurrentMap() == MAP_DEVIAS || (g_GoldenArcherCustom && gMapManager.GetCurrentMap() == MAP_NORIA))
+-        && AsObject(o)->Type == 390
+-        && AsObject(o)->SubType >= 206 && AsObject(o)->SubType <= 208)
+-    {
+-        if (gMapManager.GetCurrentMap() == MAP_DEVIAS) {
+-            *(DWORD *)&AsObject(o)->Angle[0] = 0;
+-            *(DWORD *)&AsObject(o)->Angle[1] = 0;
+-            *(DWORD *)&AsObject(o)->Angle[2] = 0;
+-        } else {
+-            *(DWORD *)&AsObject(o)->Angle[0] = 0;
+-            *(DWORD *)&AsObject(o)->Angle[1] = 0;
+-            AsObject(o)->Angle[2] = 90.0f;  // 90.0f
+-        }
+-        bEventNpc = true;
+-    }
+-
+     // ─── IDA L499-502: decaimiento del knockback (mece el modelo hacia arriba mientras c+772 > 0)
+     if (*(BYTE*)&((CHARACTER*)(uintptr_t)(c))->StormTime) {
+         unsigned char k = (unsigned char)(*(BYTE*)&((CHARACTER*)(uintptr_t)(c))->StormTime);
+@@ -1124,47 +803,20 @@ void __cdecl MoveCharacter(intptr_t p1)
+ 
+     // ─── IDA L503-527: deslizamiento al objetivo (cuando c+773 está activo, interpola x/y a la grilla 774/775)
+     if (AsCharacter(c)->JumpTime) {
+-        v414 = 0.2f;
+-        if (AsObject(o)->Type == 322) v414 = 0.07f;
+-        AsObject(o)->Position[0] += (((float)AsCharacter(c)->TargetX + 0.5f) * 100.0f - AsObject(o)->Position[0]) * v414;
+-        AsObject(o)->Position[1] += (((float)AsCharacter(c)->TargetY + 0.5f) * 100.0f - AsObject(o)->Position[1]) * v414;
+-        if (AsObject(o)->Type != 236)
+-            AsObject(o)->Position[2] = RequestTerrainHeight(AsObject(o)->Position[0], AsObject(o)->Position[1]);
+-        unsigned char step = (unsigned char)(AsCharacter(c)->JumpTime);
+-        (AsCharacter(c)->JumpTime)++;
+-        if (step > 15) {
+-            if (AsObject(o)->Type == 322) SetPlayerStop(AsCharacter(c));
+-            AsCharacter(c)->JumpTime = 0;
+-        }
+-    }
+-
+-    // ─── IDA L528-544: pickup-bag bouncing (entType=236)
+-    if (AsObject(o)->Type == 236) {
+-        AsObject(o)->Position[2]  += AsObject(o)->Gravity;
+-        AsObject(o)->Gravity -= 6.0f;
+-        v413 = RequestTerrainHeight(AsObject(o)->Position[0], AsObject(o)->Position[1]) + 30.0f;
+-        if (AsObject(o)->Position[2] < v413) {
+-            AsObject(o)->Position[2]  = v413;
+-            AsObject(o)->Gravity = -AsObject(o)->Gravity * 0.40000001f;
++        for (int axis = 0; axis < 2; ++axis) {
++            const float target = (float)(axis == 0 ? AsCharacter(c)->TargetX : AsCharacter(c)->TargetY);
++            float& position = AsObject(o)->Position[axis];
++            position += ((target + 0.5f) * 100.0f - position) * 0.2f;
+         }
+-        AsObject(o)->Angle[0] += AsObject(o)->Direction[0];
+-        AsObject(o)->Angle[1] += AsObject(o)->Direction[1];
+-        AsObject(o)->Angle[2] += AsObject(o)->Direction[2];
+-        AsObject(o)->Direction[0] *= 0.80000001f;
+-        AsObject(o)->Direction[1] *= 0.80000001f;
+-        AsObject(o)->Direction[2] *= 0.80000001f;
++        AsObject(o)->Position[2] = RequestTerrainHeight(AsObject(o)->Position[0], AsObject(o)->Position[1]);
++        if (AsCharacter(c)->JumpTime++ > 15) AsCharacter(c)->JumpTime = 0;
+     }
+ 
+     // ─── IDA L545-606: death-dissolve (c+765=ragdoll, c+820=alpha-decay timer)
+     if (AsCharacter(c)->Dead) {
+-        if (AsObject(o)->Type == 302 || gMapManager.GetCurrentMap() == MAP_ATLANS)
+-            AsCharacter(c)->Rot += 0.050000001f;
+-        else
+-            AsCharacter(c)->Rot += 0.02f;
+-
+-        v412 = 1.0f;
++        AsCharacter(c)->Rot += 0.02f;
+         if (AsCharacter(c)->Rot >= 1.0f) {
+-            AsObject(o)->Alpha = 1.0f - (AsCharacter(c)->Rot - v412);
++            AsObject(o)->Alpha = 1.0f - (AsCharacter(c)->Rot - 1.0f);
+             if (AsObject(o)->Alpha < 0.0099999998f) {
+                 if (AsCharacter(c) != AsCharacter(Hero)) *(BYTE*)o = 0;
+             } else {
+@@ -1172,34 +824,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+             }
+             DeleteCloth(AsCharacter(c), AsObject(o), nullptr);  // DeleteCloth
+         }
+-        // L572-592: Crywolf falling-debris physics (worlds 11..16)
+-        if (IsBloodCastleMap(gMapManager.GetCurrentMap()) && *(BYTE*)&((OBJECT*)(uintptr_t)(o))->ActionStart) {
+-            float out_[3] = {0,0,0};
+-            in1[0] = 0.0f; in1[1] = AsObject(o)->Direction[1]; in1[2] = 0.0f;
+-            AngleMatrix((float*)&AsObject(o)->DownAngle[0], in2);
+-            VectorRotate(in1, (float*)in2, out_);
+-            AsObject(o)->Direction[1] += AsObject(o)->Direction[0];
+-            AsObject(o)->Gravity += AsObject(o)->Velocity;
+-            AsObject(o)->Velocity -= 5.0f;
+-            AsObject(o)->Direction[2] -= 2.0f;
+-            AsObject(o)->Angle[0]  -= 5.0f;
+-            if (AsObject(o)->Direction[2] < 1.0f) AsObject(o)->Direction[2] = 1.0f;  // 1.0f
+-            AsObject(o)->Position[0] = out_[0] + *(float*)&((OBJECT*)(uintptr_t)(o))->DeadPosition[0];
+-            AsObject(o)->Position[1] = out_[1] + *(float*)&((OBJECT*)(uintptr_t)(o))->DeadPosition[1];
+-            AsObject(o)->Position[2] = *(float*)&((OBJECT*)(uintptr_t)(o))->DeadPosition[2] + AsObject(o)->Gravity;
+-        }
+-        // L593-605: Atlans bubble particles (world 7 in-game)
+-        if (SceneFlag == 5 && gMapManager.GetCurrentMap() == MAP_ATLANS) {
+-            for (int jj = 0; jj < 4; ++jj) {
+-                v407[0] = (float)(rand() % 128 - 64);
+-                v407[1] = (float)(rand() % 128 - 64);
+-                v407[2] = (float)(rand() % 256);
+-                v407[0] += AsObject(o)->Position[0];
+-                v407[1] += AsObject(o)->Position[1];
+-                v407[2] += AsObject(o)->Position[2];
+-                Particle_Spawn(BITMAP_BUBBLE, v407, (float*)(o + 28), (float*)(o + 232), 0, 1.0f, 0);
+-            }
+-        }
+     }
+ 
+     // ─── IDA L607: Alpha(o)
+@@ -1208,135 +832,32 @@ void __cdecl MoveCharacter(intptr_t p1)
+     // ─── IDA L608-611: shaky timer decay
+     if (*(float*)&((CHARACTER*)(uintptr_t)(c))->Freeze > 0.0f) *(float*)&((CHARACTER*)(uintptr_t)(c))->Freeze -= 0.029999999f;
+ 
+-    bool skipIdleSelect = false;
+-
+-    // ─── IDA L612-614: tick de animación — si la acción actual continúa, salta a L195
+-    if (CharacterAnimation((intptr_t)c, (intptr_t)o)) {
+-        skipIdleSelect = true;
+-    }
+-
+-    if (!skipIdleSelect)
+-    {
+-        // L616-618: clear chain-skill state
+-        AsCharacter(c)->LongRangeAttack  = -1;
+-        *(BYTE*)&((CHARACTER*)(uintptr_t)(c))->Foot[0] = 0;
+-        *(BYTE*)&((CHARACTER*)(uintptr_t)(c))->Foot[1] = 0;
+-
+-        // L619-739: player (entType=390) idle animation selection
+-        if (AsObject(o)->Type == 390)
+-        {
+-            if (!bEventNpc)
+-            {
+-                // L623-631: hit/stun anims 131/132 → Blood + return
+-                if (AsObject(o)->CurrentAction == 131 || AsObject(o)->CurrentAction == 132) {
+-                    if (!AsCharacter(c)->Blood) { AsCharacter(c)->Blood = 1; CreateBlood(o); }
+-                    return;
+-                }
+-                // L632-639: walking/running/dying actions stay; otherwise stop
+-                BYTE act = AsObject(o)->CurrentAction;
+-                if (act < 0x0Du
+-                    || (act >= 0x22u && act <= 0x82u && act != 79 && act != 80)
+-                    || CustomAnim_EndsOnFinish(act)) {   // acciones propias (CustomAnim.bmd) sin loop
+-                    SetPlayerStop(AsCharacter(c));  // SetPlayerStop
+-                }
+-                skipIdleSelect = true;  // jump to L195
+-            }
+-            else
+-            {
+-                // L642-738: event NPC idle chatter / random pose dispatch
+-                int action = rand() % 100;
+-                if (GoldenArcher_CustomNpcIdle((intptr_t)c, action)) {
+-                    skipIdleSelect = true;
+-                } else
+-                if (AsObject(o)->CurrentAction == 1)  // PLAYER_STOP_MALE
+-                {
+-                    int TextIndex = 0;
+-                    if (action >= 80) {
+-                        if (action >= 85) {
+-                            if (action >= 90) {
+-                                if (action >= 95) {
+-                                    if (action < 100) {
+-                                        TextIndex = (gMapManager.GetCurrentMap() == MAP_DEVIAS) ? 905 : 0;
+-                                        if (!(rand() % 3) && TextIndex)
+-                                            CreateChat((char*)EntityName::Get(c), GlobalText[TextIndex], AsCharacter(c), 0, -1);
+-                                        SetAction(AsObject(c), 105);
+-                                    }
+-                                } else {
+-                                    TextIndex = (gMapManager.GetCurrentMap() == MAP_DEVIAS) ? 905 : 0;
+-                                    if (!(rand() % 3) && TextIndex)
+-                                        CreateChat((char*)EntityName::Get(c), GlobalText[TextIndex], AsCharacter(c), 0, -1);
+-                                    SetAction(AsObject(c), 111);
+-                                }
+-                            } else {
+-                                TextIndex = (gMapManager.GetCurrentMap() == MAP_DEVIAS) ? 904 : 823;
+-                                if (!(rand() % 2) && TextIndex)
+-                                    CreateChat((char*)EntityName::Get(c), GlobalText[TextIndex], AsCharacter(c), 0, -1);
+-                                SetAction(AsObject(c), 99);
+-                            }
+-                        } else {
+-                            TextIndex = (gMapManager.GetCurrentMap() == MAP_DEVIAS) ? 904 : 0;
+-                            if (!(rand() % 2) && TextIndex)
+-                                CreateChat((char*)EntityName::Get(c), GlobalText[TextIndex], AsCharacter(c), 0, -1);
+-                            SetAction(AsObject(c), 97);
+-                        }
+-                        skipIdleSelect = true;
+-                    }
+-                    if (!skipIdleSelect) {
+-                        TextIndex = (gMapManager.GetCurrentMap() == MAP_DEVIAS) ? 904 : 0;
+-                        if (!(rand() % 2) && TextIndex)
+-                            CreateChat((char*)EntityName::Get(c), GlobalText[TextIndex], AsCharacter(c), 0, -1);
+-                    }
++    // Choose an idle action only after the current animation finishes.
++    if (!CharacterAnimation((intptr_t)c, (intptr_t)o)) {
++        AsCharacter(c)->LongRangeAttack = -1;
++        AsCharacter(c)->Foot[0] = AsCharacter(c)->Foot[1] = 0;
++        if (AsObject(o)->Type == 390) {
++            const BYTE action = AsObject(o)->CurrentAction;
++            if (action == 131 || action == 132) {
++                if (!AsCharacter(c)->Blood) {
++                    AsCharacter(c)->Blood = 1;
++                    CreateBlood(o);
+                 }
+-                if (!skipIdleSelect) SetAction(AsObject(c), 1);
+-                skipIdleSelect = true;  // fall to L195 either way (event NPCs done)
+-            }
+-        }
+-        else if (gMapManager.GetCurrentMap() == MAP_DUNGEON && AsObject(o)->Type == 40) {
+-            SetAction(AsObject(o), 0);
+-        }
+-        // DESVIACION: un monstruo con modelo propio (CustomMonster.txt) vive en
+-        // un slot dinámico, fuera de 270..334; sin esta excepción se lo trataba
+-        // como decorado y al terminar la muerte volvía a reposo, así que el
+-        // contador de Dead lo tiraba de nuevo varias veces.
+-        else if ((AsObject(o)->Type < 270 || AsObject(o)->Type >= 335)
+-                 && !(AsObject(o)->Type >= MODEL_MAX_VANILLA && AsObject(o)->Kind == 2)) {
+-            // Non-player non-monster (NPCs, props)
+-            v48 = AsObject(o)->Type;
+-            if (v48 == 170 || v48 <= 337 || v48 > 339) {
+-                SetAction(AsObject(o), rand() % 2);
+-            } else if (rand() % 16 >= 12) {
+-                SetAction(AsObject(o), rand() % 2 + 1);
+-            } else {
+-                SetAction(AsObject(o), 0);
+-            }
+-        }
+-        else {
+-            // Monster (270..334)
+-            if (AsObject(o)->CurrentAction == 6) {  // MONSTER01_DIE
+-                if (!AsCharacter(c)->Blood) { AsCharacter(c)->Blood = 1; CreateBlood(o); }
+                 return;
+             }
+-            BYTE act = AsObject(o)->CurrentAction;
+-            if (act == 1 || act == 5 || act == 3 || act == 4 || act == 8 || act == 9) {
+-                SetAction(AsObject(o), 0);
+-            }
++            if (action < 13 || (action >= 34 && action <= 130 && action != 79 && action != 80))
++                SetPlayerStop(AsCharacter(c));
++        } else if (AsObject(o)->Type == 338) {
++            SetAction(AsObject(o), rand() % 16 >= 12 ? rand() % 2 + 1 : 0);
++        } else if (AsObject(o)->Type == 346) {
++            SetAction(AsObject(o), rand() % 2);
+         }
+     }
+ 
+-    // ─── LABEL_195 (IDA L783): mid-way joint logic ──────────────────────────
+-    // L784-795: planta enredadera (tipo 377) — cambio de idle aleatorio al terminar la acción
+-    if (AsObject(o)->Type == 377
+-        && AsModel(v422)->CurrentAnimationFrame
+-            == *(short*)((intptr_t)AsModel(v422)->Actions + sizeof(ModelAnimationAction) * (AsObject(o)->CurrentAction) + 8) - 1)
+-    {
+-        SetAction(AsObject(o), (rand() % 32) ? 0 : 1);
+-    }
+-
+     // L796-806: ragdoll-counter aging (force die after 0xF frames)
+     if (AsCharacter(c)->Dead) {
+         unsigned char inc = (unsigned char)(++AsCharacter(c)->Dead);
+         if (inc >= 0xFu) mc_SetPlayerDie(AsCharacter(c));
+-        if (IsBloodCastleMap(gMapManager.GetCurrentMap()) && *(BYTE*)&((OBJECT*)(uintptr_t)(o))->ActionStart) mc_SetPlayerDie(AsCharacter(c));
+     }
+ 
+     // L807-811: setup defaults
+@@ -1379,20 +900,8 @@ void __cdecl MoveCharacter(intptr_t p1)
+         AsObject(o)->PKKey = -1;
+         if (AsCharacter(c) == AsCharacter(Hero) && SelectedCharacter != -1) {
+             intptr_t selSlot = (intptr_t)CharactersClient + (intptr_t)CHARACTER_STRIDE * SelectedCharacter;
+-            // Guild-war target lock (skipped guild-mark strcmp — same guild = no target)
+-            if (EnableGuildWar
+-                && AsCharacter(selSlot)->PK >= 6u
+-                && AsCharacter(selSlot)->GuildMarkIndex != -1
+-                && Hero
+-                && !strcmp(Guild_GetMarkName(*(const short*)&AsCharacter(static_cast<const char*>(Hero))->GuildMarkIndex),
+-                           Guild_GetMarkName(AsCharacter(selSlot)->GuildMarkIndex)))
+-            {
+-                AsObject(o)->PKKey = -1;
+-            }
+-            else if ((EnableGuildWar && AsCharacter(selSlot)->GuildTeam == 2)
+-                  || (!EnableGuildWar && AsCharacter(selSlot)->PK >= 6u)
++            if (AsCharacter(selSlot)->PK >= 6u
+                   || gUserSettings.GetPvPWithoutControl()   // DESVIACION (DLL, 0x0044B532)
+-                  || DuelWindow::IsFighting()               // DESVIACION 0.97.55: el rival del duelo
+                   || ((unsigned short)Platform::GetInput().KeyState(17) >> 8))
+             {
+                 AsObject(o)->PKKey = *(short *)&AsCharacter(selSlot)->Key;
+@@ -1519,7 +1028,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+         }
+         case 49: {  // Magic — uses dword_5826D10 hotkey state
+             int hk = (int)CurrentSkill;
+-            CreateEffect(BITMAP_ADV_SMOKE + 1, (float*)(o + 16), (float*)(o + 28), (float*)(o + 232), (float*)(uintptr_t)0, (float*)o,
++            CreateEffect(BITMAP_ADV_SMOKE, (float*)(o + 16), (float*)(o + 28), (float*)(o + 232), (float*)(uintptr_t)0, (float*)o,
+                          (float*)(uintptr_t)(unsigned)*(unsigned short *)&AsObject(o)->PKKey, (float*)(uintptr_t)(unsigned)hk, 0);
+             PlayBuffer(84, 0, 0);
+             break;
+@@ -1550,11 +1059,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+                 int hk = FindHotKey(arrowSkill);
+                 CreateArrows(c, o, 0, (WORD)hk, (WORD)v393, (WORD)AsCharacter(c)->Skill);
+             }
+-            // L2098-2101: ranged-monster auto-arrows
+-            if (AsObject(o)->Type == 292 || AsObject(o)->Type == 305 || AsObject(o)->Type == 310 || AsObject(o)->Type == 316)
+-            {
+-                CreateArrows(c, o, 0, 0, 1, 0);
+-            }
+         }
+         else
+         {
+@@ -1562,9 +1066,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+             v390 = (intptr_t)CharactersClient + (intptr_t)CHARACTER_STRIDE * AsCharacter(c)->TargetCharacter;
+             Owner = v390;
+ 
+-            if (v328 == 3 || v328 == 7) {
+-            }
+-
+             // L2107-2197: bow/crossbow arrow path (player only)
+             BYTE act = AsObject(o)->CurrentAction;
+             if (AsObject(o)->Type == 390
+@@ -1574,32 +1075,12 @@ void __cdecl MoveCharacter(intptr_t p1)
+                 int hk = FindHotKey(arrowSkill);
+                 CreateArrows(c, o, Owner, (WORD)hk, 0, (WORD)AsCharacter(c)->Skill);
+             }
+-            // L2198-2201: ranged-monster
+-            if (AsObject(o)->Type == 292 || AsObject(o)->Type == 305 || AsObject(o)->Type == 310)
+-                CreateArrows(c, o, Owner, 0, 1, 0);
+-
+-            // L2202-2229: target halo + Atlans bubble shower
+-            if (*(short*)&((CHARACTER*)(uintptr_t)(v390))->Hit) {
+-                if (*(short*)(Owner + 2) != 277) {
+-                    for (int kk = 0; kk < 10; ++kk) {
+-                        WorldPosition[0] = (float)(rand() % 64 - 32) + *(float*)(Owner + 16);
+-                        WorldPosition[1] = (float)(rand() % 64 - 32) + *(float*)(Owner + 20);
+-                        WorldPosition[2] = (float)(rand() % 64 + 90) + *(float*)(Owner + 24);
+-                        Particle_Spawn(BITMAP_BLOOD + 1, WorldPosition, (float*)(o + 28), Light, 0, 1.0f, 0);
+-                    }
+-                }
+-                if (*(short*)(Owner + 2) == 330) {
+-                    for (int kk = 0; kk < 5; ++kk) {
+-                        if (!(rand() % 2)) {
+-                            WorldPosition[0] = *(float*)(Owner + 16);
+-                            WorldPosition[1] = *(float*)(Owner + 20);
+-                            float v45 = *(float*)(Owner + 24) + 50.0f;
+-                            WorldPosition[2] = (float)(rand() % 30) + v45;
+-                            CreateEffect(MODEL_STONECOFFIN2, WorldPosition, (float*)(o + 28), (float*)(o + 232), (float*)(uintptr_t)0, nullptr,
+-                                         (float*)(uintptr_t)-1, nullptr, 0);
+-                        }
+-                    }
+-                    PlayBuffer(107, 0, 0);
++            if (AsCharacter(v390)->Hit) {
++                for (int kk = 0; kk < 10; ++kk) {
++                    WorldPosition[0] = (float)(rand() % 64 - 32) + AsObject(Owner)->Position[0];
++                    WorldPosition[1] = (float)(rand() % 64 - 32) + AsObject(Owner)->Position[1];
++                    WorldPosition[2] = (float)(rand() % 64 + 90) + AsObject(Owner)->Position[2];
++                    Particle_Spawn(BITMAP_BLOOD, WorldPosition, AsObject(o)->Angle, Light, 0, 1.0f, 0);
+                 }
+             }
+ 
+@@ -1653,57 +1134,27 @@ void __cdecl MoveCharacter(intptr_t p1)
+                 PlayBuffer(90, 0, 0);
+                 break;
+             case 11:
+-                if (AsObject(o)->Type == 288) {
+-                    v389[2] += 10.0f;
+-                    CreateEffect(MODEL_MAGIC2, (float*)(o + 16), v389, (float*)(o + 232), (float*)(uintptr_t)0, nullptr,
+-                                 (float*)(uintptr_t)-1, nullptr, 0);
+-                    v389[2] -= 20.0f;
+-                    CreateEffect(MODEL_MAGIC2, (float*)(o + 16), v389, (float*)(o + 232), (float*)(uintptr_t)0, nullptr,
+-                                 (float*)(uintptr_t)-1, nullptr, 0);
+-                    v389[2] += 10.0f;
+-                }
+                 CreateEffect(MODEL_MAGIC2, (float*)(o + 16), v389, (float*)(o + 232), (float*)(uintptr_t)0, nullptr,
+                              (float*)(uintptr_t)-1, nullptr, 0);
+                 PlayBuffer(88, 0, 0);
+                 break;
+-            case 16:
+-                if (AsObject(o)->Type == 325) {
+-                    DWORD v30 = *(DWORD*)(o + 120);
+-                    *((BYTE*)&v30 + 1) |= 1u;
+-                    *(DWORD*)(o + 120) = v30;
+-                } else {
+-                    DWORD v31 = *(DWORD*)(Owner + 120);
+-                    *((BYTE*)&v31 + 1) |= 1u;
+-                    *(DWORD*)(Owner + 120) = v31;
+-                    PlayBuffer(103, 0, 0);
+-                    mc_DeleteJoint(266, Owner, 0);
+-                    for (int i = 0; i < 5; ++i) {
+-                        Joint_Create(266, (float*)(Owner + 16), (float*)(Owner + 16),
+-                                     (float*)(Owner + 28), 0, (intptr_t)Owner, 20.0f, (short)-1, 0);
+-                    }
+-                }
+-                break;
+-            case 17: {
+-                bool skip766 = false;
+-                switch (AsCharacter(c)->MonsterIndex) {
+-                case 0x25: case 0x2E: case 0x3D: case 0x42: case 0x45: case 0x46:
+-                case 0x49: case 0x4B: case 0x4D: case 0x57: case 0x59: case 0x5D:
+-                case 0x5F: case 0x63: case 0x70: case 0x74: case 0x76: case 0x7A:
+-                case 0x7C: case 0x80: case 0x82: case 0x86: case 0x88:
+-                    skip766 = true; break;
+-                default:
+-                    if (AsObject(o)->Type == 282) {
+-                        CreateEffect(212, (float*)(o + 16), v389, (float*)(o + 232), (float*)(uintptr_t)0, (float*)Owner,
+-                                     (float*)(uintptr_t)-1, nullptr, 0);
+-                    } else {
+-                        CreateEffect(BITMAP_ENERGY, (float*)(o + 16), v389, (float*)(o + 232), (float*)(uintptr_t)0, (float*)Owner,
+-                                     (float*)(uintptr_t)-1, nullptr, 0);
+-                        PlayBuffer(88, 0, 0);
+-                    }
++            case 16: {
++                DWORD v31 = *(DWORD*)(Owner + 120);
++                *((BYTE*)&v31 + 1) |= 1u;
++                *(DWORD*)(Owner + 120) = v31;
++                PlayBuffer(103, 0, 0);
++                mc_DeleteJoint(266, Owner, 0);
++                for (int i = 0; i < 5; ++i) {
++                    Joint_Create(266, (float*)(Owner + 16), (float*)(Owner + 16),
++                                 (float*)(Owner + 28), 0, (intptr_t)Owner, 20.0f, (short)-1, 0);
+                 }
+-                if (skip766) goto LABEL_766;
+                 break;
+             }
++            case 17:
++                CreateEffect(BITMAP_ENERGY, (float*)(o + 16), v389, (float*)(o + 232), nullptr, (float*)Owner,
++                             (float*)(uintptr_t)-1, nullptr, 0);
++                PlayBuffer(88, 0, 0);
++                break;
+             case 24: {
+                 int hk = FindHotKey(skillId);
+                 CreateArrows(c, o, 0, (WORD)hk, 1, 0);
+@@ -1752,7 +1203,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+             default: break;
+             }
+ 
+-        LABEL_766:
+             // L2430-2479: ambient particle + shield-up sound
+             WorldPosition[0] = *(float*)(Owner + 16);
+             WorldPosition[1] = *(float*)(Owner + 20);
+@@ -1779,9 +1229,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+             case 43: case 47: case 48:
+                 break;
+             default:
+-                if (AsCharacter(c)->MonsterIndex < 0x44u || AsCharacter(c)->MonsterIndex > 0x4Bu) {
+-                    PlayBuffer(rand() % 7 + 50, AsObject(o), 0);
+-                }
++                PlayBuffer(rand() % 7 + 50, AsObject(o), 0);
+                 break;
+             }
+         }
+@@ -1845,15 +1293,8 @@ void __cdecl MoveCharacter(intptr_t p1)
+         memset(p1f, 0, sizeof(p1f));
+         BMD_TransformPosition((void*)v422, (float*)((intptr_t)AsObject(o)->BoneMatrices + 1536), p1f, WorldPosition, 0);
+         if (AsObject(o)->AnimationFrame >= 9.0f) {
+-            if (AsCharacter(c)->Weapon[0].Type == 560) {
+-                WorldPosition[0] = 0.0f; WorldPosition[1] = -130.0f; WorldPosition[2] = 0.0f;
+-                BMD_TransformPosition((void*)v422,
+-                             (float*)(48 * (AsCharacter(c)->Weapon[0].LinkBone) + (intptr_t)AsObject(o)->BoneMatrices),
+-                             WorldPosition, p1f, 0);
+-            } else {
+-                memset(WorldPosition, 0, sizeof(WorldPosition));
+-                BMD_TransformPosition((void*)v422, (float*)((intptr_t)AsObject(o)->BoneMatrices + 1968), WorldPosition, p1f, 0);
+-            }
++            memset(WorldPosition, 0, sizeof(WorldPosition));
++            BMD_TransformPosition((void*)v422, (float*)((intptr_t)AsObject(o)->BoneMatrices + 1968), WorldPosition, p1f, 0);
+             v379[0] = AsObject(o)->Angle[0];
+             v379[1] = AsObject(o)->Angle[1];
+             v379[2] = AsObject(o)->Angle[2];
+@@ -1895,12 +1336,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+                 else if (actLocal == 41 || actLocal == 81) Type = 1;
+             }
+         }
+-        else if (AsCharacter(c)->MonsterIndex == 71 || AsCharacter(c)->MonsterIndex == 74) {
+-            if (actLocal >= 3u && actLocal <= 4u) { v375 = 1; Type = 6; }
+-        }
+-        else if (v378 >= 400 && v378 < 432 && actLocal >= 3u && actLocal <= 4u) {
+-            v375 = 1;
+-        }
+ 
+         if (v375 > 0) {
+             v372[0] = 0.0f;
+@@ -1926,7 +1361,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+                 v373[0] = 1.0f; v373[1] = 0.60000002f; v373[2] = 0.2f;
+             }
+ 
+-            if (AsObject(o)->Type != 390 || v378 == 403 || v378 == 406 || v378 == 409 || v378 == 411 || v378 == 500) {
++            if (v378 == 403 || v378 == 406 || v378 == 409 || v378 == 411 || v378 == 500) {
+                 BMD_TransformPosition((void*)v422,
+                              (float*)(48 * (AsCharacter(c)->Weapon[v377].LinkBone) + (intptr_t)AsObject(o)->BoneMatrices),
+                              v372, p1f, 1);
+@@ -1970,11 +1405,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+         *(DWORD *)&AsObject(o)->StartPosition[1] = *(DWORD *)&AsObject(o)->Position[1];
+         *(DWORD *)&AsObject(o)->StartPosition[2] = *(DWORD *)&AsObject(o)->Position[2];
+     }
+-
+-    // L2769-2772: pickup-bag splash
+-    if (AsObject(o)->Type == 236) {
+-        WorldObject_EmitFireSmoke(0, AsObject(o), 0.0f, 0.0f, 0.0f);
+-    }
+ }
+ 
+ // MoveCharacterVisual @ 0x004520C0 — Entity_UpdateState(entity_ptr)
+@@ -2006,7 +1436,7 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+     // SafeZone update por frame (IDA MoveCharacterVisual L614):
+     //     *(BYTE*)(c + EntityOffset(846)) = (TerrainWall[Terrain_Load(x, y)] & 1) == 1;
+     // +0x34E (846) es **SafeZone**, NO dead_flag (el dead real es +0x2FD, ver
+-    // IDA ReceiveDie L18). Lo usan la música de pueblo, el bind del arma a la
++    // IDA ReceiveDie L18). Lo usan el bind del arma a la
+     // espalda y el gate de "no atacar en zona segura".
+     //
+     // Hex-Rays perdió los args de Terrain_Load acá (los slots de stack `x`/`yg`
+@@ -2023,31 +1453,7 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+         }
+     }
+ 
+-    // -- switch por tipo de entidad (IDA MoveCharacterVisual L764) --------
+-    // Ahora en CharacterVisual_Models.cpp (S11).
+-    // Efectos ambientales por NPC/monstruo.  Los **31** cases del
+-    // binario estan portados (0x10E 0x110 0x111 0x113 0x114 0x119 0x11A 0x11B
+-    // 0x11D 0x122 0x128 0x129 0x12B 0x12E 0x12F 0x133 0x135 0x137 0x138 0x139
+-    // 0x13A 0x13B 0x13E 0x141 0x142 0x145 0x152 0x157 0x15C 0x179 0x186).
+-    //
+-    // Lo unico del cuerpo que NO se porto es el bloque `if (c[836] > 0)` de
+-    // IDA L713-754 (los tipos de aura 1251 y 1252): **es codigo muerto en el
+-    // binario**.  Las dos ramas calculan una posicion (`v162` en la 1251, y el
+-    // `WorldPosition` de TransformPosition en la 1252) y despues no la usan --
+-    // no hay ningun Particle_Spawn ni CreateEffect detras, y L759 hace memset
+-    // de WorldPosition acto seguido.  Portarlo seria copiar un no-op.
+-    //
+-    // Luminosidad con flicker, común a todo el switch (IDA L761-763):
+-    //     v63 = (rand() % 8 + 2) * 0.1     → 0.2 .. 0.9
+     {
+-        // IDA L756-763 — estado COMPARTIDO por todos los cases del switch, no
+-        // local a cada uno. Varios cases usan `Light` y `WorldPosition` sin
+-        // reinicializarlos, dando por sentados estos valores:
+-        //     Light[0..2] = 1.0
+-        //     memset(WorldPosition, 0, sizeof(WorldPosition))
+-        //     v63 = Scalec = (rand() % 8 + 2) * 0.1
+-        // (Sin esto no se pueden portar 0x119, 0x12B y varios más: los llaman
+-        //  a `Particle_Spawn(..., Light, ...)` con el (1,1,1) de acá.)
+         // 004520C0 L617-679: estado visual común, previo al switch por tipo.
+         // Maneja el seguimiento con la cabeza, su giro suave y el pico temporal en
+         // c+848; nada de esto es lógica de combate.
+@@ -2087,8 +1493,6 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+             }
+         }
+ 
+-        extern void __cdecl AddTerrainLight(float x, float y, float* light, int range, float* buffer);
+-        extern int __cdecl FloatingLabel_Add(intptr_t a1, DWORD *a2, int a3, DWORD *a4, int a5);
+         // 004520C0 L697-725: equipped-item terrain light.  The two item
+         // los registros arrancan en c+624 y c+648 (stride de 24 bytes).
+         if (AsCharacter(entity_ptr)->PK < 6) {
+@@ -2103,13 +1507,7 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+                 }
+             }
+         }
+-        float Light[3] = { 1.0f, 1.0f, 1.0f };
+-        float WorldPosition[3] = { 0.0f, 0.0f, 0.0f };
+-        float Luminosity = (float)(rand() % 8 + 2) * 0.1f;   // v63 / Scalec
+-
+-        // Los efectos por modelo (tablas + una función por modelo) viven en
+-        // CharacterVisual_Models.cpp.
+-        CharacterVisual_ModelEffects(entity_ptr, model, Light, WorldPosition, Luminosity);
++        CharacterVisual_ModelEffects(*AsObject(entity_ptr), *AsModel(model));
+     }
+     // 004520C0 L1383-1396: los pasos del jugador local se eligen según las dos
+     // animation-frame thresholds, once per walk/run cycle.
+@@ -2138,24 +1536,10 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+ // Si no se está moviendo y la grilla objetivo difiere de PositionX/Y → llama a PathFinding2.
+ // Los dos argumentos conservan las direcciones del personaje y su objeto.
+ // IDA: MoveMonsterClient (0x00454CD0)
+-void __cdecl MoveMonsterClient(CHARACTER* character, OBJECT* object)
++void __cdecl MoveMonsterClient(CHARACTER* character, OBJECT*)
+ {
+     BYTE* entity = reinterpret_cast<BYTE*>(character);
+-    BYTE* param_2 = reinterpret_cast<BYTE*>(object);
+-
+-    // Sale si esto es el centinela de la entidad del jugador
+-    if (character == AsCharacter(Hero)) return;
+-
+-    // 00454CD0: el flag de teleport/altura tiene una única rama de actualización visual
+-    // antes de suprimir el walker normal de camino. El tipo 272 se mantiene sobre
+-    // la superficie del terreno mientras ese flag está activo.
+-    if (*(char *)&AsCharacter(entity)->Dead != '\0') {
+-        if (*(short*)(param_2 + 2) == 272) {
+-            *(float*)(param_2 + 24) = RequestTerrainHeight(
+-                *(float*)(param_2 + 16), *(float*)(param_2 + 20));
+-        }
+-        return;
+-    }
++    if (character == AsCharacter(Hero) || character->Dead) return;
+ 
+     if (*(char *)&AsCharacter(entity)->Movement != '\0') {
+         // Entity is currently moving — advance one step
+@@ -2175,7 +1559,6 @@ void __cdecl MoveMonsterClient(CHARACTER* character, OBJECT* object)
+ 
+     // No se está moviendo: chequea si hay que pathfindear para llegar a target_grid
+     if (*(char*)&((CHARACTER*)(uintptr_t)(entity))->Appear != '\0') return;
+-    if (*(short*)(param_2 + 2) == 0x115) return;
+ 
+     // Lee PositionX y PositionY (las decoraciones de HashTable son ruido anti-tamper)
+     unsigned int cachedX = *(unsigned int *)&AsCharacter(entity)->PositionX;
+diff --git a/client/src/game/entity/ClothPresentation.cpp b/client/src/game/entity/ClothPresentation.cpp
+index 745b5fb34b6c60fdaaaa4c7ae182e44398eec929..8841233b14d68962d6d5afe5deaacc79b6c6a9bb 100644
+--- a/client/src/game/entity/ClothPresentation.cpp
++++ b/client/src/game/entity/ClothPresentation.cpp
+@@ -1,9 +1,9 @@
+ #include "stdafx.h"
+ #include "game/physics/ClothTypes.h"
+ #include "game/entity/ClothPresentation.h"
+-#include "game/core/RenderInterpolation.h"
+-#include "game/core/RenderInterpolationMath.h"
+-#include "game/core/MapManager.h"
++#include "game/frame/RenderInterpolation.h"
++#include "game/frame/RenderInterpolationMath.h"
++#include "game/terrain/Tower.h"
+ #include <unordered_map>
+ #include <vector>
+ 
+@@ -28,8 +28,8 @@ void Capture(void *cloth, std::vector<Point>& points) {
+ }
+ void ClothPresentation_BeginStep() {
+     ++step;
+-    if (scene!=SceneFlag || world!=gMapManager.GetCurrentMap()) samples.clear();
+-    scene=SceneFlag; world=gMapManager.GetCurrentMap();
++    if (scene!=SceneFlag || world!=Tower::CurrentId()) samples.clear();
++    scene=SceneFlag; world=Tower::CurrentId();
+ }
+ void ClothPresentation_Forget(const void *cloth) { samples.erase(cloth); }
+ void ClothPresentation_Before(void *cloth) {
+@@ -49,7 +49,7 @@ void ClothPresentation_After(void *cloth) {
+ // DESVIACION: sólo sustituir el vértice enviado al draw; nunca escribir nodos.
+ void ClothPresentation_Vertex(const void *cloth, int index, float *position) {
+     const auto found=samples.find(cloth);
+-    if (found==samples.end() || scene!=SceneFlag || world!=gMapManager.GetCurrentMap()) return;
++    if (found==samples.end() || scene!=SceneFlag || world!=Tower::CurrentId()) return;
+     const Sample &sample=found->second;
+     if (!sample.continuous || sample.step!=step || index<0 || (size_t)index>=sample.current.size() ||
+         !RenderInterpolation_OwnerContinuous(sample.owner)) return;
+diff --git a/client/src/game/entity/CreateCharacter.cpp b/client/src/game/entity/CreateCharacter.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b0a0a07f854fbea6a0ccac18b519087243075eae
+--- /dev/null
++++ b/client/src/game/entity/CreateCharacter.cpp
+@@ -0,0 +1,35 @@
++#include "stdafx.h"
++#include "game/physics/ClothTypes.h"
++
++// IDA: CreateCharacter (0x0045BFA0)
++// CreateCharacter — finds/allocates an entity slot for Key, returns pointer.
++// 1) scan first 400 slots for matching key at +476 → reuse slot
++// 2) else find first inactive slot (active flag at +0 == 0) → init it
++// Devuelve la dirección completa dentro de CharactersClient (DAT_07abf5d0).
++CHARACTER* __cdecl CreateCharacter(int Key, int Type, unsigned char PosX,
++                                   unsigned char PosY, float Rotation)
++{
++    BYTE* c = reinterpret_cast<BYTE*>(CharactersClient);
++    for (int i = 0; i < 400; ++i) {
++        if (*(unsigned char*)c != 0 && *(short*)&((CHARACTER*)(uintptr_t)(c))->Key == (short)Key) {
++            CreateCharacterPointer((unsigned char*)c, Type, PosX, PosY, Rotation);
++            return AsCharacter(c);
++        }
++        c += CHARACTER_STRIDE;
++    }
++    // search again for an inactive slot
++    int v7 = 0;
++    BYTE* i = reinterpret_cast<BYTE*>(CharactersClient);
++    while (*(unsigned char*)i != 0) {
++        if (++v7 >= 400) {
++            // all slots occupied — return sentinel slot at end (matches IDA)
++            return AsCharacter(CharactersClient + 400 * CHARACTER_STRIDE);
++        }
++        i += CHARACTER_STRIDE;
++    }
++    // La limpieza recibe la identidad nativa; los pools se migran por separado.
++    DeleteCloth(AsCharacter(i), AsObject(i), nullptr);  // DeleteCloth
++    CreateCharacterPointer((unsigned char*)i, Type, PosX, PosY, Rotation);
++    *(short*)&((CHARACTER*)(uintptr_t)(i))->Key = (short)Key;
++    return AsCharacter(i);
++}
+diff --git a/client/src/game/entity/EntityName.cpp b/client/src/game/entity/EntityName.cpp
+index 244a80c3f79c111b09206ed15b72456810e58bc2..34955a5de89c8cd8807ed29f3e67a0f01b150273 100644
+--- a/client/src/game/entity/EntityName.cpp
++++ b/client/src/game/entity/EntityName.cpp
+@@ -15,13 +15,13 @@ namespace {
+ 
+ constexpr std::size_t PoolSize = 400;
+ constexpr std::size_t Stride = sizeof(CHARACTER);
+-// CHARACTER::ID (0x1C1 en x86) hasta GuildMarkIndex.  Con offsetof y no con el
++// CHARACTER::ID (0x1C1 en x86) hasta Reserved1DA.  Con offsetof y no con el
+ // número del binario: en x64 los punteros anteriores corren el campo, y el
+ // 0x1C1 fijo caía 15 bytes antes de `Class` (+0x1BC x86).  Un nombre de más
+ // de 10 bytes en UTF-8 (p. ej. cirílico) pisaba la clase con su último byte y
+ // el personaje quedaba sin cuerpo y sin poder equipar.
+ constexpr std::size_t IdOffset = offsetof(CHARACTER, ID);
+-constexpr std::size_t IdCapacity = offsetof(CHARACTER, GuildMarkIndex) - offsetof(CHARACTER, ID);
++constexpr std::size_t IdCapacity = offsetof(CHARACTER, Reserved1DA) - offsetof(CHARACTER, ID);
+ 
+ char s_Names[PoolSize][Capacity];
+ char s_Selected[Capacity];
+diff --git a/client/src/game/entity/EntityName.h b/client/src/game/entity/EntityName.h
+index 289c3f599872fcd569f1b1cfa6784cf27fd0c920..687d5a910edca829a6bdee139d642c385b4c6fa9 100644
+--- a/client/src/game/entity/EntityName.h
++++ b/client/src/game/entity/EntityName.h
+@@ -5,7 +5,7 @@
+ 
+ // Nombre para mostrar de las entidades de CharactersClient (0.97.40).
+ //
+-// DESVIACION: CHARACTER::ID (+0x1C1) tiene 25 bytes hasta GuildMarkIndex
++// DESVIACION: CHARACTER::ID (+0x1C1) tiene 25 bytes hasta Reserved1DA
+ // (+0x1DA) y los nombres de personaje miden hasta 40 bytes de UTF-8. El nombre
+ // completo vive en una tabla aparte, una entrada por slot del pool; ID guarda
+ // una copia cortada en un borde de cluster para el código que todavía lo lee.
+diff --git a/client/src/game/entity/EntityTypes.h b/client/src/game/entity/EntityTypes.h
+index 1f1d6de20508f49cf65acbc14e7aa59123414c66..c5ed8cf2c41c0405261ab0f61f3cdd3c50fe4ea7 100644
+--- a/client/src/game/entity/EntityTypes.h
++++ b/client/src/game/entity/EntityTypes.h
+@@ -62,7 +62,7 @@ struct OBJECT {
+     BYTE     _unk0F8[4];
+     OBJECT*  Owner;                 // 0x0FC  IDA: CreateEffect (0x00460DC0)
+     BYTE     _unk100[4];
+-    BYTE     AI;                    // 0x104  5.2: AI, el estado de los efectos con IA (Tamachan)
++    BYTE     AI;                    // 0x104  AI
+     BYTE     CurrentAction;         // 0x105
+     BYTE     PriorAction;           // 0x106
+     BYTE     _unk107;
+@@ -123,7 +123,7 @@ struct CHARACTER {
+     BYTE     CtlCode;               // 0x1C0  5.2: CtlCode, el nivel de GM que manda el server
+     char     ID[11];                // 0x1C1  nombre
+     BYTE     _unk1CC[0x0E];
+-    short    GuildMarkIndex;        // 0x1DA  -1 = sin guild
++    short    Reserved1DA;        // 0x1DA  layout compatibility
+     WORD     Key;                   // 0x1DC  índice de red
+     BYTE     _unk1DE[2];
+     PART_t   BodyPart[6];           // 0x1E0  casco, armadura, pantalón, guantes, botas, ...
+@@ -132,11 +132,11 @@ struct CHARACTER {
+     PART_t   Helper;                // 0x2B8  816..819 = pet equipado
+     PART_t   Flag;                  // 0x2D0
+     BYTE     EtcPart;               // 0x2E8  arma del evento colgada en la espalda
+-    BYTE     GuildTeam;             // 0x2E9
++    BYTE     Reserved2E9;             // 0x2E9
+     BYTE     PK;                    // 0x2EA  3 = neutral
+     BYTE     MonsterIndex;          // 0x2EB  tipo de Monster.txt; 0xFF = jugador
+     BYTE     Movement;              // 0x2EC
+-    BYTE     MovementType;          // 0x2ED  acción encolada (4 = MOVEMENT_OPERATE)
++    BYTE     MovementType;          // 0x2ED  acción encolada
+     BYTE     _unk2EE[6];
+     BYTE     AttackFlag;            // 0x2F4  2 = murió por el héroe (esferas de EXP)
+     BYTE     SkillStage;            // 0x2F5  IDA: AttackStage (0x00448930): 0/1/8/15
+@@ -263,7 +263,7 @@ MU_ASSERT_FIELD(PART_t, Cloth, 0x14);
+ MU_ASSERT_FIELD(CHARACTER, Class, 0x1BC);
+ MU_ASSERT_FIELD(CHARACTER, Level, 0x1BE);
+ MU_ASSERT_FIELD(CHARACTER, ID, 0x1C1);
+-MU_ASSERT_FIELD(CHARACTER, GuildMarkIndex, 0x1DA);
++MU_ASSERT_FIELD(CHARACTER, Reserved1DA, 0x1DA);
+ MU_ASSERT_FIELD(CHARACTER, Key, 0x1DC);
+ MU_ASSERT_FIELD(CHARACTER, BodyPart, 0x1E0);
+ MU_ASSERT_FIELD(CHARACTER, Weapon, 0x270);
+diff --git a/client/src/game/entity/EntityView.h b/client/src/game/entity/EntityView.h
+index 5557bde82da39e621254278e0bd1cc18a6129bba..c5acc3b586113701866ac1bff272aca9a3be837e 100644
+--- a/client/src/game/entity/EntityView.h
++++ b/client/src/game/entity/EntityView.h
+@@ -11,14 +11,12 @@ public:
+     static constexpr int Stride = CHARACTER_STRIDE;
+     static constexpr BYTE PlayerKind = 1;
+     static constexpr BYTE MonsterKind = 2;
+-    static constexpr BYTE SoccerBall = 200;
+     explicit EntityView(const void* entity) : m_Data((const BYTE*)entity) {}
+     bool IsActive() const { return m_Data && m_Data[0] != 0; }
+     BYTE Kind() const { return Character()->Object.Kind; }
+     // IDA: CreateMonster (0x0045CCF0) escribe el tipo de Monster.txt como BYTE.
+     BYTE MonsterIndex() const { return Character()->MonsterIndex; }
+     // IDA: CreateChat (0x00481BA0), índice firmado; -1 indica sin guild.
+-    short GuildMarkIndex() const { return Character()->GuildMarkIndex; }
+     WORD NetworkKey() const { return Character()->Key; }
+     const char* Name() const { return EntityName::Get(m_Data); }
+     float X() const { return Character()->Object.Position[0]; }
+diff --git a/client/src/game/entity/Entity_Init.cpp b/client/src/game/entity/Entity_Init.cpp
+index 610afd4185729d3ba00eccb5c35e7f3f461f8018..8ae04e9e19b22476a51d8315fba6a0d64dfaa503 100644
+--- a/client/src/game/entity/Entity_Init.cpp
++++ b/client/src/game/entity/Entity_Init.cpp
+@@ -74,7 +74,7 @@ void __cdecl Monster_SaveSetBase(LPCSTR path)
+     if (entity[0] && entity[0x84] == 32) {
+       const unsigned char x = (unsigned char)(long long)(*(const float*)(entity + 0x10) * 0.0099999998);
+       const unsigned char y = (unsigned char)(long long)(*(const float*)(entity + 0x14) * 0.0099999998);
+-      fprintf(file, "%4d %4d 30 %4d %4d -1\n", AsCharacter(entity)->MonsterIndex, gMapManager.GetCurrentMap(), x, y);
++      fprintf(file, "%4d %4d 30 %4d %4d -1\n", AsCharacter(entity)->MonsterIndex, Tower::CurrentId(), x, y);
+     }
+   }
+   fprintf(file, "end\n");
+diff --git a/client/src/game/entity/Entity_LegacyPoolCleanup.cpp b/client/src/game/entity/Entity_LegacyPoolCleanup.cpp
+index cf08aeb5a72253e8e3e6ee5b52f0a480a70603ac..0648f416f76289e3faaf5115140ac8c1f12d2710 100644
+--- a/client/src/game/entity/Entity_LegacyPoolCleanup.cpp
++++ b/client/src/game/entity/Entity_LegacyPoolCleanup.cpp
+@@ -1,7 +1,7 @@
+ // Entity_LegacyPoolCleanup.cpp — DeleteCharacter y DeleteEffect.
+ 
+ #include "stdafx.h"
+-#include "ui/HealthBar.h"
++#include "ui/hud/HealthBar.h"
+ #include "globals.h"
+ #include "functions.h"
+ #include "net/Net.h"
+diff --git a/client/src/game/entity/Entity_Lookup.cpp b/client/src/game/entity/Entity_Lookup.cpp
+index 3d71de5aec49957bc5dc5224097b18edfef3ef22..cde8543a875bd18d3d1f8cda4e53ef1bd17adab3 100644
+--- a/client/src/game/entity/Entity_Lookup.cpp
++++ b/client/src/game/entity/Entity_Lookup.cpp
+@@ -5,7 +5,7 @@
+ #include "functions.h"
+ #include "net/MuEmu.h"
+ #include "net/Net.h"
+-#include "render/Camera.h"
++#include "render/camera/Camera.h"
+ 
+ // ── Entity_FindById @ 0x0045ac80 ─────────────────────────────────────────────
+ // Linear scan of entity array (stride 0x394, count 400) for entity_id at +476.
+diff --git a/client/src/game/entity/Entity_Reset.cpp b/client/src/game/entity/Entity_Reset.cpp
+index 5c283a32c1c9237bc3b87262ace1032c8fc5bfdd..d1b3c507657b9d8f3b7d7c27601e518e5d97c0a2 100644
+--- a/client/src/game/entity/Entity_Reset.cpp
++++ b/client/src/game/entity/Entity_Reset.cpp
+@@ -33,7 +33,7 @@
+ //   +0x168 float alpha
+ 
+ #include "stdafx.h"
+-#include "render/MaterialVisuals.h"
++#include "render/material/MaterialVisuals.h"
+ 
+ 
+ // IDA: ItemObjectAttribute (0x00502BA0)
+diff --git a/client/src/game/entity/Entity_Spawn.cpp b/client/src/game/entity/Entity_Spawn.cpp
+index 625bcc39c4f191681e0091e9a83a088811710dd1..59b4b7389e4ff1c717c4d9b7813c110a73bc50f4 100644
+--- a/client/src/game/entity/Entity_Spawn.cpp
++++ b/client/src/game/entity/Entity_Spawn.cpp
+@@ -6,9 +6,9 @@
+ // hash-table anti-tamper (líneas 1-480 del decompile); acá se escriben directo.
+ 
+ #include "stdafx.h"
+-#include "game/item/Skins.h"
+-#include "game/core/RenderSnapshots.h"
++#include "game/frame/RenderSnapshots.h"
+ #include "game/entity/EntityTypes.h"
++#include "game/item/ItemDefines.h"
+ #include "scenes/ObjectRegistry.h"
+ #include "assets/data/ContentCatalog.h"
+ #include "game/entity/EntityName.h"
+@@ -26,14 +26,12 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+ 
+     // 0.97.20: la entidad nueva no hereda los modelos propios del slot.
+     gContentCatalog.ClearEntityParts(param_1);
+-    // 0.97.51: tampoco las piezas guardadas por una skin.
+-    Skins::Clear(param_1);
+     // 0.97.40: el nombre completo del slot anterior no se hereda.
+     EntityName::Clear(param_1);
+ 
+     unsigned int grid_x      = (unsigned int)PositionX;
+     unsigned int grid_y      = (unsigned int)PositionY;
+-    unsigned int entity_type = (unsigned int)Type;
++    const bool player = Type == 390;
+ 
+     *(unsigned int *)&c->PositionX = grid_x;
+     *(unsigned int *)&c->PositionY = grid_y;
+@@ -64,13 +62,11 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+     o->EnableShadow     = 0;
+     c->Dead             = 0;
+     c->Blood            = 0;
+-    c->GuildTeam        = 0;
+     c->Run              = 0;
+ 
+     // Entity type and initial values
+-    c->GuildMarkIndex          = (short)0xffff;
+     c->PK                      = 3;
+-    o->Type                    = (short)entity_type;
++    o->Type                    = static_cast<short>(Type);
+     o->Scale                   = 0.9f;         // 0x3f666666
+     *(int *)&o->Timer          = 0;
+     o->Alpha                   = 1.0f;
+@@ -79,19 +75,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+     *(int *)&o->ShadowScale    = 0;
+     AsObject(param_1)->HurtByOneToOne = 0;
+ 
+-    // Class: se limpia salvo para los tipos 0xaa..0xad
+-    if ((int)entity_type < 0xaa || 0xad < (int)entity_type) {
+-        c->Class = 0;
+-    }
+-
+-    // IDA L458-466: acción 1 sólo para el jugador (Type 390)
+-    if (entity_type == 0x186) {
+-        o->PriorAction   = 1;
+-        o->CurrentAction = 1;
+-    } else {
+-        o->PriorAction   = 0;
+-        o->CurrentAction = 0;
+-    }
++    c->Class = 0;
++    o->PriorAction = o->CurrentAction = player ? 1 : 0;
+ 
+     *(int *)&o->AnimationFrame      = 0;
+     *(int *)&o->PriorAnimationFrame = 0;
+@@ -113,18 +98,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+ 
+     // World Z: terrain height + height offset based on entity type / state
+     float terrainH = RequestTerrainHeight(o->Position[0], o->Position[1]);
+-    if (gMapManager.GetCurrentMap() == -1 ||
+-        c->Helper.Type != (short)0x333 ||
+-        c->SafeZone != '\0')
+-    {
+-        // Normal spawn
+-    }
+-    else if (gMapManager.Current().mountFlies) {
+-        terrainH += (float)90.0f;
+-    }
+-    else {
+-        terrainH += (float)30.0f;
+-    }
++    if (Tower::CurrentId() != -1 && c->Helper.Type == MODEL_HELPER_DINORANT && !c->SafeZone)
++        terrainH += 30.0f;
+     o->Position[2] = terrainH;
+ 
+     // ── Object.Angle init + Rotation (IDA L640-651) ──────────────────────────
+@@ -143,50 +118,10 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+     *(int *)&o->Light[2]          = 0;
+     *(int *)&o->BoundingBoxMin[2] = 0;            // IDA L651
+ 
+-    // ── Per-Type bounding box (IDA L652-704) ─────────────────────────────────
+-    switch ((int)entity_type) {
+-        case 272: case 276: case 279: case 287: case 289: case 290:
+-            o->BoundingBoxMax[0] = 50.0f;
+-            o->BoundingBoxMax[1] = 50.0f;
+-            o->BoundingBoxMax[2] = 80.0f;
+-            break;
+-        case 281: case 301: case 309: case 312: case 314:
+-            o->BoundingBoxMax[0] = 70.0f;
+-            o->BoundingBoxMax[1] = 70.0f;
+-            o->BoundingBoxMax[2] = 250.0f;
+-            break;
+-        case 307:
+-            o->BoundingBoxMax[0] = 100.0f;
+-            o->BoundingBoxMax[1] = 100.0f;
+-            o->BoundingBoxMax[2] = 150.0f;
+-            break;
+-        case 330:
+-            *(int *)&o->BoundingBoxMin[0] = (int)0xC2380000;  // -46.0
+-            *(int *)&o->BoundingBoxMin[1] = (int)0xC2200000;  // -40.0
+-            *(int *)&o->BoundingBoxMin[2] = 0;
+-            o->BoundingBoxMax[0] = 90.0f;
+-            o->BoundingBoxMax[1] = 50.0f;
+-            o->BoundingBoxMax[2] = 200.0f;
+-            break;
+-        case 331:
+-            *(int *)&o->BoundingBoxMin[2] = 0;
+-            *(int *)&o->BoundingBoxMin[0] = (int)0xC2C00000;
+-            *(int *)&o->BoundingBoxMin[1] = (int)0xC2C00000;
+-            o->BoundingBoxMax[0] = 100.0f;
+-            o->BoundingBoxMax[1] = 100.0f;
+-            o->BoundingBoxMax[2] = 300.0f;
+-            break;
+-        case 390:  // hero (CRITICAL for char-select rendering)
+-            o->BoundingBoxMax[0] = 40.0f;  // 40.0f
+-            o->BoundingBoxMax[1] = 40.0f;  // 40.0f
+-            o->BoundingBoxMax[2] = 120.0f;  // 120.0f
+-            break;
+-        default:
+-            o->BoundingBoxMax[0] = 50.0f;
+-            o->BoundingBoxMax[1] = 50.0f;
+-            o->BoundingBoxMax[2] = 150.0f;
+-            break;
+-    }
++    // The smith and storage guardian use the same NPC picking bounds.
++    o->BoundingBoxMax[0] = player ? 40.0f : 50.0f;
++    o->BoundingBoxMax[1] = player ? 40.0f : 50.0f;
++    o->BoundingBoxMax[2] = player ? 120.0f : 150.0f;
+ 
+     o->InitialSceneFrame = MoveSceneFrame;
+ 
+@@ -248,37 +183,7 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+     o->BlendMesh                 = -1;
+     o->BlendMeshLight            = 1.0f;
+ 
+-    // Weapon attachment bones. IDA 0045ADC0 L744-857 selects these from the
+-    // parent model; RenderLinkObject then uses Weapon[n].LinkBone.
+-    BYTE& lb0 = c->Weapon[0].LinkBone;
+-    BYTE& lb1 = c->Weapon[1].LinkBone;
+-    switch ((int)entity_type) {
+-        case 270: case 300: lb0 = 42; lb1 = 33; break;
+-        case 271:           lb0 = 19; lb1 = 14; break;
+-        case 273:           lb0 = 26; lb1 = 36; break;
+-        case 274: case 275: case 280: lb0 = 41; lb1 = 32; break;
+-        case 278:           lb0 = 29; lb1 = 38; break;
+-        case 281: case 286: case 299: case 304: case 305: case 323: case 327:
+-                            lb0 = 30; lb1 = 39; break;
+-        case 288:           lb0 = 26; lb1 = 35; break;
+-        case 289:           lb0 = 31; lb1 = 22; break;
+-        case 291:           lb0 = 24; lb1 = 19; break;
+-        case 292:           lb0 = 25; lb1 = 16; break;
+-        case 294:           lb0 = 39; lb1 = 30; break;
+-        case 296:           lb0 = 16; lb1 = 25; break;
+-        case 297:           lb0 = 17; lb1 = 28; break;
+-        case 306:           lb0 = 52; lb1 = 65; break;
+-        case 310:           lb0 = 20; lb1 = 33; break;
+-        case 311:           lb0 = 23; break;
+-        case 312:           lb0 = 43; break;
+-        case 314:           lb0 = 55; lb1 = 70; break;
+-        case 316:           lb0 = 39; lb1 = 39; break;
+-        case 317:           lb0 = 27; lb1 = 38; break;
+-        case 318:           lb0 = 32; lb1 = 43; break;
+-        case 322:           lb0 = 36; lb1 = 45; break;
+-        case 325:           lb0 = 27; lb1 = 18; break;
+-        case 329:           lb0 = 33; lb1 = 20; break;
+-        case 330:           lb0 = 1;  lb1 = 1;  break;
+-        default:            lb0 = 33; lb1 = 42; break;
+-    }
++    // Both player hands must have valid link bones before the first equipment tick.
++    c->Weapon[0].LinkBone = 33;
++    c->Weapon[1].LinkBone = 42;
+ }
+diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
+index 29a113dab332e0f661a852263e44cdaed24f8ff1..17a1a5619c28c1350c782068b94e68c8c8487131 100644
+--- a/client/src/game/entity/ObjectPose.cpp
++++ b/client/src/game/entity/ObjectPose.cpp
+@@ -22,13 +22,6 @@ static void PrepareContext(OBJECT* entity, void* model)
+     memcpy(&context.BodyScale, &entity->Scale, sizeof(context.BodyScale));
+     context.CurrentAction = entity->CurrentAction;
+     memcpy(context.BodyOrigin, entity->Position, sizeof(context.BodyOrigin));
+-    // Desplazamiento Y especial para la elfa (0x14B) y su variante (0x14A).
+-    short cls = AsObject(entity)->Type;
+-    if (cls == 0x14b) {
+-        context.BodyOrigin[1] = entity->Position[1] + 60.0f;
+-    } else if (cls == 0x14a) {
+-        context.BodyOrigin[1] = entity->Position[1] + 120.0f;
+-    }
+ }
+ static bool ReuseBones(OBJECT* entity, void* model, float* bones, char translate);
+ void ObjectPose_PrepareBones(OBJECT* entity, void* model, float* bones, char translate)
+@@ -53,8 +46,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
+         return;
+     }
+     float origin[3] = { o.Position[0], o.Position[1], o.Position[2] };
+-    if (o.Type == 0x14b) origin[1] += 60.0f;
+-    else if (o.Type == 0x14a) origin[1] += 120.0f;
+     ObjectBounds_Build(o.BoundingBoxMin, o.BoundingBoxMax, origin, o.OBB);
+ }
+ 
+@@ -73,22 +64,6 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
+     ObjectPose_PrepareBounds(entity, translate);
+ }
+ 
+-// IDA: Draw_RenderObject (0x004FAE00), estatuas de Blood Castle.
+-// DESVIACION: fragmentos, audio y desactivación se producen en SIM, aun sin draw.
+-void ObjectPose_TickMeshEvents(OBJECT* entity, void *model, float *bones, char translate)
+-{
+-    OBJECT &o = *AsObject(entity);
+-    if (!o.Live || o.Alpha < 0.01f) return;
+-    const bool dead = o.CurrentAction == 6;
+-    const bool materializing = o.Type == 330 && (int)MoveSceneFrame - o.InitialSceneFrame < 25;
+-    if (!((o.Type == 331 && dead) || (o.Type == 330 && (dead || materializing)))) return;
+-    float bounds[15];
+-    Skeleton_Transform(model, bones, o.BoundingBoxMin, o.BoundingBoxMax, bounds, translate);
+-    if (dead) o.Live = 0;
+-    PlayBuffer(106, 0, 0);
+-    BMD__RenderMeshEffect(model, 0, o.Type == 330 ? 260 : 262);
+-}
+-
+ // IDA: BMD_Animation (0x00440060)
+ // Computes animated bone transforms for the current frame.
+ // param_1 = bone transform array (param_1[bone * 0x30] = 3x4 matrix per bone)
+@@ -355,7 +330,7 @@ void ObjectPose_BeginBatch() {
+         if(base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
+             const auto* mesh=reinterpret_cast<const ClothModelMesh*>(base)+m;
+             const int vc=mesh->VertexCount,nc=mesh->NormalCount;
+-            if(vc>=0 && vc<=15000 && nc>=0 && nc<=15000) vertexWork+=vc+nc;
++            if(vc>=0 && vc<=MeshBudget::Elements && nc>=0 && nc<=MeshBudget::Elements) vertexWork+=vc+nc;
+         }
+     }
+     if(visible<4 || (vertexWork<16384 && boneWork<1024)) return;
+@@ -412,7 +387,7 @@ void ObjectPose_BeginBatch() {
+             auto& mesh=p.meshes[m];
+             mesh.vertices=source->Vertices;
+             mesh.normals=static_cast<const unsigned char*>(source->Normals);
+-            if(vc<0 || vc>15000 || nc<0 || nc>15000 ||
++            if(vc<0 || vc>MeshBudget::Elements || nc<0 || nc>MeshBudget::Elements ||
+                (uintptr_t)mesh.vertices<0x10000 || (uintptr_t)mesh.normals<0x10000) { p.geometry=false;break; }
+             if(fresh) {
+                 frozen.vertices[m].assign(mesh.vertices,mesh.vertices+vc*16);
+@@ -433,7 +408,7 @@ void ObjectPose_BeginBatch() {
+                 mesh.rotatedNormals.data(),mesh.light.data(),(std::size_t)vc,(std::size_t)nc});
+         }
+         if(fresh) { frozen.geometry=p.geometry;frozen.usedBones=p.usedBones; }
+-        if(o->Type!=0x145 && o->Type!=0xe1) AsModel(p.model.data())->LightEnable=o->LightEnable;
++        if(o->Type!=0xe1) AsModel(p.model.data())->LightEnable=o->LightEnable;
+         p.coefficients={0.8f,0.4f,0.2f};
+         jobs.push_back(&p);
+         actualBones+=p.boneCount;
+@@ -510,9 +485,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+     }
+     for(std::size_t m=0;m<p.meshes.size();++m) {
+         const auto& mesh=p.meshes[m];
+-        if(!mesh.positions.empty())memcpy(positions+m*45000,mesh.positions.data(),mesh.positions.size()*sizeof(float));
+-        if(!mesh.rotatedNormals.empty())memcpy(normals+m*45000,mesh.rotatedNormals.data(),mesh.rotatedNormals.size()*sizeof(float));
+-        if(current->LightEnable && !mesh.light.empty())memcpy(light+m*15000,mesh.light.data(),mesh.light.size()*sizeof(float));
++        if(!mesh.positions.empty())memcpy(positions+m*MeshBudget::VectorFloats,mesh.positions.data(),mesh.positions.size()*sizeof(float));
++        if(!mesh.rotatedNormals.empty())memcpy(normals+m*MeshBudget::VectorFloats,mesh.rotatedNormals.data(),mesh.rotatedNormals.size()*sizeof(float));
++        if(current->LightEnable && !mesh.light.empty())memcpy(light+m*MeshBudget::Elements,mesh.light.data(),mesh.light.size()*sizeof(float));
+     }
+     return true;
+ }
+diff --git a/client/src/game/entity/ObjectPose.h b/client/src/game/entity/ObjectPose.h
+index f94ed0663e9a7338a4eccf7a1d8b318c0b565c8d..2363cb74673db2df034abb6f719951d3262bc1e9 100644
+--- a/client/src/game/entity/ObjectPose.h
++++ b/client/src/game/entity/ObjectPose.h
+@@ -14,8 +14,6 @@ void ObjectPose_PrepareBones(OBJECT* entity, void* model, float* bones, char tra
+ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate);
+ void ObjectPose_PrepareBounds(OBJECT* entity, char translate);
+ 
+-void ObjectPose_TickMeshEvents(OBJECT* entity, void *model, float *bones, char translate);
+-
+ // Lote efímero de poses principales de personajes visibles; sólo presentación.
+ void ObjectPose_BeginBatch();
+ void ObjectPose_EndBatch();

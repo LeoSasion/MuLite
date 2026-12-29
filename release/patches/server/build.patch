@@ -1,0 +1,171 @@
+diff --git a/server/CMakePresets.json b/server/CMakePresets.json
+index 047739e28e870e3115d88d466709fa0fa0263752..a67e79e84b9bf576f2b08d0725643287b948912a 100644
+--- a/server/CMakePresets.json
++++ b/server/CMakePresets.json
+@@ -41,8 +41,7 @@
+       },
+       "generator": "Visual Studio 17 2022",
+       "architecture": "x64",
+-      "toolset": "v143",
+-      "description": "MariaDB Connector/C 3.4.11 compilado por CMake (estático, SHA256 fijo)."
++      "toolset": "v143"
+     },
+     {
+       "name": "windows-x64-release",
+@@ -52,8 +51,7 @@
+       },
+       "generator": "Visual Studio 17 2022",
+       "architecture": "x64",
+-      "toolset": "v143",
+-      "description": "MariaDB Connector/C 3.4.11 compilado por CMake (estático, SHA256 fijo)."
++      "toolset": "v143"
+     },
+     {
+       "name": "mingw-x64-release",
+diff --git a/server/cmake/MuServerPlatform.cmake b/server/cmake/MuServerPlatform.cmake
+index 59efe2a38323f63ddedb6c096339cf480674bb99..998c37e552d0ecce6e66b796b83cae34fc338d18 100644
+--- a/server/cmake/MuServerPlatform.cmake
++++ b/server/cmake/MuServerPlatform.cmake
+@@ -1,4 +1,4 @@
+-# Selección de fuentes y ABI en un único punto para los cuatro servicios.
++# Selección de fuentes y ABI en un único punto para GameServer.
+ macro(mu_server_initialize)
+   if(WIN32)
+     enable_language(RC)
+@@ -24,14 +24,9 @@ function(mu_add_server target directory)
+     target_compile_options(${target} PRIVATE /W4 /w14311 /w14312 /w14302 /w14244)
+     target_compile_definitions(${target} PRIVATE WIN32 $<$<CONFIG:Debug>:_DEBUG>)
+     target_link_libraries(${target} PRIVATE user32 gdi32 ws2_32 dbghelp)
+-    if(target STREQUAL "JoinServer" OR target STREQUAL "DataServer")
+-      set(crt_suffix "DLL")
+-      set(subdirectory "MYSQL/")
+-      target_link_libraries(${target} PRIVATE odbc32 advapi32)
+-    endif()
+-    set_property(TARGET ${target} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>${crt_suffix}")
++    set_property(TARGET ${target} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+     set(MU_SERVER_OUTPUT_ROOT "${directory}/../bin" CACHE PATH "Directorio de binarios del servidor Windows")
+-    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${MU_SERVER_OUTPUT_ROOT}/$<CONFIG>/${subdirectory}${target}")
++    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${MU_SERVER_OUTPUT_ROOT}/$<CONFIG>/${target}")
+   elseif(MINGW)
+     # MinGW-w64 (issue #23): el mismo código de Windows que con MSVC. Todo
+     # estático (libstdc++, libgcc y winpthreads) para que el .exe no pida las
+@@ -39,9 +34,6 @@ function(mu_add_server target directory)
+     target_compile_options(${target} PRIVATE -fsigned-char)
+     target_compile_definitions(${target} PRIVATE WIN32 $<$<CONFIG:Debug>:_DEBUG>)
+     target_link_libraries(${target} PRIVATE user32 gdi32 ws2_32 dbghelp)
+-    if(target STREQUAL "JoinServer" OR target STREQUAL "DataServer")
+-      target_link_libraries(${target} PRIVATE odbc32 advapi32)
+-    endif()
+     target_link_options(${target} PRIVATE -static)
+     set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/${target}")
+   else()
+diff --git a/server/tools/check-npcs.py b/server/tools/check-npcs.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf28cefb74a960c742f5757ce7a5465d07a2f730
+--- /dev/null
++++ b/server/tools/check-npcs.py
+@@ -0,0 +1,104 @@
++#!/usr/bin/env python3
++"""Inspect NPC definitions and placement against the static map files, read only."""
++from pathlib import Path
++import argparse
++import shlex
++import tomllib
++
++ROOT = Path(__file__).resolve().parents[2]
++DATA = ROOT / "server/MuServer/Data"
++TOWER = DATA / "Maps/04-LostTower"
++ALLOWED = {240, 251}
++
++
++def read_toml(path):
++    with path.open('rb') as fp:
++        return tomllib.load(fp)
++
++
++def definitions():
++    result = {}
++    for line in (DATA / "Npc/Npc.txt").read_text(encoding="utf8").splitlines():
++        if line.startswith("//") or not line.strip() or line.strip() == "end":
++            continue
++        num, name, level = shlex.split(line)
++        if int(num) in result:
++            raise ValueError(f"重复的 NPC 编号 {num}")
++        result[int(num)] = name or "(预留)"
++    ids = {int(k) for k in read_toml(ROOT / "client/bin/Client/Content/npc/spawn.toml")["spawn"]}
++    if ids != ALLOWED or set(result) != ALLOWED:
++        raise ValueError("双端的 NPC 定义与预期编号不一致")
++    translated = {}
++    for line in (DATA / "Text/Chs/Npc.txt").read_text(encoding="utf8").splitlines():
++        if line.startswith("//") or not line.strip() or line.strip() == "end":
++            continue
++        num, name = shlex.split(line)
++        if int(num) in translated or not name.strip():
++            raise ValueError(f"NPC 中文名称无效或编号重复 {num}")
++        translated[int(num)] = name
++    if set(translated) != ALLOWED:
++        raise ValueError("NPC 中文名称与服务器定义不一致")
++    return result
++
++
++def inspect(names, data, show):
++    if len(data) != 11872 or data[:4] != b"LT01":
++        raise ValueError("塔一地形损坏")
++    active = set()
++    folder = TOWER.name
++    area = TOWER
++    lo, top, width, payload = 162, 1, 86, data[4:]
++    safe = {(lo + i % width, top + i // width) for i, attr in enumerate(payload) if attr & 13 == 1}
++    protected = {(lo + i % width, top + i // width) for i, attr in enumerate(payload) if attr & 1}
++    gates = set()
++    for gate in read_toml(area / "Gates.toml")["gate"]:
++        x, y, tx, ty = gate["area"]
++        gates.update((i, j) for i in range(x, tx+1) for j in range(y, ty+1))
++    ring = set()
++    if (area / "Zones.toml").exists():
++        for x, y, tx, ty in read_toml(area / "Zones.toml").get("pk_free", []):
++            ring.update((i, j) for i in range(x, tx+1) for j in range(y, ty+1))
++    rows = read_toml(area / "Spawns.toml")["npc"]
++    print(f"\n{folder}   固定点位 {len(rows)}   安全区可通行格 {len(safe)}")
++    occupied = set()
++    for row in rows:
++        pos, num = tuple(row["at"]), row["id"]
++        if pos in occupied or num not in names:
++            raise ValueError(f"重复坐标或未知 NPC {folder} {row}")
++        if pos not in safe or pos in gates or pos in ring:
++            raise ValueError(f"NPC 位置不在可通行的安全区或与传送区冲突 {row}")
++        occupied.add(pos)
++        active.add(num)
++        state = "安全区内" if pos in protected else "安全区外"
++        if pos in protected - safe:
++            state += "，阻挡格"
++        if pos in gates:
++            state += "，传送区"
++        if pos in ring:
++            state += "，擂台"
++        print(f"  {num:3}  {names[num]:26} {str(pos):12} {state}")
++    if show:
++        points = []
++        # Keep all neighbours free for approaching from any direction.
++        free = safe - occupied - gates - ring
++        for x, y in sorted(free, key=lambda p: (p[1], p[0])):
++            if all((x+i, y+j) in free for i in (-1,0,1) for j in (-1,0,1)) and all(
++                    max(abs(x-i), abs(y-j)) >= 3 for i,j in points):
++                points.append((x,y))
++            if len(points) == show:
++                break
++        print("  备选位置（仅静态检查）", *points)
++    if active != ALLOWED or len(rows) != 2:
++        raise ValueError("每个 NPC 必须且只能放置一次")
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--candidates", type=int, default=0, choices=range(31), metavar="0-30",
++                        help="最多列出指定数量的备选安全位置，排除擂台、传送区和现有 NPC")
++    show = parser.parse_args().candidates
++    inspect(definitions(), (TOWER / "LostTower1.lt1").read_bytes(), show)
++
++
++if __name__ == "__main__":
++    main()

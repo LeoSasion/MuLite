@@ -1,4 +1,4 @@
-# 快餐奇迹 · V8.1.0 游戏设计与规则
+# 快餐奇迹 · V8.2.0 游戏设计与规则
 
 启动 PC 客户端或打开游戏网页后，游客直接进入失落之塔一层，抵达 (205, 75)，复活使用 42 号门。安全区只放置塞弗特和汉斯。战盟、仓库与玩家交易的旧处理代码已从双端移除，保留界面入口图标供以后替换。组队、聊天、地面拾取仍可用。
 
@@ -90,7 +90,7 @@ Q 恢复 30% 最大生命，冷却 3 秒。W 恢复 30% 最大魔法，冷却 2 
 
 | 功能 | 安装后相对路径 |
 | --- | --- |
-| 双端消息和面板 | `client/src/ui/ArenaProtocol.h`、`client/src/ui/ArenaPanel.cpp` |
+| 双端消息和面板 | `client/src/ui/arena/ArenaProtocol.h`、`client/src/ui/arena/ArenaPanel.cpp` |
 | 游客、角色卡与到期回收 | `server/Source/MuServer/GameServer/GuestSession.h`、`ArenaCards.h`、`Map.cpp` |
 | NPC、点数与死亡结算 | 同目录 `Arena.cpp` |
 | 铁匠与无限补给 | 同目录 `ArenaSmith.cpp`、`ArenaSupplies.h` |

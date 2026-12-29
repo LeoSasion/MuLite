@@ -20,7 +20,7 @@ M = json.loads((REL / "manifest.json").read_text("utf-8"))
 ASSETS = Path("client/bin/Client")
 MODEL = ASSETS / "Content/player/base/player.bmd"
 FLOOR = ASSETS / "Content/map/04-LostTower/terrain/Floor1.mlt"
-SERVER_FLOOR = Path("server/MuServer/Data/Terrain/LostTower1.lt1")
+SERVER_FLOOR = Path("server/MuServer/Data/Maps/04-LostTower/LostTower1.lt1")
 RECEIPT = Path("client/tools/mulite-v7-player.json")
 
 
@@ -44,6 +44,9 @@ def check(path, expected):
 def verify(game):
     for p, info in M["changes"].items():
         check(game / p, info["after"])
+    for old, new in M["moves"].items():
+        if new not in M["changes"]:
+            check(game / new, M["remove"][old])
     for p in M["remove"]:
         if (game / p).exists() or (game / p).is_symlink():
             raise ValueError(f"仍存在已退役文件 {p}")
@@ -62,7 +65,7 @@ def verify(game):
     server = (game / SERVER_FLOOR).read_bytes()
     if server != b"LT01" + b"".join(attrs[y*90+2:y*90+88] for y in range(1,139)):
         raise ValueError("双端地形碰撞不一致")
-    for p in ("client/tools/mulite_maps.py", "server/tools/check-npcs.py"):
+    for p in ("client/tools/check_sources.py", "client/tools/mulite_maps.py", "server/tools/check-npcs.py"):
         subprocess.run([sys.executable, "-B", p], cwd=game, check=True)
     verify_items(game / ASSETS, game / "server/MuServer/Data")
     print(f"MuLite V{M['version']} 校验通过：{len(M['changes'])} 项源码/配置，"
@@ -135,10 +138,22 @@ def generate_floor(game, work):
     (game / SERVER_FLOOR).write_bytes(b"LT01"+b"".join(raw[3+y*256+162:3+y*256+248] for y in range(1,139)))
 
 
+def relocate(game):
+    """Move verified upstream sources before applying edits at their new paths."""
+    for old, new in M["moves"].items():
+        src, dst = game / old, game / new
+        check(src, M["remove"][old])
+        if dst.exists() or dst.is_symlink():
+            raise ValueError(f"迁移目标已存在 {new}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        src.rename(dst)
+
+
 def apply_fresh(game):
     """Only called by prepare.py for an unpublished temporary checkout."""
     if git(game, "rev-parse", "HEAD").decode().strip() != M["upstream"]:
         raise ValueError("上游提交不同")
+    relocate(game)
     for p, info in M["changes"].items():
         if info["before"] is None:
             if (game / p).exists(): raise ValueError(f"新文件已存在 {p}")
@@ -172,7 +187,7 @@ def apply_fresh(game):
             reduced = compact_ozj(original)
             if reduced != original:
                 image.write_bytes(reduced)
-    present = set()
+    present = set(M["moves"])
     for p, info in M["remove"].items():
         target = game / p
         if target.exists():

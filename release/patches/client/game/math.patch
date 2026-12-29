@@ -1,0 +1,452 @@
+diff --git a/client/src/game/math/Geometry.cpp b/client/src/game/math/Geometry.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..6580a7f94ba403fdcd8a77cf022853eabdaaa53c
+--- /dev/null
++++ b/client/src/game/math/Geometry.cpp
+@@ -0,0 +1,432 @@
++#include <cstdint>
++
++#include "stdafx.h"
++
++// Math_Fmin @ 0x00512A10 — Math_Fmin(a, b) → min(a,b)
++double __cdecl Math_Fmin(float a1, float a2)
++{
++  if ( a1 <= (double)a2 )
++  {
++    return a1;
++  }
++  else
++  {
++    return a2;
++  }
++}
++
++// Math_Fmax @ 0x00512A30 — Math_Fmax(a, b) → max(a,b)
++double __cdecl Math_Fmax(float a1, float a2)
++{
++  if ( a1 <= (double)a2 )
++  {
++    return a2;
++  }
++  else
++  {
++    return a1;
++  }
++}
++
++// ─────────────────────────────────────────────────────────────────────────────
++// Vec3 math helpers
++// ─────────────────────────────────────────────────────────────────────────────
++
++// Vec3_Multiply @ 0x004F9CB0 — Vec3_Multiply(a, b, out) — component-wise multiply
++void __cdecl Vec3_Multiply(float *param_1, float *param_2, float *param_3)
++{
++    *param_3     = *param_1 * *param_2;
++    param_3[1]   = param_1[1] * param_2[1];
++    param_3[2]   = param_1[2] * param_2[2];
++}
++
++// Vec3_Cross @ 0x004F9D20 — Vec3_Cross(a, b, out) — standard cross product
++void __cdecl Vec3_Cross(float *param_1, float *param_2, float *param_3)
++{
++    *param_3     = param_2[2] * param_1[1] - param_1[2] * param_2[1];
++    param_3[1]   = param_1[2] * *param_2  - *param_1  * param_2[2];
++    param_3[2]   = *param_1   * param_2[1] - *param_2  * param_1[1];
++}
++
++// ─────────────────────────────────────────────────────────────────────────────
++// Collision / intersection helpers
++// ─────────────────────────────────────────────────────────────────────────────
++
++// Collision_PointInPolygon @ 0x00512A50 — Collision_PointInPolygon
++// Tests whether a 3D point (param_1,param_2,param_3) lies inside the polygon
++// formado por param_4 vértices (los punteros están en el array param_5..param_8).
++// param_9 elige el plano de proyección (1=YZ, 2=XZ, 4=XY y las variantes en sentido horario).
++// Umbral param_10: si es > _DAT_00552580 (0.0f), param_9 se corre 3 bits a la izquierda.
++// Devuelve 1 si está adentro, 0 si está afuera.
++int __cdecl Collision_PointInPolygon(float a1, float a2, float a3, int a4, const float* a5, const float* a6, const float* a7, const float* a8, int a9, float a10)
++{
++  int v10; // esi
++  int v11; // edx
++  int v12; // edi
++  int v14; // esi
++  int v15; // edx
++  int v16; // edi
++  int v17; // esi
++  int v18; // edi
++  const float *v19; // eax
++  int v20; // esi
++  int v21; // edx
++  int v22; // edi
++  int v23; // esi
++  int v24; // edx
++  int v25; // edi
++  int v26; // esi
++  int v27; // edi
++  const float *v28; // eax
++  const float* v29[4]; // [esp+0h] [ebp-10h]
++
++  if ( a10 > 0.0 )
++  {
++    a9 *= 8;
++  }
++  v29[0] = a5;
++  v29[2] = a7;
++  v29[3] = a8;
++  v29[1] = a6;
++  switch ( a9 )
++  {
++    case 1:
++      v10 = 0;
++      if ( a4 <= 0 )
++      {
++        return 1;
++      }
++      v11 = a4 - 1;
++      do
++      {
++        v12 = v10;
++        if ( (v29[v11][2] - a3) * (v29[v10][1] - a2)
++           - (v29[v11][1] - a2) * (v29[v10][2] - a3) <= 0.0 )
++        {
++          return 0;
++        }
++        ++v10;
++        v11 = v12;
++      }
++      while ( v10 < a4 );
++      return 1;
++    case 2:
++      v14 = 0;
++      if ( a4 <= 0 )
++      {
++        return 1;
++      }
++      v15 = a4 - 1;
++      while ( 1 )
++      {
++        v16 = v14;
++        if ( (v29[v14][2] - a3) * (*v29[v15] - a1)
++           - (v29[v15][2] - a3) * (v29[v14][0] - a1) <= 0.0 )
++        {
++          break;
++        }
++        ++v14;
++        v15 = v16;
++        if ( v14 >= a4 )
++        {
++          return 1;
++        }
++      }
++      return 0;
++    case 4:
++      v17 = 0;
++      if ( a4 <= 0 )
++      {
++        return 1;
++      }
++      v18 = a4 - 1;
++      while ( 1 )
++      {
++        v19 = v29[v18];
++        v18 = v17;
++        if ( (v19[1] - a2) * (v29[v17][0] - a1) - (v29[v17][1] - a2) * (*v19 - a1) <= 0.0 )
++        {
++          break;
++        }
++        if ( ++v17 >= a4 )
++        {
++          return 1;
++        }
++      }
++      return 0;
++    case 8:
++      v20 = 0;
++      if ( a4 <= 0 )
++      {
++        return 1;
++      }
++      v21 = a4 - 1;
++      while ( 1 )
++      {
++        v22 = v20;
++        if ( (v29[v21][2] - a3) * (v29[v20][1] - a2)
++           - (v29[v21][1] - a2) * (v29[v20][2] - a3) >= 0.0 )
++        {
++          break;
++        }
++        ++v20;
++        v21 = v22;
++        if ( v20 >= a4 )
++        {
++          return 1;
++        }
++      }
++      return 0;
++    case 16:
++      v23 = 0;
++      if ( a4 <= 0 )
++      {
++        return 1;
++      }
++      v24 = a4 - 1;
++      while ( 1 )
++      {
++        v25 = v23;
++        if ( (v29[v23][2] - a3) * (*v29[v24] - a1)
++           - (v29[v24][2] - a3) * (v29[v23][0] - a1) >= 0.0 )
++        {
++          break;
++        }
++        ++v23;
++        v24 = v25;
++        if ( v23 >= a4 )
++        {
++          return 1;
++        }
++      }
++      return 0;
++    case 32:
++      v26 = 0;
++      if ( a4 <= 0 )
++      {
++        return 1;
++      }
++      v27 = a4 - 1;
++      break;
++    default:
++      return 1;
++  }
++  while ( 1 )
++  {
++    v28 = v29[v27];
++    v27 = v26;
++    if ( (v28[1] - a2) * (v29[v26][0] - a1) - (v29[v26][1] - a2) * (*v28 - a1) >= 0.0 )
++    {
++      break;
++    }
++    if ( ++v26 >= a4 )
++    {
++      return 1;
++    }
++  }
++  return 0;
++}
++
++// Collision_ObbAxisOverlap @ 0x005130F0 — AABB_IntersectOBB
++// Separating-axis test between an OBB (param_4..param_15) and an AABB defined
++// by two corner vectors (param_2, param_3) projected onto axis param_1.
++// Devuelve 1 si se superponen, 0 si están separados.
++// IDA: sub_5130F0 (0x005130F0); Ghidra: FUN_005130f0
++int __cdecl Collision_ObbAxisOverlap(float *param_1, float *param_2, float *param_3,
++                          float param_4,  float param_5,  float param_6,
++                          float param_7,  float param_8,  float param_9,
++                          float param_10, float param_11, float param_12,
++                          float param_13, float param_14, float param_15)
++{
++    float fVar2 = *param_1 * *param_2 + param_2[2] * param_1[2] + param_2[1] * param_1[1];
++    float fVar3 = *param_1 * *param_3 + param_3[2] * param_1[2] + param_3[1] * param_1[1];
++    float fMax  = (float)Math_Fmax(fVar2, fVar3);
++    float fMin  = (float)Math_Fmin(fVar2, fVar3);
++
++    float fV3 = param_6  * param_1[2] + param_4  * *param_1 + param_5  * param_1[1];
++    float fV5 = param_9  * param_1[2] + param_7  * *param_1 + param_8  * param_1[1];
++    float fV6 = param_12 * param_1[2] + param_10 * *param_1 + param_11 * param_1[1];
++    float fV7 = param_15 * param_1[2] + param_13 * *param_1 + param_14 * param_1[1];
++
++    float fOMin = fV3, fOMax = fV3;
++    if (fV5 <= 0.0f) fOMin += fV5; else fOMax = fV3 + fV5;
++    if (fV6 <= 0.0f) fOMin += fV6; else fOMax += fV6;
++    if (fV7 <= 0.0f) fOMin += fV7; else fOMax += fV7;
++
++    if (fMin >= fOMax) return 0;
++    if (fOMin >= fMax) return 0;
++    return 1;
++}
++
++// Movement / pathfinding
++// IDA: Movement_Tick (0x0043E050)
++// Calcula el ángulo (en grados, 0..360) del punto (x1,y1) al (x2,y2).
++// Usa atan2 para el caso general; trata aparte los casos de dx o dy cercanos a cero.
++// Constants: _DAT_00552868 ~ 0.0001 (epsilon), _DAT_00552860 = 57.29578 (180/pi),
++//            _DAT_00552848 = 90.0, _DAT_005524ec = 180.0, _DAT_0055286c = 360.0,
++//            _DAT_00552580 = 0.0, _DAT_00552864 = 270.0
++float __cdecl CreateAngle(float x1, float y1, float x2, float y2)
++{
++    float dx = x2 - x1;
++    float dy = y2 - y1;
++
++    if (fabsf(dx) < 0.0001f) {
++        // Nearly vertical — return 0 or 180
++        if (dy < 0.0f) {
++            return 0.0f; // 0 degrees
++        }
++        return 180.0f; // 180 degrees
++    }
++    if (fabsf(dy) >= 0.0001f) {
++        // General case — PORT FIEL 1:1 (0x43E0DA): el IDA usa atan2(dy/dx, 1.0)
++        // (= atan del RATIO, rango [-90,90]) y RECONSTRUYE el cuadrante con +180 si
++        // dx<0. Antes usábamos atan2f(dy,dx) (dos args, que YA resuelve el cuadrante)
++        // Y ADEMÁS sumábamos +180 → doble corrección de 180° cuando dx<0 → el hada
++        // (y todo facing hacia la izquierda) apuntaba al revés. dx≠0 aquí (guard arriba).
++        float angle = atan2f(dy / dx, 1.0f) * 57.29578f + 90.0f;
++        if (dx < 0.0f) {
++            angle += 180.0f; // +180 if dx negative (reconstrucción de cuadrante)
++        }
++        return angle;
++    }
++    // Nearly horizontal — return 90 or 270
++    if (dx < 0.0f) {
++        return 270.0f; // 270 degrees
++    }
++    return 90.0f; // 90 degrees
++}
++
++// Angle_Clamp @ 0x0043E120 — Angle_Clamp(current, target, maxDelta)
++// Clampea la diferencia angular entre el ángulo actual y el objetivo a ±maxDelta,
++// y la devuelve como el ángulo nuevo módulo 360. Todos los ángulos en unidades del juego (0..0x167).
++int __cdecl Angle_Clamp(int param_1, int param_2, int param_3) {
++    unsigned int uVar5 = (unsigned int)(param_1 - param_2);
++    int iVar3 = (int)((uVar5 ^ ((int)uVar5 >> 0x1f)) - ((int)uVar5 >> 0x1f)); // abs
++    int iVar2 = param_1;
++    if (param_2 < param_1) {
++        unsigned int uVar1 = (unsigned int)(param_2 - param_1) + 0x168u;
++        unsigned int uVar4 = (unsigned int)((int)uVar1 >> 0x1f);
++        if (iVar3 < (int)((uVar1 ^ uVar4) - uVar4)) {
++            iVar2 = param_3;
++            if (iVar3 <= param_3) iVar2 = iVar3;
++            iVar2 = -iVar2;
++        } else {
++            iVar2 = iVar3;
++            if (param_3 < iVar3) iVar2 = param_3;
++        }
++    }
++    if (param_1 < param_2) {
++        unsigned int uVar1 = uVar5 + 0x168u;
++        unsigned int uVar4 = (unsigned int)((int)uVar1 >> 0x1f);
++        if (iVar3 < (int)((uVar1 ^ uVar4) - uVar4)) {
++            iVar2 = iVar3;
++            if (param_3 < iVar3) iVar2 = param_3;
++        } else {
++            if (iVar3 <= param_3) param_3 = iVar3;
++            iVar2 = -param_3;
++        }
++    }
++    return (iVar2 + 0x168 + param_1) % 0x168;
++}
++
++// IDA: TurnAngle2 (0x0043E1B0)
++// Avanza curAngle hacia tgtAngle a lo sumo 'step' grados, manejando la vuelta de 360.
++// Devuelve tgtAngle directo si está dentro del rango de step; si no, curAngle +/- step.
++//
++// El decomp de IDA deja 5 flags FPU x87 sin reconstruir (`v5/v7/v9/v12/v14`):
++// esto es la reconstrucción con matemática estándar ("smooth turn-toward con
++// wrap de 360°"): snap si |delta| <= step, si no avanzar `step` grados por el
++// camino más corto.
++float __cdecl TurnAngle2(float a1, float a2, float a3)
++{
++  if ( a1 < 0.0f ) a1 += 360.0f;
++  if ( a2 < 0.0f ) a2 += 360.0f;
++
++  // Shortest signed delta in (-180, +180]
++  float delta = a2 - a1;
++  if      ( delta >  180.0f ) delta -= 360.0f;
++  else if ( delta < -180.0f ) delta += 360.0f;
++
++  // Snap if target within step
++  if ( delta >= 0.0f )
++  {
++    if ( delta <= a3 ) return a2;
++    float next = a1 + a3;
++    if ( next >= 360.0f ) next -= 360.0f;
++    return next;
++  }
++  else
++  {
++    if ( -delta <= a3 ) return a2;
++    float next = a1 - a3;
++    if ( next < 0.0f ) next += 360.0f;
++    return next;
++  }
++}
++
++// IDA: Terrain_QuadEqual (0x004F9C70), compara cuatro componentes por dirección.
++int __cdecl Terrain_QuadEqual(const float* param_1, const float* param_2, int param_3, int param_4) {
++    const float* p2 = param_2;
++    int iVar1 = 0;
++    do {
++        float diff = param_1[iVar1] - *p2;
++        if (diff < 0.0f) diff = -diff;
++        if (0.001f < diff)
++            return 0;
++        iVar1++;
++        p2++;
++    } while (iVar1 < 4);
++    (void)param_3; (void)param_4;
++    return 1;
++}
++
++// VectorMA @ 0x004F9CE0 — VectorMA(va, scale, vb, vc): vc = va + scale*vb
++// IDA-ported: 3-vector multiply-add (Quake-style).
++void __cdecl VectorMA(float *va, float scale, float *vb, float *vc) {
++    vc[0] = scale * vb[0] + va[0];
++    vc[1] = scale * vb[1] + va[1];
++    vc[2] = scale * vb[2] + va[2];
++}
++
++// Vec3_Normalize @ 0x004F9D60 — Vec3_Normalize(vec[3])
++// Normalises a 3-component float vector in-place.
++void __cdecl Vec3_Normalize(float *vec) {
++    float len = sqrtf(vec[0]*vec[0] + vec[1]*vec[1] + vec[2]*vec[2]);
++    if (len > 0.0f) { vec[0] /= len; vec[1] /= len; vec[2] /= len; }
++}
++
++// Collision_SegmentToOBB @ 0x00513260 - test de interseccion SEGMENTO vs OBB por ejes
++// separadores (SAT).  El "OBB" son los 12 floats que `Calc_RenderObject` deja en
++// `objeto + 0x130` via `sub_4404E0`: centro (box[0..2]) y tres semi-ejes
++// (box[3..5], box[6..8], box[9..11]).
++//
++// IDA prueba SEIS ejes y exige que TODOS solapen:
++//     cross(dir, eje0), cross(dir, eje1), cross(dir, eje2), eje0, eje1, eje2
++// con `dir = rayTarget - rayOrigin`.  La proyeccion de cada uno la hace
++// `sub_5130F0` (Collision_ObbAxisOverlap), que ya estaba portada fiel mas arriba.
++bool __cdecl Collision_SegmentToOBB(float *rayOrigin, float *rayTarget, const float *box)
++{
++    if (!rayOrigin || !rayTarget || !box) return false;
++
++    float dir[3] = { rayTarget[0] - rayOrigin[0],
++                     rayTarget[1] - rayOrigin[1],
++                     rayTarget[2] - rayOrigin[2] };
++
++    float n0[3], n1[3], n2[3];
++    Vec3_Cross(dir, (float *)(box + 3), n0);
++    Vec3_Cross(dir, (float *)(box + 6), n1);
++    Vec3_Cross(dir, (float *)(box + 9), n2);
++
++    float *axes[6] = { n0, n1, n2,
++                       (float *)(box + 3), (float *)(box + 6), (float *)(box + 9) };
++
++    for (int i = 0; i < 6; ++i) {
++        if (!Collision_ObbAxisOverlap(axes[i], rayOrigin, rayTarget,
++                          box[0], box[1], box[2],
++                          box[3], box[4], box[5],
++                          box[6], box[7], box[8],
++                          box[9], box[10], box[11]))
++            return false;
++    }
++    return true;
++}
+diff --git a/client/src/game/math/Math_LegacyTransforms.cpp b/client/src/game/math/Math_LegacyTransforms.cpp
+index 66661ba8aca691c208bc00df533459105a345e59..32ee4e6b21dd01e0134e7d9aaa64b4fb56a8376c 100644
+--- a/client/src/game/math/Math_LegacyTransforms.cpp
++++ b/client/src/game/math/Math_LegacyTransforms.cpp
+@@ -4,9 +4,7 @@
+ #include "functions.h"
+ #include "structs.h"
+ 
+-extern "C" DWORD GoldenArcherOpenType;
+ extern void __cdecl operator_delete(void* ptr);
+-extern void ClearActionObject(void);
+ #define ITEM_SPECIAL_SKILL_OPTION 0
+ #define ITEM_SPECIAL_LUCK_OPTION 1
+ #define ITEM_OPTION_ADD_PHYSI_DAMAGE_CODE 60

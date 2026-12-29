@@ -1,0 +1,294 @@
+diff --git a/client/src/guard/Guardian.cpp b/client/src/guard/Guardian.cpp
+index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac8104b3acb1 100644
+--- a/client/src/guard/Guardian.cpp
++++ b/client/src/guard/Guardian.cpp
+@@ -8,7 +8,9 @@
+ #endif
+ #include "guard/Guardian.h"
+ 
+-#include "guard/GuardBanner.h"
++#ifdef MU_GUARD_ALERT_SDL
++#include <SDL3/SDL.h>
++#endif
+ #include "guard/GuardDetect.h"
+ #include "guard/GuardProtocol.h"
+ #include "guard/GuardSocket.h"
+@@ -167,7 +169,7 @@ void MachineHash(std::uint8_t out[GuardProto::MachineSize])
+ 	crypto_blake2b_final(&ctx, out);
+ }
+ 
+-// Fecha y hora local, para el banner ("dd/mm/aaaa hh:mm").
++// Fecha y hora local, para el aviso ("dd/mm/aaaa hh:mm").
+ std::string LocalTime(std::int64_t when)
+ {
+ 	const std::time_t t = static_cast<std::time_t>(when);
+@@ -567,20 +569,17 @@ void Serve(int in, int out, GuardConnection& guard)
+ 	}
+ }
+ 
+-// Qué se detectó, para el banner (el detalle técnico va al server).  El server
++// Qué se detectó, para el aviso (el detalle técnico va al server).  El server
+ // puede cambiar cada nombre (Data/Guard/Messages.toml).
+ std::string ThreatName(const Guard::Detector& detector, const Guard::Finding& finding, int language)
+ {
+-	const std::string custom = detector.Name(finding.code, language);
++	const std::string custom = detector.Name(finding.code, 1); // Existing server messages use English at index 1.
+ 	if (!custom.empty()) return custom;
+-	static const char* const kNames[3][7] = {
+-		{ "un depurador", "un editor de memoria", "Cheat Engine", "el juego modificado", "una herramienta prohibida", "un archivo del juego modificado",
+-		  "MU-Guard detenido" },
+-		{ "A debugger", "A memory editor", "Cheat Engine", "A modified game", "A forbidden tool", "A modified game file", "A stopped MU-Guard" },
+-		{ "Um depurador", "Um editor de mem\xC3\xB3ria", "Cheat Engine", "O jogo modificado", "Uma ferramenta proibida", "Um arquivo do jogo modificado",
+-		  "O MU-Guard parado" },
+-	};
+-	const int lang = (language >= 0 && language < 3) ? language : 0;
++    static const char* const kNames[2][7] = {
++        { "A debugger", "A memory editor", "Cheat Engine", "A modified game", "A forbidden tool", "A modified game file", "A stopped MU-Guard" },
++        { u8"调试器", u8"内存编辑器", "Cheat Engine", u8"游戏被修改", u8"禁止使用的工具", u8"游戏文件被修改", u8"保护程序已停止" },
++    };
++	const int lang = language == 1 ? 1 : 0;
+ 	switch (finding.code)
+ 	{
+ 	case GuardProto::Debugger: return kNames[lang][0];
+@@ -594,15 +593,15 @@ std::string ThreatName(const Guard::Detector& detector, const Guard::Finding& fi
+ 	}
+ }
+ 
+-// El aviso del server, para el banner ("Aviso 2 de 3." o hasta cuándo queda
++// El aviso del server, para el aviso ("Aviso 2 de 3." o hasta cuándo queda
+ // bloqueado).  Vacío si no hay número.
+ std::string NoticeText(const GuardNotice& notice, int language)
+ {
+-	static const char* const kWarning[3] = { "Aviso {0} de {1}.", "Warning {0} of {1}.", "Aviso {0} de {1}." };
+-	static const char* const kWarningNoLimit[3] = { "Aviso {0}.", "Warning {0}.", "Aviso {0}." };
+-	static const char* const kBannedUntil[3] = { "Qued\xC3\xA1s bloqueado hasta el {0}.", "You are banned until {0}.", "Voc\xC3\xAA est\xC3\xA1 bloqueado at\xC3\xA9 {0}." };
+-	static const char* const kBannedForever[3] = { "Qued\xC3\xA1s bloqueado de forma permanente.", "You are permanently banned.", "Voc\xC3\xAA est\xC3\xA1 bloqueado permanentemente." };
+-	const int lang = (language >= 0 && language < 3) ? language : 0;
++    static const char* const kWarning[2] = { "Warning {0} of {1}.", u8"第 {0} 次警告，最多 {1} 次。" };
++    static const char* const kWarningNoLimit[2] = { "Warning {0}.", u8"第 {0} 次警告。" };
++    static const char* const kBannedUntil[2] = { "You are banned until {0}.", u8"封禁至 {0}。" };
++    static const char* const kBannedForever[2] = { "You are permanently banned.", u8"已被永久封禁。" };
++	const int lang = language == 1 ? 1 : 0;
+ 	auto fill = [](std::string text, const std::string& a, const std::string& b) {
+ 		std::size_t at = text.find("{0}");
+ 		if (at != std::string::npos) text.replace(at, 3, a);
+@@ -617,28 +616,26 @@ std::string NoticeText(const GuardNotice& notice, int language)
+ 	                        : fill(kWarningNoLimit[lang], std::to_string(notice.number), "");
+ }
+ 
+-// Juegos abiertos de más en esta PC, para el banner.
++// Juegos abiertos de más en esta PC, para el aviso.
+ std::string TooManyText(unsigned limit, int language)
+ {
+-	static const char* const kOne[3] = { "Este servidor permite un solo juego abierto por PC.",
+-		"This server allows only one game open per PC.", "Este servidor permite s\xC3\xB3 um jogo aberto por PC." };
+-	static const char* const kMany[3] = { "Este servidor permite {0} juegos abiertos por PC.",
+-		"This server allows {0} games open per PC.", "Este servidor permite {0} jogos abertos por PC." };
+-	const int lang = (language >= 0 && language < 3) ? language : 0;
++    static const char* const kOne[2] = { "This server allows only one game open per PC.", u8"每台电脑只能运行一个游戏客户端。" };
++    static const char* const kMany[2] = { "This server allows {0} games open per PC.", u8"每台电脑最多运行 {0} 个游戏客户端。" };
++	const int lang = language == 1 ? 1 : 0;
+ 	std::string text = limit <= 1 ? kOne[lang] : kMany[lang];
+ 	const std::size_t at = text.find("{0}");
+ 	if (at != std::string::npos) text.replace(at, 3, std::to_string(limit));
+ 	return text;
+ }
+ 
+-// La máquina o la IP baneadas en el saludo, para el banner.
++// La máquina o la IP baneadas en el saludo, para el aviso.
+ std::string BlockedText(std::uint8_t flags, std::int64_t until, int language)
+ {
+-	static const char* const kWho[3][2] = {
+-		{ "Esta PC", "Esta conexi\xC3\xB3n" }, { "This PC", "This connection" }, { "Este PC", "Esta conex\xC3\xA3o" } };
+-	static const char* const kUntil[3] = { "{0} est\xC3\xA1 bloqueada hasta el {1}.", "{0} is banned until {1}.", "{0} est\xC3\xA1 bloqueada at\xC3\xA9 {1}." };
+-	static const char* const kForever[3] = { "{0} est\xC3\xA1 bloqueada de forma permanente.", "{0} is permanently banned.", "{0} est\xC3\xA1 bloqueada permanentemente." };
+-	const int lang = (language >= 0 && language < 3) ? language : 0;
++    static const char* const kWho[2][2] = {
++        { "This PC", "This connection" }, { u8"此电脑", u8"此连接" } };
++    static const char* const kUntil[2] = { "{0} is banned until {1}.", u8"{0}已被封禁至 {1}。" };
++    static const char* const kForever[2] = { "{0} is permanently banned.", u8"{0}已被永久封禁。" };
++	const int lang = language == 1 ? 1 : 0;
+ 	std::string text = until == 0 ? kForever[lang] : kUntil[lang];
+ 	std::size_t at = text.find("{0}");
+ 	if (at != std::string::npos) text.replace(at, 3, kWho[lang][(flags & GuardProto::BanMachine) ? 0 : 1]);
+@@ -794,8 +791,8 @@ bool Watch(Guard::Detector& detector, GuardConnection& guard, Vigil& vigil, Guar
+ 
+ constexpr int kWatchMs = 2000;
+ 
+-// Idioma del banner: el del juego (Config.ini [Language] LangSelection), que
+-// todavía no se leyó.  0 castellano, 1 inglés, 2 portugués.
++// Idioma del aviso: el del juego (Config.ini [Language] LangSelection), que
++// todavía no se leyó.  0 English, 1 Simplified Chinese.
+ int LanguageIndex()
+ {
+ 	FILE* file = std::fopen((std::string(Platform::UserDir()) + "Config.ini").c_str(), "r");
+@@ -805,8 +802,7 @@ int LanguageIndex()
+ 	while (std::fgets(line, sizeof(line), file))
+ 	{
+ 		if (std::strncmp(line, "LangSelection=", 14) != 0) continue;
+-		if (std::strncmp(line + 14, "Eng", 3) == 0) language = 1;
+-		else if (std::strncmp(line + 14, "Por", 3) == 0) language = 2;
++        if (std::strncmp(line + 14, "Chs", 3) == 0) language = 1;
+ 		break;
+ 	}
+ 	std::fclose(file);
+@@ -861,29 +857,6 @@ private:
+ 	PSECURITY_DESCRIPTOR m_Descriptor = nullptr;
+ };
+ 
+-// Para cerrar el banner cuando el juego ya muestra su ventana.
+-struct WindowSearch { DWORD pid; bool found; };
+-
+-BOOL CALLBACK FindVisibleWindow(HWND hwnd, LPARAM data)
+-{
+-	WindowSearch* search = reinterpret_cast<WindowSearch*>(data);
+-	DWORD pid = 0;
+-	GetWindowThreadProcessId(hwnd, &pid);
+-	if (pid == search->pid && IsWindowVisible(hwnd))
+-	{
+-		search->found = true;
+-		return FALSE;
+-	}
+-	return TRUE;
+-}
+-
+-bool HasVisibleWindow(DWORD pid)
+-{
+-	WindowSearch search{ pid, false };
+-	EnumWindows(FindVisibleWindow, reinterpret_cast<LPARAM>(&search));
+-	return search.found;
+-}
+-
+ struct ServeArgs { HANDLE in, out; GuardConnection* guard; };
+ 
+ DWORD WINAPI ServeThread(LPVOID p)
+@@ -1063,50 +1036,38 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+ 	GuardConnection guard;
+ 	guard.Configure(host, guardPort, mainHash);
+ 
+-	// El banner aparece recién ahora: sin MU-Guard en el server no se muestra.
+-	// Cada paso queda en pantalla un mínimo (el SECUENCIA del template) para que
+-	// un chequeo instantáneo no haga parpadear el texto.
++    const auto GuardAlert = [](const std::string& text) {
++        Log("MU-Guard: %s", text.c_str());
++#ifdef MU_GUARD_ALERT_SDL
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "MU-Guard", text.c_str(), nullptr);
++#endif
++    };
+ 	const int language = LanguageIndex();
+ 	const std::string gameDir = exe.substr(0, exe.find_last_of("\\/") + 1);
+-	Guard::Banner banner;
+-	banner.Open(language);
+-	banner.Step(Guard::BannerStep::Network);
+-	std::atomic<int> connected{ -1 };
+-	std::thread hello([&]() { connected = guard.Ensure() ? 1 : 0; });
+-	const bool kept = banner.Wait([&]() { return connected.load() >= 0; }, 750);
+-	hello.join();
+-	if (!kept)
+-	{
+-		Log("MU-Guard: se cerro el banner; no se abre el juego");
+-		*exitCode = 0;
+-		return true;
+-	}
+-	if (connected.load() != 1 && guard.TooMany() != 0)
++	Log("MU-Guard: %s", language ? "正在连接守护服务" : "Connecting to guard service");
++	const bool connected = guard.Ensure();
++	if (!connected && guard.TooMany() != 0)
+ 	{
+ 		// Ya están todos los juegos que permite el server en esta PC.
+-		banner.Refused(language, TooManyText(guard.TooMany(), language));
+-		banner.Close();
++		GuardAlert(TooManyText(guard.TooMany(), language));
+ 		*exitCode = 1;
+ 		return true;
+ 	}
+-	if (connected.load() != 1 && guard.BanFlags() != 0)
++	if (!connected && guard.BanFlags() != 0)
+ 	{
+ 		// Baneado: el juego no se abre.
+-		banner.Blocked(language, BlockedText(guard.BanFlags(), guard.BanUntil(), language));
+-		banner.Close();
++		GuardAlert(BlockedText(guard.BanFlags(), guard.BanUntil(), language));
+ 		*exitCode = 1;
+ 		return true;
+ 	}
+-	if (connected.load() != 1)
++	if (!connected)
+ 	{
+ 		// Puede estar caído: lo decide el GameServer en el login (4c).
+-		banner.Close();
+ 		Log("MU-Guard: no responde mu-guard en %s:%u; sigue sin guardian", host, guardPort);
+ 		return false;
+ 	}
+ 	Log("MU-Guard: guardian activo (mu-guard en %s:%u); se lanza el juego", host, guardPort);
+ 	SendPending(guard);
+-	banner.Step(Guard::BannerStep::Launch);
+ 
+ #ifdef _WIN32
+ 	SECURITY_ATTRIBUTES sa{ sizeof(sa), nullptr, TRUE };
+@@ -1163,7 +1124,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+ 		Log("MU-Guard: no se pudo lanzar el juego (%lu)", error);
+ 		CloseHandle(toGameWrite);
+ 		CloseHandle(fromGameRead);
+-		banner.Close();
+ 		return false;
+ 	}
+ 
+@@ -1182,14 +1142,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+ 	Vigil vigil;
+ 	ResumeThread(pi.hThread);
+ 
+-	// El banner se va cuando el juego muestra su ventana (o termina): así no
+-	// queda un hueco sin nada en pantalla.  Como mucho 30 s.
+-	const auto launched = std::chrono::steady_clock::now();
+-	banner.Wait([&]() {
+-		return WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0 || HasVisibleWindow(pi.dwProcessId) ||
+-		       std::chrono::steady_clock::now() - launched > std::chrono::seconds(30);
+-	}, 1200);
+-	banner.Close();
+ 
+ 	// Vigilancia: el guardián queda por debajo de lo normal, no frena al juego.
+ 	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+@@ -1215,7 +1167,7 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+ 		GuardNotice notice;
+ 		if (guard.AwaitNotice(notice, 2000))
+ 			Log("MU-Guard: aviso %d de %d (baneado %u)", notice.number, notice.limit, static_cast<unsigned>(notice.banned));
+-		banner.Threat(language, ThreatName(detector, closing, language), NoticeText(notice, language));
++		GuardAlert(std::string(ThreatName(detector, closing, language)) + "\n" + NoticeText(notice, language));
+ 		code = 1;
+ 	}
+ 	// El juego terminó.  No se espera el fin del pipe: otro proceso que el juego
+@@ -1238,7 +1190,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+ 	if (::socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0)
+ 	{
+ 		Log("MU-Guard: no se pudo crear el pipe (%d)", errno);
+-		banner.Close();
+ 		return false;
+ 	}
+ 	// Nadie del mismo usuario lee la memoria del guardián (tiene las claves de
+@@ -1260,7 +1211,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+ 	{
+ 		Log("MU-Guard: no se pudo lanzar el juego (%d)", spawned);
+ 		::close(pair[0]);
+-		banner.Close();
+ 		return false;
+ 	}
+ 
+@@ -1271,8 +1221,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+ 	detector.SetFilesCloses((guard.Options() & GuardProto::FilesCloses) != 0);
+ 	detector.Attach(nullptr, nullptr, static_cast<unsigned long>(pid), gameDir);
+ 	Vigil vigil;
+-	banner.Wait([]() { return true; }, 1200);
+-	banner.Close();
+ 
+ 	// Vigilancia, con el guardián por debajo de lo normal.
+ 	::setpriority(PRIO_PROCESS, 0, 5);
+@@ -1305,7 +1253,7 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+ 		GuardNotice notice;
+ 		if (guard.AwaitNotice(notice, 2000))
+ 			Log("MU-Guard: aviso %d de %d (baneado %u)", notice.number, notice.limit, static_cast<unsigned>(notice.banned));
+-		banner.Threat(language, ThreatName(detector, closing, language), NoticeText(notice, language));
++		GuardAlert(std::string(ThreatName(detector, closing, language)) + "\n" + NoticeText(notice, language));
+ 		code = 1;
+ 	}
+ 	Log("MU-Guard: el juego termino (%d)", code);

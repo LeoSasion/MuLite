@@ -1,0 +1,92 @@
+diff --git a/client/src/game/path/AutoWalk.cpp b/client/src/game/path/AutoWalk.cpp
+index 4b92f01292d708eb02982f0575457cf3062c755b..be824e3c2ba09b386cd8662e21c08fb65bcf8b8b 100644
+--- a/client/src/game/path/AutoWalk.cpp
++++ b/client/src/game/path/AutoWalk.cpp
+@@ -1,6 +1,6 @@
+ #include "stdafx.h"
+-#include "game/core/AutoWalk.h"
+-#include "game/core/MapManager.h"
++#include "game/path/AutoWalk.h"
++#include "game/terrain/Tower.h"
+ #include "globals.h"
+ #include "functions.h"
+ #include "platform/ITimer.h"
+@@ -117,7 +117,7 @@ bool CAutoWalk::Start(int x, int y)
+     m_TargetX = x;
+     m_TargetY = y;
+     if (!BuildPath(sx, sy)) return false;
+-    m_World = gMapManager.GetCurrentMap();
++    m_World = Tower::CurrentId();
+     m_LastSend = Platform::GetTimer().Ticks();   // el primer click del doble ya mandó un 0x10
+     m_Retries = 0;
+     m_Active = true;
+@@ -127,7 +127,7 @@ bool CAutoWalk::Start(int x, int y)
+ void CAutoWalk::Tick()
+ {
+     if (!m_Active) return;
+-    if (!Hero || SceneFlag != 5 || gMapManager.GetCurrentMap() != m_World) { m_Active = false; return; }
++    if (!Hero || SceneFlag != 5 || Tower::CurrentId() != m_World) { m_Active = false; return; }
+     unsigned char* ent = (unsigned char*)Hero;
+     CHARACTER* hero = AsCharacter(ent);
+     if (hero->Dead != 0 || EditFlag != 0) { m_Active = false; return; }
+diff --git a/client/src/game/path/Movement.cpp b/client/src/game/path/Movement.cpp
+index bee204437d92e32064e384cd6e0ac4b48feef527..84b530642d49135b43e4d3c08ab3c931f51dd3a7 100644
+--- a/client/src/game/path/Movement.cpp
++++ b/client/src/game/path/Movement.cpp
+@@ -1,7 +1,7 @@
+ // Movement.cpp
+ // Sistema de movimiento de entidades — decompile completo
+ #include "stdafx.h"
+-#include "game/core/Movement.h"
++#include "game/path/Movement.h"
+ //
+ // Cubre: sistema de waypoints, interpolación de posición, animaciones de caminata,
+ //        funciones de ángulo/dirección, y handlers de paquetes de movimiento del servidor.
+diff --git a/client/src/game/path/PathFinder.cpp b/client/src/game/path/PathFinder.cpp
+index 608fd2230968738a9051b3cf5871312555baff73..a0782efac0233e261a6a217cfd2ee7f63ae4796f 100644
+--- a/client/src/game/path/PathFinder.cpp
++++ b/client/src/game/path/PathFinder.cpp
+@@ -21,7 +21,7 @@
+ //   [+0x10] path_len    [+0x207..] path_x    [+0x3fb..] path_y
+ 
+ #include "stdafx.h"
+-#include "game/core/PathContext.h"
++#include "game/path/PathContext.h"
+ #pragma warning(disable: 4554 4302 4146)
+ 
+ // 8-directional movement table: pairs of (dx, dy) for grid traversal.
+diff --git a/client/src/game/path/Path_Legacy.cpp b/client/src/game/path/Path_Legacy.cpp
+index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..2f1038c13414d656589504c54a129834ea888b41 100644
+--- a/client/src/game/path/Path_Legacy.cpp
++++ b/client/src/game/path/Path_Legacy.cpp
+@@ -1,7 +1,7 @@
+ // Path_Legacy.cpp
+ 
+ #include "stdafx.h"
+-#include "game/core/PathContext.h"
++#include "game/path/PathContext.h"
+ #include "platform/Text.h"
+ void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+ void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+@@ -286,7 +286,7 @@ unsigned int __cdecl Path_FindRoute(int sx, int sy, int tx, int ty,
+     //   PATH_FindPath(DAT_05826df4, id, t, x, y, 1, 2, t)
+     PathContext* pfCtx = DAT_05826df4;
+ 
+-    // El contexto lo construye PathContext_Create() (src/game/core/PathFinder.cpp,
++    // El contexto lo construye PathContext_Create() (src/game/path/PathFinder.cpp,
+     // llamada desde WinMain), que replica el ctor del binario: 0x0043F280..0x0043F2C7,
+     // reserva de 0x424 bytes y vtable de la cola de prioridad en +0x414.  InitPath
+     // (PathFinder_ResetContext, en Path/Path_LegacyReset.cpp) la llama OpenFont
+diff --git a/client/src/game/path/Path_LegacyReset.cpp b/client/src/game/path/Path_LegacyReset.cpp
+index bed9917cac29050249199e36645e426e284c30b1..08d7fda19c7ea1c9c8f123fb821ae64f5d1622c6 100644
+--- a/client/src/game/path/Path_LegacyReset.cpp
++++ b/client/src/game/path/Path_LegacyReset.cpp
+@@ -1,7 +1,7 @@
+ // Path_LegacyReset.cpp
+ 
+ #include "stdafx.h"
+-#include "game/core/PathContext.h"
++#include "game/path/PathContext.h"
+ void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+ void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"

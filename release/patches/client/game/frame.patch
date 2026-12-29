@@ -1,0 +1,451 @@
+diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
+index d638e21a581c40b3010b5c80c36428be8b8b4af9..6fcbcd541bca76699fcda1b11f7a86c850fff943 100644
+--- a/client/src/game/frame/RenderDerivedState.cpp
++++ b/client/src/game/frame/RenderDerivedState.cpp
+@@ -1,13 +1,14 @@
+ #include "stdafx.h"
++#include "scenes/TowerProps.h"
+ #include "render/ResourceTables.h"
+-#include "game/core/RenderDerivedState.h"
+-#include "game/core/RenderFxSnapshots.h"
++#include "game/frame/RenderDerivedState.h"
++#include "game/frame/RenderFxSnapshots.h"
+ #include "scenes/ObjectRegistry.h"
+ #include "game/item/ItemDefines.h"
+-#include "game/core/MapManager.h"
++#include "game/terrain/Tower.h"
+ #include <vector>
+ #include <algorithm>
+-#include "game/core/FramePointerSet.h"
++#include "game/frame/FramePointerSet.h"
+ 
+ namespace {
+ struct Block {
+@@ -60,11 +61,9 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
+ // suprimen llamadas a creadores. Los sprites conservan su Capture/ReplayStep.
+ void RenderDerivedState_Begin() {
+     active=false; used=0; arenaUsed=0; savedObjects.Reset();
+-    const bool ready=SceneFlag==2 ? InitLogIn!=0 :
+-        SceneFlag==4 ? CharSelectSceneInitialized && CurrentProtocolState>50 :
+-        SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
++    const bool ready=SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
+     if (!ready) return;
+-    active=true; scene=SceneFlag; world=gMapManager.GetCurrentMap(); models=Models;
++    active=true; scene=SceneFlag; world=Tower::CurrentId(); models=Models;
+     // DESVIACION: los slots libres de personajes e items no se dibujan ni se
+     // interpolan; copiar sólo los vivos.
+     if (CharactersClient) for (int slot=0; slot<400; ++slot) {
+@@ -77,7 +76,7 @@ void RenderDerivedState_Begin() {
+         if (AsObject(item)->Live) SaveObject(item,sizeof(OBJECT));
+     }
+     for (int slot=0; slot<kEffectPoolSize; ++slot) SaveObject(&Effects[slot],sizeof(OBJECT));
+-    for (int slot=0; slot<40; ++slot) SaveObject((char*)&Boids[slot],sizeof(OBJECT));
++    for (int slot=0; slot<TowerBatCount; ++slot) SaveObject((char*)&Boids[slot],sizeof(OBJECT));
+     for (int slot=0; slot<10; ++slot) SaveObject((char*)&Butterfles[slot],sizeof(OBJECT));
+     // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
+     // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
+@@ -111,7 +110,7 @@ void RenderDerivedState_Forget(const void *owner) {
+ void RenderDerivedState_End() {
+     if (!active) return;
+     active=false;
+-    if (scene!=SceneFlag || world!=gMapManager.GetCurrentMap() || models!=Models) return;
++    if (scene!=SceneFlag || world!=Tower::CurrentId() || models!=Models) return;
+     for (std::size_t i=0; i<used; ++i) {
+         Block &block=blocks[i];
+         if (!block.valid) continue;
+diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
+index 01a416b967413642bf3b28a2be212e531ffe57fb..4ef5e83ae70a36939f07622455d2f3c3cc43d1ce 100644
+--- a/client/src/game/frame/RenderFxSnapshots.cpp
++++ b/client/src/game/frame/RenderFxSnapshots.cpp
+@@ -1,7 +1,8 @@
+ #include "stdafx.h"
+-#include "game/core/RenderFxSnapshots.h"
+-#include "game/core/RenderDerivedState.h"
+-#include "game/core/MapManager.h"
++#include "scenes/TowerProps.h"
++#include "game/frame/RenderFxSnapshots.h"
++#include "game/frame/RenderDerivedState.h"
++#include "game/terrain/Tower.h"
+ #include <cstdint>
+ #include <vector>
+ 
+@@ -26,20 +27,17 @@ struct Pool {
+         generations(size), continuous(size,false) {}
+ };
+ Pool *Pools() {
+-    // IDA: OBJECT 0x1BC; JOINT 0x9D8; partículas/hojas 0x70; blur 0x2F0.
++    // IDA: OBJECT 0x1BC; JOINT 0x9D8; partículas 0x70; blur 0x2F0.
+     // Los offsets se toman de los creadores/lectores activos, no de los anclajes
+     // históricos DAT que pueden apuntar al interior del primer slot.
+     static Pool pools[] = {
+         {(unsigned char *)Effects,OBJECT_STRIDE,kEffectPoolSize,2,2,4,0xfc},
+         {(unsigned char *)Joints,JOINT_STRIDE,kJointPoolSize,4,4,8,0x40},
+         {(unsigned char *)Particles,PARTICLE_STRIDE,kParticlePoolSize,4,4,8,0x3c},
+-        {DAT_07c5ab3c,0x70,200,4,4,-1,-1},
+-        {(unsigned char *)Boids,OBJECT_STRIDE,40,2,2,4,0xfc},
++        {(unsigned char *)Boids,OBJECT_STRIDE,TowerBatCount,2,2,4,0xfc},
+         {(unsigned char *)Butterfles,OBJECT_STRIDE,10,2,2,4,0xfc},
+-        {(unsigned char *)Fishs,OBJECT_STRIDE,10,2,2,4,0xfc},
+         {g_RenderPool_07c608a8,0x2f0,100,4,4,-1,12},
+         {(unsigned char *)Planes,OBJECT_STRIDE,100,2,2,4,0xfc},
+-        {g_PointerPool,0x70,100,4,4,-1,-1}
+     };
+     static_assert(sizeof(pools)/sizeof(pools[0])==(int)RenderFxPool::Count,"Pools FX");
+     return pools;
+@@ -49,12 +47,10 @@ intptr_t models=0;
+ std::uint64_t epoch=0;
+ bool published=false;
+ bool Ready() {
+-    return SceneFlag==2 ? InitLogIn!=0 : SceneFlag==4 ?
+-        CharSelectSceneInitialized && CurrentProtocolState>50 :
+-        SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
++    return SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
+ }
+ bool Context() {
+-    return Ready() && scene==SceneFlag && world==gMapManager.GetCurrentMap() && models==Models;
++    return Ready() && scene==SceneFlag && world==Tower::CurrentId() && models==Models;
+ }
+ Identity ReadIdentity(const Pool& pool, int index) {
+     Identity id;
+@@ -85,7 +81,7 @@ void RenderFxSnapshots_BeginStep() {
+             if (id.live) memcpy(pool.previous.data()+index*pool.bytes,pool.base+index*pool.bytes,pool.bytes);
+         }
+     }
+-    scene=SceneFlag; world=gMapManager.GetCurrentMap(); models=Models;
++    scene=SceneFlag; world=Tower::CurrentId(); models=Models;
+ }
+ void RenderFxSnapshots_EndStep() {
+     const bool context=Context();
+diff --git a/client/src/game/frame/RenderFxSnapshots.h b/client/src/game/frame/RenderFxSnapshots.h
+index f700f5b729b2f490db556f4fc19161367cc3ada6..13a7b777a3267f8b71240b99d0b71523b1552716 100644
+--- a/client/src/game/frame/RenderFxSnapshots.h
++++ b/client/src/game/frame/RenderFxSnapshots.h
+@@ -2,8 +2,8 @@
+ #include <cstddef>
+ 
+ // Pools binarios originales; no incluye sprites efímeros (Capture/ReplayStep).
+-enum class RenderFxPool { Effects, Joints, Particles, Leaves, Weather, Bugs,
+-    Ambient, Trails, Fades, Flares, Count };
++enum class RenderFxPool { Effects, Joints, Particles, TowerBats, Bugs,
++    Trails, Fades, Count };
+ struct RenderFxView {
+     const unsigned char *previous=nullptr, *current=nullptr;
+     std::size_t bytes=0;
+diff --git a/client/src/game/frame/RenderInterpolation.cpp b/client/src/game/frame/RenderInterpolation.cpp
+index e9b31e0d66415e753e1b1f3c471250ab002c97b2..1737f2fb3629346b025b19bb94407d6ed72c53a7 100644
+--- a/client/src/game/frame/RenderInterpolation.cpp
++++ b/client/src/game/frame/RenderInterpolation.cpp
+@@ -1,10 +1,10 @@
+ #include "stdafx.h"
+-#include "game/core/RenderInterpolation.h"
+-#include "game/core/RenderInterpolationMath.h"
+-#include "game/core/RenderSnapshots.h"
+-#include "game/core/RenderFxSnapshots.h"
++#include "game/frame/RenderInterpolation.h"
++#include "game/frame/RenderInterpolationMath.h"
++#include "game/frame/RenderSnapshots.h"
++#include "game/frame/RenderFxSnapshots.h"
+ #include "scenes/ObjectRegistry.h"
+-#include "game/core/RenderDerivedState.h"
++#include "game/frame/RenderDerivedState.h"
+ #include <algorithm>
+ 
+ namespace {
+@@ -55,9 +55,9 @@ void ApplyFx() {
+     struct Source { void *base; int stride; };
+     const Source sources[]={
+         {(unsigned char *)Effects,OBJECT_STRIDE},{(unsigned char *)Joints,JOINT_STRIDE},{(unsigned char *)Particles,PARTICLE_STRIDE},
+-        {DAT_07c5ab3c,0x70},{(unsigned char *)Boids,OBJECT_STRIDE},{(unsigned char *)Butterfles,OBJECT_STRIDE},
+-        {(unsigned char *)Fishs,OBJECT_STRIDE},{g_RenderPool_07c608a8,0x2f0},
+-        {(unsigned char *)Planes,OBJECT_STRIDE},{g_PointerPool,0x70}
++        {(unsigned char *)Boids,OBJECT_STRIDE},{(unsigned char *)Butterfles,OBJECT_STRIDE},
++        {g_RenderPool_07c608a8,0x2f0},
++        {(unsigned char *)Planes,OBJECT_STRIDE}
+     };
+     static_assert(sizeof(sources)/sizeof(sources[0])==(int)RenderFxPool::Count,"Pools interpolados");
+     for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+@@ -66,8 +66,8 @@ void ApplyFx() {
+             RenderFxView view;
+             if (!RenderFxSnapshots_Read(pool,index,view) || !view.continuous) continue;
+             auto *out=(unsigned char *)sources[domain].base+index*sources[domain].stride;
+-            if (pool==RenderFxPool::Effects || pool==RenderFxPool::Weather ||
+-                pool==RenderFxPool::Bugs || pool==RenderFxPool::Ambient || pool==RenderFxPool::Fades) {
++            if (pool==RenderFxPool::Effects || pool==RenderFxPool::TowerBats ||
++                pool==RenderFxPool::Bugs || pool==RenderFxPool::Fades) {
+                 RenderPosePair pair{Pose(view.previous),Pose(view.current),true};
+                 OBJECT current; memcpy(&current,view.current,sizeof(current));
+                 OBJECT previous; memcpy(&previous,view.previous,sizeof(previous));
+@@ -104,12 +104,9 @@ void ApplyFx() {
+             } else {
+                 if (!Near(view,0x10)) continue;
+                 BlendVector(out,view,0x10);
+-                if (pool==RenderFxPool::Particles || pool==RenderFxPool::Leaves) {
++                if (pool==RenderFxPool::Particles) {
+                     BlendField(out,view,0x0c); BlendVector(out,view,0x1c,true); BlendVector(out,view,0x28);
+-                    if (pool==RenderFxPool::Particles) { BlendField(out,view,0x40,true); BlendField(out,view,0x48); }
+-                } else if (pool==RenderFxPool::Flares) {
+-                    BlendField(out,view,0x0c); BlendField(out,view,0x24,true);
+-                    BlendVector(out,view,0x28); BlendField(out,view,0x34);
++                    BlendField(out,view,0x40,true); BlendField(out,view,0x48);
+                 }
+             }
+         }
+diff --git a/client/src/game/frame/RenderInterpolationMath.cpp b/client/src/game/frame/RenderInterpolationMath.cpp
+index 75f6d4cc5608a0e245da948b04732fc8fd90ab21..4b18d8b8f89b96fe3b42a0cad76297de8cd5acee 100644
+--- a/client/src/game/frame/RenderInterpolationMath.cpp
++++ b/client/src/game/frame/RenderInterpolationMath.cpp
+@@ -1,5 +1,5 @@
+ #include "stdafx.h"
+-#include "game/core/RenderInterpolationMath.h"
++#include "game/frame/RenderInterpolationMath.h"
+ #include <cmath>
+ #include <cstring>
+ 
+diff --git a/client/src/game/frame/RenderSnapshots.cpp b/client/src/game/frame/RenderSnapshots.cpp
+index 6a7717fd85764f1256edded2e93db81f109bc601..b9b9c9d930d80abdef6bd33fd247bdd23d62a38e 100644
+--- a/client/src/game/frame/RenderSnapshots.cpp
++++ b/client/src/game/frame/RenderSnapshots.cpp
+@@ -1,12 +1,12 @@
+ #include "stdafx.h"
+-#include "game/core/RenderDerivedState.h"
+-#include "render/Entity_Render_3D.h"
+-#include "render/EquipmentVisuals.h"
+-#include "game/core/RenderSnapshots.h"
++#include "game/frame/RenderDerivedState.h"
++#include "render/entity/Entity_Render_3D.h"
++#include "render/entity/EquipmentVisuals.h"
++#include "game/frame/RenderSnapshots.h"
+ #include "game/entity/ClothPresentation.h"
+-#include "game/core/RenderFxSnapshots.h"
+-#include "game/core/SimulationPreparation.h"
+-#include "game/core/MapManager.h"
++#include "game/frame/RenderFxSnapshots.h"
++#include "game/frame/SimulationPreparation.h"
++#include "game/terrain/Tower.h"
+ #include "scenes/ObjectRegistry.h"
+ #include <cmath>
+ #include <cstdint>
+@@ -48,11 +48,8 @@ struct Track {
+     bool published = false, continuous = false;
+ };
+ Track characters[401], parts[401][11], items[1000], points[100];
+-// Objetos de escena con sus pistas en listas paralelas.  Se vuelven a armar
+-// sólo cuando cambia SceneObjects::Version() (se crea o se libera un objeto):
+-// en un mapa quieto la captura no toca ningún hash.  Antes cada captura
+-// buscaba cada objeto en un unordered_map y después barría los borrados, y
+-// Noria tiene ~9400 objetos (idea del port de Android 0.97k-mobile).
++// Rebuild the parallel tower object tracks only when SceneObjects::Version()
++// changes. An unchanged scene requires no hash lookups during capture.
+ std::vector<const void*> objectNodes;
+ std::vector<std::uint64_t> objectGenerations;
+ std::vector<Track> objectTracks;
+@@ -228,7 +225,7 @@ void RebuildObjectCache(bool sameScene) {
+     objectVersion = SceneObjects::Version();
+ }
+ void Capture(bool begin) {
+-    const bool sameScene = scene == SceneFlag && world == gMapManager.GetCurrentMap();
++    const bool sameScene = scene == SceneFlag && world == Tower::CurrentId();
+     CaptureCamera(begin,sameScene);
+     if (!sameScene || objectVersion != SceneObjects::Version()) RebuildObjectCache(sameScene);
+     if (!begin) movingObjects.clear();
+@@ -273,14 +270,14 @@ void Capture(bool begin) {
+         if (begin) Begin(points[slot], sample, sameScene);
+         else End(points[slot], sample, sameScene);
+     }
+-    scene = SceneFlag; world = gMapManager.GetCurrentMap();
++    scene = SceneFlag; world = Tower::CurrentId();
+ }
+ bool Read(const Track& track, const Sample& live, RenderPosePair& out) {
+     if (!live.live) return false;
+     out.previous = live.pose;
+     out.current = live.pose;
+     out.continuous = false;
+-    if (!track.published || scene != SceneFlag || world != gMapManager.GetCurrentMap() ||
++    if (!track.published || scene != SceneFlag || world != Tower::CurrentId() ||
+         !SameIdentity(track.current, live)) return true;
+     out.previous = track.previous.pose;
+     out.current = track.current.pose;
+@@ -331,7 +328,6 @@ void RenderSnapshots_EndStep() { Capture(false); RenderFxSnapshots_EndStep(); }
+ void RenderSnapshots_NewCharacter(const void* entity) {
+     RenderDerivedState_Forget(entity);
+     Equipment_Invalidate(entity);
+-    MoltSilhouette_Invalidate(entity);
+     const int slot = CharacterSlot(entity);
+     if (slot >= 0) ++characterGeneration[slot];
+ }
+@@ -370,7 +366,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
+     if (!Simulation_ReadCameraPose(live)) return false;
+     out.previous=out.current=live; out.continuous=false;
+     if (!cameraPublished || !cameraLive || scene!=SceneFlag ||
+-        world!=gMapManager.GetCurrentMap() || !SameCameraMode(camera.current,live)) return true;
++        world!=Tower::CurrentId() || !SameCameraMode(camera.current,live)) return true;
+     out=camera;
+     float square=0;
+     for (int axis=0;axis<3;++axis) {
+diff --git a/client/src/game/frame/SimulationPreparation.cpp b/client/src/game/frame/SimulationPreparation.cpp
+index b4da64d185c2f07f6abddfb75a8f01b79eddcfb7..ac28621693b12887cc8474a67cc3013b63a038eb 100644
+--- a/client/src/game/frame/SimulationPreparation.cpp
++++ b/client/src/game/frame/SimulationPreparation.cpp
+@@ -1,23 +1,22 @@
+ #include "stdafx.h"
+-#include "game/core/RenderDerivedState.h"
+-#include "game/core/RenderSnapshots.h"
+-#include "game/core/RenderInterpolation.h"
+-#include "render/MaterialVisuals.h"
+-#include "render/LooseWingVisuals.h"
+-#include "render/Entity_Render_3D.h"
+-#include "game/core/SimulationPreparation.h"
+-#include "scenes/v097/Scene_CharSelect.h"
++#include "game/frame/RenderDerivedState.h"
++#include "game/frame/RenderSnapshots.h"
++#include "game/frame/RenderInterpolation.h"
++#include "render/material/MaterialVisuals.h"
++#include "render/entity/LooseWingVisuals.h"
++#include "render/entity/Entity_Render_3D.h"
++#include "game/frame/SimulationPreparation.h"
+ #include "game/entity/CharacterCloth.h"
+ #include "game/entity/CharacterEffects.h"
+ #include "game/entity/ObjectPose.h"
+ #include "assets/data/ContentCatalog.h"
+-#include "render/Terrain_Render.h"
+-#include "render/Camera.h"
++#include "render/terrain/Terrain_Render.h"
++#include "render/camera/Camera.h"
+ #include "app/config/UserSettings.h"
+-#include "game/core/MapManager.h"
+-#include "render/EquipmentVisuals.h"
+-#include "render/WorldEffects.h"
+-#include "render/Particle_Render.h"
++#include "game/terrain/Tower.h"
++#include "render/entity/EquipmentVisuals.h"
++#include "render/world/WorldEffects.h"
++#include "render/effects/Particle_Render.h"
+ 
+ void Sprite_ReplayStep();
+ void Fauna_TickSprites();
+@@ -53,7 +52,7 @@ void ApplyPose(const CameraPose &pose) {
+ 
+ void CaptureCamera() {
+     camera.valid = true;
+-    camera.scene = SceneFlag; camera.world = gMapManager.GetCurrentMap();
++    camera.scene = SceneFlag; camera.world = Tower::CurrentId();
+     memcpy(camera.matrix, CameraMatrix, sizeof(camera.matrix));
+     memcpy(camera.origin, CameraRayOriginX_arr, sizeof(camera.origin));
+     memcpy(camera.target, &DAT_083a4110, sizeof(camera.target));
+@@ -78,10 +77,6 @@ void PrepareCamera() {
+         GL_EndOpenGL();
+         const bool full = CameraTopViewEnabled || gUserSettings.GetAntilag(ANTILAG_INTERFACE) || gWindow.IsWide();
+         GL_BeginViewport(0, 0, width, full ? 480 : 432);
+-    } else if (SceneFlag == 4) {
+-        GL_BeginViewport(0, 0, 640, 480);
+-    } else {
+-        GL_BeginViewport(0, 80, 640, 320);
+     }
+     // Se reutiliza la preparación GL/CPU existente, sin comandos de dibujo.
+     // Los pushes se balancean aquí; no queda una pasada abierta entre ticks.
+@@ -132,28 +127,19 @@ void PrepareCharacter(CHARACTER &c) {
+     memcpy(context, model, sizeof(context));
+     if ((void *)&c == (void *)Hero && SceneFlag == 5) o.Visible = 1;
+     ObjectPose_PrepareSimulation(AsObject(&c), 1);
+-    ObjectPose_TickMeshEvents(AsObject(&c), model,
+-        o.EnableBoneMatrix ? (float *)o.BoneMatrices : (float *)g_BoneScratch, 1);
+-    MoltSilhouette_Tick(AsObject(&c), model,
+-        o.EnableBoneMatrix ? (float *)o.BoneMatrices : (float *)g_BoneScratch, 1);
+     MaterialVisuals_TickObjectDraw(&o);
+     CharacterCloth_Tick(&c);
+     const int slot = (int)(((uintptr_t)&c - (uintptr_t)CharactersClient) / sizeof(CHARACTER));
+     const bool hero = (void *)&c == (void *)Hero && SceneFlag == 5;
+     const int highlighted = !hero && (slot == SelectedCharacter || slot == SelectedNpc);
+     CharacterEffectScratch effects;
+-    Equipment_BeginCharacter(&c);
+-    Equipment_SetStage(CharacterEffects_EarlyStage);
+-    CharacterEffects_TickEarly((intptr_t)&c, effects);
+-    Equipment_EndCharacter();
+     Equipment_Tick((intptr_t)&c, highlighted);
+     Equipment_BeginCharacter(&c);
+     Equipment_SetStage(CharacterEffects_LateStage);
+     CharacterEffects_TickLate((intptr_t)&c, effects);
+     Equipment_EndCharacter();
+     memcpy(model, context, sizeof(context));
+-    const bool subtypeNpc = o.Type == 390 && o.SubType >= 206 && o.SubType <= 208;
+-    if (!subtypeNpc && !c.Change) {
++    if (!c.Change) {
+         for (int part = 0; part < 6; ++part) {
+             PART_t &piece = c.BodyPart[part];
+             if (piece.Type == -1) continue;
+@@ -170,15 +156,13 @@ void PrepareCharacter(CHARACTER &c) {
+ }
+ 
+ bool SceneReady() {
+-    if (SceneFlag == 2) return InitLogIn != 0;
+-    if (SceneFlag == 4) return CharSelectSceneInitialized != 0 && CurrentProtocolState > 50;
+     return SceneFlag == 5 && EnableMainRender != 0 && LoadingWorld <= 30;
+ }
+ }
+ 
+ bool Simulation_ReadCameraPose(RenderCameraPose& out) {
+     if (!camera.valid || !SceneReady() || camera.scene!=SceneFlag ||
+-        camera.world!=gMapManager.GetCurrentMap()) return false;
++        camera.world!=Tower::CurrentId()) return false;
+     memcpy(out.position,camera.position,sizeof(out.position));
+     memcpy(out.angle,camera.angles,sizeof(out.angle));
+     out.fov=camera.fov; out.farPlane=camera.farPlane; out.distance=camera.distance;
+@@ -193,10 +177,8 @@ void Simulation_PrepareStep()
+     MaterialVisuals_BeginStep();
+     Equipment_BeginStep();
+     WorldEffects_BeginStep();
+-    MoltSilhouette_BeginStep();
+     camera.valid=false;
+     if (!SceneReady() || !CharactersClient || !Models) return;
+-    if (SceneFlag==4) SceneCharSelect_PrepareLighting();
+     PrepareCamera();
+     // BMD_Animation usa estos temporales compartidos; la publicación SIM sólo
+     // conserva sus matrices de salida, sin filtrar contexto a otros callers.
+@@ -207,7 +189,6 @@ void Simulation_PrepareStep()
+     memcpy(bonesScratch, g_BoneScratch, sizeof(bonesScratch));
+     memcpy(root, &DAT_06989c9c, sizeof(root));
+     const float lod = _DAT_005597c8;
+-    Terrain_TickRenderWater();
+     Terrain_PrepareSimulation();
+     if (SceneFlag == 5) Particle_PrepareRender();
+     Fauna_TickSprites();
+@@ -217,14 +198,6 @@ void Simulation_PrepareStep()
+         if (!o.Live || (!o.Visible && !((void *)&c == (void *)Hero && SceneFlag == 5))) continue;
+         PrepareCharacter(c);
+     }
+-    // El panel de creación dibuja otra CHARACTER fuera del pool de 400.
+-    if (SceneFlag == 4 && LoginSubState > 26 && LoginSubState < 29 && DAT_005616a4 >= 0) {
+-        CHARACTER &preview = *(CHARACTER *)CharacterView;
+-        preview.Object.Angle[0] = 0.0f;
+-        preview.Object.Angle[1] = 5.0f;
+-        preview.Object.Scale = 1.0f;
+-        PrepareCharacter(preview);
+-    }
+     // IDA: la pasada de picking del editor sigue a los personajes.
+     if (SceneFlag == 5 && EditFlag != 0) RenderTerrain(1);
+     EffectPool_TickRenderState();
+@@ -235,13 +208,13 @@ void Simulation_PrepareStep()
+     PrepareItems();
+     // DESVIACION: selección una vez tras cada paso, también al recuperar
+     // demoras. El input siguiente consume estos targets con la latencia previa.
+-    if (SceneFlag == 5 || (SceneFlag == 4 && DAT_005616b0 == -1))
++    if (SceneFlag == 5)
+         Mouse_UpdateHoverTargets();
+ }
+ 
+ void Simulation_RestorePickingCamera()
+ {
+-    if (!camera.valid || camera.scene != SceneFlag || camera.world != gMapManager.GetCurrentMap()) return;
++    if (!camera.valid || camera.scene != SceneFlag || camera.world != Tower::CurrentId()) return;
+     memcpy(CameraMatrix, camera.matrix, sizeof(camera.matrix));
+     memcpy(CameraRayOriginX_arr, camera.origin, sizeof(camera.origin));
+     memcpy(&DAT_083a4110, camera.target, sizeof(camera.target));
+@@ -264,7 +237,7 @@ void Simulation_BeginRender()
+     // tick no debe consumirlos ni dejar la pose del preview como estado lógico.
+     CapturePose(renderCamera);
+     Simulation_RestorePickingCamera();
+-    if (camera.valid && camera.scene == SceneFlag && camera.world == gMapManager.GetCurrentMap())
++    if (camera.valid && camera.scene == SceneFlag && camera.world == Tower::CurrentId())
+         ApplyPose(camera);
+     { RenderProfile::InterpolationScope measured(RenderProfile::InterpolationWork::Apply);
+       RenderInterpolation_Begin(TimeRemain); }

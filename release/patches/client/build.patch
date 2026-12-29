@@ -1,0 +1,2127 @@
+diff --git a/client/CMakeLists.txt b/client/CMakeLists.txt
+index f42d8cf16a1c6b4c2fd78164d257197ede915574..ba90975ca8ddc94151d08af2752abde3947290f2 100644
+--- a/client/CMakeLists.txt
++++ b/client/CMakeLists.txt
+@@ -1,11 +1,10 @@
+ # CMakeLists.txt — build del cliente Mu Online 0.97k.
+ #
+ # Un solo camino: SDL3 con WebGPU (y OpenGL de respaldo), de 64 bits, en Windows,
+-# Linux y la web.  Se compila con los presets (CMakePresets.json):
++# Linux y WebAssembly (web-release con emsdk).
+ #
+ #   cmake --preset windows-sdl3-x64-release   (Windows, requiere VCPKG_ROOT)
+ #   cmake --preset linux-x64-release          (Linux, requiere VCPKG_ROOT)
+-#   cmake --preset web-release                (navegador, con emsdk)
+ #
+ # Salida en Windows: bin/Client/main.exe + bin/Client/main.map.
+ 
+@@ -18,6 +17,13 @@ cmake_policy(SET CMP0141 NEW)
+ 
+ project(mu97k LANGUAGES C CXX)
+ 
++if(EMSCRIPTEN)
++    set(MU_RENDER_WEBGPU ON)
++    # Browser builds have no separate native guardian process.
++    set(MU_GUARD OFF)
++    add_compile_options(-pthread -msimd128 -msse2)
++endif()
++
+ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+ include(MuPlatform)
+ if(MU_PLATFORM_ONLY)
+@@ -34,606 +40,12 @@ include(MuSDLDependencies)
+ add_subdirectory(src/platform/SDL3)
+ 
+ 
+-# ── Fuentes ─────────────────────────────────────────────────────────────
+-# Lista explícita, sin glob: .github/scripts/check_cmake_sources.py verifica en
+-# CI que estén todos los .cpp y .h de src/ y que no falte ni sobre ninguno.
+-set(MU_SOURCES
+-    src/stdafx.cpp
+-    src/platform/ClientEntry.cpp
+-    src/platform/ContentLayers.cpp
+-    src/platform/RunningLock.cpp
+-    src/platform/GLFunctions.cpp
+-    src/assets/text/Text_Data.cpp
+-    src/scenes/Scene_Dispatch.cpp
+-    src/scenes/v097/Scene_Intro.cpp
+-    src/scenes/v097/Scene_Login.cpp
+-    src/scenes/v097/Scene_Loading.cpp
+-    src/scenes/v097/Scene_CharSelect.cpp
+-    src/render/GlyphAtlas.cpp
+-    src/render/BufferedDraw.cpp
+-    src/render/Skinning.cpp
+-    src/render/MeshTopology.cpp
+-    src/render/Gfx.cpp
+-    src/rhi/GL/GfxDevice.cpp
+-    src/rhi/Dispatch.cpp
+-    src/render/ResourceTables.cpp
+-    src/rhi/GL/Skinning.cpp
+-    src/rhi/GL/MeshDraw.cpp
+-    src/rhi/GL/ShadowMap.cpp
+-    src/render/ShadowLight.cpp
+-    src/render/TerrainDraw.cpp
+-    src/rhi/GL/TerrainRenderer.cpp
+-    src/render/Materials.cpp
+-    src/rhi/GL/FragmentPipeline.cpp
+-    src/render/RenderProfile.cpp
+-    src/render/RenderState.cpp
+-    src/rhi/GL/ProfileQueries.cpp
+-    src/rhi/GL/BufferedDraw.cpp
+-    src/render/WorldEffects.cpp
+-    src/render/WaterProfiles.cpp
+-    src/render/LightingProfiles.cpp
+-    src/render/MaterialVisuals.cpp
+-    src/render/LooseWingVisuals.cpp
+-    src/render/EquipmentVisuals.cpp
+-    src/render/GmSign.cpp
+-    src/game/core/RenderDerivedState.cpp
+-    src/game/core/RenderSnapshots.cpp
+-    src/game/core/RenderInterpolation.cpp
+-    src/game/core/RenderInterpolationMath.cpp
+-    src/game/core/RenderFxSnapshots.cpp
+-    src/game/core/SimulationPreparation.cpp
+-    src/game/core/Game_MainLoop.cpp
+-    src/game/core/HeroVitals.cpp
+-    src/game/core/AutoWalk.cpp
+-    src/game/core/Player_InputTick.cpp
+-    src/render/Render_Frame.cpp
+-    src/net/Net_Process.cpp
+-    src/app/config/Config_Load.cpp
+-    src/ui/UIState.cpp
+-    src/assets/text/ClientText.cpp
+-    src/app/core/Window.cpp
+-    src/platform/SDL3/SDLWindow.cpp
+-    src/platform/SDL3/SDLInput.cpp
+-    src/platform/SDL3/SDLGLContext.cpp
+-    src/platform/SDL3/SDLTimer.cpp
+-    src/platform/SDL3/SDLFileSystem.cpp
+-    src/platform/SDL3/SDLNativeBridge.cpp
+-    src/platform/SDL3/SDLAudio.cpp
+-    src/platform/SDL3/SDLSocket.cpp
+-    src/platform/SDL3/SDLFont.cpp
+-    src/render/text/TextShaper.cpp
+-    src/platform/FontFrontend.cpp
+-    src/audio/SoundManager.cpp
+-    src/game/core/MapManager.cpp
+-    src/platform/Win32/ClientWndProc.cpp
+-    src/net/Network.cpp
+-    src/net/NetChannel.cpp
+-    src/net/ContentSync.cpp
+-    src/net/LauncherPolicy.cpp
+-    src/net/ContentSyncCore.cpp
+-    src/update/ContentPack.cpp
+-    src/net/SecureChannel.cpp
+-    src/net/ServerTrust.cpp
+-    src/net/ServerTrustCore.cpp
+-    src/net/crypto/monocypher.c
+-    src/net/Reconnect.cpp
+-    src/net/Ping.cpp
+-    src/net/ServerCharacterStats.cpp
+-    src/game/item/ChaosMixRates.cpp
+-    src/game/item/ItemServerInfo.cpp
+-    src/ui/HealthBar.cpp
+-    src/net/Recv/Recv_Account.cpp
+-    src/net/Recv/Recv_Character.cpp
+-    src/net/Recv/Recv_Chat.cpp
+-    src/net/Recv/Recv_Combat.cpp
+-    src/net/Recv/Recv_Event.cpp
+-    src/game/event/LabyrinthEvent.cpp
+-    src/net/Recv/Recv_Guild.cpp
+-    src/net/Recv/Recv_Item.cpp
+-    src/net/Recv/Recv_Party.cpp
+-    src/net/Recv/Recv_Quest.cpp
+-    src/net/Recv/Recv_Trade.cpp
+-    src/net/Recv/Recv_Viewport.cpp
+-    src/net/Recv/Recv_World.cpp
+-    src/platform/input/Input_WndProc.cpp
+-    src/app/config/UserSettings.cpp
+-    src/audio/Sound_Queue.cpp
+-    src/assets/data/Monster_Data.cpp
+-    src/game/terrain/Terrain_Utils.cpp
+-    src/render/Terrain_RenderTerrain.cpp
+-    src/game/math/Math_3D.cpp
+-    src/render/Particle.cpp
+-    src/render/Particle_Move.cpp
+-    src/render/BMD_Anim.cpp
+-    src/render/BMD_DrawMesh.cpp
+-    src/render/BMD_Collision.cpp
+-    src/render/MoveEffect.cpp
+-    src/render/MoveEffect_Helpers.cpp
+-    src/render/MoveJoint.cpp
+-    src/render/BMD_SetupRender.cpp
+-    src/game/core/PathFinder.cpp
+-    src/game/entity/Entity_Reset.cpp
+-    src/game/entity/Entity_HeadMotion.cpp
+-    src/render/GL_State.cpp
+-    src/render/Effect_Create.cpp
+-    src/render/Effect_Combat.cpp
+-    src/render/Joint_Create.cpp
+-    src/render/Joint_Render.cpp
+-    src/render/Sprite.cpp
+-    src/render/Camera.cpp
+-    src/render/Camera_Movement.cpp
+-    src/render/Entity_Render.cpp
+-    src/net/Crypto.cpp
+-    src/game/core/Timer.cpp
+-    src/game/core/FrameLimiter.cpp
+-    src/audio/Music.cpp
+-    src/audio/EmoteSound.cpp
+-    src/game/terrain/Terrain_Tile.cpp
+-    src/render/GL_2D.cpp
+-    src/render/Effect_Tick.cpp
+-    src/game/terrain/Terrain_Light.cpp
+-    src/render/Terrain_RenderFace.cpp
+-    src/render/Terrain_RenderBlocks.cpp
+-    src/audio/Sound_DS3D.cpp
+-    src/net/Net_Connect.cpp
+-    src/net/Net_PacketSession.cpp
+-    src/net/MuEmu.cpp
+-    src/net/PacketFrame.cpp
+-    src/net/Net_Events.cpp
+-    src/net/HWID.cpp
+-    src/game/entity/Entity_Init.cpp
+-    src/game/entity/Entity_MoveClient.cpp
+-    src/game/entity/CharacterVisual_Models.cpp
+-    src/game/entity/Character_Motion.cpp
+-    src/game/entity/Entity_Spawn.cpp
+-    src/render/Scene_CharPreview.cpp
+-    src/scenes/Scene_Resources.cpp
+-    src/scenes/Scene_MapTick.cpp
+-    src/scenes/v097/Scene_ServerSelect_Input.cpp
+-    src/ui/Chat.cpp
+-    src/ui/Chat_Bubbles.cpp
+-    src/ui/Chat_CommandParser.cpp
+-    src/ui/ChatListBox.cpp
+-    src/ui/ChaosStation.cpp
+-    src/ui/ChaosGuide.cpp
+-    src/ui/SkinWindow.cpp
+-    src/ui/AccountWindow.cpp
+-    src/ui/GameSkin.cpp
+-    src/ui/Cover.cpp
+-    src/ui/DuelWindow.cpp
+-    src/ui/QrCode.cpp
+-    src/ui/CharMenu_Build.cpp
+-    src/render/HUD_Pass1.cpp
+-    src/render/HUD_Pass2.cpp
+-    src/render/HUD_Pass3.cpp
+-    src/render/HUD_Pass4.cpp
+-    src/render/HUD_Pass5.cpp
+-    src/render/HUD_Pass6.cpp
+-    src/ui/UI_StatsPanel.cpp
+-    src/app/util/Misc.cpp
+-    src/app/core/Legacy_Runtime.cpp
+-    src/game/entity/EntityName.cpp
+-    src/game/entity/Entity_Lookup.cpp
+-    src/net/Net_Disconnect.cpp
+-    src/render/Render_MatrixStack.cpp
+-    src/scenes/Scene_ObjectTick.cpp
+-    src/render/Particle_Legacy.cpp
+-    src/render/Camera_Login.cpp
+-    src/ui/Chat_Log.cpp
+-    src/ui/EmojiPicker.cpp
+-    src/ui/EmoteMenu.cpp
+-    src/game/terrain/Terrain_RayCollision.cpp
+-    src/platform/Win32/MiniDump.cpp
+-    src/game/combat/Combat_AttackEffect.cpp
+-    src/app/core/Runtime_Small.cpp
+-    src/app/core/Runtime_Medium.cpp
+-    src/ui/Quest_Legacy.cpp
+-    src/app/core/System_Legacy.cpp
+-    src/GameGuard/GameGuard_Packet.cpp
+-    src/render/SMD_Legacy.cpp
+-    src/ui/UI_LegacyWidgets.cpp
+-    src/net/Net_LegacyRuntime.cpp
+-    src/scenes/Scene_CharSelect_Nav.cpp
+-    src/game/item/Item_LegacyHelpers.cpp
+-    src/ui/UI_DialogInterface.cpp
+-    src/game/item/Item_Durability.cpp
+-    src/game/item/ItemOptionTable.cpp
+-    src/game/item/Item_ServerValue.cpp
+-    src/render/BMD_LegacyDraw.cpp
+-    src/app/config/Config_TokenParser.cpp
+-    src/game/entity/Entity_BoneEffects.cpp
+-    src/app/core/Runtime_Linker.cpp
+-    src/GameGuard/GameGuard_LegacyHealth.cpp
+-    src/game/item/Item_LegacyLinker.cpp
+-    src/game/math/Math_LegacyTransforms.cpp
+-    src/render/Render_LegacyLinker.cpp
+-    src/scenes/Scene_LegacyCleanup.cpp
+-    src/render/Terrain_LegacyRender.cpp
+-    src/ui/UI_LegacyText.cpp
+-    src/ui/Quest_UIState.cpp
+-    src/game/physics/Cloth_Simulation.cpp
+-    src/render/BMD_LegacyEffects.cpp
+-    src/scenes/Scene_LegacyHelpers.cpp
+-    src/game/path/Path_Legacy.cpp
+-    src/app/core/Runtime_Externs.cpp
+-    src/ui/UI_LegacyExterns.cpp
+-    src/game/entity/Entity_ActionLegacy.cpp
+-    src/render/Render_LegacyRotatedRect.cpp
+-    src/ui/UI_GuildLegacy.cpp
+-    src/app/core/String_ResourceLegacy.cpp
+-    src/game/entity/Entity_LegacyEffects.cpp
+-    src/game/combat/Combat_LegacyAnimation.cpp
+-    src/render/Render_LegacyTransforms.cpp
+-    src/render/Render_LegacyBillboards.cpp
+-    src/ui/UI_LegacyWidgetSystem.cpp
+-    src/render/Render_LegacyTrails.cpp
+-    src/ui/UI_LegacyGameHelpers.cpp
+-    src/net/Net_LegacyAuth.cpp
+-    src/game/terrain/Terrain_LegacyLoad.cpp
+-    src/game/path/Path_LegacyReset.cpp
+-    src/render/Font_LegacyFactory.cpp
+-    src/render/SMD_Parser.cpp
+-    src/game/entity/CharacterEffects.cpp
+-    src/game/entity/CharacterCloth.cpp
+-    src/game/entity/ClothPresentation.cpp
+-    src/game/entity/ObjectPose.cpp
+-    src/render/Entity_AnimationLegacy.cpp
+-    src/game/entity/Entity_LegacyPoolCleanup.cpp
+-    src/game/item/Item_LegacyGridInsert.cpp
+-    src/game/item/ItemGlow.cpp
+-    src/game/item/Skins.cpp
+-    src/game/item/Item_TypeLegacy.cpp
+-    src/game/entity/Entity_LegacyTeleport.cpp
+-    src/game/combat/Skills_WarriorLegacy.cpp
+-    src/render/Render_LegacyDamageNumbers.cpp
+-    src/render/GL_LegacyState.cpp
+-    src/game/math/Math_LegacyAngle.cpp
+-    src/render/BMD_LegacyLoading.cpp
+-    src/platform/input/Cursor_Render.cpp
+-    src/platform/input/Input_Timing.cpp
+-    src/app/util/Process_Exit.cpp
+-    src/net/Net_Bux.cpp
+-    src/scenes/Scene_EntityLifecycle.cpp
+-    src/scenes/Scene_OpenWorld.cpp
+-    src/scenes/Scene_AssetLoad.cpp
+-    src/render/Camera_Unproject.cpp
+-    src/net/Protocol/Protocol_Check.cpp
+-    src/GameGuard/GameGuard_InitTrampoline.cpp
+-    src/render/Render_WorldHelpers.cpp
+-    src/render/BMD_Load.cpp
+-    src/globals.cpp
+-    src/assets/model/PlayerModels.cpp
+-    src/assets/model/Model_CustomAnim.cpp
+-    src/assets/model/PlayerTextures.cpp
+-    src/assets/model/ItemModels.cpp
+-    src/assets/model/ItemTextures.cpp
+-    src/assets/model/SkillModels.cpp
+-    src/assets/model/InterfaceTextures.cpp
+-    src/audio/GameSounds.cpp
+-    src/audio/SoundTable.cpp
+-    src/game/combat/Combat.cpp
+-    src/game/combat/Combat_AttackStage.cpp
+-    src/game/combat/Combat_Projectiles.cpp
+-    src/game/combat/Combat_Targeting.cpp
+-    src/game/combat/Skills.cpp
+-    src/game/combat/Skills_WizardElf.cpp
+-    src/game/core/Game_CharSelectTick.cpp
+-    src/game/core/Game_EnterWorldTick.cpp
+-    src/game/core/Game_SceneUpdate.cpp
+-    src/game/core/Movement.cpp
+-    src/game/core/CheckGate.cpp
+-    src/platform/input/Input.cpp
+-    src/platform/input/Mouse_Hover.cpp
+-    src/game/item/Item_Equip.cpp
+-    src/game/item/Item_EquipSlots.cpp
+-    src/game/item/Item_Move.cpp
+-    src/ui/inventory/Item_Display.cpp
+-    src/game/item/Item_SpecialOption.cpp
+-    src/game/item/Item_Inventory.cpp
+-    src/game/item/Item_EquipmentQueries.cpp
+-    src/game/item/Item_EquipmentAutoSwap.cpp
+-    src/game/item/Item_InventoryGrid.cpp
+-    src/ui/inventory/Item_InventoryRender.cpp
+-    src/game/item/Item_ChaosMix.cpp
+-    src/ui/inventory/Item_ClickHandler.cpp
+-    src/game/item/RightClickMove.cpp
+-    src/assets/data/ContentCatalog.cpp
+-    src/assets/data/Gate_Data.cpp
+-    src/assets/data/Dialog_Data.cpp
+-    src/assets/data/Quest_Data.cpp
+-    src/assets/data/NPC_Data.cpp
+-    src/assets/model/NPC_ModelLoad.cpp
+-    src/render/Font_Layout.cpp
+-    src/game/monster/Monster.cpp
+-    src/game/monster/MonsterSpawnTable.cpp
+-    src/assets/data/AssetList.cpp
+-    src/assets/data/ContentStore.cpp
+-    src/assets/model/MonsterModelTable.cpp
+-    src/assets/model/NpcModelTable.cpp
+-    src/render/InventoryPoseTable.cpp
+-    src/game/core/MapInfoTable.cpp
+-    src/net/SecondPassword.cpp
+-    src/game/party/Party.cpp
+-    src/game/core/Party_NameMatch.cpp
+-    src/render/Ambient_Particles.cpp
+-    src/render/Entity_DrawByType.cpp
+-    src/render/Entity_DrawAt.cpp
+-    src/render/Entity_DrawSetup.cpp
+-    src/render/Entity_PrepareRender.cpp
+-    src/render/Entity_Render_3D.cpp
+-    src/render/Entity_RenderAll_3D.cpp
+-    src/render/Entity_UpdateRender.cpp
+-    src/render/Render_PlayerEquipment.cpp
+-    src/render/HUD_Render.cpp
+-    src/render/ItemDrop_Render.cpp
+-    src/render/ItemDrop_Render2.cpp
+-    src/render/Particle_Draw.cpp
+-    src/render/Particle_Render.cpp
+-    src/render/Particle_Spawn.cpp
+-    src/render/Player_Render.cpp
+-    src/render/RenderLinkObject.cpp
+-    src/render/SkillEffect_Render.cpp
+-    src/render/Sprite_Draw.cpp
+-    src/render/Render_SpriteHelpers.cpp
+-    src/render/Terrain_Render.cpp
+-    src/render/Terrain_Water.cpp
+-    src/render/Texture/ImageCodec.cpp
+-    src/render/text/TextCore.cpp
+-    src/render/text/TextAtlas.cpp
+-    src/render/text/UniBreak.c
+-    src/render/text/Utf8Proc.c
+-    src/render/Texture/Texture.cpp
+-    src/render/Trail_Render.cpp
+-    src/render/Weather.cpp
+-    src/render/Weather_Particles.cpp
+-    src/scenes/v097/Scene_Login_ServerSelect.cpp
+-    src/audio/Sound.cpp
+-    src/game/terrain/Terrain.cpp
+-    src/ui/UI_InGameMenu.cpp
+-    src/ui/UI_PanelInput.cpp
+-    src/ui/UI_IME.cpp
+-    src/ui/UI_TextBitmap.cpp
+-    src/ui/UI_Tooltip.cpp
+-    src/ui/Chat_Gestures.cpp
+-    src/ui/GoldenArcher.cpp
+-    src/ui/EventTimer.cpp
+-    src/ui/BuffBar.cpp
+-    src/ui/ChatHistory.cpp
+-    src/app/core/DataPrefetch.cpp
+-    src/ui/MiniMap.cpp
+-    src/render/Camera3D.cpp
+-    src/ui/OptionsMenu.cpp
+-    src/ui/MoveList.cpp
+-    src/ui/Chat_InputTick.cpp
+-    src/ui/Chat_Send.cpp
+-    src/ui/UI_SkillHotkeys.cpp
+-    src/ui/UI_GuildMark.cpp
+-    src/ui/RenderItemInfo.cpp
+-    src/scenes/Scene_ObjectInteraction.cpp
+-    src/scenes/Scene_ObjectUpdate.cpp
+-    src/scenes/WorldObject_Behavior.cpp
+-    src/app/debug/Benchmark.cpp
+-)
+-
+-# Encabezados: sólo para que aparezcan en el IDE.
+-set(MU_HEADERS
+-    src/platform/IClientSettings.h
+-    src/platform/ClientSettings.h
+-    src/platform/IDiagnostics.h
+-    src/platform/Diagnostics.h
+-    src/platform/Win32/Win32Diagnostics.h
+-    src/platform/Posix/PosixDiagnostics.h
+-    src/platform/IIdentity.h
+-    src/platform/Identity.h
+-    src/platform/Win32/Win32Identity.h
+-    src/platform/Posix/PosixIdentity.h
+-    src/platform/LocalTime.h
+-    src/platform/Text.h
+-    src/platform/GuardedOperation.h
+-    src/scenes/ObjectRegistry.h
+-    src/scenes/SceneObjectCell.h
+-    src/platform/PlatformHeaders.h
+-    src/platform/DebugHeaders.h
+-    src/platform/Posix/WinTypes.h
+-    src/stdafx.h
+-    src/functions.h
+-    src/globals.h
+-    src/structs.h
+-    src/ghidra_compat.h
+-    src/types.h
+-    src/app/config/Config.h
+-    src/app/config/MuVersion.h
+-    src/app/config/Release.h
+-    src/app/config/ServerConfig.h
+-    src/app/config/OptionTable.h
+-    src/app/config/UserSettings.h
+-    src/game/entity/CharacterVisual_Models.h
+-    src/scenes/WorldObject_Behavior.h
+-    src/ui/DialogMessage.h
+-    src/ui/UIState.h
+-    src/ui/ChatTypes.h
+-    src/game/entity/EntityView.h
+-    src/game/entity/EntityName.h
+-    src/render/WorldEffects.h
+-    src/render/WaterProfiles.h
+-    src/render/LightingProfiles.h
+-    src/render/MaterialVisuals.h
+-    src/render/LooseWingVisuals.h
+-    src/render/EquipmentVisuals.h
+-    src/render/GmSign.h
+-    src/game/core/FramePointerSet.h
+-    src/game/core/RenderDerivedState.h
+-    src/game/core/RenderSnapshots.h
+-    src/game/core/RenderInterpolation.h
+-    src/game/core/RenderInterpolationMath.h
+-    src/game/core/RenderFxSnapshots.h
+-    src/game/core/SimulationPreparation.h
+-    src/game/entity/CharacterEffects.h
+-    src/game/entity/CharacterCloth.h
+-    src/game/entity/ClothPresentation.h
+-    src/game/physics/ClothTypes.h
+-    src/game/entity/ObjectPose.h
+-    src/game/entity/ObjectBounds.h
+-    src/game/entity/EntityTypes.h
+-    src/game/core/PathContext.h
+-    src/assets/model/ModelTypes.h
+-    src/assets/model/SmdImport.h
+-    src/app/core/ResourceLimits.h
+-    src/assets/model/BMDFileTypes.h
+-    src/game/entity/CharacterAttributeView.h
+-    src/assets/text/ClientText.h
+-    src/game/item/RightClickMove.h
+-    src/assets/data/ContentCatalog.h
+-    src/game/item/ItemDefines.h
+-    src/game/item/ItemOptionTable.h
+-    src/game/item/Item_ServerValue.h
+-    src/ui/GoldenArcher.h
+-    src/app/core/Window.h
+-    src/platform/CompilerCompat.h
+-    src/platform/NativeBridge.h
+-    src/platform/SDL3/SDLPlatform.h
+-    src/platform/IAudio.h
+-    src/platform/ITimer.h
+-    src/platform/IInput.h
+-    src/platform/IWindow.h
+-    src/platform/IFileSystem.h
+-    src/platform/ContentLayers.h
+-    src/platform/RunningLock.h
+-    src/platform/UserPath.h
+-    src/platform/SessionLog.h
+-    src/platform/ISocket.h
+-    src/platform/SDL3/SDLFont.h
+-    src/platform/SDL3/DisplayModes.h
+-    src/render/GlyphAtlas.h
+-    src/render/Gfx.h
+-    src/render/ResourceTables.h
+-    src/render/Skinning.h
+-    src/render/MeshDraw.h
+-    src/render/TerrainDraw.h
+-    src/render/BMDDevice.h
+-    src/render/Materials.h
+-    src/render/RenderBackend.h
+-    src/rhi/Api.h
+-    src/rhi/GfxDevice.h
+-    src/render/MeshTopology.h
+-    src/rhi/GL/FragmentPipeline.h
+-    src/rhi/GL/TerrainRenderer.h
+-    src/render/RenderProfile.h
+-    src/render/RenderState.h
+-    src/render/ProfileStats.h
+-    src/rhi/GL/ProfileUploads.h
+-    src/rhi/GL/ProfileQueries.h
+-    src/render/BufferedDraw.h
+-    src/render/TransformMath.h
+-    src/render/TransformWorkers.h
+-    src/platform/IGLContext.h
+-    src/platform/GLFunctions.h
+-    src/platform/GL/glad.h
+-    src/app/core/Font.h
+-    src/ui/PanelAnchor.h
+-    src/ui/EventTimer.h
+-    src/ui/BuffBar.h
+-    src/ui/ChatHistory.h
+-    src/app/core/DataPrefetch.h
+-    src/ui/MiniMap.h
+-    src/render/Camera3D.h
+-    src/ui/OptionsMenu.h
+-    src/ui/MoveList.h
+-    src/audio/SoundManager.h
+-    src/game/core/MapManager.h
+-    src/game/core/MapNumber.h
+-    src/render/EffectIds.h
+-    src/audio/SoundTable.h
+-    src/game/monster/MonsterSpawnTable.h
+-    src/assets/data/TomlLines.h
+-    src/assets/data/AssetList.h
+-    src/assets/data/ContentStore.h
+-    src/assets/model/MonsterModelTable.h
+-    src/assets/model/NpcModelTable.h
+-    src/render/InventoryPoseTable.h
+-    src/game/core/MapInfoTable.h
+-    src/game/core/HeroVitals.h
+-    src/net/Network.h
+-    src/net/NetChannel.h
+-    src/net/ContentSync.h
+-    src/net/LauncherPolicy.h
+-    src/net/ContentSyncCore.h
+-    src/update/ContentPack.h
+-    src/net/SecureChannel.h
+-    src/net/crypto/SecureRandom.h
+-    src/net/ServerTrust.h
+-    src/net/crypto/monocypher.h
+-    src/net/Reconnect.h
+-    src/net/Ping.h
+-    src/net/ServerCharacterStats.h
+-    src/game/item/ChaosMixRates.h
+-    src/ui/ChaosStation.h
+-    src/ui/ChaosGuide.h
+-    src/ui/SkinWindow.h
+-    src/game/item/ItemServerInfo.h
+-    src/game/item/ItemGlow.h
+-    src/game/item/Skins.h
+-    src/ui/HealthBar.h
+-    src/net/Recv/NetRecv.h
+-    src/game/event/LabyrinthEvent.h
+-    src/game/combat/Combat.h
+-    src/game/combat/Skills.h
+-    src/game/core/Game_CharSelectTick.h
+-    src/game/core/Game_EnterWorldTick.h
+-    src/game/core/Game_MainLoop.h
+-    src/game/core/FrameLimiter.h
+-    src/game/core/Game_SceneUpdate.h
+-    src/game/core/Movement.h
+-    src/platform/input/Input.h
+-    src/game/item/Item_Equip.h
+-    src/game/monster/Monster.h
+-    src/net/Net.h
+-    src/net/HWID.h
+-    src/net/PacketFrame.h
+-    src/net/SecondPassword.h
+-    src/game/party/Party.h
+-    src/render/Camera.h
+-    src/render/Entity_DrawAt.h
+-    src/render/Entity_PrepareRender.h
+-    src/render/Entity_Render.h
+-    src/render/DamagePointTypes.h
+-    src/game/item/ItemTypes.h
+-    src/render/JointTypes.h
+-    src/render/Entity_Render_3D.h
+-    src/render/Entity_RenderAll_3D.h
+-    src/render/HUD_Render.h
+-    src/render/ItemDrop_Render.h
+-    src/render/Particle_Draw.h
+-    src/render/Particle_Render.h
+-    src/render/Player_Render.h
+-    src/render/Render.h
+-    src/render/SkillEffect_Render.h
+-    src/render/Sprite_Draw.h
+-    src/render/Terrain_Render.h
+-    src/render/Texture/ImageCodec.h
+-    src/render/text/TextCore.h
+-    src/net/NetText.h
+-    src/render/text/TextShaper.h
+-    src/render/text/TextAtlas.h
+-    src/render/Texture/Texture.h
+-    src/scenes/Scene.h
+-    src/scenes/v097/Scene_CharSelect.h
+-    src/scenes/Scene_Dispatch.h
+-    src/scenes/v097/Scene_Intro.h
+-    src/scenes/v097/Scene_Loading.h
+-    src/scenes/v097/Scene_Login.h
+-    src/scenes/v097/Scene_Login_ServerSelect.h
+-    src/audio/Sound.h
+-    src/game/terrain/Terrain.h
+-    src/ui/UI.h
+-    src/game/core/GameEnums.h
+-    src/app/debug/MiniDump.h
+-    src/app/debug/Benchmark.h
+-    src/resource.h
+-    src/net/Protocol/ProtocolBase.h
+-    src/net/Protocol/GameServerProtocol.h
+-    src/net/Protocol/ConnectServerProtocol.h
+-)
++set(MU_SOURCES)
++set(MU_HEADERS)
++include(cmake/sources/Client.cmake)
++include(cmake/sources/Game.cmake)
++include(cmake/sources/Render.cmake)
++include(cmake/sources/UI.cmake)
+ 
+ set(MU_RESOURCES
+     src/resource.rc
+@@ -649,10 +61,10 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src" PREFIX "src" FILES ${MU_RESO
+ 
+ endif()
+ 
+-# Las listas anteriores son el inventario común. Cada build enlaza un solo backend.
+-list(FILTER MU_SOURCES EXCLUDE REGEX "src/platform/SDL3/")
+-# El shaping (HarfBuzz/SheenBidi) vive en la biblioteca de plataforma SDL3.
+-list(REMOVE_ITEM MU_SOURCES src/render/text/TextShaper.cpp)
++if(EMSCRIPTEN)
++    list(REMOVE_ITEM MU_SOURCES src/app/core/DataPrefetch.cpp)
++    list(REMOVE_ITEM MU_HEADERS src/app/core/DataPrefetch.h)
++endif()
+ if(NOT WIN32)
+     list(FILTER MU_SOURCES EXCLUDE REGEX "src/platform/Win32/")
+ endif()
+@@ -687,14 +99,12 @@ target_include_directories(mu97k PRIVATE
+ # Server al que apunta el cliente (src/app/config/ServerConfig.h).  Sin estas
+ # variables valen los valores del .h; con alguna, se genera
+ # <build>/generated/ServerConfigLocal.h y esos campos pisan los del .h.  Así un
+-# admin compila su cliente sin editar el código (tools/compile/compile.sh):
+-#   -DMU_CONNECT_SERVER=mu.miserver.com:44405   ConnectServer (host:puerto)
+-#   -DMU_GAME_SERVER=mu.miserver.com:55901      GameServer directo / de respaldo
++# admin compila su cliente sin editar el código:
++#   -DMU_GAME_SERVER=mu.miserver.com:55901      GameServer directo
+ #   -DMU_SERVER_KEY=<64 hex>                    identidad del server (none: sin clave)
+ #   -DMU_CUSTOMER_NAME, -DMU_SERVER_SERIAL, -DMU_CLIENT_VERSION
+ #                                               los de "GameServerInfo - StartUp.dat"
+-set(MU_CONNECT_SERVER "" CACHE STRING "ConnectServer del server (host:puerto); vacío: ServerConfig.h")
+-set(MU_GAME_SERVER "" CACHE STRING "GameServer del server (host:puerto); vacío: ServerConfig.h")
++set(MU_GAME_SERVER "127.0.0.1:55901" CACHE STRING "GameServer del server (host:puerto); vacío: ServerConfig.h")
+ set(MU_SERVER_KEY "" CACHE STRING "Clave pública del server (64 hex); vacía: ServerConfig.h")
+ set(MU_CUSTOMER_NAME "" CACHE STRING "CustomerName del server; vacío: ServerConfig.h")
+ set(MU_SERVER_SERIAL "" CACHE STRING "ServerSerial del server; vacío: ServerConfig.h")
+@@ -721,7 +131,6 @@ function(_mu_cfg_endpoint var host_macro port_macro)
+         set(_mu_cfg "${_mu_cfg}#define ${host_macro} \"${_host}\"\n#define ${port_macro} ${_port}\n" PARENT_SCOPE)
+     endif()
+ endfunction()
+-_mu_cfg_endpoint(MU_CONNECT_SERVER MU_CFG_CONNECT_SERVER_IP MU_CFG_CONNECT_SERVER_PORT)
+ _mu_cfg_endpoint(MU_GAME_SERVER MU_CFG_GAME_SERVER_IP MU_CFG_GAME_SERVER_PORT)
+ # "none": sin clave compilada, el cliente fija la del primer contacto (ver
+ # ServerConfig.h).  Distinto de vacío, que deja la de ServerConfig.h.
+@@ -740,8 +149,7 @@ _mu_cfg_string(MU_CLIENT_VERSION MU_CFG_CLIENT_VERSION)
+ if(NOT _mu_cfg STREQUAL "")
+     # COPYONLY: sólo se toca (y se recompila) si cambió algún valor.
+     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/ServerConfigLocal.h.tmp"
+-"// Generado por client/CMakeLists.txt desde las variables MU_CONNECT_SERVER y
+-// compañía.  No editar: se reescribe al configurar.
++"// Generated server configuration. Do not edit.
+ #pragma once
+ ${_mu_cfg}")
+     configure_file("${CMAKE_CURRENT_BINARY_DIR}/generated/ServerConfigLocal.h.tmp"
+@@ -801,11 +209,42 @@ target_compile_options(mu97k PRIVATE
+ # target_precompile_headers porque ése fuerza un /FI propio; el .vcxproj
+ # depende de que cada .cpp haga #include "stdafx.h".
+ set(MU_PCH_USERS ${MU_SOURCES})
+-list(REMOVE_ITEM MU_PCH_USERS src/net/SecureChannel.cpp src/net/ContentSyncCore.cpp src/update/ContentPack.cpp src/net/ServerTrustCore.cpp src/net/crypto/monocypher.c src/rhi/GL/FragmentPipeline.cpp src/render/Gfx.cpp src/rhi/GL/GfxDevice.cpp src/rhi/Dispatch.cpp src/render/RenderState.cpp src/render/TerrainDraw.cpp src/rhi/GL/TerrainRenderer.cpp src/render/RenderProfile.cpp src/rhi/GL/ProfileQueries.cpp src/stdafx.cpp src/render/Texture/ImageCodec.cpp src/render/text/TextCore.cpp src/render/text/Utf8Proc.c src/render/text/UniBreak.c src/platform/GLFunctions.cpp src/rhi/GL/BufferedDraw.cpp src/render/GlyphAtlas.cpp src/render/BufferedDraw.cpp src/render/Skinning.cpp src/render/MeshTopology.cpp src/rhi/GL/MeshDraw.cpp src/rhi/GL/Skinning.cpp src/render/ResourceTables.cpp src/rhi/GL/ShadowMap.cpp src/render/ShadowLight.cpp src/platform/ContentLayers.cpp src/platform/RunningLock.cpp src/game/item/ItemOptionTable.cpp)
++list(REMOVE_ITEM MU_PCH_USERS
++    src/game/item/ItemOptionTable.cpp
++    src/net/SecureChannel.cpp
++    src/net/ServerTrustCore.cpp
++    src/net/crypto/monocypher.c
++    src/platform/ContentLayers.cpp
++    src/platform/GLFunctions.cpp
++    src/render/BufferedDraw.cpp
++    src/render/Gfx.cpp
++    src/render/RenderProfile.cpp
++    src/render/RenderState.cpp
++    src/render/ResourceTables.cpp
++    src/render/Texture/ImageCodec.cpp
++    src/render/model/MeshTopology.cpp
++    src/render/model/Skinning.cpp
++    src/render/terrain/TerrainDraw.cpp
++    src/render/text/GlyphAtlas.cpp
++    src/render/text/TextCore.cpp
++    src/render/text/UniBreak.c
++    src/render/text/Utf8Proc.c
++    src/render/world/ShadowLight.cpp
++    src/rhi/Dispatch.cpp
++    src/rhi/GL/BufferedDraw.cpp
++    src/rhi/GL/FragmentPipeline.cpp
++    src/rhi/GL/GfxDevice.cpp
++    src/rhi/GL/MeshDraw.cpp
++    src/rhi/GL/ProfileQueries.cpp
++    src/rhi/GL/ShadowMap.cpp
++    src/rhi/GL/Skinning.cpp
++    src/rhi/GL/TerrainRenderer.cpp
++    src/stdafx.cpp
++)
+ set_source_files_properties(${MU_PCH_USERS} PROPERTIES
+     COMPILE_OPTIONS "/Yustdafx.h")
+ # La sonda gráfica compila el backend real sin depender del PCH del ejecutable.
+-set_source_files_properties(src/render/Materials.cpp PROPERTIES
++set_source_files_properties(src/render/material/Materials.cpp PROPERTIES
+     COMPILE_OPTIONS "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,mu97k>:/Yustdafx.h>")
+ set_source_files_properties(src/stdafx.cpp PROPERTIES
+     COMPILE_OPTIONS "/Ycstdafx.h")
+@@ -871,54 +310,50 @@ target_link_options(mu97k PRIVATE
+ endif()
+ 
+ elseif(EMSCRIPTEN)
+-    target_sources(mu97k PRIVATE src/platform/Web/WebPage.cpp src/platform/Web/WebPage.h)
+-    # Navegador.  El bucle del juego y las cargas bloquean: el cliente cede el
+-    # control al navegador una vez por cuadro (WebPage::WaitFrame) y espera las
+-    # descargas (WebFiles).  Para eso hay dos mecanismos:
+-    #   JSPI      (main.html/js/wasm): lo trae el navegador; el frame cuesta lo
+-    #             mismo que sin pausas.  Chrome y Edge.
+-    #   ASYNCIFY  (main-asyncify.js/wasm): reescribe el wasm para poder pausarlo;
+-    #             anda en todos lados pero el frame cuesta varias veces más.
+-    # La página (shell.html) carga el que soporte el navegador.  Los dos se
+-    # escriben en bin/Web.  Los hilos piden COOP/COEP en la página.
+-    set(MU_WEB_ASYNC "JSPI" CACHE STRING "Cómo pausa el cliente web: JSPI o ASYNCIFY")
+-    set_property(CACHE MU_WEB_ASYNC PROPERTY STRINGS JSPI ASYNCIFY)
+-    set_target_properties(mu97k PROPERTIES
+-        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/bin/Web"
+-        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_SOURCE_DIR}/bin/Web")
+-    if(MU_WEB_ASYNC STREQUAL "ASYNCIFY")
+-        set_target_properties(mu97k PROPERTIES OUTPUT_NAME main-asyncify SUFFIX ".js")
+-        target_link_options(mu97k PRIVATE -sASYNCIFY -sASYNCIFY_STACK_SIZE=131072)
+-    else()
+-        set_target_properties(mu97k PROPERTIES SUFFIX ".html")
+-        target_link_options(mu97k PRIVATE -sJSPI
+-            "--shell-file=${CMAKE_CURRENT_SOURCE_DIR}/src/platform/Web/shell.html")
+-        set_property(TARGET mu97k APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/Web/shell.html")
++    set(MU_WEB_ASSETS "" CACHE PATH "Clean client resource export from stage_client.py")
++    if(NOT IS_DIRECTORY "${MU_WEB_ASSETS}/Content")
++        message(FATAL_ERROR "Set MU_WEB_ASSETS to a fresh stage_client.py export")
+     endif()
++    # Do not publish user files or server keys from a previously played client.
++    set(MU_WEB_PROJECT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "MuLite root")
++    find_package(Python3 COMPONENTS Interpreter REQUIRED)
++    # Check the export even on an incremental build with no changed sources.
++    add_custom_target(mu_client_assets
++        COMMAND "${Python3_EXECUTABLE}" -B "${MU_WEB_PROJECT}/tools/stage_client.py" --verify "${MU_WEB_ASSETS}"
++        VERBATIM)
++    add_dependencies(mu97k mu_client_assets)
++    file(GLOB_RECURSE MU_WEB_FILES CONFIGURE_DEPENDS "${MU_WEB_ASSETS}/*")
++    set_property(TARGET mu97k APPEND PROPERTY LINK_DEPENDS
++        ${MU_WEB_FILES} "${MU_WEB_PROJECT}/release/client.json" "${MU_WEB_PROJECT}/tools/stage_client.py")
++    set_target_properties(mu97k PROPERTIES SUFFIX ".js"
++        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/site"
++        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/site"
++        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/site")
+     target_link_options(mu97k PRIVATE
+-        -pthread
+-        -sAUDIO_WORKLET=1 -sWASM_WORKERS=1
+-        # El aviso sugiere GROWABLE_ARRAYBUFFERS, que rompe writeTexture en Firefox.
+-        -Wno-pthreads-mem-growth
+-        -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296
+-        -sSTACK_SIZE=8388608
+-        -sPTHREAD_POOL_SIZE=8
+-        -sMAX_WEBGL_VERSION=2
+-        -sFORCE_FILESYSTEM=1 -lidbfs.js
+-        -sEXIT_RUNTIME=0
+-        --profiling-funcs
+-        -sENVIRONMENT=web,worker
+-        -sEXPORTED_RUNTIME_METHODS=FS,ENV,IDBFS,addRunDependency,removeRunDependency,callMain)
++        $<$<CONFIG:Release>:-Os>
++        -pthread -sJSPI -sAUDIO_WORKLET=1 -sWASM_WORKERS=1
++        -Wno-pthreads-mem-growth -sALLOW_MEMORY_GROWTH=1
++        -sINITIAL_MEMORY=201326592 -sMAXIMUM_MEMORY=2147483648
++        -sSTACK_SIZE=8388608 -sPTHREAD_POOL_SIZE=8
++        -sMAX_WEBGL_VERSION=2 -sFORCE_FILESYSTEM=1
++        -sEXIT_RUNTIME=0 -sENVIRONMENT=web,worker
++        -sEXPORTED_RUNTIME_METHODS=FS,ENV
++        --preload-file "${MU_WEB_ASSETS}@/")
++    configure_file(src/platform/Web/index.html site/index.html COPYONLY)
++    configure_file(src/platform/Web/browser.js site/browser.js COPYONLY)
+ else()
+     find_package(OpenGL REQUIRED)
+     target_link_libraries(mu97k PRIVATE OpenGL::GL)
+     target_link_options(mu97k PRIVATE "-Wl,-Map,$<TARGET_FILE_DIR:mu97k>/main.map")
+ endif()
+ 
++if(MSVC)
++    target_compile_options(mu97k PRIVATE /utf-8)
++endif()
+ set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT mu97k)
+ 
+ # Carpeta del ejecutable, para un build que no tiene que pisar el de desarrollo
+-# (bin/Client, build/<preset>/bin o bin/Web): la usa tools/compile/compile.sh.
++# (bin/Client o build/<preset>/bin).
+ set(MU_OUTPUT_DIR "" CACHE PATH "Carpeta donde dejar el ejecutable (vacía: la de siempre)")
+ if(NOT MU_OUTPUT_DIR STREQUAL "")
+     set_target_properties(mu97k PROPERTIES
+@@ -945,206 +380,22 @@ endif()
+ # pregunta nada al server.  Va fuera de MU_SOURCES, como WebGPU.
+ option(MU_GUARD "MU-Guard: guardian del cliente y ticket en el login" ON)
+ if(MU_GUARD)
+-    target_sources(mu97k PRIVATE src/guard/Guardian.cpp src/guard/GuardSocket.cpp src/guard/GuardBanner.cpp src/guard/GuardDetect.cpp
+-        src/guard/Guardian.h src/guard/GuardSocket.h src/guard/GuardProtocol.h src/guard/GuardBanner.h src/guard/GuardDetect.h)
++    target_sources(mu97k PRIVATE src/guard/Guardian.cpp src/guard/GuardSocket.cpp src/guard/GuardDetect.cpp
++        src/guard/Guardian.h src/guard/GuardSocket.h src/guard/GuardProtocol.h src/guard/GuardDetect.h)
+     target_compile_definitions(mu97k PRIVATE MU_GUARD)
+-    # Banner (seguridad/index.html): SDL3 y el dibujo del launcher (launcher/Gfx,
+-    # sus stb son static y no chocan con los del cliente).  Las imágenes van
+-    # embebidas; sin SDL3 el guardián funciona sin banner.
+     if(MU_PLATFORM_BACKEND STREQUAL "SDL3")
+-        set(_guard_res "${CMAKE_CURRENT_BINARY_DIR}/guard-res")
+-        set(_guard_embedded "")
+-        foreach(_pair "GuardBackground=background" "GuardLogo=mu_logo" "GuardDragon=dragon")
+-            string(REPLACE "=" ";" _parts "${_pair}")
+-            list(GET _parts 0 _sym)
+-            list(GET _parts 1 _name)
+-            set(_in "${CMAKE_CURRENT_SOURCE_DIR}/src/guard/res/${_name}.png")
+-            set(_out "${_guard_res}/${_sym}.cpp")
+-            add_custom_command(OUTPUT "${_out}"
+-                COMMAND "${CMAKE_COMMAND}" -DINPUT=${_in} -DOUTPUT=${_out} -DSYMBOL=${_sym}
+-                        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/MuEmbedFile.cmake"
+-                DEPENDS "${_in}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/MuEmbedFile.cmake"
+-                COMMENT "Embebiendo ${_sym}"
+-                VERBATIM)
+-            list(APPEND _guard_embedded "${_out}")
+-        endforeach()
+-        target_sources(mu97k PRIVATE src/launcher/Gfx.cpp src/launcher/Gfx.h ${_guard_embedded})
+-        set_source_files_properties(src/launcher/Gfx.cpp PROPERTIES
+-            INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/lib")
+-        target_compile_definitions(mu97k PRIVATE MU_GUARD_BANNER)
++        target_compile_definitions(mu97k PRIVATE MU_GUARD_ALERT_SDL)
+     endif()
+ endif()
+-enable_testing()
+-add_executable(mu_resource_tables_test EXCLUDE_FROM_ALL
+-    tests/ResourceTables.cpp src/render/ResourceTables.cpp)
+-target_include_directories(mu_resource_tables_test PRIVATE src)
+-target_compile_features(mu_resource_tables_test PRIVATE cxx_std_17)
+-if(MSVC)
+-    target_compile_options(mu_resource_tables_test PRIVATE /EHsc)
+-endif()
+-add_test(NAME resource_tables COMMAND mu_resource_tables_test)
+-
+-add_executable(mu_frame_pointer_set_test EXCLUDE_FROM_ALL tests/FramePointerSet.cpp)
+-target_include_directories(mu_frame_pointer_set_test PRIVATE src)
+-target_compile_features(mu_frame_pointer_set_test PRIVATE cxx_std_17)
+-add_test(NAME frame_pointer_set COMMAND mu_frame_pointer_set_test)
+-
+-# Fase 5, C3: firma del manifiesto y confianza en la clave del server.
+-add_executable(mu_server_trust_test EXCLUDE_FROM_ALL tests/ServerTrust.cpp src/net/ServerTrustCore.cpp src/net/crypto/monocypher.c)
+-target_include_directories(mu_server_trust_test PRIVATE src)
+-target_compile_features(mu_server_trust_test PRIVATE cxx_std_17)
+-if(MSVC)
+-    target_compile_options(mu_server_trust_test PRIVATE /utf-8)
+-endif()
+-add_test(NAME server_trust COMMAND mu_server_trust_test)
+ 
+-# Fase 5, C4: canal cifrado entre el cliente y el GameServer.
+-add_executable(mu_secure_channel_test EXCLUDE_FROM_ALL tests/SecureChannel.cpp src/net/SecureChannel.cpp src/net/crypto/monocypher.c)
+-target_include_directories(mu_secure_channel_test PRIVATE src)
+-target_compile_features(mu_secure_channel_test PRIVATE cxx_std_17)
+-if(MSVC)
+-    target_compile_options(mu_secure_channel_test PRIVATE /utf-8 /EHsc)
+-endif()
+-add_test(NAME secure_channel COMMAND mu_secure_channel_test)
+-
+-# Sincronización del contenido con el ConnectServer: manifiesto, rutas y plan.
+-add_executable(mu_content_sync_test EXCLUDE_FROM_ALL tests/ContentSync.cpp src/net/ContentSyncCore.cpp)
+-target_include_directories(mu_content_sync_test PRIVATE src)
+-target_compile_features(mu_content_sync_test PRIVATE cxx_std_17)
+-if(MSVC)
+-    target_compile_options(mu_content_sync_test PRIVATE /utf-8)
+-endif()
+-add_test(NAME content_sync COMMAND mu_content_sync_test)
+-
+-# Pack cifrado de los .toml (content.mupak): armar, abrir, clave y cambios.
+-add_executable(mu_content_pack_test EXCLUDE_FROM_ALL tests/ContentPack.cpp src/update/ContentPack.cpp src/net/crypto/monocypher.c)
+-target_include_directories(mu_content_pack_test PRIVATE src)
+-target_compile_features(mu_content_pack_test PRIVATE cxx_std_17)
+-if(MSVC)
+-    target_compile_options(mu_content_pack_test PRIVATE /utf-8)
+-endif()
+-add_test(NAME content_pack COMMAND mu_content_pack_test)
+-
+-# Listado de carpetas por las capas de datos (Fase 5, E2).
+-add_executable(mu_content_layers_list_test EXCLUDE_FROM_ALL tests/ContentLayersList.cpp src/platform/ContentLayers.cpp)
+-target_include_directories(mu_content_layers_list_test PRIVATE src)
+-target_compile_features(mu_content_layers_list_test PRIVATE cxx_std_17)
+-if(MSVC)
+-    target_compile_options(mu_content_layers_list_test PRIVATE /utf-8 /EHsc)
+-endif()
+-add_test(NAME content_layers_list COMMAND mu_content_layers_list_test)
+-
+-# Opciones de items del catálogo (F3:FD): misma resolución que CItemOption del server.
+-add_executable(mu_item_option_table_test EXCLUDE_FROM_ALL tests/ItemOptionTable.cpp src/game/item/ItemOptionTable.cpp)
+-target_include_directories(mu_item_option_table_test PRIVATE src)
+-target_compile_features(mu_item_option_table_test PRIVATE cxx_std_17)
+-if(MSVC)
+-    target_compile_options(mu_item_option_table_test PRIVATE /utf-8)
+-endif()
+-add_test(NAME item_option_table COMMAND mu_item_option_table_test)
+-
+-add_executable(mu_text_core_test EXCLUDE_FROM_ALL tests/TextCore.cpp src/render/text/TextCore.cpp src/render/text/Utf8Proc.c src/render/text/UniBreak.c)
+-target_include_directories(mu_text_core_test PRIVATE src)
+-target_compile_features(mu_text_core_test PRIVATE cxx_std_17)
+-if(MSVC)
+-    # Sin /utf-8 MSVC codifica dos veces los \u de los literales u8.
+-    target_compile_options(mu_text_core_test PRIVATE /utf-8)
+-endif()
+-add_test(NAME text_core COMMAND mu_text_core_test)
+-
+-add_executable(mu_transform_workers_test EXCLUDE_FROM_ALL tests/TransformWorkers.cpp)
+-target_include_directories(mu_transform_workers_test PRIVATE src)
+-target_compile_features(mu_transform_workers_test PRIVATE cxx_std_17)
+-target_link_libraries(mu_transform_workers_test PRIVATE Threads::Threads)
+-if(MSVC)
+-    target_compile_options(mu_transform_workers_test PRIVATE /EHsc /fp:precise)
+-endif()
+-add_test(NAME transform_workers COMMAND mu_transform_workers_test)
+-
+-# DESVIACION: R1 valida percentiles y queries asincronas sin driver/contexto.
+-add_executable(mu_render_profile_test EXCLUDE_FROM_ALL
+-    tests/RenderProfile.cpp src/rhi/GL/ProfileQueries.cpp)
+-target_include_directories(mu_render_profile_test PRIVATE src)
+-target_compile_features(mu_render_profile_test PRIVATE cxx_std_17)
+-add_test(NAME render_profile COMMAND mu_render_profile_test)
+-
+-add_executable(mu_render_profile_flow_test EXCLUDE_FROM_ALL
+-    tests/RenderProfileFlow.cpp src/render/RenderProfile.cpp)
+-target_include_directories(mu_render_profile_flow_test PRIVATE src)
+-target_compile_features(mu_render_profile_flow_test PRIVATE cxx_std_17)
+-add_test(NAME render_profile_flow COMMAND mu_render_profile_flow_test)
+-
+-# DESVIACION R3a: contrato de captura/fallback sin necesitar un driver GL.
+-add_executable(mu_terrain_draw_flow_test EXCLUDE_FROM_ALL tests/TerrainDrawFlow.cpp src/render/TerrainDraw.cpp)
+-target_include_directories(mu_terrain_draw_flow_test PRIVATE src)
+-target_compile_features(mu_terrain_draw_flow_test PRIVATE cxx_std_17)
+-add_test(NAME terrain_draw_flow COMMAND mu_terrain_draw_flow_test)
+-
+-# Verificación gráfica SDL3: obligatoria con Mesa en Linux, omisible si el
+-# runner Windows no dispone de un contexto 3.3 (salida77, no un falso pase).
+-if(MU_PLATFORM_BACKEND STREQUAL "SDL3")
+-    add_executable(mu_bmd_device_test EXCLUDE_FROM_ALL
+-        tests/BMDDevice.cpp
+-        src/platform/GLFunctions.cpp src/render/ResourceTables.cpp
+-        src/render/RenderProfile.cpp src/rhi/GL/ProfileQueries.cpp
+-        src/render/Materials.cpp src/rhi/GL/FragmentPipeline.cpp src/render/GlyphAtlas.cpp src/render/BufferedDraw.cpp src/render/Skinning.cpp src/render/MeshTopology.cpp
+-        src/rhi/GL/BufferedDraw.cpp src/rhi/GL/MeshDraw.cpp
+-        src/rhi/GL/ShadowMap.cpp src/render/ShadowLight.cpp
+-        src/rhi/GL/Skinning.cpp src/render/Gfx.cpp src/rhi/GL/GfxDevice.cpp
+-        src/rhi/Dispatch.cpp src/render/RenderState.cpp)
+-    target_include_directories(mu_bmd_device_test PRIVATE src ${MU_MINIAUDIO_INCLUDE_DIR})
+-    target_compile_features(mu_bmd_device_test PRIVATE cxx_std_17)
+-    target_link_libraries(mu_bmd_device_test PRIVATE SDL3::SDL3-static)
+-    if(WIN32)
+-        target_link_libraries(mu_bmd_device_test PRIVATE opengl32)
+-    else()
+-        target_link_libraries(mu_bmd_device_test PRIVATE GL)
+-    endif()
+-    if(MSVC)
+-        target_compile_options(mu_bmd_device_test PRIVATE /EHsc /fp:precise /UNDEBUG)
+-    else()
+-        target_compile_options(mu_bmd_device_test PRIVATE -UNDEBUG $<$<CONFIG:Release>:-g>)
+-    endif()
+-    add_test(NAME bmd_device COMMAND mu_bmd_device_test)
+-
+-    # Texto Unicode: el layout nuevo tiene que dar el mismo 1252 que antes.
+-    add_executable(mu_text_shaper_test EXCLUDE_FROM_ALL
+-        tests/TextShaper.cpp src/render/text/TextCore.cpp src/render/text/Utf8Proc.c src/render/text/UniBreak.c
+-        src/render/Texture/ImageCodec.cpp)
+-    target_include_directories(mu_text_shaper_test PRIVATE src)
+-    target_compile_features(mu_text_shaper_test PRIVATE cxx_std_17)
+-    target_compile_definitions(mu_text_shaper_test PRIVATE
+-        MU_TEST_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/bin/Client/System/Font")
+-    target_link_libraries(mu_text_shaper_test PRIVATE mu_platform_sdl)
+-    if(MSVC)
+-        target_compile_options(mu_text_shaper_test PRIVATE /utf-8 /EHsc)
++# Discard unreachable code and symbols in Linux release binaries only.
++if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
++  foreach(target mu97k)
++    if(TARGET ${target})
++      target_compile_options(${target} PRIVATE "$<$<CONFIG:Release>:-ffunction-sections;-fdata-sections>")
++      if(NOT target STREQUAL "MuData")
++        target_link_options(${target} PRIVATE "$<$<CONFIG:Release>:-Wl,--gc-sections;-s>")
++      endif()
+     endif()
+-    add_test(NAME text_shaper COMMAND mu_text_shaper_test)
+-    set_tests_properties(bmd_device PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+-endif()
+-
+-add_executable(mu_panel_anchor_test EXCLUDE_FROM_ALL tests/PanelAnchor.cpp)
+-target_include_directories(mu_panel_anchor_test PRIVATE src)
+-target_compile_features(mu_panel_anchor_test PRIVATE cxx_std_17)
+-add_test(NAME panel_anchor COMMAND mu_panel_anchor_test)
+-
+-# Fase 5, launcher: núcleo del actualizador y mu-patch (tools/mu-patch).
+-set(MU_CLIENT_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+-add_subdirectory(tools/mu-patch EXCLUDE_FROM_ALL)
+-add_executable(mu_update_test EXCLUDE_FROM_ALL tests/Update.cpp)
+-target_link_libraries(mu_update_test PRIVATE mu_patch_core)
+-if(MSVC)
+-    target_compile_options(mu_update_test PRIVATE /utf-8 /EHsc)
+-endif()
+-add_test(NAME update COMMAND mu_update_test)
+-
+-# Los tests usan la STL, que lanza excepciones: sin /EHsc MSVC avisa C4530.
+-if(MSVC)
+-    foreach(test mu_frame_pointer_set_test mu_server_trust_test mu_content_sync_test
+-            mu_item_option_table_test mu_text_core_test mu_render_profile_test
+-            mu_render_profile_flow_test mu_terrain_draw_flow_test mu_panel_anchor_test)
+-        if(TARGET ${test})
+-            target_compile_options(${test} PRIVATE /EHsc)
+-        endif()
+-    endforeach()
++  endforeach()
+ endif()
+diff --git a/client/CMakePresets.json b/client/CMakePresets.json
+index fd1a65bbb13daf05bbd320fa2d3963e9a7750ff1..40940a92f31082d688b0d767f9231e876a5aa4ed 100644
+--- a/client/CMakePresets.json
++++ b/client/CMakePresets.json
+@@ -68,33 +68,13 @@
+     },
+     {
+       "name": "web-release",
+-      "description": "Cliente para el navegador con JSPI (Chrome, Edge): Emscripten (wasm32), SDL3 y WebGPU (emdawnwebgpu). Requiere la variable de entorno EMSDK (emsdk activado). Sale a bin/Web.",
+       "binaryDir": "${sourceDir}/build/web-release",
+       "generator": "Ninja",
+       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+       "cacheVariables": {
+         "CMAKE_BUILD_TYPE": "Release",
+-        "MU_PLATFORM_BACKEND": "SDL3",
+-        "MU_RENDER_WEBGPU": "ON",
+-        "MU_GUARD": "OFF",
+-        "CMAKE_C_FLAGS": "-pthread -msimd128 -msse2",
+-        "CMAKE_CXX_FLAGS": "-pthread -msimd128 -msse2"
+-      }
+-    },
+-    {
+-      "name": "web-release-asyncify",
+-      "description": "Cliente para el navegador con ASYNCIFY, para navegadores sin JSPI (más lento). Sale a bin/Web junto al de web-release.",
+-      "binaryDir": "${sourceDir}/build/web-release-asyncify",
+-      "generator": "Ninja",
+-      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+-      "cacheVariables": {
+-        "CMAKE_BUILD_TYPE": "Release",
+-        "MU_PLATFORM_BACKEND": "SDL3",
+-        "MU_RENDER_WEBGPU": "ON",
+-        "MU_GUARD": "OFF",
+-        "CMAKE_C_FLAGS": "-pthread -msimd128 -msse2",
+-        "CMAKE_CXX_FLAGS": "-pthread -msimd128 -msse2",
+-        "MU_WEB_ASYNC": "ASYNCIFY"
++        "CMAKE_CXX_FLAGS_RELEASE": "-O1 -DNDEBUG",
++        "CMAKE_C_FLAGS_RELEASE": "-O1 -DNDEBUG"
+       }
+     }
+   ],
+@@ -122,12 +102,9 @@
+     {
+       "name": "web-release",
+       "configurePreset": "web-release",
+-      "configuration": "Release"
+-    },
+-    {
+-      "name": "web-release-asyncify",
+-      "configurePreset": "web-release-asyncify",
+-      "configuration": "Release"
++      "targets": [
++        "mu97k"
++      ]
+     }
+   ]
+ }
+diff --git a/client/cmake/MuPlatform.cmake b/client/cmake/MuPlatform.cmake
+index 82989844b36f42c30a0040686cb628a784ec3c48..0783812badb1b3a0b7c67343a8bfafd29e3d58fd 100644
+--- a/client/cmake/MuPlatform.cmake
++++ b/client/cmake/MuPlatform.cmake
+@@ -1,7 +1,5 @@
+-# El cliente tiene un solo backend de plataforma, SDL3, y sólo se compila en
+-# 64 bits (el navegador es wasm32, aparte).  El backend Win32 del 0.97k y los
+-# builds x86 se quitaron: confundían a quien compilaba por primera vez y nadie
+-# los probaba.  La variable queda por compatibilidad con scripts que la pasan.
++# El cliente de escritorio usa SDL3 en Windows y Linux de 64 bits.
++# Se conserva la variable por compatibilidad con scripts existentes.
+ set(MU_PLATFORM_BACKEND "SDL3" CACHE STRING "Backend de plataforma del cliente (sólo SDL3)")
+ if(NOT MU_PLATFORM_BACKEND STREQUAL "SDL3")
+     message(FATAL_ERROR "El único backend del cliente es SDL3 (el backend Win32 se quitó)")
+@@ -10,13 +8,9 @@ option(MU_PLATFORM_ONLY "Compilar sólo la biblioteca de plataforma" OFF)
+ if(CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT EMSCRIPTEN)
+     message(FATAL_ERROR "El cliente se compila sólo en 64 bits: usá los presets windows-sdl3-x64-release o linux-x64-release")
+ endif()
+-if(NOT MU_PLATFORM_ONLY)
+-    if(WIN32)
+-        if(NOT MSVC AND NOT MINGW)
+-            message(FATAL_ERROR "El ejecutable Windows requiere MSVC o MinGW-w64")
+-        endif()
+-        enable_language(RC)
+-    else()
+-        message(STATUS "Ejecutable Linux en integración: aún quedan dependencias nativas del cliente")
++if(WIN32 AND NOT MU_PLATFORM_ONLY)
++    if(NOT MSVC AND NOT MINGW)
++        message(FATAL_ERROR "El ejecutable Windows requiere MSVC o MinGW-w64")
+     endif()
++    enable_language(RC)
+ endif()
+diff --git a/client/cmake/MuSDLDependencies.cmake b/client/cmake/MuSDLDependencies.cmake
+index c9073e791f7c26f5642895a6e1f4e71aba07233e..944f81e3fc563dd40f215c8fcf301e6753b0ffe2 100644
+--- a/client/cmake/MuSDLDependencies.cmake
++++ b/client/cmake/MuSDLDependencies.cmake
+@@ -16,6 +16,11 @@ endif()
+ # SDL enlaza la biblioteca miniaudio.
+ set(MU_MINIAUDIO_INCLUDE_DIR "${mu_miniaudio_SOURCE_DIR}")
+ 
++# Web fonts are rasterized by Canvas 2D using the browser's system fonts.
++if(EMSCRIPTEN)
++    return()
++endif()
++
+ # FreeType se construye desde fuentes, también en Linux -m32; sin SDL_ttf.
+ set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
+ set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+diff --git a/client/cmake/sources/Client.cmake b/client/cmake/sources/Client.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..b45c0b3e98d4c3dd40fd76dc99381b6a2abb6faf
+--- /dev/null
++++ b/client/cmake/sources/Client.cmake
+@@ -0,0 +1,214 @@
++# Explicit target inventory. Keep platform filters in CMakeLists.txt.
++
++# base
++list(APPEND MU_SOURCES
++    src/globals.cpp
++    src/stdafx.cpp
++)
++list(APPEND MU_HEADERS
++    src/functions.h
++    src/ghidra_compat.h
++    src/globals.h
++    src/resource.h
++    src/stdafx.h
++    src/structs.h
++    src/types.h
++)
++
++# app
++list(APPEND MU_SOURCES
++    src/app/config/Config_Load.cpp
++    src/app/config/UserSettings.cpp
++    src/app/core/DataPrefetch.cpp
++    src/app/core/Legacy_Runtime.cpp
++    src/app/core/Runtime_Externs.cpp
++    src/app/core/Runtime_Linker.cpp
++    src/app/core/Runtime_Medium.cpp
++    src/app/core/Runtime_Small.cpp
++    src/app/core/String_ResourceLegacy.cpp
++    src/app/core/System_Legacy.cpp
++    src/app/core/Window.cpp
++    src/app/debug/Benchmark.cpp
++    src/app/util/Misc.cpp
++)
++list(APPEND MU_HEADERS
++    src/app/config/Config.h
++    src/app/config/MuVersion.h
++    src/app/config/OptionTable.h
++    src/app/config/Release.h
++    src/app/config/ServerConfig.h
++    src/app/config/UserSettings.h
++    src/app/core/DataPrefetch.h
++    src/app/core/Font.h
++    src/app/core/ResourceLimits.h
++    src/app/core/Window.h
++    src/app/debug/Benchmark.h
++    src/app/debug/MiniDump.h
++    src/app/util/Sha256.h
++)
++
++# assets
++list(APPEND MU_SOURCES
++    src/assets/data/AssetList.cpp
++    src/assets/data/ContentCatalog.cpp
++    src/assets/model/InterfaceTextures.cpp
++    src/assets/model/ItemModels.cpp
++    src/assets/model/ItemTextures.cpp
++    src/assets/model/PlayerModels.cpp
++    src/assets/model/PlayerTextures.cpp
++    src/assets/model/SkillModels.cpp
++    src/assets/text/ClientText.cpp
++    src/assets/text/Text_Data.cpp
++)
++list(APPEND MU_HEADERS
++    src/assets/data/AssetList.h
++    src/assets/data/ContentCatalog.h
++    src/assets/data/TomlLines.h
++    src/assets/model/BMDFileTypes.h
++    src/assets/model/MeshBudget.h
++    src/assets/model/ModelTypes.h
++    src/assets/text/ClientText.h
++)
++
++# audio
++list(APPEND MU_SOURCES
++    src/audio/GameSounds.cpp
++    src/audio/Sound.cpp
++    src/audio/Sound_DS3D.cpp
++    src/audio/Sound_Queue.cpp
++    src/audio/SoundManager.cpp
++)
++list(APPEND MU_HEADERS
++    src/audio/Sound.h
++    src/audio/SoundManager.h
++)
++
++# net
++list(APPEND MU_SOURCES
++    src/net/Crypto.cpp
++    src/net/HWID.cpp
++    src/net/MuEmu.cpp
++    src/net/Net_Bux.cpp
++    src/net/Net_Connect.cpp
++    src/net/Net_Disconnect.cpp
++    src/net/Net_LegacyAuth.cpp
++    src/net/Net_LegacyRuntime.cpp
++    src/net/Net_PacketSession.cpp
++    src/net/Net_Process.cpp
++    src/net/NetChannel.cpp
++    src/net/Network.cpp
++    src/net/PacketFrame.cpp
++    src/net/PacketStream.cpp
++    src/net/Ping.cpp
++    src/net/SecureChannel.cpp
++    src/net/ServerCharacterStats.cpp
++    src/net/ServerTrust.cpp
++    src/net/ServerTrustCore.cpp
++    src/net/Protocol/Protocol_Check.cpp
++    src/net/Recv/Recv_Account.cpp
++    src/net/Recv/Recv_Character.cpp
++    src/net/Recv/Recv_Chat.cpp
++    src/net/Recv/Recv_Combat.cpp
++    src/net/Recv/Recv_Item.cpp
++    src/net/Recv/Recv_Party.cpp
++    src/net/Recv/Recv_Viewport.cpp
++    src/net/crypto/monocypher.c
++)
++list(APPEND MU_HEADERS
++    src/net/GuestKey.h
++    src/net/HWID.h
++    src/net/MuEmu.h
++    src/net/Net.h
++    src/net/NetChannel.h
++    src/net/NetText.h
++    src/net/Network.h
++    src/net/PacketFrame.h
++    src/net/PacketInbox.h
++    src/net/Ping.h
++    src/net/SecureChannel.h
++    src/net/ServerCharacterStats.h
++    src/net/ServerTrust.h
++    src/net/Protocol/GameServerProtocol.h
++    src/net/Protocol/ProtocolBase.h
++    src/net/Protocol/ProtocolVersion.h
++    src/net/Protocol/RejectReason.h
++    src/net/Recv/NetRecv.h
++    src/net/crypto/monocypher.h
++    src/net/crypto/SecureRandom.h
++)
++
++# platform
++list(APPEND MU_SOURCES
++    src/platform/ClientEntry.cpp
++    src/platform/ContentLayers.cpp
++    src/platform/FontFrontend.cpp
++    src/platform/GLFunctions.cpp
++    src/platform/Win32/ClientWndProc.cpp
++    src/platform/Win32/MiniDump.cpp
++    src/platform/input/Cursor_Render.cpp
++    src/platform/input/Input.cpp
++    src/platform/input/Input_Timing.cpp
++    src/platform/input/Input_WndProc.cpp
++    src/platform/input/Mouse_Hover.cpp
++)
++list(APPEND MU_HEADERS
++    src/platform/ClientSettings.h
++    src/platform/CompilerCompat.h
++    src/platform/ContentLayers.h
++    src/platform/DebugHeaders.h
++    src/platform/Diagnostics.h
++    src/platform/GLFunctions.h
++    src/platform/GuardedOperation.h
++    src/platform/IAudio.h
++    src/platform/IClientSettings.h
++    src/platform/Identity.h
++    src/platform/IDiagnostics.h
++    src/platform/IFileSystem.h
++    src/platform/IGLContext.h
++    src/platform/IIdentity.h
++    src/platform/IInput.h
++    src/platform/ISocket.h
++    src/platform/ITimer.h
++    src/platform/IWindow.h
++    src/platform/LocalTime.h
++    src/platform/NativeBridge.h
++    src/platform/PlatformHeaders.h
++    src/platform/SessionLog.h
++    src/platform/StdFile.h
++    src/platform/SystemFontFiles.h
++    src/platform/Text.h
++    src/platform/UserPath.h
++    src/platform/GL/glad.h
++    src/platform/Posix/PosixDiagnostics.h
++    src/platform/Posix/PosixIdentity.h
++    src/platform/Posix/WinTypes.h
++    src/platform/SDL3/DisplayModes.h
++    src/platform/SDL3/SDLFont.h
++    src/platform/SDL3/SDLPlatform.h
++    src/platform/Web/WebDiagnostics.h
++    src/platform/Web/WebIdentity.h
++    src/platform/Win32/Win32Diagnostics.h
++    src/platform/Win32/Win32Identity.h
++    src/platform/input/Input.h
++)
++
++# scenes
++list(APPEND MU_SOURCES
++    src/scenes/Scene_AssetLoad.cpp
++    src/scenes/Scene_Dispatch.cpp
++    src/scenes/Scene_EntityLifecycle.cpp
++    src/scenes/Scene_LegacyHelpers.cpp
++    src/scenes/Scene_MapTick.cpp
++    src/scenes/Scene_ObjectInteraction.cpp
++    src/scenes/Scene_ObjectTick.cpp
++    src/scenes/Scene_ObjectUpdate.cpp
++    src/scenes/Scene_OpenWorld.cpp
++    src/scenes/TowerBats.cpp
++    src/scenes/TowerProps.cpp
++)
++list(APPEND MU_HEADERS
++    src/scenes/ObjectRegistry.h
++    src/scenes/Scene.h
++    src/scenes/SceneObjectCell.h
++    src/scenes/TowerProps.h
++)
+diff --git a/client/cmake/sources/Game.cmake b/client/cmake/sources/Game.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..99585fcfe764abd9e93b6547030d1dc7cd87db67
+--- /dev/null
++++ b/client/cmake/sources/Game.cmake
+@@ -0,0 +1,135 @@
++# Explicit target inventory. Keep platform filters in CMakeLists.txt.
++
++# game
++list(APPEND MU_SOURCES
++    src/game/combat/Combat.cpp
++    src/game/combat/Combat_AttackEffect.cpp
++    src/game/combat/Combat_AttackStage.cpp
++    src/game/combat/Combat_LegacyAnimation.cpp
++    src/game/combat/Combat_Projectiles.cpp
++    src/game/combat/Combat_Targeting.cpp
++    src/game/combat/EquipmentStats.cpp
++    src/game/combat/Skills.cpp
++    src/game/combat/Skills_WarriorLegacy.cpp
++    src/game/combat/Skills_WizardElf.cpp
++    src/game/core/FrameLimiter.cpp
++    src/game/core/Game_MainLoop.cpp
++    src/game/core/Game_SceneUpdate.cpp
++    src/game/core/HeroVitals.cpp
++    src/game/core/Player_InputTick.cpp
++    src/game/core/Timer.cpp
++    src/game/core/WorldTick.cpp
++    src/game/entity/Character_Motion.cpp
++    src/game/entity/CharacterActions.cpp
++    src/game/entity/CharacterAppearance.cpp
++    src/game/entity/CharacterCloth.cpp
++    src/game/entity/CharacterEffects.cpp
++    src/game/entity/CharacterVisual_Models.cpp
++    src/game/entity/ClothPresentation.cpp
++    src/game/entity/CreateCharacter.cpp
++    src/game/entity/Entity_ActionLegacy.cpp
++    src/game/entity/Entity_HeadMotion.cpp
++    src/game/entity/Entity_Init.cpp
++    src/game/entity/Entity_LegacyEffects.cpp
++    src/game/entity/Entity_LegacyPoolCleanup.cpp
++    src/game/entity/Entity_LegacyTeleport.cpp
++    src/game/entity/Entity_Lookup.cpp
++    src/game/entity/Entity_MoveClient.cpp
++    src/game/entity/Entity_Reset.cpp
++    src/game/entity/Entity_Spawn.cpp
++    src/game/entity/EntityName.cpp
++    src/game/entity/ObjectPose.cpp
++    src/game/frame/RenderDerivedState.cpp
++    src/game/frame/RenderFxSnapshots.cpp
++    src/game/frame/RenderInterpolation.cpp
++    src/game/frame/RenderInterpolationMath.cpp
++    src/game/frame/RenderSnapshots.cpp
++    src/game/frame/SimulationPreparation.cpp
++    src/game/item/Item_Durability.cpp
++    src/game/item/Item_Equip.cpp
++    src/game/item/Item_EquipSlots.cpp
++    src/game/item/Item_Inventory.cpp
++    src/game/item/Item_InventoryGrid.cpp
++    src/game/item/Item_LegacyGridInsert.cpp
++    src/game/item/Item_LegacyLinker.cpp
++    src/game/item/Item_Move.cpp
++    src/game/item/Item_SpecialOption.cpp
++    src/game/item/Item_TypeLegacy.cpp
++    src/game/item/ItemGlow.cpp
++    src/game/item/ItemOptionTable.cpp
++    src/game/item/ItemServerInfo.cpp
++    src/game/item/ItemStack.cpp
++    src/game/item/RightClickMove.cpp
++    src/game/math/Geometry.cpp
++    src/game/math/Math_3D.cpp
++    src/game/math/Math_LegacyAngle.cpp
++    src/game/math/Math_LegacyTransforms.cpp
++    src/game/npc/CreateNpc.cpp
++    src/game/npc/NpcSpawnTable.cpp
++    src/game/party/Party.cpp
++    src/game/party/Party_NameMatch.cpp
++    src/game/path/AutoWalk.cpp
++    src/game/path/Movement.cpp
++    src/game/path/Path_Legacy.cpp
++    src/game/path/Path_LegacyReset.cpp
++    src/game/path/PathFinder.cpp
++    src/game/physics/Cloth_Simulation.cpp
++    src/game/terrain/Terrain.cpp
++    src/game/terrain/Terrain_Light.cpp
++    src/game/terrain/Terrain_RayCollision.cpp
++    src/game/terrain/Terrain_Tile.cpp
++    src/game/terrain/Terrain_Utils.cpp
++    src/game/terrain/TowerConfig.cpp
++    src/game/terrain/TowerModels.cpp
++)
++list(APPEND MU_HEADERS
++    src/game/combat/Combat.h
++    src/game/combat/PlayerAttackSpeed.h
++    src/game/combat/Skills.h
++    src/game/combat/SkillSlots.h
++    src/game/core/FrameLimiter.h
++    src/game/core/Game_MainLoop.h
++    src/game/core/Game_SceneUpdate.h
++    src/game/core/GameEnums.h
++    src/game/core/HeroVitals.h
++    src/game/core/WorldTick.h
++    src/game/entity/CharacterAttributeView.h
++    src/game/entity/CharacterCloth.h
++    src/game/entity/CharacterEffects.h
++    src/game/entity/CharacterVisual_Models.h
++    src/game/entity/ClothPresentation.h
++    src/game/entity/EntityName.h
++    src/game/entity/EntityTypes.h
++    src/game/entity/EntityView.h
++    src/game/entity/ObjectBounds.h
++    src/game/entity/ObjectPose.h
++    src/game/frame/FramePointerSet.h
++    src/game/frame/RenderDerivedState.h
++    src/game/frame/RenderFxSnapshots.h
++    src/game/frame/RenderInterpolation.h
++    src/game/frame/RenderInterpolationMath.h
++    src/game/frame/RenderSnapshots.h
++    src/game/frame/SimulationPreparation.h
++    src/game/item/ArenaJewels.h
++    src/game/item/ArenaSupplies.h
++    src/game/item/ArmorSetBonus.h
++    src/game/item/Item_Equip.h
++    src/game/item/ItemDefines.h
++    src/game/item/ItemGlow.h
++    src/game/item/ItemOptionTable.h
++    src/game/item/ItemServerInfo.h
++    src/game/item/ItemStack.h
++    src/game/item/ItemTypes.h
++    src/game/item/MeleeWeapon.h
++    src/game/item/RightClickMove.h
++    src/game/npc/NpcSpawnTable.h
++    src/game/party/Party.h
++    src/game/path/AutoWalk.h
++    src/game/path/Movement.h
++    src/game/path/PathContext.h
++    src/game/physics/ClothTypes.h
++    src/game/terrain/LiteMaps.h
++    src/game/terrain/Tower.h
++    src/game/terrain/TowerConfig.h
++    src/game/terrain/TowerFloor.h
++)
+diff --git a/client/cmake/sources/Render.cmake b/client/cmake/sources/Render.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..b1792caf67555d35003142ad9400e7cbb9206fc8
+--- /dev/null
++++ b/client/cmake/sources/Render.cmake
+@@ -0,0 +1,156 @@
++# Explicit target inventory. Keep platform filters in CMakeLists.txt.
++
++# render
++list(APPEND MU_SOURCES
++    src/render/BufferedDraw.cpp
++    src/render/Gfx.cpp
++    src/render/GL_2D.cpp
++    src/render/GL_LegacyState.cpp
++    src/render/GL_State.cpp
++    src/render/Render_Frame.cpp
++    src/render/Render_LegacyLinker.cpp
++    src/render/Render_LegacyTransforms.cpp
++    src/render/Render_MatrixStack.cpp
++    src/render/RenderProfile.cpp
++    src/render/RenderState.cpp
++    src/render/ResourceTables.cpp
++    src/render/Texture/ImageCodec.cpp
++    src/render/Texture/Texture.cpp
++    src/render/camera/Camera.cpp
++    src/render/camera/Camera3D.cpp
++    src/render/camera/Camera_Unproject.cpp
++    src/render/effects/Effect_Combat.cpp
++    src/render/effects/Effect_Create.cpp
++    src/render/effects/Effect_Tick.cpp
++    src/render/effects/Joint_Create.cpp
++    src/render/effects/Joint_Render.cpp
++    src/render/effects/MoveEffect.cpp
++    src/render/effects/MoveEffect_Helpers.cpp
++    src/render/effects/MoveJoint.cpp
++    src/render/effects/Particle.cpp
++    src/render/effects/Particle_Draw.cpp
++    src/render/effects/Particle_Move.cpp
++    src/render/effects/Particle_Render.cpp
++    src/render/effects/Particle_Spawn.cpp
++    src/render/effects/Render_LegacyTrails.cpp
++    src/render/effects/Trail_Render.cpp
++    src/render/entity/Entity_AnimationLegacy.cpp
++    src/render/entity/Entity_DrawByType.cpp
++    src/render/entity/Entity_DrawSetup.cpp
++    src/render/entity/Entity_PrepareRender.cpp
++    src/render/entity/Entity_Render.cpp
++    src/render/entity/Entity_Render_3D.cpp
++    src/render/entity/Entity_RenderAll_3D.cpp
++    src/render/entity/Entity_UpdateRender.cpp
++    src/render/entity/EquipmentVisuals.cpp
++    src/render/entity/LooseWingVisuals.cpp
++    src/render/entity/Player_Render.cpp
++    src/render/entity/Render_PlayerEquipment.cpp
++    src/render/entity/RenderLinkObject.cpp
++    src/render/material/Materials.cpp
++    src/render/material/MaterialVisuals.cpp
++    src/render/model/BMD_Anim.cpp
++    src/render/model/BMD_Collision.cpp
++    src/render/model/BMD_DrawMesh.cpp
++    src/render/model/BMD_LegacyDraw.cpp
++    src/render/model/BMD_LegacyEffects.cpp
++    src/render/model/BMD_LegacyLoading.cpp
++    src/render/model/BMD_Load.cpp
++    src/render/model/BMD_SetupRender.cpp
++    src/render/model/MeshTopology.cpp
++    src/render/model/Skinning.cpp
++    src/render/model/SMD_Parser.cpp
++    src/render/sprite/Render_LegacyBillboards.cpp
++    src/render/sprite/Render_LegacyRotatedRect.cpp
++    src/render/sprite/Render_SpriteHelpers.cpp
++    src/render/sprite/Sprite.cpp
++    src/render/sprite/Sprite_Draw.cpp
++    src/render/terrain/Terrain_LegacyRender.cpp
++    src/render/terrain/Terrain_Render.cpp
++    src/render/terrain/Terrain_RenderBlocks.cpp
++    src/render/terrain/Terrain_RenderFace.cpp
++    src/render/terrain/Terrain_RenderTerrain.cpp
++    src/render/terrain/TerrainFrame.cpp
++    src/render/terrain/TerrainDraw.cpp
++    src/render/text/Font_Layout.cpp
++    src/render/text/Font_LegacyFactory.cpp
++    src/render/text/GlyphAtlas.cpp
++    src/render/text/TextAtlas.cpp
++    src/render/text/TextCore.cpp
++    src/render/text/UniBreak.c
++    src/render/text/Utf8Proc.c
++    src/render/world/ItemDrop_Render.cpp
++    src/render/world/ItemDrop_Render2.cpp
++    src/render/world/Render_WorldHelpers.cpp
++    src/render/world/ShadowLight.cpp
++    src/render/world/WorldEffects.cpp
++    src/render/world/WorldSprites.cpp
++)
++list(APPEND MU_HEADERS
++    src/render/BufferedDraw.h
++    src/render/Gfx.h
++    src/render/ProfileStats.h
++    src/render/Render.h
++    src/render/RenderBackend.h
++    src/render/RenderProfile.h
++    src/render/RenderState.h
++    src/render/ResourceTables.h
++    src/render/TransformMath.h
++    src/render/TransformWorkers.h
++    src/render/Texture/ImageCodec.h
++    src/render/camera/Camera.h
++    src/render/camera/Camera3D.h
++    src/render/camera/DrawDistance.h
++    src/render/effects/EffectIds.h
++    src/render/effects/EffectPools.h
++    src/render/effects/JointTypes.h
++    src/render/effects/Particle_Draw.h
++    src/render/effects/Particle_Render.h
++    src/render/effects/ParticleTypes.h
++    src/render/entity/Entity_PrepareRender.h
++    src/render/entity/Entity_Render.h
++    src/render/entity/Entity_Render_3D.h
++    src/render/entity/Entity_RenderAll_3D.h
++    src/render/entity/EquipmentVisuals.h
++    src/render/entity/LooseWingVisuals.h
++    src/render/entity/Player_Render.h
++    src/render/material/Materials.h
++    src/render/material/MaterialVisuals.h
++    src/render/model/BMDDevice.h
++    src/render/model/MeshDraw.h
++    src/render/model/MeshTopology.h
++    src/render/model/Skinning.h
++    src/render/sprite/Sprite_Draw.h
++    src/render/terrain/Terrain_Render.h
++    src/render/terrain/TerrainDraw.h
++    src/render/text/GlyphAtlas.h
++    src/render/text/TextAtlas.h
++    src/render/text/TextCore.h
++    src/render/text/TextShaper.h
++    src/render/world/ItemDrop_Render.h
++    src/render/world/LightingProfiles.h
++    src/render/world/ShadowLight.h
++    src/render/world/WorldEffects.h
++)
++
++# rhi
++list(APPEND MU_SOURCES
++    src/rhi/Dispatch.cpp
++    src/rhi/GL/BufferedDraw.cpp
++    src/rhi/GL/FragmentPipeline.cpp
++    src/rhi/GL/GfxDevice.cpp
++    src/rhi/GL/MeshDraw.cpp
++    src/rhi/GL/ProfileQueries.cpp
++    src/rhi/GL/ShadowMap.cpp
++    src/rhi/GL/Skinning.cpp
++    src/rhi/GL/TerrainRenderer.cpp
++)
++list(APPEND MU_HEADERS
++    src/rhi/Api.h
++    src/rhi/GfxDevice.h
++    src/rhi/GL/FragmentPipeline.h
++    src/rhi/GL/ProfileQueries.h
++    src/rhi/GL/ProfileUploads.h
++    src/rhi/GL/ShadowMap.h
++    src/rhi/GL/TerrainRenderer.h
++)
+diff --git a/client/cmake/sources/UI.cmake b/client/cmake/sources/UI.cmake
+new file mode 100644
+index 0000000000000000000000000000000000000000..613eb75ba325f7b10ed7d932c3f5506c1bb50f4a
+--- /dev/null
++++ b/client/cmake/sources/UI.cmake
+@@ -0,0 +1,67 @@
++# Explicit target inventory. Keep platform filters in CMakeLists.txt.
++
++# ui
++list(APPEND MU_SOURCES
++    src/ui/Cover.cpp
++    src/ui/UI_DialogHelpers.cpp
++    src/ui/UI_IME.cpp
++    src/ui/UI_LegacyExterns.cpp
++    src/ui/UI_LegacyGameHelpers.cpp
++    src/ui/UI_LegacyText.cpp
++    src/ui/UI_LegacyWidgets.cpp
++    src/ui/UI_LegacyWidgetSystem.cpp
++    src/ui/UI_PanelInput.cpp
++    src/ui/UI_TextBitmap.cpp
++    src/ui/UIState.cpp
++    src/ui/arena/ArenaPanel.cpp
++    src/ui/chat/Chat.cpp
++    src/ui/chat/Chat_Bubbles.cpp
++    src/ui/chat/Chat_Gestures.cpp
++    src/ui/chat/Chat_InputTick.cpp
++    src/ui/chat/Chat_Log.cpp
++    src/ui/chat/Chat_Send.cpp
++    src/ui/chat/ChatHistory.cpp
++    src/ui/chat/ChatListBox.cpp
++    src/ui/hud/BuffBar.cpp
++    src/ui/hud/DamageNumbers.cpp
++    src/ui/hud/HealthBar.cpp
++    src/ui/hud/HUD_Pass1.cpp
++    src/ui/hud/HUD_Pass2.cpp
++    src/ui/hud/HUD_Pass3.cpp
++    src/ui/hud/HUD_Pass4.cpp
++    src/ui/hud/HUD_Pass5.cpp
++    src/ui/hud/HUD_Pass6.cpp
++    src/ui/hud/HUD_Render.cpp
++    src/ui/hud/MiniMap.cpp
++    src/ui/hud/UI_SkillHotkeys.cpp
++    src/ui/inventory/InventoryPoseTable.cpp
++    src/ui/inventory/Item_ClickHandler.cpp
++    src/ui/inventory/Item_Display.cpp
++    src/ui/inventory/Item_InventoryRender.cpp
++    src/ui/inventory/ItemDialogPreview.cpp
++    src/ui/inventory/RenderItemInfo.cpp
++    src/ui/inventory/UI_Tooltip.cpp
++    src/ui/menu/CharacterMenu.cpp
++    src/ui/menu/OptionsMenu.cpp
++    src/ui/menu/UI_InGameMenu.cpp
++    src/ui/menu/UI_StatsPanel.cpp
++)
++list(APPEND MU_HEADERS
++    src/ui/Cover.h
++    src/ui/DialogMessage.h
++    src/ui/PanelAnchor.h
++    src/ui/UI.h
++    src/ui/UIState.h
++    src/ui/arena/ArenaPanel.h
++    src/ui/arena/ArenaProtocol.h
++    src/ui/chat/ChatHistory.h
++    src/ui/chat/ChatListBox.h
++    src/ui/chat/ChatTypes.h
++    src/ui/hud/BuffBar.h
++    src/ui/hud/DamagePointTypes.h
++    src/ui/hud/HealthBar.h
++    src/ui/hud/HUD_Render.h
++    src/ui/hud/MiniMap.h
++    src/ui/inventory/InventoryPoseTable.h
++    src/ui/menu/OptionsMenu.h
++)
+diff --git a/client/tools/check_sources.py b/client/tools/check_sources.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..3a567e21cbf9facba80be4a12a18d671d8689c41
+--- /dev/null
++++ b/client/tools/check_sources.py
+@@ -0,0 +1,45 @@
++"""Check the explicit CMake inventories for all native and web targets."""
++import re
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++MODULES = {"game": "Game", "render": "Render", "rhi": "Render", "ui": "UI"}
++
++
++def read(path):
++    return re.sub(r"#[^\n]*", "", (ROOT / path).read_text(encoding="utf-8"))
++
++
++def main():
++    cmake = read("CMakeLists.txt")
++    listed = set()
++    problems = []
++    for module in ["Client", *sorted(set(MODULES.values()))]:
++        path = f"cmake/sources/{module}.cmake"
++        if f"include({path})" not in cmake:
++            problems.append(f"Missing include for {path}")
++        for name in re.findall(r"src/[\w./-]+\.(?:cpp|c|h)\b", read(path)):
++            if name in listed:
++                problems.append(f"Duplicate entry {name}")
++            if MODULES.get(name.split("/")[1], "Client") != module:
++                problems.append(f"Wrong module for {name} in {path}")
++            listed.add(name)
++
++    # Platform libraries can also use sources from the main inventories.
++    for directory, contents in [(ROOT, cmake), (ROOT / "src/platform/SDL3",
++                                                read("src/platform/SDL3/CMakeLists.txt"))]:
++        for block in re.findall(r"(?:target_sources|add_library)\([^)]*\)", contents):
++            for name in re.findall(r"(?<!\S)[\w./-]+\.(?:cpp|c|h)\b", block):
++                listed.add((directory / name).resolve().relative_to(ROOT).as_posix())
++
++    actual = {p.relative_to(ROOT).as_posix() for p in (ROOT / "src").rglob("*")
++              if p.suffix in {".cpp", ".c", ".h"} and p.is_file()}
++    problems.extend(f"Missing file {name}" for name in sorted(listed - actual))
++    problems.extend(f"Not in CMake {name}" for name in sorted(actual - listed))
++    if problems:
++        raise SystemExit("\n".join(problems))
++    print(f"Client sources OK: {len(actual)} files across native and web targets")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/client/tools/mulite_floor.cpp b/client/tools/mulite_floor.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..98d438a139d8de15340110bb2fbeef52a2541a9b
+--- /dev/null
++++ b/client/tools/mulite_floor.cpp
+@@ -0,0 +1,104 @@
++// Offline import only. The client runtime consumes MLT1 directly.
++#include "game/terrain/TowerFloor.h"
++#include "render/Texture/ImageCodec.h"
++#include <fstream>
++#include <stdexcept>
++#include <string>
++
++// Use the same asset importer as OpenTerrainMapping / OpenObjectsEnc.
++extern void MapFileDecrypt(unsigned char*, int);
++
++namespace {
++using namespace TowerFloor;
++using Bytes = std::vector<Byte>;
++constexpr int Area = 256 * 256;
++
++Bytes Input(const char* name, int exactSize)
++{
++    std::ifstream f(name, std::ios::binary | std::ios::ate);
++    const auto n = f.tellg();
++    if (!f || n <= 0 || n > 1048576 || (exactSize && n != exactSize))
++        throw std::runtime_error(std::string("Invalid or missing file: ") + name);
++    Bytes buf(static_cast<size_t>(n));
++    if (!f.seekg(0).read(reinterpret_cast<char*>(buf.data()), n))
++        throw std::runtime_error(name);
++    return buf;
++}
++
++void Build(std::ostream& out, const Bytes& mapping, const Bytes& walls,
++           const Bytes& height, const Byte* light, const Bytes& objects)
++{
++    if (walls[0] || walls[1] != 255 || walls[2] != 255 || walls[3 + 19393] != 5)
++        throw std::runtime_error("Expected the original Terrain5.att");
++    if (objects.size() < 4) throw std::runtime_error("Short object header");
++    const int total = objects[2] | (objects[3] << 8);
++    if (total == 0 || total > 32767 || objects.size() != 4u + total * 30u)
++        throw std::runtime_error("Invalid object count");
++
++    out.write("MLT1", 4);
++    for (int y = Top; y <= Bottom; ++y) {
++        for (int x = Left; x <= Right; ++x) {
++            const int i = y * 256 + x;
++            const int rgb = 3 * ((255-y) * 256 + x); // OpenJpegBuffer flips vertically.
++            const Byte wall = LiteMaps::Playable(MAP_LOST_TOWER, x, y)
++                ? walls[3+i] : LiteMaps::Blocked;
++            const Tile tile{mapping[2+i], mapping[2+Area+i], mapping[2+2*Area+i],
++                wall, height[4+1080+i], {light[rgb], light[rgb+1], light[rgb+2]}};
++            out.write(reinterpret_cast<const char*>(&tile), sizeof(tile));
++        }
++    }
++
++    std::vector<const Byte*> keep;
++    for (int i = 0; i < total; ++i) {
++        const Byte* p = objects.data() + 4 + 30*i;
++        Object o;
++        if (!DecodeObject(p, o)) throw std::runtime_error("Invalid placeable object");
++        if (OnFloor(o)) keep.push_back(p);
++    }
++    if (keep.empty() || keep.size() == static_cast<size_t>(total))
++        throw std::runtime_error("No distinct floor detected");
++    out.put(static_cast<char>(keep.size() & 255));
++    out.put(static_cast<char>(keep.size() >> 8));
++    for (auto p : keep) out.write(reinterpret_cast<const char*>(p), 30);
++    std::printf("Lost Tower: %d -> %d terrain samples, %d -> %zu objects\n",
++                Area, TileCount, total, keep.size());
++}
++} // namespace
++
++int main(int argc, char** argv)
++{
++    if (argc != 2) return 2;
++    try {
++        // The caller runs in the source terrain directory and supplies a
++        // temporary output path. This converter never modifies the inputs.
++        auto map = Input("EncTerrain5.map", 2 + Area*3);
++        auto obj = Input("EncTerrain5.obj", 0);
++        const auto att = Input("Terrain5.att", 3 + Area);
++        const auto height = Input("TerrainHeight.OZB", 4 + 1080 + Area);
++        if (obj.size() < 4) throw std::runtime_error("Short object input");
++        MapFileDecrypt(map.data(), static_cast<int>(map.size()));
++        MapFileDecrypt(obj.data(), static_cast<int>(obj.size()));
++        ImageCodec::Image image;
++        auto* fp = std::fopen("TerrainLight.OZJ", "rb");
++        if (!fp) throw std::runtime_error("Missing TerrainLight.OZJ");
++        const bool ok = ImageCodec::Decode(fp, 24, ImageCodec::Format::Jpeg, 256, image);
++        std::fclose(fp);
++        if (!ok || image.width != 256 || image.height != 256 || image.channels != 3)
++            throw std::runtime_error("Expected 256 x 256 RGB terrain light");
++        std::ofstream out;
++        out.exceptions(std::ios::failbit | std::ios::badbit);
++        out.open(argv[1], std::ios::binary);
++        Build(out, map, att, height, image.pixels, obj);
++        out.close();
++        TowerFloor::Data data;
++        fp = std::fopen(argv[1], "rb");
++        if (!fp) throw std::runtime_error("Readback failed");
++        const bool valid = TowerFloor::Read(fp, data);
++        std::fclose(fp);
++        if (!valid) throw std::runtime_error("Client rejected the new floor");
++        return 0;
++    } catch (const std::exception& error) {
++        std::fprintf(stderr, "MuLite: %s\n", error.what());
++        return 1;
++    }
++}
+diff --git a/client/tools/mulite_maps.py b/client/tools/mulite_maps.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..0adb7599c5fd5f66e725251d3382e2d8fb02c5e6
+--- /dev/null
++++ b/client/tools/mulite_maps.py
+@@ -0,0 +1,201 @@
++#!/usr/bin/env python3
++"""Check the installed LT1 resource graph without changing client files."""
++import math
++from pathlib import Path
++import re
++import struct
++import sys
++import tomllib
++
++sys.dont_write_bytecode = True
++from skin import bmdfile
++
++CLIENT = Path(__file__).resolve().parents[1]
++ROOT = CLIENT / "bin/Client/Content"
++TOWER = ROOT / "map/04-LostTower"
++WIDTH, HEIGHT = 90, 141  # LT1 plus the border for interpolated light and height.
++TILE = struct.Struct("<4B4x")  # base, overlay, alpha, wall, then height and RGB
++OBJECT = struct.Struct("<H7f")
++
++
++def load(path):
++    with path.open("rb") as f:
++        return tomllib.load(f)
++
++
++def check_set(label, expected, actual):
++    if actual != expected:
++        raise ValueError(f"{label}: missing {sorted(expected-actual)}, unexpected {sorted(actual-expected)}")
++
++
++def config():
++    data = load(ROOT / "map/maps.toml")
++    if set(data) != {"map"} or set(data["map"]) != {"4"}:
++        raise ValueError("Only map.4 is supported")
++    zone = data["map"]["4"]
++    if set(zone) != {"mini_map", "objects"} or zone["mini_map"] != "full":
++        raise ValueError("LT1 requires mini_map=full and its objects only")
++    objects = zone["objects"]
++    if len(objects) != 28 or any(not k.isdecimal() or not 0 <= int(k) < 160
++                                 or v != f"Object{int(k)+1:02d}" for k, v in objects.items()):
++        raise ValueError("Unexpected LT1 model manifest")
++
++    aliases = load(ROOT / "alias.toml")["alias"]
++    maps = {k: v for k, v in aliases.items() if re.match(r"(world|object)\d+", k, re.I)
++            or v.lower().startswith("map/")}
++    if maps != {"World5": "map/04-LostTower/terrain", "Object5": "map/04-LostTower/objects"}:
++        raise ValueError(f"Unexpected map aliases {maps}")
++    # Bubble particles are part of combat. They must load without any map model.
++    bubble = load(ROOT / "skill/models.toml")["textures"].get("1241")
++    if (aliases.get("Effect") != "effect/sprite" or not isinstance(bubble, list)
++            or bubble[:1] != ["Effect/drop01.jpg"] or not (ROOT / "effect/sprite/drop01.OZJ").is_file()):
++        raise ValueError("Missing Effect/drop01.jpg in skill texture slot 1241")
++    return objects
++
++
++def terrain_textures():
++    # Read the actual sparse runtime table. Missing indices are reserved slots.
++    source = (CLIENT / "src/game/terrain/TowerFloor.h").read_text("utf-8")
++    table = re.search(r"\bTextures\s*\[\s*\]\s*=\s*\{([^}]*)\}", source)
++    if not table:
++        raise ValueError("Cannot locate TowerFloor::Textures")
++    slots = {}
++    for slot, entry in enumerate(table[1].strip().rstrip(",").split(",")):
++        if entry.strip() == "nullptr":
++            continue
++        match = re.fullmatch(r'"World5/([^/"]+\.OZJ)"', entry.strip())
++        if not match:
++            raise ValueError(f"Unexpected terrain texture at slot {slot}: {entry}")
++        slots[slot] = match[1]
++    if len(slots) != 8 or len(set(slots.values())) != 8:
++        raise ValueError("Expected eight distinct terrain textures")
++    return slots
++
++
++def verify_floor(objects, textures):
++    blob = (TOWER / "terrain/Floor1.mlt").read_bytes()
++    offset = 4 + WIDTH * HEIGHT * TILE.size
++    if blob[:4] != b"MLT1" or len(blob) < offset + 2:
++        raise ValueError("Invalid MLT1 header")
++    count, = struct.unpack_from("<H", blob, offset)
++    if count != 921 or len(blob) != offset + 2 + count * OBJECT.size:
++        raise ValueError("Invalid LT1 size or object count")
++    used = set()
++    for kind, x, y, *rest in OBJECT.iter_unpack(blob[offset+2:]):
++        if not (14900 <= x < 25600 and 0 <= y < 15100 and all(map(math.isfinite, rest))):
++            raise ValueError(f"Invalid LT1 object {kind} at ({x}, {y})")
++        used.add(str(kind))
++    check_set("LT1 model slots", set(objects), used)
++
++    tiles = list(TILE.iter_unpack(blob[4:offset]))
++    drawn = set()
++    passable = 0
++    for i, (base, overlay, _, wall) in enumerate(tiles):
++        x, y = 160 + i % WIDTH, i // WIDTH
++        if base not in textures or (overlay != 255 and overlay not in textures):
++            raise ValueError(f"Unknown terrain texture at ({x}, {y})")
++        if wall >= 128 or (not (162 <= x <= 247 and 1 <= y <= 138) and wall != 0x0c):
++            raise ValueError(f"Invalid terrain wall at ({x}, {y})")
++        passable += (wall & 0xdf) < 2
++        if wall & 8:
++            continue
++        # Match RenderTerrainFace. The no-overlay sentinel wins over corner alpha.
++        alpha = [tiles[i+j][2] for j in (0, 1, WIDTH, WIDTH+1)]
++        if overlay == 255 or min(alpha) < 255:
++            drawn.add(base)
++        if overlay != 255 and max(alpha) > 0:
++            drawn.add(overlay)
++    if passable != 7258:
++        raise ValueError(f"Unexpected number of passable tiles {passable}")
++    check_set("Visible LT1 terrain slots", set(textures), drawn)
++    return count, passable
++
++
++def object_textures(models):
++    textures = set()
++    for name in sorted(models):
++        meshes = bmdfile.read(TOWER / "objects" / name)["meshes"]
++        if not meshes:
++            raise ValueError(f"Missing meshes in {name}")
++        for mesh in meshes:
++            image = mesh["texture"]
++            stem, _, suffix = image.rpartition(".")
++            ext = {"jpg": "OZJ", "tga": "OZT"}.get(suffix.lower())
++            if not ext or not stem or "/" in stem or "\\" in stem:
++                raise ValueError(f"Unsupported {name} texture {image!r}")
++            textures.add(f"{stem}.{ext}")
++    return textures
++
++
++def verify_skills():
++    """Resolve combat textures independently of the map and retired monsters."""
++    catalog = load(ROOT / "skill/models.toml")
++    models, images = catalog["models"], catalog["textures"]
++    if set(images) != set(models) | {"1241", "1242", "1243", "1244"}:
++        raise ValueError("Skill model/texture slots disagree")
++    files = [p for p in (ROOT / "effect/model").rglob("*") if p.is_file()]
++    bmd = {p.name.casefold(): p for p in files if p.suffix.lower() == ".bmd"}
++    requested = set()
++    for slot, (prefix, name, number) in models.items():
++        if prefix != "Data/Skill/" or images[slot] != "Skill/":
++            raise ValueError(f"Non-skill path in slot {slot}")
++        suffix = f"{number:02d}" if number >= 0 else ""
++        requested.add(f"{name}{suffix}.bmd".casefold())
++    check_set("Combat models", requested, set(bmd))
++    if len(requested) != 41 or len(models) != 41:
++        raise ValueError("Unexpected combat model table")
++
++    # Rider01 and ArrowBomb reuse images from the mount and staff registries.
++    common = {"unicon.ozj": "item/13-helpers/002/unicon.OZJ",
++              "unicon01.ozt": "item/13-helpers/002/unicon01.OZT",
++              "wwe.ozj": "item/05-staffs/006/wwe.OZJ"}
++    needed = set()
++    for p in bmd.values():
++        for mesh in bmdfile.read(p)["meshes"]:
++            name = mesh["texture"].casefold().replace(".jpg", ".ozj").replace(".tga", ".ozt")
++            if name in common:
++                if not (ROOT / common[name]).is_file():
++                    raise ValueError(f"Missing item texture for {p.name}: {name}")
++            else:
++                needed.add(name)
++    actual = {p.name.casefold() for p in files if p.suffix.lower() in (".ozj", ".ozt")}
++    check_set("Combat textures", needed, actual)
++    # Direct sprites bypass model registration. Preserve both the exact wire
++    # slot and the matching physical file on case-sensitive filesystems.
++    basic = load(ROOT / "interface/textures.toml")["basic"]
++    for slot, logical, physical in [
++        ("1206", "Effect/blood.tga", "effect/sprite/blood.OZT"),
++        ("1274", "Effect/Skull.jpg", "effect/sprite/Skull.ozj"),
++        ("1276", "Player/lower_14m.tga", "set/18-GrandSoul/lower_14m.OZT"),
++        ("1382", "Effect/fi02.tga", "effect/sprite/fi02.OZT"),
++        *((str(1241+i), f"Effect/Flower{i}.tga", f"effect/sprite/Flower{i}.ozt") for i in (1, 2, 3)),
++    ]:
++        if (images if slot in images else basic)[slot][0] != logical or not (ROOT / physical).is_file():
++            raise ValueError(f"Invalid direct texture {slot}: {logical}")
++    if {"1205", "1233", "1247", "1270", "1275", "1381"} & basic.keys():
++        raise ValueError("Found retired effect texture slot")
++    print(f"Combat OK: {len(bmd)} models, {len(actual)} textures and shared items")
++
++
++def main():
++    objects = config()
++    verify_skills()
++    terrain = terrain_textures()
++    count, passable = verify_floor(objects, terrain)
++    models = {f"{name}.bmd" for name in objects.values()} | {"Bat01.bmd"}
++    images = object_textures(models)
++    expected = {"maps.toml", "04-LostTower/terrain/Floor1.mlt"}
++    expected.update(f"04-LostTower/objects/{name}" for name in models | images)
++    expected.update(f"04-LostTower/terrain/{name}" for name in terrain.values())
++    folder = ROOT / "map"
++    actual = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
++    check_set("Map assets", expected, actual)
++    print(f"Lost Tower 1 OK: {len(objects)} models + bat, {len(images)} object textures, "
++          f"{len(terrain)} terrain textures, {count} objects, {passable} passable tiles")
++
++
++if __name__ == "__main__":
++    try:
++        main()
++    except (OSError, ValueError, KeyError, TypeError, IndexError, struct.error) as exc:
++        sys.exit(f"Lost Tower validation failed: {exc}")
+diff --git a/client/tools/skin/bmdfile.py b/client/tools/skin/bmdfile.py
+index 841514cfe8ab4a8a29c406fe62e22cef7361e2a2..f59b80515ee6b9188c45176eead123e80dff8df8 100644
+--- a/client/tools/skin/bmdfile.py
++++ b/client/tools/skin/bmdfile.py
+@@ -1,6 +1,6 @@
+ """Lectura y escritura de .bmd de MU 0.97 (formato v10 sin cifrar, v12 cifrado).
+ 
+-Layout (render/BMD_Load.cpp, assets/model/BMDFileTypes.h):
++Layout (render/model/BMD_Load.cpp, assets/model/BMDFileTypes.h):
+   "BMD" version name[32] meshes bones actions
+   por malla: header(10) + vértices(16) + normales(20) + uv(8) + triángulos(64) + textura[32]
+   por acción: frames, lock (+ posiciones si lock)

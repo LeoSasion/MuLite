@@ -1,0 +1,33 @@
+diff --git a/client/src/game/physics/Cloth_Simulation.cpp b/client/src/game/physics/Cloth_Simulation.cpp
+index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..8cd9eef5a896eed13112505a00bb1f8780b1056e 100644
+--- a/client/src/game/physics/Cloth_Simulation.cpp
++++ b/client/src/game/physics/Cloth_Simulation.cpp
+@@ -3,8 +3,8 @@
+ #include "stdafx.h"
+ #include "assets/model/ModelTypes.h"
+ #include "game/physics/ClothTypes.h"
+-#include "game/core/RenderInterpolation.h"
+-#include "game/core/RenderInterpolationMath.h"
++#include "game/frame/RenderInterpolation.h"
++#include "game/frame/RenderInterpolationMath.h"
+ #include "globals.h"
+ #include "functions.h"
+ 
+@@ -713,7 +713,7 @@ const int kSlots = 16;
+ MeshCloth g_Slots[kSlots];
+ 
+ inline float* VT(int mesh, int v) {
+-    return (float *)(g_BoneVertexBuf + (mesh * 15000 + v) * 12);
++    return (float *)(g_BoneVertexBuf + (mesh * MeshBudget::Elements + v) * 12);
+ }
+ 
+ inline float Length(const Vec3 &a) { return sqrtf(a.x * a.x + a.y * a.y + a.z * a.z); }
+@@ -783,7 +783,7 @@ bool Create(MeshCloth &c, void *model, const float *bones) {
+     char *mesh = MeshPtr(model, kSkirtMesh);
+     const int nV   = *(short *)(mesh + 4);
+     const int nTri = *(short *)(mesh + 10);
+-    if (nV <= 0 || nTri <= 0 || nV > 15000) return false;
++    if (nV <= 0 || nTri <= 0 || nV > MeshBudget::Elements) return false;
+ 
+     c.type        = PCT_OPT_CORRECTEDFORCE | PCT_HEAVY;
+     c.numVertices = nV;

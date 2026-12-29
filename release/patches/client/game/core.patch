@@ -1,0 +1,2251 @@
+diff --git a/client/src/game/core/GameEnums.h b/client/src/game/core/GameEnums.h
+index 18cca12029b0f0bdfd3d16a2d58d04bbfe831aa2..cc8569995071e00cc06a5f65ae533f7efbe7d8af 100644
+--- a/client/src/game/core/GameEnums.h
++++ b/client/src/game/core/GameEnums.h
+@@ -3,17 +3,7 @@
+ #ifndef GAME_ENUMS_H
+ #define GAME_ENUMS_H
+ 
+-#include "game/core/MapNumber.h"
+-
+-/* QUEST STATE */
+-
+-enum eQuestState
+-{
+-    QUEST_NORMAL = 0,
+-    QUEST_ACCEPT = 1,
+-    QUEST_FINISH = 2,
+-    QUEST_CANCEL = 3,
+-};
++#include "game/terrain/Tower.h"
+ 
+ /* BUFFS */
+ 
+diff --git a/client/src/game/core/Game_MainLoop.cpp b/client/src/game/core/Game_MainLoop.cpp
+index 37c56296398f3a15c004508c18c5866dd74cc76c..94d971b216b0c9cfca85e0ac0c9fc857979eada2 100644
+--- a/client/src/game/core/Game_MainLoop.cpp
++++ b/client/src/game/core/Game_MainLoop.cpp
+@@ -1,9 +1,9 @@
+ // Game_MainLoop.cpp
+ // Game_MainLoop @ 0x00525D40
+ //
+-// Main frame loop for SceneFlag 2/4/5 (Login/CharSelect/InGame).
++// Main loop for connection and in-game frames.
+ // Called every frame from Scene_Dispatch.
+-// Handles: 25fps frame limiter, game logic tick, render, audio, BGM state machine.
++// Handles: 25fps frame limiter, game logic tick, render, audio.
+ //
+ // Signature: void __cdecl Game_MainLoop(HDC param_1)
+ //
+@@ -13,8 +13,7 @@
+ //   3. GL clear + scene render
+ //   4. SwapBuffers
+ //   5. Post-render 25fps limiter
+-//   6. BGM state machine
+-//   7. Window title updates
++//   6. Window title updates
+ //
+ // Globals:
+ //   SceneFlag  — SceneFlag
+@@ -27,50 +26,46 @@
+ //   EnableSocket  — connection check enable
+ //   DAT_083a7c58  — disconnect dialog shown flag
+ //   HeroTile  — world/map type
+-//   RainCurrent  — BGM track 1 enable flag
+ //   DAT_07abf5d8  — local player entity pointer
+ //   ChatTime  — countdown counter A
+ //   MacroTime  — countdown counter B
+ //   WaterTextureNumber  — frame index mod 32
+ 
+ #include "stdafx.h"
++#include "ui/arena/ArenaPanel.h"
++#include "ui/UIState.h"
++#include "game/item/ArenaSupplies.h"
++#include "game/core/HeroVitals.h"
+ #include "game/item/ItemServerInfo.h"
+ #include <algorithm>
+ #include "platform/UserPath.h"
+ #include "game/entity/EntityName.h"
+ #include "render/Gfx.h"
+ #include "render/RenderProfile.h"
+-#include "render/TerrainDraw.h"
+-#include "render/Materials.h"
++#include "render/terrain/TerrainDraw.h"
++#include "render/material/Materials.h"
+ #include "app/config/UserSettings.h"
+-#include "render/MaterialVisuals.h"
+-static void Game_TickAmbientAudio();
++#include "render/material/MaterialVisuals.h"
+ void Sprite_CaptureStep();
+ void Chat_TickPresentation();
+-void HUD_TickGridPresentation();
+ void ItemNames_TickInput();
+ #include "platform/IFileSystem.h"
+ #include "platform/ISocket.h"
+ #include "platform/Text.h"
+ #include "platform/ITimer.h"
+ #include "platform/IInput.h"
+-#include "net/Reconnect.h"
+ #include "game/entity/CharacterAttributeView.h"
+ #include "net/ServerCharacterStats.h"
+ #include "game/core/FrameLimiter.h"
+ #include "platform/input/Input.h"
+ #include "net/Ping.h"
+-#include "audio/EmoteSound.h"
+-#include "game/core/MapManager.h"
++#include "game/terrain/Tower.h"
+ #include "app/debug/Benchmark.h"
+ #include "game/core/Game_MainLoop.h"
+-#include "game/core/SimulationPreparation.h"
+-#include "game/core/RenderSnapshots.h"
++#include "game/frame/SimulationPreparation.h"
++#include "game/frame/RenderSnapshots.h"
+ #include "game/core/Game_SceneUpdate.h"
+-#include "game/core/Game_EnterWorldTick.h"
+-#include "game/core/Game_CharSelectTick.h"
+-#include "scenes/v097/Scene_Login.h"
+-#include "scenes/v097/Scene_CharSelect.h"
++#include "game/core/WorldTick.h"
+ #include "render/Render.h"
+ #include "net/Net.h"
+ #include "net/MuEmu.h"
+@@ -90,6 +85,27 @@ void ItemNames_TickInput();
+ #define CHK(tag) ((void)0)
+ #endif
+ 
++// Poll on every frame, including hidden HUD and top view. While typing or
++// using a dialog, consume the edge so a held key cannot fire on close.
++static void ArenaPotionTick(bool allowed)
++{
++    const bool hotkeys = allowed && !UIState::HasTextInput() &&
++        !(Platform::GetInput().KeyState(VK_CONTROL) & 0x8000) &&
++        !(Platform::GetInput().KeyState(VK_MENU) & 0x8000);
++    const auto now = ArenaSupplies::Clock::now();
++    for (int kind = 0; kind < 2; ++kind) {
++        const bool down = (Platform::GetInput().KeyState(kind ? 'W' : 'Q') & 0x8000) != 0;
++        const auto vital = kind ? VITAL_MANA : VITAL_LIFE;
++        const bool canUse = hotkeys && Hero && CharacterAttribute && !Teleport &&
++            gHeroVitals.GetCurrent(VITAL_LIFE) > 0 &&
++            gHeroVitals.GetCurrent(vital) < gHeroVitals.GetMax(vital);
++        if (ArenaSupplies::potions.Press(kind, down, canUse, now)) {
++            BYTE request[] = {0xC1, 4, 0xE7, BYTE(kind)};
++            gNetwork.SendC1(request, sizeof(request));
++        }
++    }
++}
++
+ void __cdecl Game_MainLoop(HDC param_1)
+ {
+     char   titleBuf[64];
+@@ -107,7 +123,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+     // server cortaba.  El original no recupera nada: un paso por cuadro.  Se
+     // conserva hasta un segundo (25 pasos) y el resto se descarta.
+     if (TimeRemain > 1000) TimeRemain = 1000;
+-    RenderProfile::Frame profile(SceneFlag==5,gMapManager.GetCurrentMap());
++    RenderProfile::Frame profile(SceneFlag==5,Tower::CurrentId());
+     if(RenderProfile::active)RenderProfile::Configuration(gWindow.GetRealWidth(),gWindow.GetHeight(),gUserSettings.GetFpsLimit(),gUserSettings.GetVSync(),gUserSettings.GetRenderDecoupled(),TerrainDraw::Requested(),TerrainDraw::Composition(),Materials::Enabled(),true);
+     int    shiftHeld;
+ 
+@@ -127,6 +143,8 @@ void __cdecl Game_MainLoop(HDC param_1)
+     // ── RECEIVE INCOMING PACKETS ─────────────────────────────────────────────
+     Timer_UpdateFrameTiming();
+     gWindow.UpdateTitle();
++    ArenaPotionTick(SceneFlag == 5 && EnableMainRender && !ArenaPanel::Active() &&
++                    !UIState::HasModalDialog());
+     CHK("ML/post_recv");
+ 
+     // ── MULTI-TICK FRAME LIMITER LOOP (25fps / 40ms per tick) ────────────────
+@@ -184,7 +202,10 @@ void __cdecl Game_MainLoop(HDC param_1)
+         }
+ 
+         Simulation_RestorePickingCamera();
+-        UI_InGameMenu();
++        if (ArenaPanel::Active() && ErrorMessage == MESSAGE_NONE)
++            ArenaPanel::Update();
++        else
++            UI_InGameMenu();
+ 
+         CHK("ML/pre_tick");
+         // IDA: los previews emitían después del mundo. Sus joints de vida 0
+@@ -195,8 +216,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+ 
+         // Dispatch per-state game logic
+         if (SceneFlag == 2) { Game_SceneUpdate();     CHK("ML/post_SceneUpdate"); }
+-        if (SceneFlag == 4) { Game_EnterWorldTick();  CHK("ML/post_EnterWorld"); }
+-        if (SceneFlag == 5) { Game_CharSelectTick();  CHK("ML/post_CharSelectTick"); }
++        if (SceneFlag == 5) { WorldTick();  CHK("ML/post_WorldTick"); }
+ 
+         // IDA 0x52626B: cinco pasos de fisica por frame con fTime = 0.005
+         // (0x3BA3D70A).  Ademas del recorrido de la lista (vacia en el 0.97k:
+@@ -222,7 +242,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+ 
+         // Decrement countdown counters
+         if (ChatTime > 0) ChatTime--;
+-        EmoteSound_Update();   // sonidos de los emotes propios
+         if (MacroTime > 0) MacroTime--;
+ 
+         // Frame index mod 32
+@@ -240,9 +259,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+         Simulation_PrepareStep();
+         Chat_TickPresentation();
+         MaterialVisuals_TickUi();
+-        HUD_TickGridPresentation();
+         ItemNames_TickInput();
+-        Game_TickAmbientAudio();
+         Sprite_CaptureStep();
+         RenderSnapshots_EndStep();
+         // IDA: Scene_Dispatch limpiaba Enter después del frame ligado a SIM.
+@@ -260,7 +277,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+     if (DAT_055ca018 != '\0') return;
+ 
+     // ── PRE-RENDER SETUP ──────────────────────────────────────────────────────
+-    gReconnect.Tick();   // DESVIACION (DLL Reconnect.cpp, 0x00525995)
+     ItemServerInfo::Tick();   // DESVIACION 0.97.50: pedidos de valores de items
+     Sound_Update3DPositions();
+     {
+@@ -308,14 +324,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+ 
+     // Build window title: serverName + " " + charName
+     {
+-        // ServerSelectHi es signed en el original (Game_SceneUpdate lo setea a -1
+-        // cuando "no server selected"). Tratarlo como unsigned haría si=0x1e y
+-        // leer fuera de ServerList → strlen de basura → overflow del
+-        // titleBuf[64] → /GS cookie fail al retornar Game_MainLoop.
+-        int idx = (int)ServerSelectHi;
+-        int si  = (idx < MAX_SERVER_HI) ? idx : MAX_SERVER_HI - 1;
+-        if (si < 0) si = 0;
+-        const char* serverName = ServerList[si].Name;
++        const char* serverName = "MuLite";
+         const char* charName   = Hero ? EntityName::Get(Hero) : "";
+         // Copia defensiva con tope: %s puede ser largo si DAT_07abf5d8+0x1c1
+         // apunta a bytes no-inicializados; wsprintfA no trunca.
+@@ -337,16 +346,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+         UIChatLogWindow_AddText((const char*)&DAT_083a7c94, nameBuf, 1);
+ 
+     // ── GL CLEAR ──────────────────────────────────────────────────────────────
+-    if (gMapManager.GetCurrentMap() == MAP_ICARUS) {
+-        // Sub-state 10: teal clear color
+-        Gfx::ClearColor(*(float*)"\x00\x00\x40\x3c", // 0.047f
+-                     *(float*)"\x00\x00\xc8\x3d", // 0.098f
+-                     *(float*)"\x00\x00\x30\x3e", // 0.172f
+-                     1.0f);
+-    } else {
+-        // Original: clear color negro (la captura del binario real lo confirma).
+-        Gfx::ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+-    }
++    Gfx::ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+     GL_BeginViewport(0, 0, 0x280, 0x1e0);   // BeginOpengl(0,0,640,480) → push PROJECTION+MODELVIEW
+     CHK("ML/post_viewport");
+     { RenderProfile::Scope measured(RenderProfile::Pass::Scene);Gfx::Clear(Gfx::ClearColorBuffer | Gfx::ClearDepthBuffer); }  // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT
+@@ -362,8 +362,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+     // UI se dibuja con state incorrecto (blend off → quads opacos sobre negro,
+     // textura off → rectángulos negros, etc). Aquí forzamos ambos en sync.
+     //
+-    // Defaults elegidos para coincidir con lo que GL_BeginViewport deja tras su
+-    // primer push (Scene_Login llama GL_BeginViewport como primera acción).
+     Gfx::Disable(Gfx::Cap::Blend);       AlphaBlendType = 0;    // blend OFF (setters lo activarán)
+     Gfx::Enable(Gfx::Cap::CullFace);    CullFaceEnable = 1;
+     Gfx::Enable(Gfx::Cap::Texture2D);   TextureEnable = 1;
+@@ -375,28 +373,13 @@ void __cdecl Game_MainLoop(HDC param_1)
+     // Invalidar cache de última textura ligada para forzar rebind
+     CachTexture = 0xFFFFFFFFu;
+ 
+-    // NOTA: el workaround `glDisable(GL_CULL_FACE)` aquí era no-op: cada
+-    // Scene_* llama GL_BeginViewport después y ese re-habilita GL_CULL_FACE
+-    // (+ cache CullFaceEnable=1). Movido al inicio de cada scene render
+-    // (ver Scene_Login.cpp / Scene_CharSelect.cpp) donde sí surte efecto.
+-    // Los blend-setters 2D (GL_SetBlendSrcOver/710/790) ya llaman GL_DisableCullFace
+-    // (DisableCullFace) antes de dibujar sprites, pero la geometría 3D
+-    // de fondo (terrain/entidades) necesita el disable explícito hasta que
+-    // auditemos winding en los emitters.
+-
+     { RenderProfile::Scope measured(RenderProfile::Pass::Prepare);Simulation_BeginRender(); }
+     renderFlag  = 0;
+ 
+     { RenderProfile::Scope sceneMeasured(RenderProfile::Pass::Scene);
+     // ── SCENE RENDER ──────────────────────────────────────────────────────────
+-    if (SceneFlag == 2) { renderFlag = (char)Scene_Login();      CHK("ML/post_Scene_Login"); }
+-    if (SceneFlag == 4) { renderFlag = (char)Scene_CharSelect(); CHK("ML/post_Scene_CharSelect"); }
+     if (SceneFlag == 5) { renderFlag = (char)Game_RenderTick();  CHK("ML/post_RenderTick"); }
+ 
+-    // (renderFlag=1 forzado para state==2 removido: Scene_Login ya devuelve
+-    //  bool correctamente ahora que el init-loop no se repite por frame y el
+-    //  buffer de bones no desborda. Forzarlo causaba SwapBuffers prematuro.)
+-
+     CPhysicsManager_Render(g_PhysicsManager);   // IDA 0x5269C3: CPhysicsManager::Render
+     }
+     { RenderProfile::Scope measured(RenderProfile::Pass::Restore);Simulation_EndRender(); }
+@@ -433,14 +416,14 @@ void __cdecl Game_MainLoop(HDC param_1)
+     // ── LIVECLIENT KEEPALIVE (opcode 0x0E) ────────────────────────────────────
+     // El server MuEmu (CGLiveClientRecv) espera C3/0E cada ~1-3 s después de
+     // OBJECT_LOGGED; si no llega, manda F1/02 sub=0 (Exit). Se envía también desde
+-    // char-select y durante la carga del mapa, porque el server cierra el socket
++    // la conexión y durante la carga del mapa, porque el server cierra el socket
+     // si el cliente queda en silencio en esa transición.
+     //
+     // DESVIACION MuEmu: Protocol.h::PMSG_LIVE_CLIENT_RECV, 12 bytes con padding.
+     // HackPacketCheck exige C3; gNetwork recibe el C1 lógico y lo cifra.
+     #if 1
+     if (Platform::GetSocket().IsOpen(SocketClientSocket) &&
+-        (SceneFlag == 4 || SceneFlag == 5 || gMapManager.GetCurrentMap() == MAP_ATLANS)) {
++        SceneFlag == 5) {
+         static DWORD s_lastLive = 0;
+         DWORD now = Platform::GetTimer().Ticks();
+         if (now - s_lastLive >= 1000) {
+@@ -449,7 +432,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+             pkt.header = { 0xC1, sizeof(pkt), 0x0E };
+             pkt.TickCount = now;
+             // F3/E1 ya trae la velocidad del server: no descontar bebida dos veces.
+-            // Fuera del mundo (char-select, carga) CharacterAttribute puede ser
++            // Fuera del mundo (carga) CharacterAttribute puede ser
+             // todavía el del personaje anterior: van en 0, que el server no
+             // compara (sólo corta si el cliente dice MÁS que él).
+             if (!gServerCharacterStats.GetSpeeds(pkt.PhysiSpeed, pkt.MagicSpeed) && CharacterAttribute &&
+@@ -469,66 +452,3 @@ void __cdecl Game_MainLoop(HDC param_1)
+     #endif
+ 
+ }
+-
+-// DESVIACION: azar y decisiones de audio a 25 Hz, también sin dibujo.
+-static void Game_TickAmbientAudio()
+-{
+-    // DESVIACION: IDA 0x525D40 pide g_lpszMp3[1] (MuTheme) en el login, el
+-    // mismo tema que Lorencia. Acá el login pide su propio archivo,
+-    // Data\Music\MuTheme.mp3, como el DLL (Patchs.cpp parchea ese nombre en
+-    // 0x5616D0). El pack no lo trae, así que PlayMp3 no encuentra el archivo y
+-    // el login queda sin música, como en el 0.97k con la opción de música en su
+-    // default (apagada). Para tener música en el login alcanza con dejar un mp3
+-    // con ese nombre. MuTheme es el Lorencia.mp3 del pack (mismo MD5).
+-    if (SceneFlag == 2)
+-        Music_PlayTrack("Data\\Music\\MuTheme.mp3", 0);
+-
+-    if (SceneFlag != 5) return;
+-
+-    // ── Sonidos ambientales por mapa ───────────────────────────────────────
+-    switch (gMapManager.GetCurrentMap()) {
+-    case MAP_LORENCIA:  // Lorencia
+-        if (gMapManager.Current().IsIndoor(HeroTile)) {
+-            Sound_StopBuffer(0); Sound_StopBuffer(1);
+-        } else {
+-            PlayBuffer(0, 0, 1);
+-            if (RainCurrent > 0)
+-                PlayBuffer(1, 0, 1);
+-        }
+-        break;
+-    case MAP_DUNGEON:  // Dungeon
+-        PlayBuffer(3, 0, 1);
+-        break;
+-    case MAP_DEVIAS:  // Devias
+-        if (gMapManager.Current().IsIndoor(HeroTile))
+-            Sound_StopBuffer(0);
+-        else
+-            PlayBuffer(0, 0, 1);
+-        break;
+-    case MAP_NORIA:  // Noria
+-        PlayBuffer(0, 0, 1);
+-        if ((_rand() & 0x1ff) == 0)
+-            PlayBuffer(2, 0, 0);  // ambient rare
+-        break;
+-    case MAP_LOST_TOWER:
+-        PlayBuffer(5, 0, 1); break;
+-    case MAP_ATLANS:
+-        PlayBuffer(6, 0, 1); break;
+-    case MAP_TARKAN:
+-        PlayBuffer(7, 0, 1); break;
+-    case MAP_ICARUS:
+-        PlayBuffer(0x14, 0, 1);
+-        if (_rand() % 100 != 0) _rand();
+-        break;
+-    }
+-
+-    // Corta los ambientales que el mapa actual no usa (`ambient` en
+-    // Content/map/maps.toml).
+-    for (const int sound : MapInfo_AllAmbient()) {
+-        const auto& kept = gMapManager.Current().ambient;
+-        if (std::find(kept.begin(), kept.end(), sound) == kept.end()) Sound_StopBuffer(sound);
+-    }
+-
+-    // Música de fondo del mapa (IDA 0x00526D0C..0x00527475): ver CMapManager.
+-    gMapManager.UpdateMusic();
+-}
+diff --git a/client/src/game/core/Game_SceneUpdate.cpp b/client/src/game/core/Game_SceneUpdate.cpp
+index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..403329fa8e5cf0f7eb5b1f4c851d313eb6f400b9 100644
+--- a/client/src/game/core/Game_SceneUpdate.cpp
++++ b/client/src/game/core/Game_SceneUpdate.cpp
+@@ -1,862 +1,28 @@
+-// Game_SceneUpdate.cpp
+-// Game_SceneUpdate @ 0x0051F900
+-//
+-// Login scene tick — called every frame from Game_MainLoop while in login state.
+-// Drives the entire login → character-select pipeline as a state machine.
+-//
+-// ── LOGIN SUB-STATE (DAT_083a7c14) ───────────────────────────────────────────
+-//   0   ServerSelect    — Scene_Login_ServerSelect() rendered
+-//   1   Connecting      — progress bar; keep-alive 0xC1 every 3000 ms
+-//   2   CredentialInput — username/password dialog
+-//   3   AwaitLoginResp  — packet sent; waiting for server response
+-//   4   LoginFailed     — error dialog
+-//   8   CharSelectInit  — ClearInput(1); char select setup
+-//  12   Error/Timeout   — retry path (up to 4 retries)
+-//
+-// ── SERVER RESPONSE CODE (DAT_05826cb0) ──────────────────────────────────────
+-//   0x0b  Login OK      → state=2
+-//   0x0c  Login fail A  → state=4
+-//   0x0d  Login fail B  → state=4, DAT_07e11d78=6
+-//   0x14  Char list rdy → sends 0xC1/0xF3; transitions to char-select
+-//   0x15-0x26 errors    → state=2, various DAT_07e11d78 values
+-//   0x3e  special       → state=8, CharSelect_Init, InputTextHide[1]=2
+-//   0x40-0x47 success   → state=2, CharSelect_Init, restore version→username
+-//
+-// ── ANIMATION (DAT_005616a4 = dialog Y lerp) ─────────────────────────────────
+-//   state 0         : Y eases to 0x108 (ServerSelect bar)
+-//   state 1,3,5,7,9 : Y eases to 0x1c4 (credentials up)
+-//   state 2,4,6,8   : Y eases to 0x93  (credentials panel)
+-
+ #include "stdafx.h"
+-#include <algorithm>
+-#include <cmath>
+-#include "render/Gfx.h"
+-#include "platform/ITimer.h"
+-#include "platform/ISocket.h"
+-#include "net/Reconnect.h"
+-#include "net/PacketFrame.h"
+-
+-extern "C" void DbgLogPublic(const char* msg);
+-extern "C" { void DbgLogPublic(const char*); }
+-#pragma warning(disable: 4554 4244 4018 4146)
+ #include "game/core/Game_SceneUpdate.h"
++#include "platform/ISocket.h"
++#include "platform/ITimer.h"
++#include "platform/IWindow.h"
+ #include "net/Net.h"
+ #include "net/MuEmu.h"
+ #include "net/Network.h"
+-#include "ui/AccountWindow.h"
+-
+-
+-static void LoginScene_ApplySafeObjectAnim()
+-{
+-    if (!(SceneFlag == 2 || SceneFlag == 4))
+-        return;
+-
+-    extern float WorldTime;  // WorldTime
+-    extern void __cdecl MoveObject_Special(OBJECT* object); // Actualización especial de objetos del login.
+-    extern int __cdecl Calc_RenderObject(OBJECT* param_1, char param_2, int param_3);  // Calc_RenderObject
+-    extern void __stdcall MoveBugs(void);  // butterfly/helper owner-follow update
+-
+-    for (int i = 0; i < 9; ++i) {
+-        char* obj = (char*)g_LoginSceneObjects[i];
+-        if (!obj || *obj == '\0')
+-            continue;
+-
+-        // DESVIACION (prueba del mar, sólo con el agua nueva): los dos barcos
+-        // del fondo se mecen con el mar de fondo que dibuja el agua: suben con
+-        // la cresta y cabecean y escoran con su pendiente. El de adelante no:
+-        // sobre su cubierta están los personajes y la cámara.
+-        if ((i == 1 || i == 3) && Gfx::WaterEnabled()) {
+-            const float t = (float)(std::fmod((double)WorldTime, 3600000.0) / 1000.0);
+-            OBJECT* ship = AsObject(obj);
+-            float sx = 0.0f, sy = 0.0f;
+-            const float h = Gfx::WaterSwell(ship->Position[0], ship->Position[1], t, &sx, &sy);
+-            ship->Position[2] = h * 1.2f;
+-            // Rumbo +y: la pendiente en y lo cabecea, la de x lo escora.
+-            ship->Angle[0] = std::atan(sy) * 57.29578f * 0.9f;
+-            ship->Angle[1] = std::atan(sx) * 57.29578f * 4.0f;
+-        }
+-
+-        // Match the original order more closely: Alpha(o) runs before the
+-        // animation tick and can early-out nearly invisible objects.
+-        MoveObject_Special(AsObject(obj));
+-        if (AsObject(obj)->Alpha < 0.01f)
+-            continue;
+-
+-        short type = AsObject(obj)->Type;
+-        char* model = (char*)(Models + type * BMD_STRIDE);
+-        if (model) {
+-            AsModel(model)->CurrentAction = AsObject(obj)->CurrentAction;
+-            BMD__PlayAnimation((void*)model,
+-                (float*)&AsObject(obj)->AnimationFrame,
+-                (float*)&AsObject(obj)->PriorAnimationFrame,
+-                (void*)&AsObject(obj)->PriorAction,
+-                AsObject(obj)->Velocity);
+-        }
+-
+-        if (type == 160 || type == 161) {
+-            float v = (float)((long long)WorldTime % 4000);
+-            AsObject(obj)->BlendMeshTexCoordV = -(v * 0.00025f);
+-            continue;
+-        }
+-
+-        if (type == 162) {
+-            float ramp = (CameraWalkCut != 0) ? 1.5f : ((float)(int)CurrentCameraCount * 0.002f);
+-            AsObject(obj)->Light[0] = ramp;
+-            AsObject(obj)->Light[1] = ramp;
+-            AsObject(obj)->Light[2] = ramp;
+-            AsObject(obj)->BlendMeshLight = ramp;
+-        }
+-
+-        // La pose y las antorchas del barco se publican después de este tick
+-        // desde Terrain_PrepareSimulation/WorldEffects_Tick.
+-    }
+-
+-    // Login uses the Butterfles pool for the floating fairy/angel helper
+-    // created by CreateBug(0x330). Spawning it without the pool tick leaves
+-    // it frozen at its randomized birth offset; run the safe pool follower
+-    // update here so it tracks the elf preview like the original scene.
+-    if (SceneFlag == 2) {
+-        MoveBugs();
+-    }
+-}
+-
+-static void LoginScene_ClearPreviewEquipmentMeta(unsigned char* c)
+-{
+-    if (!c) return;
+-
+-    // Level, Option1, LinkBone y CurrentAction de las seis piezas del cuerpo y
+-    // del arma 0 (los bytes +2..+5 de cada PART_t, 0x1E2..0x272 en x86).
+-    CHARACTER* ch = AsCharacter(c);
+-    PART_t* const parts[7] = { &ch->BodyPart[0], &ch->BodyPart[1], &ch->BodyPart[2], &ch->BodyPart[3],
+-                               &ch->BodyPart[4], &ch->BodyPart[5], &ch->Weapon[0] };
+-    for (PART_t* part : parts) {
+-        part->Level = 0; part->Option1 = 0; part->LinkBone = 0; part->CurrentAction = 0;
+-    }
+-
+-    AsCharacter(c)->Weapon[1].Level = 0;
+-    AsCharacter(c)->Weapon[1].Option1 = 0;
+-    AsCharacter(c)->Weapon[1].LinkBone = 0;
+-    AsCharacter(c)->Weapon[1].CurrentAction = 0;
+-    AsCharacter(c)->Wing.Level = 0;
+-    AsCharacter(c)->Wing.Option1 = 0;
+-    AsCharacter(c)->Wing.LinkBone = 0;
+-    AsCharacter(c)->Wing.CurrentAction = 0;
+-    AsCharacter(c)->Helper.Level = 0;
+-    AsCharacter(c)->Helper.Option1 = 0;
+-    AsCharacter(c)->Helper.LinkBone = 0;
+-    AsCharacter(c)->Helper.CurrentAction = 0;
+-}
+-
+-// Encrypt bytes [start..end) in pkt using the login XOR key.
+-// Each byte: pkt[i] ^= key[i & 0x1f] ^ pkt[i] (Ghidra pattern)
+-static void Pkt_XorRange(BYTE* pkt, int start, int end)
+-{
+-    for (int i = start; i < end; i++)
+-        pkt[i] ^= CNetwork::XorKey[i & 0x1f] ^ pkt[i + 1];
+-}
+-
+-
+-extern "C" { void DbgLogPublic(const char*); }
+ 
++// Scene 2 only drives the connection. No credential or character windows.
+ int Game_SceneUpdate(void)
+ {
+-    // ── ONE-TIME INIT ─────────────────────────────────────────────────────────
+-    if (InitLogIn == '\0') {
+-        InitLogIn = 1;
+-        gMapManager.SetCurrentMap(0xffffffff);
+-        CurrentProtocolState  = 0;
+-
+-        // NOTE: the canonical IDA init at 0x0051F900 lines 220-289 does NOT
+-        // call Net_Connect here. The socket is opened only when the user
+-        // picks a server in the ServerSelect UI (state 0 → 1 transition),
+-        // which is how the login scene gets its connecting-progressbar.
+-        // Calling CreateSocket at scene-init bypasses ServerSelect entirely
+-        // (the server responds with JoinServer before the user ever sees the
+-        // list), so we leave it commented out. See IDA line 238+ — only the
+-        // state/UI globals are initialized here.
+-        // CreateSocket(szServerIpAddress,
+-        //              (unsigned)(0 | (g_ServerPort)));
++    static DWORD started = 0;
++    static bool connecting = false;
++    if (!connecting) {
++        connecting = true;
++        started = Platform::GetTimer().Ticks();
++        Tower::ready = false;
++        CurrentProtocolState = 0;
+         EnableSocket = 1;
+-        ServerListCount = 0;
+-
+-        // ── Flujo ConnectServer ──────────────────────────────────
+-        // Si ServerConfig tiene ConnectServer (ConnectServerPort != 0), conectamos YA
+-        // al ConnectServer para recibir la lista real + el load. A diferencia
+-        // del GameServer, el ConnectServer NO responde JoinServer al conectar:
+-        // espera nuestro request C1 04 F4 02 (enviado en FD_CONNECT) y responde
+-        // con F4/04 (nombres) + F4/02 (load). Al elegir server mandamos F4/03 y
+-        // el redirect nos lleva al GameServer. Si NO hay línea 2, queda el flujo
+-        // directo clásico (conectar al elegir server).
+-        if (gNetwork.HasConnectServer() && gNetwork.IsConnectServerMode()
+-            && Platform::GetSocket().IsConnected(SocketClientSocket)) {
+-            // La intro dejó abierta la conexión con el ConnectServer (la usó para
+-            // sincronizar el contenido): la lista se pide por ella.
+-            gNetwork.RequestServerList();
+-        } else if (gNetwork.HasConnectServer()) {
+-            gNetwork.BeginConnectServerSession();
+-            // CRÍTICO: el ConnectServer usa paquetes PLANOS (sin el byte-XOR
+-            // MuEmu del GameServer). Desactivamos la capa MuEmu mientras hablamos
+-            // con el CS; Recv_Redirect la reactiva al saltar al GameServer.
+-            extern void CreateSocket(const char *server, unsigned int port);
+-            CreateSocket(szServerIpAddress, (unsigned)g_ServerPort);
+-        }
+-
+-        // Load login-scene resources (sounds, textures)
+-        Scene_LoadAccountResources(); // OpenLogoSceneData (IDA)
+-
+-        // Clear 8 entity slots at base entity array + 0x168 (stride sizeof(CHARACTER))
+-        {
+-            CHARACTER* chars = AsCharacter(CharactersClient);
+-            for (int i = 7; i >= 0; i--)
+-                chars[i].Object.Alpha = 0.0f;
+-        }
+-
+-        // Spawn background world objects.
+-        // Valores de Ghidra @ 0x0051F900 (MoveLogInScene) líneas 100-260. `rot` se
+-        // resetea antes del mu banner (0xA2) y del sky4 (0xA3).
+-        {
+-            // ── VALORES CANÓNICOS ─────────────────────────────
+-            // Restaurados desde Ghidra/IDA @ 0x0051F900 líneas 150-235.
+-            // CreateObject aplica scale override vía
+-            // byte_4FFAA4[type-60] cuando SceneFlag==2||4:
+-            //   type 60  (ship)    → scale 0.8
+-            //   type 160 (sky)     → scale 0.0438
+-            //   type 161 (wave)    → scale 0.8
+-            //   type 162 (banner)  → scale 0.6
+-            //   type 163 (sun)     → scale 3.0
+-            // No hacer hacks de scale ni de rot aquí — si algo no renderiza,
+-            // el bug está upstream en el pipeline (no en los valores).
+-            float pos[3], rot[3], scale = 1.0f;
+-
+-            for (int i = 0; i < 9; ++i) g_LoginSceneObjects[i] = 0;
+-
+-            // Sky 0xA0 @ (0, -520, 0) — rot (0,0,0)
+-            rot[0] = 0.0f; rot[1] = 0.0f; rot[2] = 0.0f;
+-            pos[0] = 0.0f; pos[1] = -520.0f; pos[2] = 0.0f;
+-            g_LoginSceneObjects[0] = CreateObject(0xa0, pos, rot, scale);
+-
+-            // Ships + Waves: rot (0, 0, 180) canónico.
+-            float rotShip[3] = { 0.0f, 0.0f, 180.0f };
+-
+-            // Ship 1 + wave 1 @ (-700, 700, 0)
+-            pos[0] = -700.0f; pos[1] = 700.0f; pos[2] = 0.0f;
+-            g_LoginSceneObjects[1] = CreateObject(0x3c, pos, rotShip, scale);
+-            g_LoginSceneObjects[2] = CreateObject(0xa1, pos, rotShip, scale);
+-
+-            // Ship 2 + wave 2 @ (400, 400, 0)
+-            pos[0] = 400.0f; pos[1] = 400.0f; pos[2] = 0.0f;
+-            g_LoginSceneObjects[3] = CreateObject(0x3c, pos, rotShip, scale);
+-            g_LoginSceneObjects[4] = CreateObject(0xa1, pos, rotShip, scale);
+-
+-            // Ship 3 + wave 3 @ (-200, -400, 0)
+-            pos[0] = -200.0f; pos[1] = -400.0f; pos[2] = 0.0f;
+-            g_LoginSceneObjects[5] = CreateObject(0x3c, pos, rotShip, scale);
+-            g_LoginSceneObjects[6] = CreateObject(0xa1, pos, rotShip, scale);
+-
+-            // Mu banner 0xA2 @ (0, -600, 480)
+-            rot[0] = 0.0f; rot[1] = 0.0f; rot[2] = 0.0f;
+-            pos[0] = 0.0f; pos[1] = -600.0f; pos[2] = 480.0f;
+-            g_LoginSceneObjects[7] = CreateObject(0xa2, pos, rot, scale);
+-
+-            // Sun 0xA3 @ (-110, 1600, 50)
+-            pos[0] = -110.0f; pos[1] = 1600.0f; pos[2] = 50.0f;
+-            g_LoginSceneObjects[8] = CreateObject(0xa3, pos, rot, scale);
+-        }
+-
+-        // Spawn 3 background characters (entity id, class, 0, 0, 0)
+-        unsigned char* loginPreview1 = CreateHero(1, 1, 0, 0.0f, 0.0f, 0.0f);
+-        LoginScene_ClearPreviewEquipmentMeta(loginPreview1);
+-        {
+-            intptr_t base = CharactersClient;
+-            // Entity 0 (slot 0) — scale + position
+-            *(float*)(base + CHARACTER_STRIDE * 1 + 0xc) = 0.6f;
+-            *(int*)  (base + CHARACTER_STRIDE * 1 + 0x1c) = 0;
+-            *(int*)  (base + CHARACTER_STRIDE * 1 + 0x20) = 0;
+-            *(float*)(base + CHARACTER_STRIDE * 1 + 0x24) = 180.0f;
+-            *(float*)(base + CHARACTER_STRIDE * 1 + 0x10) = -200.0f;
+-            *(float*)(base + CHARACTER_STRIDE * 1 + 0x14) = -750.0f;
+-            *(float*)(base + CHARACTER_STRIDE * 1 + 0x18) = 250.0f;
+-        }
+-
+-        unsigned char* loginPreview2 = CreateHero(2, 0, 0, 0.0f, 0.0f, 0.0f);
+-        LoginScene_ClearPreviewEquipmentMeta(loginPreview2);
+-        {
+-            intptr_t base = CharactersClient;
+-            // Entity 2 (elf).
+-            // Ghidra @ 0x0051F900 línea 239: CharactersClient[2].Position[1] = -770.0
+-            *(float*)(base + CHARACTER_STRIDE * 2 + 0xc) = 0.6f;
+-            *(int*)  (base + CHARACTER_STRIDE * 2 + 0x1c) = 0;
+-            *(int*)  (base + CHARACTER_STRIDE * 2 + 0x20) = 0;
+-            *(float*)(base + CHARACTER_STRIDE * 2 + 0x24) = 180.0f;
+-            *(float*)(base + CHARACTER_STRIDE * 2 + 0x10) = -240.0f;
+-            *(float*)(base + CHARACTER_STRIDE * 2 + 0x14) = -770.0f;
+-            *(float*)(base + CHARACTER_STRIDE * 2 + 0x18) = 250.0f;
+-        }
+-
+-        unsigned char* loginPreview3 = CreateHero(3, 2, 0, 0.0f, 0.0f, 0.0f);
+-        LoginScene_ClearPreviewEquipmentMeta(loginPreview3);
+-        {
+-            intptr_t base  = CharactersClient;
+-            intptr_t slot3 = base + CHARACTER_STRIDE * 3 + 0x0;  // entity 3 base
+-            *(float*)(base + CHARACTER_STRIDE * 3 + 0xc) = 0.6f;
+-            *(int*)  (base + CHARACTER_STRIDE * 3 + 0x1c) = 0;
+-            *(int*)  (base + CHARACTER_STRIDE * 3 + 0x20) = 0;
+-            *(float*)(base + CHARACTER_STRIDE * 3 + 0x24) = 180.0f;
+-            *(float*)(base + CHARACTER_STRIDE * 3 + 0x10) = 400.0f;
+-            *(float*)(base + CHARACTER_STRIDE * 3 + 0x14) = 50.0f;
+-            *(float*)(base + CHARACTER_STRIDE * 3 + 0x18) = 250.0f;
+-            CreateBug(0x330, (void*)(base + CHARACTER_STRIDE * 3 + 0x10), (void*)slot3, 0);
+-        }
+-
+-        // Initialize state variables
+-        LoginSubState = 0;       // state = ServerSelect
+-        DAT_083a7c18 = 0;
+-        DAT_005616a4 = 0x1e0;   // dialog Y start
+-        DAT_005616a8 = (int)0xffffff38;
+-        ServerSelectHi = -1;      // no server selected
+-        ServerSelectLo = -1;      // no channel selected
+-        DAT_083a7c44 = 0;
+-        GuildInputEnable = 0;
+-        TabInputEnable = 0;
+-        GoldInputEnable = 0;
+-        InputEnable = 1;
+-        ClearInput(1);        // CharSelect_Init
+-
+-        // Copy version string → username buffer
+-        {
+-            int vlen = (int)strlen((char*)g_szSavedUsername);
+-            memcpy(InputText, g_szSavedUsername, vlen + 1);
+-            // InputTextMax is a per-slot array. IDA canonical init sets BOTH
+-            // slots so password accepts input too; only setting slot 0 used to
+-            // silently reject every keystroke in the password field.
+-            ((int*)&InputTextMax)[0] = 10;  // InputTextMax[0] = username max
+-            ((int*)&InputTextMax)[1] = 10;  // InputTextMax[1] = password max
+-            InputNumber = 2;
+-            InputTextHide[1] = 1;
+-            InputLength[0] = (int)vlen;
+-            InputIndex = (vlen != 0) ? 1 : 0;
+-        }
+-
+-        // Populate server list UI (120 × Widget_Draw)
+-        for (int i = 0x78; i > 0; i--)
+-            UIChatLogWindow_AddText((const char*)&DAT_083a7c70, (const char*)&DAT_083a7c6c, 0);
+-
+-        // En el binario original el check es `if (Hero == NULL)` donde Hero es
+-        // la base del array de personajes (constante, nunca NULL). Ghidra lo
+-        // tradujo como DAT_07abf5d8 == 0 (byte en offset 0x8 de entity 0) que
+-        // SÍ es 0 tras el spawn → escribiría a 0x10/0x14/0x18 (null deref).
+-        // Branch muerto en el exe real; lo deshabilitamos.
+-
+-        // Camera initial position from server-slot table
+-        // DAT_005615ec/f0/f4/f8/fc/600 son aliases DWORD& sobre el storage float
+-        // CameraWalk_005615ec[]: se leen vía float* para no convertir int→float.
+-        _DAT_083a42d4 = 0; _DAT_083a42d8 = 0; _DAT_083a42dc = 0;
+-        DAT_083a42b8 = 0;
+-        DAT_083a7ad0  = *((float*)&DAT_005615f8 + CurrentCameraNumber * 6);
+-        DAT_083a7ad4  = *((float*)&DAT_005615fc + CurrentCameraNumber * 6);
+-        DAT_083a7ad8  = *((float*)&DAT_00561600 + CurrentCameraNumber * 6);
+-        DAT_083a432c  = (&DAT_005615ec)[CurrentCameraNumber * 6];   // DWORD&=DWORD ok
+-        DAT_083a4330  = (&DAT_005615f0)[CurrentCameraNumber * 6];   // DWORD&=DWORD ok
+-        _DAT_083a4334 = *((float*)&DAT_005615f4 + CurrentCameraNumber * 6);
+-        DAT_083a42bc = 0;
+-        DAT_083a42c0 = 0;
+-        CurrentCameraCount = -1;
+-
+-        // Los defaults de camara (FOV/Near/Far) salen de globals.cpp (valores
+-        // del .data del PE: 55.0 / 20.0 / 2000.0) y MoveCamera arma pose+angulo
+-        // cada frame desde la tabla contigua CameraWalk_005615ec[].
+-
+-
+-        CErrorReport_Write(&DAT_055c9bf0, "> Login Scene init success");
+-    }
+-
+-    // ── PER-FRAME UPDATES ─────────────────────────────────────────────────────
+-    Object_MoveUpdate();
+-    // IDA Game_SceneUpdate (0x51F900) llama MoveParticles() cada frame: tickea y
+-    // expira las partículas. Nuestro Particle_Update() es en realidad
+-    // Trail_RenderAll (0x46C3E0, mal nombrado) y no decrementa el lifetime.
+-    MoveParticles();
+-
+-    // ── Per-character animation tick (login scene) ────────────────────────────
+-    // En el binario original MoveCharactersClient (0x00455010) corre cada frame
+-    // y llama MoveCharacter → CharacterAnimation → sub_440AA0 para avanzar
+-    // entity[+0x108] (frame). Sin esta llamada el ship + el barbarian del login
+-    // se quedan congelados en frame 0 (cambian de pose abruptamente cuando se
+-    // setea entity[+0x105], pero no animan).
+-    {
+-        for (int s = 0; s < 8; ++s) {
+-            intptr_t e = (intptr_t)CharactersClient + s * CHARACTER_STRIDE;
+-            if (*(char*)e != '\0') {
+-                MoveCharacterVisual(e);            // model.action ← entity.action
+-                CharacterAnimation(e, e);   // advance entity[+0x108]
+-            }
+-        }
+-    }
+-
+-    Login_CameraUpdate();
+-    // MoveCamera @ 0x0051E4E0 — login scene camera fly-through. Reads
+-    // CameraWalk_005615ec[] and writes CameraAngle/CameraPosition each frame.
+-    // Missing this call left the camera at (0,0,0) with angles (0,0,0).
+-    MoveCamera();
+-    LoginScene_ApplySafeObjectAnim();
+-
+-    // Random preview-character action changes (IDA 0x0051F900):
+-    // the login scene nudges the three background characters into alternate
+-    // idle/gesture actions with a 1/128 chance each frame.
+-    {
+-        std::uintptr_t e3 = CharactersClient + CHARACTER_STRIDE * 3;  // entity 3
+-        if ((_rand() & 0x7f) == 0) SetAction(AsObject(e3), 113);
+-        if ((_rand() & 0x7f) == 0) SetAction(AsObject(e3), 99);
+-
+-        std::uintptr_t e2 = CharactersClient + CHARACTER_STRIDE * 2;  // entity 2
+-        if ((_rand() & 0x7f) == 0) SetAction(AsObject(e2), 115);
+-        if ((_rand() & 0x7f) == 0) SetAction(AsObject(e2), 111);
+-
+-        std::uintptr_t e1 = CharactersClient + CHARACTER_STRIDE;  // entity 1
+-        if ((_rand() & 0x7f) == 0) SetAction(AsObject(e1), 101);
+-        if ((_rand() & 0x7f) == 0) SetAction(AsObject(e1), 111);
+-    }
+-
+-    // Optional UI scene load if CameraWalkCut == 1 && no server selected
+-    if (CameraWalkCut == 1 && CurrentCameraCount == 0)
+-        PlayBuffer(4, 0, 0);
+-
+-    // ── STATE 0: SERVER SELECT ────────────────────────────────────────────────
+-    if (LoginSubState == 0) {
+-        // Interfaz táctil: la lista se dibuja ampliada (Scene_Login_ServerSelect.cpp,
+-        // mismo punto fijo y factor); el cursor se lleva al layout original.
+-        if (gWindow.IsTouchHud()) {
+-            const DWORD realX = MouseX, realY = MouseY;
+-            MouseX = (DWORD)(int)(185.0f + ((float)(int)realX - 185.0f) / 1.7f);
+-            MouseY = (DWORD)(int)(228.0f + ((float)(int)realY - 228.0f) / 1.7f);
+-            CServerSelWin_UpdateWhileActive();
+-            MouseX = realX; MouseY = realY;
+-        } else
+-        CServerSelWin_UpdateWhileActive();  // Scene_Login_ServerSelect
+-    }
+-
+-    // ── STATE 1 / 12: CONNECTING / ERROR ─────────────────────────────────────
+-    if (LoginSubState == 1 || LoginSubState == 0xc) {
+-        DWORD now = Platform::GetTimer().Ticks();
+-        DWORD elapsed = now - DAT_083a7ac8;
+-
+-        if (elapsed < 0x3a99) {
+-            // Progress bar
+-            DWORD clamped = (elapsed < 15000) ? elapsed : 15000;
+-
+-            // Send keep-alive every 3000 ms
+-            if (DAT_083a4320 < (int)(clamped / 3000)) {
+-                DAT_083a4320++;
+-                if (LoginSubState == 1) {
+-                    // Build 6-byte keep-alive: [0xC1][6][0x05][seq][0][0]
+-                    BYTE pkt[6];
+-                    pkt[0] = 0xC1; pkt[1] = 6; pkt[2] = 0x05;
+-                    pkt[3] = (BYTE)DAT_083a4328;
+-                    pkt[4] = 0; pkt[5] = 0;
+-                    gNetwork.SendRaw((char*)pkt, 6);
+-                    // IDA 0x0051F900 L445-446: these are GlobalText[470]/[471],
+-                    // not independent empty buffers.
+-                    UIChatLogWindow_AddText((const char*)&DAT_083a7c74, GlobalText[470], 1);
+-                    UIChatLogWindow_AddText((const char*)&DAT_083a7c78, GlobalText[471], 1);
+-                }
+-            }
+-        } else if (LoginSubState == 1) {
+-            // Timeout: reset to ServerSelect
+-            LoginSubState = 0;
+-            DAT_083a7c44 = 0;
+-        } else {
+-            // state == 12: restart timestamp
+-            if (LoginSubState == 0xc)
+-                DAT_083a7ac8 = Platform::GetTimer().Ticks();
+-        }
+-
+-        // Click "back" button (0x11d-0x162, Y: 0x106-0x119)
+-        if (MouseX >= 0x11d && MouseX <= 0x162 &&
+-            MouseY >= 0x106 && MouseY <= 0x119 &&
+-            IsClickPushed())
+-        {
+-            MouseLButtonPush = '\0';
+-            if (LoginSubState == 1) {
+-                LoginSubState = 0;
+-                DAT_083a7c44 = 0;
+-            } else if (LoginSubState == 0xc) {
+-                if (DAT_083a4320 < 4) {
+-                    // Retry: disconnect and reconnect
+-                    goto LAB_00520fd8;
+-                }
+-                LoginSubState = 0;
+-                DAT_083a7c44 = 0;
+-                Net_Disconnect(SocketClient);
+-                CurrentProtocolState = 0;
+-                CreateSocket(szServerIpAddress,
+-                             (unsigned)g_ServerPort);
+-            }
+-        }
+-        goto LAB_00520fd8;
+-    }
+-
+-    // ── STATE 2-3: CREDENTIAL INPUT / AWAIT LOGIN RESPONSE ───────────────────
+-    // DESVIACION 0.97.55: la ventana de cuenta (alta, cambio y recuperación de
+-    // la contraseña).  Abierta, se queda con el mouse y con el Enter.
+-    if (AccountWindow::UpdateLogin(DAT_005616a4, LoginSubState == 2 && CurrentProtocolState != 0)) {
+-        DAT_055ca038 = '\0';
+-    }
+-
+-    if (LoginSubState >= 2 && LoginSubState <= 3) {
+-        int dialogY = DAT_005616a4;
+-
+-        // Account list click: entries at Y = dialogY+0x32, stride 0x14
+-        {
+-            int entryY = dialogY + 0x32;
+-            for (int i = 0; i < InputNumber; i++, entryY += 0x14) {
+-                if (MouseX > 0x124 && MouseX < 0x1a1 &&
+-                    MouseY >= entryY && MouseY < entryY + 0x14 &&
+-                    IsClickPushed())
+-                {
+-                    MouseLButtonPush = '\0';
+-                    InputIndex = (unsigned)i;
+-                    ErrorMessage = NextErrorMessage;
+-                    NextErrorMessage = MESSAGE_NONE;
+-                }
+-            }
+-        }
+-
+-        // Login trigger: Enter key (byte_55CA038) OR click on Login button.
+-        // Canonical IDA @0x0051F900 gates the entire credential-check +
+-        // login-send path on this compound trigger — without it the block
+-        // below fires every frame as soon as JoinServer sets code=2, which
+-        // spams the server with an empty-creds login and gets the connection
+-        // dropped.
+-        bool loginTrigger = (DAT_055ca038 != '\0');
+-        if (loginTrigger) DAT_055ca038 = '\0';
+-
+-        // Login button rect: MouseX in [0x143,0x188], Y in [dialogY+0x5f,+0x72].
+-        // IDA: if login-click THEN consume click + fall-through; else if (!v41)
+-        //      goto LABEL_194 (skip login logic).
+-        bool loginClick = (MouseX >= 0x143 && MouseX <= 0x188 &&
+-                           MouseY >= dialogY + 0x5f &&
+-                           MouseY <= dialogY + 0x72 &&
+-                           IsClickPushed());
+-        if (loginClick) {
+-            MouseLButtonPush = '\0';
+-            loginTrigger = true;
+-        }
+-
+-        if (loginTrigger && CurrentProtocolState != 0) {
+-            // Reset slot selection
+-            ErrorMessage = NextErrorMessage;
+-            NextErrorMessage = MESSAGE_NONE;
+-            PlayBuffer(0x19, 0, 0);
+-
+-            // Check username empty
+-            int ulen = (int)strlen((char*)InputText);
+-            if (ulen == 0) {
+-                // No username: set slot error
+-                if (ErrorMessage == MESSAGE_NONE) { ErrorMessage = MESSAGE_INPUT_ID; }
+-                else                   { NextErrorMessage = MESSAGE_INPUT_ID; }
+-                InputIndex = 0;
+-                DAT_005616a0 = 1;
+-            } else {
+-                int plen = (int)strlen((char*)DAT_07db8810);
+-                if (plen == 0) {
+-                    if (ErrorMessage == MESSAGE_NONE) { ErrorMessage = MESSAGE_INPUT_PASSWORD; }
+-                    else                   { NextErrorMessage = MESSAGE_INPUT_PASSWORD; }
+-                    InputIndex = 1;
+-                    DAT_005616a0 = 1;
+-                }
+-            }
+-
+-        // Login packet send — ONLY when user actually pressed login.
+-        if (ErrorMessage == MESSAGE_NONE) {
+-            int code = CurrentProtocolState;
+-            bool validCode = (code == 2 || code == 0xb || code == 0xc || code == 0xd ||
+-                              (code > 0x14 && code < 0x22));
+-            if (validCode) {
+-                CErrorReport_Write(&DAT_055c9bf0, "> Login Request");
+-                DAT_083a7ac8 = Platform::GetTimer().Ticks();
+-                DAT_083a4320 = 0;
+-                CErrorReport_Write(&DAT_055c9bf0, "> Try to Login ... %s",
+-                             (char*)InputText);
+-
+-                // Copy username to packet staging buffer
+-                int ulen = (int)strlen((char*)InputText) + 1;
+-                memcpy(LogInID, InputText, ulen);
+-                LogIn = 1;
+-                CurrentProtocolState = 0x13;
+-
+-                // Build login packet [0xC1][0xF1] + user(10) + pass(10) + tick(4) + 5 obf + 16 raw
+-                BYTE user[10] = {0}, pass[10] = {0};
+-                memcpy(user, InputText, (std::min)(ulen - 1, 10));
+-                memcpy(pass, DAT_07db8810, (std::min)((int)strlen((char*)DAT_07db8810), 10));
+-                // NOTE: companion client (Mu-linux-97K/Source/Client/Main/Reconnect.cpp:222-224)
+-                // does NOT pre-process account/password — they're fed RAW into
+-                // PacketArgumentEncrypt (the 3-byte XOR below).  We used to call
+-                // Buffer_XorKey3 (Buffer_XorKey3) here, which mangled the strings
+-                // (server saw 'emap...' for input "emanuel...") and the server
+-                // silently dropped the packet.  Removed.
+-
+-                // Packet layout matches companion client's PMSG_CONNECT_ACCOUNT_SEND
+-                // (Mu-linux-97K/Source/Client/Main/Protocol.h:370,
+-                //  Reconnect.cpp:218 build sequence):
+-                //   pkt[0]=0xC1 placeholder (send-wrapper replaces with 0xC3),
+-                //   pkt[1]=size placeholder (stomped with serial in gNetwork.Send),
+-                //   pkt[2]=0xF1 (head — plaintext),
+-                //   pkt[3]=0x01 (subh — plaintext, was wrong before → server saw 0x79),
+-                //   pkt[4..13]=account (XOR'd with {0xFC,0xCF,0xAB} via
+-                //                       PacketArgumentEncrypt — 3-byte rotating key),
+-                //   pkt[14..23]=password (same 3-byte XOR),
+-                //   pkt[24..27]=TickCount (plaintext, little-endian DWORD),
+-                //   pkt[28..32]=ClientVersion[5] with (v[i] - i - 1) obfuscation,
+-                //   pkt[33..48]=ClientSerial[16] raw copy.
+-                // Total plaintext = 49 bytes. CSM expands 48 payload bytes → 66 cipher.
+-                // Previous implementation XOR-chained every byte starting at pkt[3],
+-                // which corrupted the subh byte (server saw 0x79 instead of 0x01) and
+-                // caused LoginResult code=0x05 (blacklist path: empty HardwareID).
+-                // Armado del F1/01 en CNetwork::SendLogin (lo comparte la reconexión).
+-                gNetwork.SendLogin((const char*)user, (const char*)pass);
+-                gReconnect.OnLoginSent((const char*)user, (const char*)pass);
+-
+-                // Diagnóstico: log de cada intento de login (longitudes + serial actual,
+-                // nunca la password), para correlacionar con "F1/01 LOGIN-RESULT code=..."
+-                // en Net_Process.
+-                {
+-                    static int s_loginAttempt = 0;
+-                    s_loginAttempt++;
+-                }
+-
+-                // Post-login status dialog.  In the original binary (IDA
+-                // 0x0051F900 L1074-1075) these were GlobalText[472] / [473] —
+-                // loaded from Data\Local\Text.bmd.  Ghidra split them into the
+-                // independent empty buffers DAT_07d4c644 / DAT_07d4c770, which
+-                // is why the user saw "cartel sin texto".  Read the real
+-                // localized strings directly from the GlobalText[] pool.
+-                UIChatLogWindow_AddText((const char*)&DAT_083a7c7c, GlobalText[472], 1);
+-                UIChatLogWindow_AddText((const char*)&DAT_083a7c80, GlobalText[473], 1);
+-                LoginSubState = 3;
+-                DAT_083a7c18 = 0xc;
+-            } else {
+-                DAT_083a7c18 = 3;
+-            }
+-        } else {
+-            LoginSubState = 3;
+-            DAT_083a7c18 = 2;
+-        }
+-        PlayBuffer(0x1b, 0, 0);
+-        } // end if (loginTrigger && DAT_05826cb0 != 0)
+-    }
+-
+-    // Login/Start button click (0x11c-0x163, Y in [dialogY+0xb4, dialogY+0xc8])
+-    {
+-        int dialogY = DAT_005616a4;
+-        // Diagnostic: dump every frame where the click flag is set inside the
+-        // Exit X band, so we can see whether a click is hitting the button or
+-        // getting eaten by something earlier.
+-        if (IsClickPushed() &&
+-            MouseX > 0x100 && MouseX < 0x180)
+-        if (MouseX > 0x11c && MouseX < 0x163 &&
+-            MouseY >= dialogY + 0xb4 && MouseY < dialogY + 200 &&
+-            IsClickPushed())
+-        {
+-            CErrorReport_Write(&DAT_055c9bf0, "> Login Scene - Exit");
+-            MouseLButtonPush = '\0';
+-            ErrorMessage = NextErrorMessage;
+-            NextErrorMessage = MESSAGE_NONE;
+-            PlayBuffer(0x19, 0, 0);
+-            LoginSubState = 3;
+-            DAT_083a7c18 = 0x1d;
+-            DAT_083a7c1c = 1;
+-            DAT_083a7c20 = 0x32;
+-            Net_Disconnect(SocketClient);
+-            PlayBuffer(0x1b, 0, 0);
+-        }
+-    }
+-
+-    // ── STATE ANIMATION + SERVER RESPONSE SWITCH ─────────────────────────────
+-LAB_00520fd8:
+-    {
+-        int  state   = LoginSubState;
+-        int  respCode = CurrentProtocolState;
+-        int  slotA   = ErrorMessage;
+-        int  slotB   = NextErrorMessage;
+-        int  iVar11  = 0;
+-
+-        // Tabla de salto del binario (0x0052159C, `state - 2` en 0..9):
+-        // estado 2 (usuario/contraseña) baja el panel a Y=0x108; los pares
+-        // 4..10 lo suben a 0x93; los impares 3..11 lo sacan a 0x1C4 y
+-        // atienden la respuesta del server.  El port le daba 0x108 al
+-        // estado 0 (que en el binario no anima) y 0x93 al 2: el panel
+-        // quedaba 117 px más arriba que en el original.
+-        switch (state - 2) {
+-        case 0:  // state 2
+-            iVar11 = -((0x108 - DAT_005616a4) >> 0x1f);
+-            DAT_005616a4 += (0x108 - DAT_005616a4) / 3;
+-            break;
+-
+-        case 1:  // state 3
+-        case 3:  // state 5
+-        case 5:  // state 7
+-        case 7:  // state 9
+-        case 9:  // state 11
+-        case -1: // state 1 (no está en la tabla del binario; el flujo de
+-                 // conexión del port pasa por acá)
+-            // Ease dialog up to Y=0x1c4
+-            iVar11 = (0x1c4 - DAT_005616a4) / 2;
+-            DAT_005616a4 += iVar11;
+-            if (DAT_005616a4 < 0x1c3) {
+-                return iVar11;
+-            }
+-
+-            // ── SERVER RESPONSE HANDLER ──────────────────────────────────────
+-            switch (respCode) {
+-            case 0x0b: // Login OK
+-                LoginSubState = 2;
+-                InputIndex = 0;
+-                InputNumber = 2;
+-                if (respCode == 0) {
+-                    NextErrorMessage = MESSAGE_NONE; CurrentProtocolState = 2; ErrorMessage = slotB;
+-                } else if (slotA == 0) {
+-                    CurrentProtocolState = 2; ErrorMessage = respCode;
+-                } else {
+-                    CurrentProtocolState = 2; NextErrorMessage = respCode;
+-                }
+-                break;
+-
+-            case 0x0c:
+-            case 0x0d:
+-                if (respCode == 0x0d) {
+-                    InputIndex = 6;
+-                } else {
+-                    InputIndex = 0;
+-                    if (respCode == 0) {
+-                        NextErrorMessage = MESSAGE_NONE;
+-                        goto state_fail_common;
+-                    }
+-                }
+-                {
+-                    int r = respCode;
+-                    if (slotA != 0) { NextErrorMessage = respCode; r = slotA; }
+-                    ErrorMessage = r;
+-                }
+-state_fail_common:
+-                CurrentProtocolState = 2;
+-                LoginSubState = 4;
+-                break;
+-
+-            case 0x14: // Character list ready
+-                CErrorReport_Write(&DAT_055c9bf0, "> Request Character list");
+-                SceneFlag = 4;
+-                CurrentProtocolState = 0x32;
+-                {
+-                    // Send 0xC1/0xF3/0x00 char-list request (4 bytes).
+-                    //
+-                    // El chain XOR también se aplica a los C1: el companion
+-                    // (CPacketManager::ExtractPacket) llama XorData con start=3, end=size sobre el
+-                    // buffer completo antes de decidir el wrap C3. Fórmula:
+-                    // `pkt[i] ^= pkt[i-1] ^ key[i]`; con totalLen=4 es una sola iteración,
+-                    // `pkt[3] ^= pkt[2] ^ key[3]`.
+-                    BYTE pkt[4];
+-                    pkt[0] = 0xC1; pkt[1] = 4; pkt[2] = 0xF3;
+-                    pkt[3] = 0;
+-                    // Chain XOR (formula universal: pkt[i] ^= pkt[i-1] ^ key[i])
+-                    pkt[3] ^= pkt[2] ^ CNetwork::XorKey[3 & 0x1f];
+-                    gNetwork.SendRaw((char*)pkt, 4);
+-                }
+-                Scene_UnloadAccountResources(); // ReleaseLogoSceneData (IDA)
+-                return 0;
+-
+-            // IDA: Game_SceneUpdate (0x0051F900), errores de login 21..38.
+-            // El estado 19 espera la respuesta: no abre un mensaje de error.
+-            case 0x15: case 0x16: case 0x17: case 0x18:
+-            case 0x19: case 0x1a: case 0x1b: case 0x1c: case 0x1d: case 0x1e:
+-            case 0x1f: case 0x20: case 0x21: case 0x22: case 0x23: case 0x24:
+-            case 0x25: case 0x26:
+-                if (respCode == 0x15) {
+-                    InputIndex = 1;
+-                } else {
+-                    InputIndex = 0;
+-                    if (respCode == 0) {
+-                        LoginSubState = 2;
+-                        NextErrorMessage = MESSAGE_NONE; CurrentProtocolState = 2; ErrorMessage = slotB;
+-                        break;
+-                    }
+-                }
+-                if (slotA == 0) {
+-                    LoginSubState = 2; CurrentProtocolState = 2; ErrorMessage = respCode;
+-                } else {
+-                    LoginSubState = 2; CurrentProtocolState = 2; NextErrorMessage = respCode;
+-                }
+-                break;
+-
+-            case 0x3c: // 0x3e
+-                CurrentProtocolState = 2;
+-                LoginSubState = 8;
+-                PlayBuffer(0x1b, 0, 0);
+-                ClearInput(1);
+-                InputNumber = 2;
+-                InputResidentNumber = 1;
+-                InputTextMax = 0x1e;
+-                _DAT_00559c98 = 0xe;
+-                InputTextHide[1] = 2;
+-                return 0;
+-
+-            case 0x3d: // 0x3f
+-                if (respCode != 0) goto state_alt_error;
+-                LoginSubState = 2; NextErrorMessage = MESSAGE_NONE; CurrentProtocolState = 2; ErrorMessage = slotB;
+-                break;
+-
+-            // Success variants 0x40-0x47
+-            case 0x3e: case 0x3f: case 0x40: case 0x41:
+-            case 0x42: case 0x43: case 0x44: case 0x45:
+-                if (respCode == 0) {
+-                    NextErrorMessage = MESSAGE_NONE;
+-                } else {
+-                    int r = respCode;
+-                    if (slotA != 0) { NextErrorMessage = respCode; r = slotA; }
+-                    ErrorMessage = r;
+-                }
+-                CurrentProtocolState = 2;
+-                LoginSubState = 2;
+-                PlayBuffer(0x1b, 0, 0);
+-                ClearInput(1);
+-                {
+-                    int vlen = (int)strlen((char*)g_szSavedUsername);
+-                    memcpy(InputText, g_szSavedUsername, vlen + 1);
+-                    InputTextHide[1] = 1;
+-                    InputNumber = 2;
+-                    InputLength[0] = (int)vlen;
+-                    InputTextMax = 10;
+-                    _DAT_00559c98 = 10;
+-                    InputIndex = (vlen != 0) ? 1 : 0;
+-                }
+-                return 10;
+-
+-            default:
+-state_alt_error:
+-                if (DAT_005616a0 == '\0' &&
+-                    DAT_083a7c18 != 4 && DAT_083a7c18 != 10 &&
+-                    DAT_083a7c18 != 6 && DAT_083a7c18 != 1 &&
+-                    DAT_083a7c18 != 0xc)
+-                {
+-                    return DAT_083a7c18;
+-                }
+-                DAT_005616a0 = '\0';
+-                LoginSubState = DAT_083a7c18;
+-                break;
+-            }
+-
+-            PlayBuffer(0x1b, 0, 0);
+-            break;
+-
+-        case 2:  // state 4
+-        case 4:  // state 6
+-        case 6:  // state 8
+-        case 8:  // state 10
+-            // Ease dialog down to Y=0x93
+-            iVar11 = (0x93 - DAT_005616a4) * 0x55555556;
+-            DAT_005616a4 += (0x93 - DAT_005616a4) / 3;
+-            break;
+-        }
+-
+-        return iVar11;
++        extern void CreateSocket(const char*, unsigned int);
++        CreateSocket(szServerIpAddress, (unsigned)g_ServerPort);
++    } else if (Platform::GetTimer().Ticks() - started > 30000u) {
++        Platform::GetWindow().ShowError("Guest connection timed out.", "MuLite", true, true);
++        gWindow.RequestCloseApplication();
+     }
++    return 0;
+ }
+diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
+index 117950679c073a8fea0fa5ec86268601e32f8953..a142d1192e3b19be862a52e7f751e7cc354de26c 100644
+--- a/client/src/game/core/Player_InputTick.cpp
++++ b/client/src/game/core/Player_InputTick.cpp
+@@ -1,38 +1,25 @@
+ #include <cstdint>
+ #include "stdafx.h"
+-#include "ui/SkinWindow.h"
+-#include "ui/EmojiPicker.h"
+-#include "ui/EmoteMenu.h"
++#include "game/terrain/TowerConfig.h"
++#include "game/combat/SkillSlots.h"
+ #include "game/entity/EntityName.h"
+ #include "platform/ISocket.h"
+ #include "platform/IInput.h"
+ #include "assets/data/ContentCatalog.h"
+-#include "render/Camera3D.h"
+-#include "ui/MiniMap.h"
+-#include "game/core/AutoWalk.h"
+-#include "ui/EventTimer.h"
+-#include "ui/MoveList.h"
++#include "render/camera/Camera3D.h"
++#include "ui/hud/MiniMap.h"
++#include "game/path/AutoWalk.h"
+ #include "globals.h"
+ #include "functions.h"
+ #include "net/Net.h"
+ #include "net/MuEmu.h"
+ #include "platform/PlatformHeaders.h"
+ #include <string.h>
+-#include "ui/AccountWindow.h"
+-#include "ui/DuelWindow.h"
+-
+ 
+ extern "C" int __cdecl GetScreenWidth(void);
+-extern "C" void Net_SendNpcTalkClose(void);
+-extern "C" BOOL ChaosBoxRequestClose(void);
+ 
+-static bool HUD_IsQuestPanelOpenRuntime(void);
+-static bool HUD_IsGoldenArcherPanelRuntime(void);
+ static bool HUD_IsInventoryFamilyActive(void);
+-extern "C" int g_nGuildMemberCount;
+ static bool HUD_IsAnyRightPanelOpen(void);
+-static bool HUD_IsGuildCreationRuntime(void);
+-static bool HUD_IsGuildListRuntime(void);
+ static bool HUD_IsCharacterInfoRuntime(void);
+ 
+ // Bottom-bar HUD button hit-test.
+@@ -57,7 +44,7 @@ static bool HUD_IsCharacterInfoRuntime(void);
+ 
+ // IDA `Attacking` — estado del auto-ataque: -1 = ninguno, 1 = ataque iniciado
+ // desde Player_InputTick (L942), 2 = desde Attack (0x49CBF0 L1323).
+-// Lo resetean a -1 InitGame, ReceiveTeleport, CheckGate y varios paths de
++// Lo resetean a -1 InitGame, ReceiveTeleport y varios paths de
+ // Attack. Con -1 (el default) el head-tracking hacia el mouse queda ACTIVO,
+ // que es el comportamiento normal fuera de combate.
+ // IDA `Attacking` vive en 0x00559C58 = Attacking (lo escriben InitGame,
+@@ -67,7 +54,7 @@ static bool HUD_IsCharacterInfoRuntime(void);
+ #define g_Attacking Attacking
+ 
+ // El ChatListBox publica su propio hit-test acá (definido en
+-// src/ui/ChatListBox.cpp). Su tick corre ANTES que esta función dentro del
++// src/ui/chat/ChatListBox.cpp). Su tick corre ANTES que esta función dentro del
+ // mismo frame, así que el latch está fresco. Sin esto, clickear dentro del
+ // recuadro del chat mandaría a caminar al personaje.
+ extern "C" int g_ChatLB_MouseOnWindow;
+@@ -75,7 +62,7 @@ extern "C" int g_ChatLB_MouseOnWindow;
+ // Resetea y puebla MouseOnWindow al inicio del frame. La llama Player_InputTick.
+ static void MouseOnWindow_Update(void)
+ {
+-    // Sin reset: el valor del frame lo fija `Game_CharSelectTick` (IDA L298,
++    // Sin reset: el valor del frame lo fija `WorldTick` (IDA L298,
+     // `MouseOnWindow = MouseY > 431`) y a partir de ahi los productores solo
+     // SUMAN -- este, `sub_4E6550` y el widget de chat.  El reset que habia aca
+     // borraba el aporte de los paneles si corria despues de CheckInventory.
+@@ -85,62 +72,11 @@ static void MouseOnWindow_Update(void)
+ 
+     if (g_ChatLB_MouseOnWindow) { MouseOnWindow = 1; return; }
+ 
+-    // El selector local de Chaos (ErrorMessage 143) es un modal de 213x210;
+-    // el original bloquea el click de mundo mientras está presente.  Sin este
+-    // gate, sus botones pueden atravesar hacia los paneles o el mapa.
+-    if (ErrorMessage == MESSAGE_SELECT_CHAOS &&
+-        mx >= 213 && mx < 426 && my >= 120 && my < 330) {
+-        MouseOnWindow = 1;
+-        return;
+-    }
+ 
+-    // IDA: RenderErrorMessage dibuja los modales 126/152 desde (213,60)
+-    // hasta (426,124), incluidos el campo de Personal Code y sus botones.
+-    // Ese diálogo es modal: su click no puede seguir al recorrido de mundo.
+-    if ((ErrorMessage == MESSAGE_DELETE_GUILD || ErrorMessage == MESSAGE_LOCK_STORAGE) &&
+-        mx >= 213 && mx < 426 && my >= 60 && my < 124) {
+-        MouseOnWindow = 1;
+-        return;
+-    }
+-
+-    // Selector de emojis del chat (su grilla se abre sobre el mundo).
+-    if (EmojiPicker::Contains(mx, my)) { MouseOnWindow = 1; return; }
+-    if (EmoteMenu::Contains(mx, my)) { MouseOnWindow = 1; return; }
+-    // DESVIACION 0.97.51: la ventana de skins flota sobre el mundo.
+-    if (SkinWindow::Contains(mx, my)) { MouseOnWindow = 1; return; }
+-    if (AccountWindow::Contains(mx, my)) { MouseOnWindow = 1; return; }
+-    if (DuelWindow::Contains(mx, my)) { MouseOnWindow = 1; return; }
+-
+-    // Bottom HUD (y >= 432) — per IDA Game_CharSelectTick:298.
++    // Bottom HUD (y >= 432) — per IDA WorldTick:298.
+     // Con la interfaz táctil la barra no se dibuja: ahí abajo hay mundo.
+     if (my >= 432 && !gWindow.IsTouchHud()) { MouseOnWindow = 1; return; }
+ 
+-    // Top quick buttons / small HUD icons rendered by Render_QuickButtons.
+-    if (HUD_IsGuildCreationRuntime()) {
+-        // IDA: estos rectángulos comparten el origen guardado por
+-        // RenderGuildCreation. El port ya no usa Inventory[32] para ese
+-        // scratch, porque dicho slot pertenece al pool de tienda.
+-        int btnX = (int)((float)g_GuildCreatorScratchX + 20.0f);
+-        int btnY = (int)((float)g_GuildCreatorScratchY + 350.0f);
+-        if (mx >= btnX && mx < btnX + 70 && my >= btnY && my < btnY + 21) {
+-            MouseOnWindow = 1; return;
+-        }
+-        // IDA `sub_4E4760` L446 (igual que el render): el segundo botón va en
+-        // [origin+100, origin+170).
+-        btnX = (int)((float)g_GuildCreatorScratchX + 100.0f);
+-        if (mx >= btnX && mx < btnX + 70 && my >= btnY && my < btnY + 21) {
+-            MouseOnWindow = 1; return;
+-        }
+-    }
+-
+-    if (HUD_IsGuildListRuntime()) {
+-        int iconX = (int)((float)GuildListStartX + 25.0f);
+-        int iconY = (int)((float)GuildListStartY + 395.0f);
+-        if (mx >= iconX && mx < iconX + 24 && my >= iconY && my < iconY + 24) {
+-            MouseOnWindow = 1; return;
+-        }
+-    }
+-
+     if (HUD_IsCharacterInfoRuntime()) {
+         int iconX = (int)CharacterInfoStartX + 25;
+         int iconY = (int)CharacterInfoStartY + 395;
+@@ -149,7 +85,7 @@ static void MouseOnWindow_Update(void)
+         }
+     }
+ 
+-    // Skill bar expanded list (cells at y=370..411 cuando DAT_07db870c=1, el user
++    // Skill bar expanded list (up to three rows cuando DAT_07db870c=1, el user
+     // expandió el menú con click en el icono central): un click en una cell no
+     // tiene que caer como move click.
+     //
+@@ -158,15 +94,11 @@ static void MouseOnWindow_Update(void)
+     // "tail" siga viendo el menú como abierto.
+     static char s_lastMenuOpen = 0;
+     char menuOpen = (DAT_07db870c != '\0') ? (char)1 : (char)0;
+-    if ((menuOpen || s_lastMenuOpen) && my >= 370 && my < 412) {
+-        // Cell range x es variable por slot count, pero conservadoramente el
+-        // skill list expandido vive entre x=180..460 (centrado en 320 con ~10
+-        // slots × 32 px).
+-        if (mx >= 180 && mx < 460) {
+-            MouseOnWindow = 1;
+-            s_lastMenuOpen = menuOpen;
+-            return;
+-        }
++    if ((menuOpen || s_lastMenuOpen) &&
++        SkillSlots::menuHit(mx, my, (const void*)(uintptr_t)CharacterAttribute)) {
++        MouseOnWindow = 1;
++        s_lastMenuOpen = menuOpen;
++        return;
+     }
+     s_lastMenuOpen = menuOpen;
+ 
+@@ -191,39 +123,13 @@ static void MouseOnWindow_Update(void)
+ // Cola comun de Chat_InputTick (0x4B14F0) al abrir guild/party/personaje y al
+ // cerrar el inventario, en sus dos versiones (teclas G/P/C/I/V L4921-6414 y
+ // botones de la barra L1116-2214):
+-//   TradeOpened      -> cancelar el trade (C3 0x3D)
+-//   WarehouseOpened  -> con EquipmentItem pendiente no se puede; si no, cerrar
+-//                       ventanas, devolver el item agarrado y mandar 0x82
+-//   ChaosMixOpened   -> 0x87 si la caja esta vacia y no hay item agarrado; si
+-//                       no, aviso 593
+-//   si no            -> apagar los paneles que no conviven y cerrar ventanas
+-//                       (CloseInventoryRelatedWindows ya manda el 0x31 de la
+-//                       tienda, fix del DLL)
+-// Devuelve false cuando la ventana del NPC no se pudo cerrar (la tecla apaga
+-enum HudPanelTail { TAIL_GUILD, TAIL_PARTY, TAIL_CHARACTER, TAIL_INVENTORY_CLOSE };
++enum HudPanelTail { TAIL_PARTY, TAIL_CHARACTER, TAIL_INVENTORY_CLOSE };
+ static bool HUD_PanelTail97k(HudPanelTail kind)
+ {
+     extern void __cdecl CloseInventoryRelatedWindows(void);
+-    if (TradeOpened) {                                     // TradeOpened
+-        const BYTE pkt[3] = { 0xC1, 0x03, 0x3D };
+-        gNetwork.Send(pkt, sizeof(pkt));
+-        return true;
+-    }
+-    if (WarehouseOpened) {                                     // WarehouseOpened
+-        if (EquipmentItem) return false;                     // EquipmentItem
+-        InventoryOpened = 0;                                   // InventoryOpened
+-        CloseInventoryRelatedWindows();
+-        if ((int)pPickedItemKey > 0) Item_ReturnPickedItem();
+-        const BYTE pkt[3] = { 0xC1, 0x03, 0x82 };
+-        gNetwork.SendC1(pkt, sizeof(pkt));
+-        return true;
+-    }
+-    if (ChaosMixOpened)                                       // ChaosMixOpened
+-        return ChaosBoxRequestClose() != FALSE;             // aviso 593 incluido
+     switch (kind) {
+-    case TAIL_GUILD:     InventoryOpened = 0; CharacterOpened = 0; break;
+-    case TAIL_PARTY:     InventoryOpened = 0; TradeOpened = 0; CharacterOpened = 0; break;
+-    case TAIL_CHARACTER: GuildOpened = 0; PartyOpened = 0; break;
++    case TAIL_PARTY:     InventoryOpened = 0; CharacterOpened = 0; break;
++    case TAIL_CHARACTER: PartyOpened = 0; break;
+     case TAIL_INVENTORY_CLOSE: InventoryOpened = 0; break;
+     }
+     CloseInventoryRelatedWindows();
+@@ -250,44 +156,19 @@ void HUD_BottomBarButtons_HitTest(void)
+     if (SceneFlag != 5) return;          // SceneFlag: only in-game
+     if (!IsClickPushed()) return;
+ 
+-    // Gate de IDA L1116-1128: con un modal o el creador de guild abiertos, la
+-    // fila entera de botones no responde.  (`GuildInputEnable` del original no
+-    // existe en este arbol; GuildCreatorOpened cubre el mismo estado.)
+-    if (TradeOpened ||                      // TradeOpened
+-        GuildCreatorOpened ||                      // GuildCreatorOpened
+-        ErrorMessage == MESSAGE_DELETE_GUILD ||               // ErrorMessage: expulsar del guild
+-        ErrorMessage == MESSAGE_LOCK_STORAGE ||
+-        _g_bEventChipDialogEnable ||
+-        ServerDivisionOpened ||                      // g_bServerDivisionEnable
+-        HUD_IsQuestPanelOpenRuntime())
+-        return;
+ 
+     const int mx = (int)MouseX;       // 640-space mouse X
+     const int my = (int)MouseY;       // 480-space mouse Y
+ 
+-    // -- Guild --
++    // The reserved button consumes clicks so they do not move the character.
+     if (mx >= 582 && mx < 634 && my >= 459 && my < 477) {
+         MouseLButtonPush = 0;                    // MouseLButtonPush = 0
+-        PartyOpened = 0;                    // PartyOpened = 0
+-        if (GuildOpened) {                  // GuildOpened
+-            GuildOpened = 0;
+-        } else {
+-            // 0x52 pide Encrypt=0 en HackPacketCheck.txt -> frame C1 plano.
+-            const BYTE guildListPkt[3] = { 0xC1, 0x03, 0x52 };
+-            gNetwork.SendC1(guildListPkt, sizeof(guildListPkt));
+-            g_nGuildMemberCount = -1;
+-            GuildOpened = 1;
+-            HUD_PanelTail97k(TAIL_GUILD);
+-        }
+-        PlayBuffer(0x19, 0, 0);            // IDA LABEL_123: en las dos ramas
+-        PlayBuffer(0x1c, 0, 0);
+         return;
+     }
+ 
+     // -- Party --
+     if (mx >= 348 && mx < 372 && my >= 452 && my < 476) {
+         MouseLButtonPush = 0;
+-        GuildOpened = 0;                    // GuildOpened
+         if (PartyOpened) {
+             PartyOpened = 0;
+             PlayBuffer(0x19, 0, 0);
+@@ -321,7 +202,6 @@ void HUD_BottomBarButtons_HitTest(void)
+         MouseLButtonPush = 0;
+         if (!InventoryOpened) {                 // InventoryOpened
+             InventoryOpened = 1;
+-            GuildOpened = 0;                // GuildOpened = 0
+             PartyOpened = 0;                // PartyOpened = 0
+         } else {
+             HUD_PanelTail97k(TAIL_INVENTORY_CLOSE);
+@@ -339,64 +219,14 @@ void HUD_BottomBarButtons_HitTest(void)
+ //
+ // Se suprime mientras haya algún modo de entrada de texto activo (chat, IME, texto de login)
+ // para que tipear letras en el chat no invierta paneles sin querer.
+-// Guard defensivo: GuildInputEnable/d71 (ChatMode/IME) aparecen corrompidos a
+-// 0xFF poco después de abrir el inventario (escritor no encontrado); se clampea
+-// a 0 cualquier valor fuera de {0,1} y se loguean las primeras ocurrencias.
+-extern char g_PadBeforeChatMode[64];
+-extern char g_PadAfterChatMode[64];
+-static void ClampChatModeIME(const char* tag)
++static void ClampChatModeIME(const char*)
+ {
+-    static int s_logs = 0;
+-    BYTE chat = (BYTE)GuildInputEnable;
+-    BYTE ime  = (BYTE)TabInputEnable;
+-    if (chat > 1 || ime > 1) {
+-        if (s_logs < 8) {
+-            s_logs++;
+-        }
+-        if (chat > 1) GuildInputEnable = 0;
+-        if (ime  > 1) TabInputEnable = 0;
+-    }
+-
+-    // Detector de la transición 0→1 de ChatMode: el clamp de arriba sólo atrapa
+-    // valores >1, pero un `1` espurio abre la caja de chat/whisper con un carácter
+-    // suelto. Se loguea el punto del frame donde se encendió para ubicar al escritor.
+-    {
+-        static BYTE s_prevChat = 0;
+-        BYTE now = (BYTE)GuildInputEnable;
+-        if (now == 1 && s_prevChat == 0) {
+-            static int s_onLogs = 0;
+-            if (s_onLogs < 12) {
+-                s_onLogs++;
+-            }
+-        }
+-        s_prevChat = now;
+-    }
++    if (static_cast<BYTE>(TabInputEnable) > 1) TabInputEnable = 0;
+ }
+ 
+ // Alias público para que otras unidades de traducción puedan llamar al bisect.
+ extern "C" void Bisect_ChatMode(const char* tag) { ClampChatModeIME(tag); }
+ 
+-static bool HUD_IsQuestPanelOpenRuntime(void)
+-{
+-    return (g_csQuest != 0) &&
+-           (*(char*)((uintptr_t)g_csQuest + 0x1c87f) != 0);
+-}
+-
+-static bool HUD_IsGoldenArcherPanelRuntime(void)
+-{
+-    return (GoldenArcherOpenType != 0 && GoldenArcherOpenType != 3);
+-}
+-
+-static bool HUD_IsGuildCreationRuntime(void)
+-{
+-    return GuildCreatorOpened != 0;
+-}
+-
+-static bool HUD_IsGuildListRuntime(void)
+-{
+-    return GuildOpened != 0;
+-}
+-
+ static bool HUD_IsCharacterInfoRuntime(void)
+ {
+     return CharacterOpened != 0;
+@@ -405,24 +235,13 @@ static bool HUD_IsCharacterInfoRuntime(void)
+ static bool HUD_IsInventoryFamilyActive(void)
+ {
+     return (InventoryOpened != 0) ||   // InventoryOpened
+-           (CharacterOpened != 0) ||   // CharacterOpened
+-           (ShopOpened != 0) ||   // ShopOpened
+-           (WarehouseOpened != 0) ||   // WarehouseOpened
+-           (ChaosMixOpened != 0) ||   // ChaosMixOpened
+-           (TradeOpened != 0) ||   // TradeOpened
+-           (EventWindowOpened != 0) ||   // EventWindowOpened
+-           (GuildCreatorOpened != 0) ||   // GuildCreatorOpened
+-           HUD_IsGoldenArcherPanelRuntime() ||
+-           (ServerDivisionOpened != 0) ||   // ServerDivisionOpened
+-           HUD_IsQuestPanelOpenRuntime();
++           (CharacterOpened != 0);
+ }
+ 
+ static bool HUD_IsAnyRightPanelOpen(void)
+ {
+     return HUD_IsInventoryFamilyActive() ||
+-           (PartyOpened != 0) ||   // PartyOpened
+-           (GuildOpened != 0) ||   // GuildOpened
+-           gEventTimer.IsOpen();    // DESVIACION: panel H
++           (PartyOpened != 0);
+ }
+ 
+ // DESVIACION (MU 5.2 NewUIHotKey.cpp, DLL Controller.cpp): Espacio levanta el
+@@ -470,50 +289,23 @@ static void HUD_HotkeyTick(void)
+     int kC = PressKey(0x43); // 'C'  Character info
+     int kV = PressKey(0x56); // 'V'  Inventory (alt)
+     int kI = PressKey(0x49); // 'I'  Inventory
+-    int kG = PressKey(0x47); // 'G'  Guild
+     int kP = PressKey(0x50); // 'P'  Party
+-    int kH = PressKey('H');
+     int kM = PressKey('M');
+-    int kK = PressKey('K');
+     int kTab = PressKey(VK_TAB);
+     int kSpace = PressKey(VK_SPACE);
+     int kF10 = PressKey(VK_F10);
+     int kF11 = PressKey(VK_F11);
+-    // Escribiendo un código en la ventana de skins, las letras no son atajos.
+-    if (SkinWindow::HasTextFocus() || AccountWindow::HasTextFocus()) return;
+ 
+-    if (GuildInputEnable != '\0') return;  // g_ChatMode
+     if (InputEnable != '\0') return;  // g_TextMode (login / dialog text)
+     if (TabInputEnable != '\0') return;  // g_IME_Mode
+     // IDA Chat_InputTick L3976-3985: ANTES de mirar cualquier hotkey de panel,
+     // el original corta la funcion entera con esta lista:
+     //
+-    //   TradeOpened || GuildCreatorOpened || GuildInputEnable
+-    //   || ErrorMessage == 126 || ErrorMessage == 152
+-    //   || g_bEventChipDialogEnable
+-    //   || *(BYTE*)(g_csQuest + 116863) == 1
+-    //   || g_bServerDivisionEnable
+-    //
+-    // Con g_bEventChipDialogEnable (Golden Archer) abierto, la V dibujaría el
+-    // inventario encima del panel (los dos van a x=450) y al cerrarlo
+-    // CloseInventoryRelatedWindows limpiaría el flag sin avisarle al server, que
+-    // después rechaza /move. Con el gate, esa ventana solo se cierra por su X o
+-    // caminando, que son los caminos que mandan el 0x31.
+-    if (TradeOpened ||                      // TradeOpened
+-        GuildCreatorOpened ||                      // GuildCreatorOpened
+-        ErrorMessage == MESSAGE_DELETE_GUILD ||               // ErrorMessage: expulsar del guild
+-        ErrorMessage == MESSAGE_LOCK_STORAGE ||
+-        _g_bEventChipDialogEnable ||         // Golden Archer / chip de evento
+-        ServerDivisionOpened ||                      // g_bServerDivisionEnable
+-        HUD_IsQuestPanelOpenRuntime())
+-        return;
+ 
+-    // DESVIACION (DLL Controller.cpp): H abre los horarios recibidos del server.
+-    if (kH) gEventTimer.Toggle();
+-    // DESVIACION (DLL Controller.cpp): menú M con destinos recibidos del server.
+-    if (kM) gMoveList.Toggle();
+-    // DESVIACION 0.97.51: K abre la ventana de skins.
+-    if (kK) SkinWindow::Toggle();
++    if (kM && !InventoryOpened && !CharacterOpened && !PartyOpened && !ErrorMessage && !EquipmentItem && !pPickedItemKey) {
++        char command[] = "/move LostTower";
++        SendChat(command);
++    }
+     // DESVIACION (DLL Controller.cpp): Tab abre el mapa.
+     if (kTab) gMiniMap.Toggle();
+     // DESVIACION (MU 5.2): Espacio levanta el primer ítem cercano.
+@@ -526,23 +318,7 @@ static void HUD_HotkeyTick(void)
+     // NPC no se pudo cerrar (baul con EquipmentItem, Chaos con items) el panel
+     // queda cerrado.  Los sonidos 25/28 salen al cerrar y al abrir el
+     // inventario.
+-    if (kG) {
+-        PartyOpened = 0;                    // PartyOpened
+-        if (GuildOpened) {
+-            GuildOpened = 0;
+-            PlayBuffer(0x19, 0, 0);
+-            PlayBuffer(0x1c, 0, 0);
+-        } else {
+-            // 0x52: Encrypt=0 en HackPacketCheck.txt -> C1 plano.
+-            const BYTE guildListPkt[3] = { 0xC1, 0x03, 0x52 };
+-            gNetwork.SendC1(guildListPkt, sizeof(guildListPkt));
+-            g_nGuildMemberCount = -1;
+-            GuildOpened = 1;
+-            if (!HUD_PanelTail97k(TAIL_GUILD)) GuildOpened = 0;
+-        }
+-    }
+     if (kP) {
+-        GuildOpened = 0;                    // GuildOpened
+         if (PartyOpened) {
+             PartyOpened = 0;
+             PlayBuffer(0x19, 0, 0);
+@@ -567,9 +343,7 @@ static void HUD_HotkeyTick(void)
+     }
+     if (kV || kI) {
+         if (!InventoryOpened) {                 // InventoryOpened
+-            TradeOpened = 0;                // IDA: TradeOpened = 0 al abrir
+             InventoryOpened = 1;
+-            GuildOpened = 0;                // GuildOpened
+             PartyOpened = 0;                // PartyOpened
+             PlayBuffer(0x19, 0, 0);
+             PlayBuffer(0x1c, 0, 0);
+@@ -586,15 +360,14 @@ static void HUD_HotkeyTick(void)
+ //   1. Cooldown gate (LoadingWorld must be <= 0x1e)
+ //   2. Second-password auto-fill from hover entity name
+ //   3. Camera update + facing angle packet [0xC1][0x18][0x66]
+-//   4. Sub-tick via CheckGate
+-//   5. Movement debounce (MouseUpdateTime >= MouseUpdateTimeMax and !DAT_07e11dc0)
+-//   6. Animation state exit: swimming, normal walk, cancel
+-//   7. Click sobre mob/jugador (SelectedCharacter): pathfind + Combat_SendMovePathPacket
+-//   8. Click sobre NPC (SelectedNpc): pathfind alternativo
+-//   9. Click sobre objeto especial (SelectedOperate): pathfind + lookup de entity_type
+-//  10. Click en suelo (ray cast RenderTerrain + RenderTerrainTile): chequeo de terreno + pathfind
+-//  11. Actualización de estado de entidad: Combat_DispatchHeroSkillAttack
+-//  12. Atributo de terreno bajo el cursor → HeroTile
++//   4. Movement debounce (MouseUpdateTime >= MouseUpdateTimeMax and !DAT_07e11dc0)
++//   5. Animation state exit: swimming, normal walk, cancel
++//   6. Click sobre mob/jugador (SelectedCharacter): pathfind + Combat_SendMovePathPacket
++//   7. Click sobre NPC (SelectedNpc): pathfind alternativo
++//   8. Click sobre item (SelectedItem): acercarse y recoger
++//   9. Click en suelo (ray cast RenderTerrain + RenderTerrainTile): chequeo de terreno + pathfind
++//  10. Actualización de estado de entidad: Combat_DispatchHeroSkillAttack
++//  11. Atributo de terreno bajo el cursor → HeroTile
+ //
+ // Los bloques de ofuscación por HashTable repartidos por la función (~70 % del código) se omiten
+ // (ver docs/analisis/hashtable-anti-tamper.md del tag 0.97.21).
+@@ -602,7 +375,6 @@ static void HUD_HotkeyTick(void)
+ // Key globals:
+ //   DAT_07abf5d8          — local player entity ptr
+ //   DAT_07abf5d0          — entity array base (stride 0x394)
+-//   DAT_07cf1ffc          — g_CharData (XOR-encoded char-select data block)
+ //   WorldTime          — frame counter (float-compatible tick)
+ //   _DAT_00552890         — speed scale (dt multiplier)
+ //   _DAT_00552b6c         — max facing dt threshold
+@@ -612,9 +384,7 @@ static void HUD_HotkeyTick(void)
+ //   DAT_07e11db8          — contador de pasos (tiene que ser > 0x27 para el facing)
+ //   SelectedCharacter          — hover mob/player entity index
+ //   SelectedNpc          — hover NPC entity index
+-//   SelectedOperate          — hover special-object index
+ //   SelectedItem          — hover ground item index
+-//   DAT_083a2378          — special-object entity pointer table (stride 3*int)
+ //
+ // Packet formats (all XOR-encoded before send):
+ //   Facing:       [0xC1][0x07][0x0F] + encoded direction byte
+@@ -659,17 +429,17 @@ bool Pad_TargetValid(int index) {
+ // Lee el mando y lo vuelca a los flags de mouse del juego.
+ void Pad_Apply() {
+     s_pad = Platform::GetInput().Pad();
+-    // Skill elegido desde el mando o la página: las ranuras son las 20 de
++    // Skill elegido desde el mando o la página: las ranuras son las 60 de
+     // CharacterAttribute + 87 (0 = vacía), como en la lista del juego.
+     const BYTE* skills = CharacterAttribute ? (const BYTE*)CharacterAttribute + 87 : nullptr;
+     if (skills && Hero && SceneFlag == 5) {
+         CHARACTER* hero = AsCharacter(Hero);
+-        if (s_pad.selectSkill >= 0 && s_pad.selectSkill < 20 && skills[s_pad.selectSkill])
++        if (s_pad.selectSkill >= 0 && s_pad.selectSkill < SkillSlots::Count && skills[s_pad.selectSkill])
+             hero->CurrentSkill = (BYTE)s_pad.selectSkill;
+         if (s_pad.cycleSkill != 0) {
+-            int slot = hero->CurrentSkill < 20 ? hero->CurrentSkill : 0;
+-            for (int tries = 0; tries < 20; ++tries) {
+-                slot = (slot + s_pad.cycleSkill + 20) % 20;
++            int slot = hero->CurrentSkill < SkillSlots::Count ? hero->CurrentSkill : 0;
++            for (int tries = 0; tries < SkillSlots::Count; ++tries) {
++                slot = (slot + s_pad.cycleSkill + SkillSlots::Count) % SkillSlots::Count;
+                 if (skills[slot]) { hero->CurrentSkill = (BYTE)slot; PlayBuffer(0x19, 0, 0); break; }
+             }
+         }
+@@ -815,10 +585,7 @@ void __cdecl Player_ProcessInput(void)
+     // ── LoadingWorld cooldown ────────────────────────────────────────────────
+     // IDA 0.97K Player_InputTick @ 0x004ACF9B..0x004AD04D: once per input
+     // tick, LoadingWorld is decremented while positive, then the resulting
+-    // value is compared with 30. CheckGate @ 0x004AC140 subsequently requires
+-    // this same global to be exactly zero.  Omitting the decrement left the
+-    // value written by ReceiveTeleport (30) permanently nonzero, preventing
+-    // every subsequent automatic map gate from ever sending C3:06:1C.
++    // value is compared with 30. ReceiveTeleport resets it on arrival.
+     if (LoadingWorld > 0)
+         --LoadingWorld;
+ 
+@@ -882,7 +649,7 @@ void __cdecl Player_ProcessInput(void)
+ 
+             // IDA L374: el tracking se apaga durante el auto-ataque y con la
+             // animación de muerte (62).
+-            if ((m_bAutoAttack == 0 || g_Attacking == -1 || !gMapManager.Current().autoAttack)
++            if ((m_bAutoAttack == 0 || g_Attacking == -1 || !TowerSettings().autoAttack)
+                 && AsCharacter(ent)->Object.CurrentAction != 62)
+             {
+                 bHeadTrackActive = true;
+@@ -897,9 +664,6 @@ void __cdecl Player_ProcessInput(void)
+         }
+     }
+ 
+-    // ── Sub-tick (handles animation transitions etc.) ────────────────────────
+-    CheckGate();
+-
+     // ── WALKER (corre cada tick, INDEPENDIENTE de gates) ─────────────────────
+     // Va fuera del gate de debounce `bec <= d28` (que se setea a `wpCount*3+4` en
+     // cada envío de camino) y ARRIBA del gate `MouseOnWindow` (hover sobre la skill
+@@ -1058,8 +822,6 @@ void __cdecl Player_ProcessInput(void)
+         // aunque el usuario haya movido el mouse al mundo antes de soltar.
+         static bool s_clickStartedOnWindow = false;
+ 
+-        // Al entrar al mundo (SceneFlag == 5) se consumen los click flags que quedaron
+-        // del "Enter" de CharSelect (si no, el héroe atacaría al primer mob visible).
+         {
+             static int s_lastGameState = -1;
+             int curState = (int)SceneFlag;
+@@ -1069,11 +831,9 @@ void __cdecl Player_ProcessInput(void)
+                     MouseLButtonPush = '\0';
+                     MouseLButtonPop = '\0';
+                     MouseLButton = 0;
+-                    // Limpia los objetivos de hover para evitar arrastre de estado del char-select.
+                     SelectedCharacter = -1;
+                     SelectedNpc = -1;
+                     SelectedItem = -1;
+-                    SelectedOperate = -1;
+                     Attacking = -1;
+                     DAT_00559c70 = -1;
+                     DAT_00559ce8 = -1;
+@@ -1082,9 +842,6 @@ void __cdecl Player_ProcessInput(void)
+                     // ése es un state flag (is_moving / in_action) que server
+                     // maneja, no un "alive" flag (per IDA ReceiveAction:20
+                     // setea a 0 durante acciones de entidades vivas).
+-                    //
+-                    // También se resetean anim_state a idle (1) y el path state: el héroe hereda
+-                    // el anim_state del preview de CharSelect.
+                     if (Hero) {
+                         BYTE* hero = (BYTE*)Hero;
+                         *(char *)&AsCharacter(hero)->MovementType = 0;            // action queue
+@@ -1181,8 +938,6 @@ void __cdecl Player_ProcessInput(void)
+             MouseLButtonPop = 0;
+         }
+ 
+-        // Durante los primeros 10 frames in-world, bClickEdge=false: cubre un
+-        // MouseLButtonPush=1 colgado de la transición CharSelect → World.
+         {
+             static int s_inWorldFramesEdge = 0;
+             if (SceneFlag == 5) s_inWorldFramesEdge++;
+@@ -1256,7 +1011,7 @@ void __cdecl Player_ProcessInput(void)
+         {
+             const bool bHasClick = (bMousePush || bClickHeld || bClickLatched);
+             const bool bAutoAttackEngaged = (m_bAutoAttack != 0)
+-                                         && (gMapManager.Current().autoAttack)
++                                         && (TowerSettings().autoAttack)
+                                          && (g_Attacking == 1)
+                                          && (SelectedCharacter != -1);
+             if (!bAutoAttackEngaged && !bHasClick) {
+@@ -1382,7 +1137,7 @@ void __cdecl Player_ProcessInput(void)
+                 // el ataque continua al soltar mientras el objetivo siga
+                 // vivo (sub_4B0310 lo mantiene fijo).
+                 const bool bAutoAttackGoOn = m_bAutoAttack != 0          // m_bAutoAttack
+-                                          && gMapManager.Current().autoAttack           // World
++                                          && TowerSettings().autoAttack           // World
+                                           && (int)Attacking == 1;     // Attacking
+                 if (SelectedCharacter > -1 && (bClickEdge || bClickHeld || bAutoAttackGoOn)) {
+                     // IDA Player.cpp (0x004ACEF0) gates the character-attack
+@@ -1403,7 +1158,6 @@ void __cdecl Player_ProcessInput(void)
+                         // Muerto — limpia el estado de hover para que el click siguiente no quede
+                         // pegado al cadáver, y sale.
+                         SelectedCharacter = -1;
+-                        SelectedOperate = -1;
+                         Attacking = 0;
+                         DAT_00559c70 = -1;
+                         goto end_tick_inc;
+@@ -1419,8 +1173,6 @@ void __cdecl Player_ProcessInput(void)
+                     TargetX = (DWORD)dstX;
+                     TargetY = (DWORD)dstY;
+ 
+-                    DAT_07db8708    = (int)AsCharacter(tgtEntityBase)->Object.Type;
+-                    _DAT_07e118e4   = *(DWORD *)&AsCharacter(tgtEntityBase)->Object.Angle[2];
+                     DAT_00559c70    = SelectedCharacter;
+ 
+                     // Pathfind to hover target
+@@ -1519,112 +1271,35 @@ void __cdecl Player_ProcessInput(void)
+             }
+         }
+ 
+-        // ── Alt-target: NPC/item (SelectedNpc != -1) ────────────────────────
+-        // En IDA los dos son `if` HERMANOS y el de SelectedOperate va primero:
+-        //     if ( SelectedOperate != -1 ) { ... }
+-        //     if ( SelectedNpc != -1 )     { ... }
+-        // Objeto interactuable bajo el cursor (sillas, bancos, barandas,
+-        // orbes de Noria).  IDA 0x4ACEF0 L1133-1195.
+-        //
+-        // En IDA la cadena es secuencial y SelectedOperate se chequea ANTES del ramo
+-        // de movimiento por terreno (no sólo con Shift):
+-        //     if ( SelectedOperate != -1 ) { ... goto LABEL_340/LABEL_312; }
+-        //     ...
+-        //     if ( GetAsyncKeyState(16) >> 8 != 0x80 ) { RenderTerrain(1); ... }
+-        // y las dos salidas del bloque saltan al final del tick, o sea
+-        // tienen PRECEDENCIA sobre el click al suelo.
+-        // IDA L590-598: las ramas de mobiliario, NPC e item corren con
+-        //     v32 = MouseLButtonPush || MouseLButton
+-        // o sea con el boton MANTENIDO tambien, igual que el click al suelo.
+-        const bool bClickNow = bClickEdge || MouseLButton != 0;   // MouseLButton
+-        if (SelectedOperate != -1 && bClickNow) {
+-            // Gate de montura (IDA L1135): solo se opera si NO se va
+-            // montado, o si se esta en zona segura.
+-            const unsigned short helper = *(unsigned short *)&AsCharacter(ent)->Helper.Type;
+-            const bool mountOk = ((helper != 818 && helper != 819)
+-                                  || AsCharacter(ent)->SafeZone != 0);
+-            const int iSrc = SelectedOperate;
+-            // Bound check (no esta en IDA): SelectedOperate viene del
+-            // picker del frame anterior.
+-            const int nOper = (int)(sizeof(DAT_083a2370) / 0xc);
+-            const intptr_t tgtEntityPtr = (iSrc >= 0 && iSrc < nOper)
+-                                   ? g_OperateObjects[iSrc] : 0;
+-
+-            if (mountOk && tgtEntityPtr != 0) {
+-                // TargetX/TargetY salen de la POSICION DEL OBJETO, no del tile bajo el
+-                // cursor.  IDA L1138:
+-                //     TargetX = (std::int64_t)(o->Position[0] * 0.01);
+-                //     TargetY = (std::int64_t)(o->Position[1] * 0.01);
+-                TargetX = (DWORD)(int)(*(float*)(tgtEntityPtr + 0x10) * 0.01f);
+-                TargetY = (DWORD)(int)(*(float*)(tgtEntityPtr + 0x14) * 0.01f);
+-
+-                const int attrIdx = TERRAIN_INDEX((int)TargetX, (int)TargetY);
+-                if ((TerrainWall)[attrIdx] < 2
+-                    && *(char *)&AsCharacter(ent)->Movement == 0)
+-                {
+-                    AsCharacter(ent)->MovementType = 4;   // MOVEMENT_OPERATE
+-                    DAT_07db8708  = (int)*(short*)(tgtEntityPtr + 2);
+-                    _DAT_07e118e4 = *(DWORD*)(tgtEntityPtr + 0x24);
+-
+-                    const int srcX = AsCharacter(ent)->PositionX;
+-                    const int srcY = AsCharacter(ent)->PositionY;
+-                    unsigned int ok = Path_FindRoute(srcX, srcY,
+-                                                     TargetX, TargetY,
+-                                                     FieldAddress(ent, &AsCharacter(ent)->PathCurrent), 0.0f);
+-                    if ((char)ok == 0) {
+-                        // LABEL_312: sin camino (ya estamos al lado) ->
+-                        // ejecutar la accion ahora.  El port mandaba otro
+-                        // paquete de movimiento y NUNCA llamaba a Action,
+-                        // asi que sentarse no se disparaba nunca.
+-                        Action((intptr_t)ent, (intptr_t)ent);
+-                    } else {
+-                        // LABEL_340: hay camino -> caminar hasta el objeto.
+-                        Combat_SendMovePathPacket(AsCharacter(ent), AsObject(ent));
+-                    }
+-                    goto end_tick_inc;
+-                }
+-            }
+-        }
++        // New clicks and held clicks both select NPCs and items before terrain.
++        if (bClickEdge || MouseLButton != 0) {
++            if (SelectedNpc != -1) {
++                AsCharacter(ent)->MovementType = 2;
++                DAT_00559ce8 = SelectedNpc;
++                intptr_t tgtBase = (intptr_t)(CharactersClient + SelectedNpc * CHARACTER_STRIDE);
++                DAT_00559c70  = SelectedNpc;
+ 
+-        if (SelectedOperate == -1
+-            || ((AsCharacter(ent)->Helper.Type == 0x332 || AsCharacter(ent)->Helper.Type == 0x333)
+-                && *(char *)&AsCharacter(ent)->SafeZone == '\0'))
+-        {
+-            if (SelectedNpc != -1 && bClickNow) {
+-                // Click sobre un NPC: setea el objetivo de movimiento y pathfindea (gateado por
+-                // un click real, bClickEdge, no bHoverActive).
+-                if (ShopOpened == '\0' && WarehouseOpened == '\0') {
+-                    AsCharacter(ent)->MovementType = 2;
+-                    DAT_00559ce8 = SelectedNpc;
+-                    intptr_t tgtBase = (intptr_t)(CharactersClient + SelectedNpc * CHARACTER_STRIDE);
+-                    DAT_07db8708  = (int)AsCharacter(tgtBase)->Object.Type;
+-                    _DAT_07e118e4 = *(DWORD *)&AsCharacter(tgtBase)->Object.Angle[2];
+-                    DAT_00559c70  = SelectedNpc;
+-
+-                    int srcX = AsCharacter(ent)->PositionX;
+-                    int srcY = AsCharacter(ent)->PositionY;
+-                    int dstX = AsCharacter(tgtBase)->PositionX;
+-                    int dstY = AsCharacter(tgtBase)->PositionY;
+-                    // Destino = grid del NPC.
+-                    TargetX = (DWORD)dstX;
+-                    TargetY = (DWORD)dstY;
++                int srcX = AsCharacter(ent)->PositionX;
++                int srcY = AsCharacter(ent)->PositionY;
++                int dstX = AsCharacter(tgtBase)->PositionX;
++                int dstY = AsCharacter(tgtBase)->PositionY;
++                // Destino = grid del NPC.
++                TargetX = (DWORD)dstX;
++                TargetY = (DWORD)dstY;
+ 
+-                    unsigned int ok = Path_FindRoute(srcX, srcY,
+-                                                    dstX, dstY,
+-                                                    FieldAddress(ent, &AsCharacter(ent)->PathCurrent), 0.0f);
+-                    if ((char)ok == '\0') {
+-                        // IDA L1210: sin camino -> LABEL_312 (Action manda el 0x30).
+-                        Action((intptr_t)ent, (intptr_t)ent);
+-                    } else {
+-                        Combat_SendMovePathPacket(AsCharacter(ent), AsObject(ent));
+-                    }
+-                    goto end_tick_inc;
++                unsigned int ok = Path_FindRoute(srcX, srcY,
++                                                dstX, dstY,
++                                                FieldAddress(ent, &AsCharacter(ent)->PathCurrent), 0.0f);
++                if ((char)ok == '\0') {
++                    // IDA L1210: sin camino -> LABEL_312 (Action manda el 0x30).
++                    Action((intptr_t)ent, (intptr_t)ent);
++                } else {
++                    Combat_SendMovePathPacket(AsCharacter(ent), AsObject(ent));
+                 }
++                goto end_tick_inc;
+             }
+ 
+-            // ── Tertiary target (SelectedItem) ───────────────────────────────
+-            if (SelectedItem != -1 && bClickNow) {
+-                // bClickEdge, no bHoverActive (igual que el handler de ataque).
++            if (SelectedItem != -1) {
+                 AsCharacter(ent)->MovementType = 1;
+                 ItemKey = (DWORD)SelectedItem;   // latch, IDA L1281
+                 // SelectedItem es índice del pool de items del suelo (DAT_07e12840, stride
+@@ -1656,20 +1331,6 @@ void __cdecl Player_ProcessInput(void)
+             }
+ 
+             // ── Ground click: ray cast → terrain check → pathfind ────────────
+-            // Como el original, MANTENER el botón camina de forma continua.
+-            // MoveHero @ 0x004ACEF0:
+-            //     bVar32 = MouseLButtonPush != false;
+-            //     if (bVar32) MouseLButtonPush = false;      // consume el flanco
+-            //     bVar31 = MouseLButton != false || bVar32;  // ESTADO SOSTENIDO || flanco
+-            //     if (MouseLButton == false && !bVar32) { ...sale sin mover... }
+-            // La repetición la limita el debounce (MouseUpdateTimeMax <= MouseUpdateTime), igual
+-            // que el original la limita con MouseUpdateTimeMax <= MouseUpdateTime.
+-            //
+-            // Se lee MouseLButton EN VIVO, no la copia bClickHeld: más arriba se limpian
+-            // los flags cuando el cursor pasa sobre una ventana, y con la copia el hold
+-            // seguiría recalculando el destino un frame más (como la cámara sigue al
+-            // héroe, el destino huiría con ella).
+-            if (MouseLButton == 0 && !bClickEdge) goto end_tick_inc;
+             // Atacar desde el mando sin monstruo a mano no es un click al piso.
+             if (PadControls_ActionHeld()) goto end_tick_inc;
+             // Per IDA Player_InputTick:416,566: bloquear el ground click cuando el mouse
+@@ -1695,7 +1356,8 @@ void __cdecl Player_ProcessInput(void)
+                     int my = (int)MouseY;
+                     int mx = (int)MouseX;
+                     // si mouse está cerca de la skill bar zone, ignorar click
+-                    if (my >= 350 && my < 460 && mx >= 180 && mx < 460) {
++                    if (SkillSlots::menuHit(mx, my, (const void*)(uintptr_t)CharacterAttribute) ||
++                        (my >= 350 && my < 460 && mx >= 180 && mx < 460)) {
+                         goto end_tick_inc;
+                     }
+                 }
+@@ -1793,7 +1455,7 @@ void __cdecl Player_ProcessInput(void)
+                     }
+                 }
+             }
+-                }
++        }
+     }
+     // IDA Player_InputTick (0x4ACEF0 L586-588) NO borra los flags de click cuando
+     // el gate de debounce bloquea:
+@@ -1818,14 +1480,6 @@ end_tick:
+     //     clamp [0, 0xFFFF]
+     //     HeroTile = TerrainMappingLayer1[v227];
+     //
+-    // `HeroTile` es lo que gatea el **techo transparente**: `MoveObjects`
+-    // (0x4FDC00) pone AlphaTarget=0 en los objetos de techo cuando el héroe
+-    // entra bajo uno — Lorencia (World 0) tipos 125/126 con HeroTile==4, y
+-    // Devias (World 2) tipos 81/82/96/98/99 con HeroTile==3 o >=10. Ese bloque
+-    // YA estaba portado y activo; sólo recibía un HeroTile sin sentido, así que
+-    // el techo nunca se volvía transparente y tapaba al personaje.
+-    // Lo leen además Render_Frame (2da pasada de SkillEffect_Render) y
+-    // Scene_CharSelect_Nav.
+     {
+         const char* hero = (const char*)Hero;
+         if (hero) {
+diff --git a/client/src/game/core/WorldTick.cpp b/client/src/game/core/WorldTick.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8fd4614d95e7f6347a0629b7eb5627e3748aac2
+--- /dev/null
++++ b/client/src/game/core/WorldTick.cpp
+@@ -0,0 +1,171 @@
++#include "stdafx.h"
++#include "ui/arena/ArenaPanel.h"
++#include "render/Gfx.h"
++#include "render/terrain/TerrainDraw.h"
++#include "ui/chat/ChatListBox.h"
++#include "net/NetText.h"
++#include "game/entity/EntityName.h"
++#include "app/config/UserSettings.h"
++#include "game/core/WorldTick.h"
++#include "net/Net.h"
++#include "net/MuEmu.h"
++
++extern "C" void Bisect_ChatMode(const char* tag);
++
++void WorldTick(void)
++{
++    // ── ONE-TIME INIT ─────────────────────────────────────────────────────────
++    if (InitMainScene == '\0') {
++        CErrorReport_Write(&DAT_055c9bf0, "> Character selected <%d> %s");
++        InitMainScene = 1;
++
++        // IDA 0x524E30 L80-219: el F3/03 (pedir entrar con el personaje) sale
++        // ACA, antes del flush del chat y del clear del listbox. Asi la
++        // respuesta (JoinMapServer + avisos de bienvenida) llega DESPUES del
++        // clear y queda visible in-game.
++        // Desviacion: IDA copia strlen(nombre) bytes sin padding; mandamos el
++        // name[40] completo con relleno en cero (el server copia el campo
++        // entero y sin padding leeria basura del buffer).
++        {
++            CurrentProtocolState = 0x3c;   // CurrentProtocolState = 60
++            BYTE pkt[4 + NetText::CharacterNameSize] = { 0xC1, (BYTE)(4 + NetText::CharacterNameSize), 0xF3, 0x03 };
++            NetText::ToServer(pkt + 4, NetText::CharacterNameSize, EntityName::Selected());
++            gNetwork.SendC1(pkt, sizeof(pkt));
++        }
++
++        // IDA 0x525384: mov [CameraAngle+8], 0xC2340000 (= float -45.0).
++        CameraAngle[2] = -45.0f;  // yaw = -45° (iso rotation around Z)
++        ClearInput(1);
++        InputEnable = 0;
++        TabInputEnable = 0;
++        InputTextWidth = 0x100;
++        // IDA: InputTextMax[0] = 42, [1] = 10. Desde 0.97.40 son caracteres:
++        // el mensaje entra en 199 bytes y el nombre del susurro en 40.
++        Input_SetLimit(0, (int)NetText::ChatMessageSize - 1, 0x2a);
++        Input_SetLimit(1, (int)NetText::CharacterNameSize, (int)NetText::CharacterNameClusters);
++        InputNumber = 2;
++
++        // 120× widget draw
++        for (int i = 0x78; i > 0; i--)
++            UIChatLogWindow_AddText((const char*)&DAT_083a7c90, (const char*)&DAT_083a7c8c, 0);
++
++        ((BYTE*)&DAT_07e913a8)[0] = 0;
++        DAT_07e91428 = 0;
++        // DAT_055c9ff0 = ChatListBox engine object.  Vtable slot at +0x28
++        // (= slot 10) is ChatLB_clearList — a __fastcall method that
++        // expects `this` in ECX.  The previous Ghidra-style stub dispatch
++        // here was `__cdecl` with no args, which left ECX = garbage, and
++        // the called clearList walked random "list" data → AV reading
++        // 0x81EC8B55 (instruction bytes — i.e. node[1] pointed into
++        // .text).  Use the proper fastcall dispatch.
++        if (DAT_055c9ff0 && ChatWidget_GetVTable(DAT_055c9ff0)) {
++            DWORD* obj = (DWORD*)DAT_055c9ff0;
++            void** vt  = ChatWidget_GetVTable(obj);
++            typedef void (__fastcall *FnClear)(DWORD*);
++            ((FnClear)vt[10])(obj);
++            Object_ClearMembers(DAT_055c9ff0);
++        }
++        CErrorReport_Write(&DAT_055c9bf0, "> Main Scene init success");
++        CErrorReport_WriteCurrentTime(1); // IDA: FUN_004055A0
++    }
++
++    // ── WAIT FOR SERVER ACK ───────────────────────────────────────────────────
++    // IDA 0x524E30 L281-287: EnableMainRender se prende recien
++    // cuando JoinMapServer deja CurrentProtocolState en 61. Mientras tanto no
++    // corre el tick ni el render (Game_RenderTick tiene el mismo gate), asi que
++    // queda en pantalla el ultimo frame de la carga.
++    if (CurrentProtocolState == 0x3d) {
++        EnableMainRender = 1;
++    } else if (EnableMainRender == 0) {
++        return;
++    }
++
++    // ── PER-FRAME UPDATE ──────────────────────────────────────────────────────
++    Bisect_ChatMode("CST_pre_4f95e0");    // IDA 00524E30: EarthQuake * 0.2.  This is a fixed
++    // per-frame decay, not g_DeltaTime; using the latter removes the visible
++    // camera impulse generated by effects such as Hell Fire.
++    EarthQuake *= 0.2f;
++
++    TerrainDraw::UpdateFrame();
++    Gfx::BeginLightTick();
++    Bisect_ChatMode("CST_post_4f95e0");
++    CheckInventory  = 0;
++    DAT_0055a3e4  = 0xffffffff;
++    MouseOnWindow  = 0;
++
++    // DESVIACION (DLL Antilag, 0x00525483): sin interfaz se saltea como en la vista cenital.
++    if (ArenaPanel::Active()) {
++        MouseOnWindow = 1;
++    } else if (CameraTopViewEnabled == '\0' && !gUserSettings.GetAntilag(ANTILAG_INTERFACE)) {
++        // Standard viewport mode
++        MouseOnWindow = (MouseY > 0x1af) ? 1 : 0;
++        DAT_055c9b80 = 0;
++        if (DAT_055c9ff0 && ChatWidget_GetVTable(DAT_055c9ff0)) {
++            // vtable[+0x14] = slot 5 = ChatLB_tick (__fastcall, takes this+arg).
++            DWORD* obj = (DWORD*)DAT_055c9ff0;
++            void** vt  = ChatWidget_GetVTable(obj);
++            typedef int (__fastcall *FnTick)(DWORD*, int /*edx*/, int);
++            ((FnTick)vt[5])(obj, 0, 0);
++        }
++        Bisect_ChatMode("CST_post_chatLB");        UpdateWindowsMouse();
++        Bisect_ChatMode("CST_post_402fd0");        Chat_InputTick();
++        Bisect_ChatMode("CST_post_4b14f0_ChatInputTick");
++        // ── Reposición per-frame del ChatListBox ────────────────────────────
++        //
++        // Las 3 posiciones (verificadas en el binario en 0x5258D8: tres pares
++        // de `push` que convergen en el mismo `call sub_40C690`) son:
++        //     (186, 420)  sin paneles abiertos
++        //     (-10,  81)  con el ChatListBox APAGADO → historial arriba-izquierda
++        // La estructura es idéntica a CheckFunctionButtons (0x4C04A0).
++        //
++        // Las filas se posicionan SIEMPRE en `this[11]+10, this[12]-13*n-16`
++        // (IDA sub_40D610), así que mover el widget es lo único que las mueve.
++        if (g_bUseChatListBox == 1) {
++            int y, x;
++            if (InventoryOpened == '\0') {
++                y = 0x1a4; x = 0xba;
++            } else {
++                if (CharacterOpened == '\0') {
++                        y = 0x1a4; x = 0xba;
++                } else {
++                    // CharacterOpened != 0 → LABEL_32 = (0, 420).
++                    // Acá había (-10, 81), que es la posición del modo APAGADO.
++                    y = 0x1a4; x = 0;
++                }
++            }
++            if (DAT_055c9ff0) {
++                Object_SetRectFields((void*)(uintptr_t)DAT_055c9ff0, x, y);
++            }
++        } else if (DAT_055c9ff0) {
++            // ChatListBox apagado: historial como overlay arriba-izquierda.
++            Object_SetRectFields((void*)(uintptr_t)DAT_055c9ff0, Ui::ClassicChatX(gWindow.GetRightShift()), Ui::ClassicChatY);
++        }
++    }
++
++    if (ErrorMessage != MESSAGE_NONE)
++        MouseOnWindow = 1;
++
++    if (CameraTopViewEnabled == '\0')
++        MoveItems();
++    Bisect_ChatMode("CST_post_503760");
++    TowerBats_Update(); // Tower bats
++    Bisect_ChatMode("CST_post_500e80");
++    Object_MoveUpdate();
++    Bisect_ChatMode("CST_post_ObjMove");
++    UI_TickHoverBubbles();
++    Bisect_ChatMode("CST_post_4821a0");
++    if (!ArenaPanel::Active()) Player_ProcessInput();
++    Bisect_ChatMode("CST_post_PlayerInput");
++    MoveCharactersClient();
++    extern void __stdcall MoveBugs(void);
++    MoveBugs();
++
++    DamageNumbers_Tick();
++    Effect_TickFade();
++    Effect_TickAll();
++    Joint_TickAll();
++    extern void __stdcall MoveParticles(void);
++    MoveParticles();   // MoveParticles (0x477090)
++
++    Input_ProcessFunctionKeys();
++}
+diff --git a/client/src/game/core/WorldTick.h b/client/src/game/core/WorldTick.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba07a9d6eb3ca1005e552e0adb94c95e83ee5deb
+--- /dev/null
++++ b/client/src/game/core/WorldTick.h
+@@ -0,0 +1,2 @@
++#pragma once
++void WorldTick(void);

@@ -1,0 +1,136 @@
+diff --git a/client/src/game/npc/CreateNpc.cpp b/client/src/game/npc/CreateNpc.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5e295d5e27a1318be4dc417bf9ef53e355c62a25
+--- /dev/null
++++ b/client/src/game/npc/CreateNpc.cpp
+@@ -0,0 +1,41 @@
++#include "stdafx.h"
++#include "game/entity/EntityName.h"
++#include "assets/data/ContentCatalog.h"
++#include "game/npc/NpcSpawnTable.h"
++
++namespace {
++void LoadNpcModel(const NpcSpawn& npc)
++{
++    BMD* model = AsModel(Models + npc.Model * BMD_STRIDE);
++    if (model->NumBones > 0 && model->NumMeshs > 0) return;
++    char folder[] = "Data\\Npc\\";
++    AccessModel(npc.Model, folder, npc.File.c_str(), 1);
++    for (int i = 0; model->Actions && i < model->NumActions; ++i)
++        *reinterpret_cast<float*>(model->Actions + sizeof(ModelAnimationAction) * i + 4) = 0.25f;
++    if (model->NumMeshs > 0) {
++        char textures[] = "Npc\\";
++        OpenTexture(npc.Model, static_cast<void*>(textures), 0x2600, true);
++    }
++}
++}
++
++CHARACTER* __cdecl CreateNpc(int type, BYTE x, BYTE y, WORD key)
++{
++    const NpcSpawn* def = NpcSpawn_Get(type);
++    if (!def || !CharactersClient || !Models) return nullptr;
++    const CatalogNpc* row = gContentCatalog.GetNpc(type);
++    LoadNpcModel(*def);
++    CHARACTER* c = CreateCharacter(key, def->Model, x, y, 0.0f);
++    if (!c || reinterpret_cast<uintptr_t>(c) ==
++        (uintptr_t)CharactersClient + 400 * CHARACTER_STRIDE) return nullptr;
++    if (def->Scale > 0.0f) c->Object.Scale = def->Scale;
++    if (row && row->Scale > 0.0f) c->Object.Scale = row->Scale;
++    const char* name = gContentCatalog.GetNpcText(type);
++    if ((!name || !name[0]) && row) name = row->Name;
++    EntityName::Set(reinterpret_cast<BYTE*>(c), name ? name : "");
++    c->MonsterIndex = (BYTE)type;
++    c->Object._unk008[0] = c->Object._unk008[1] = 0;
++    c->TargetCharacter = (short)HeroIndex;
++    c->Object.Kind = 4;
++    return c;
++}
+diff --git a/client/src/game/npc/NpcSpawnTable.cpp b/client/src/game/npc/NpcSpawnTable.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..fb3f0f49ac3614e7cc7132f4d7b2dcfccfcd2560
+--- /dev/null
++++ b/client/src/game/npc/NpcSpawnTable.cpp
+@@ -0,0 +1,58 @@
++#include "stdafx.h"
++#include "game/npc/NpcSpawnTable.h"
++#include "assets/data/TomlLines.h"
++
++#include <array>
++#include <string>
++#include <vector>
++
++extern "C" void DbgLogPublic(const char* msg);
++
++namespace {
++
++void Warn(const std::string& message)
++{
++    DbgLogPublic(("NpcSpawn: " + message).c_str());
++}
++
++bool ParseField(const std::string& key, const std::string& value, NpcSpawn& spawn)
++{
++    if (key == "file") return TomlLines::ParseString(value, spawn.File);
++    if (key == "model") return TomlLines::ParseInt(value, spawn.Model);
++    if (key == "scale") return TomlLines::ParseFloat(value, spawn.Scale);
++    return false;
++}
++
++using SpawnTable = std::array<NpcSpawn, kNpcCount>;
++
++SpawnTable Read()
++{
++    SpawnTable table{};
++    std::vector<TomlLines::Line> lines, bad;
++    if (!TomlLines::Read("Content/npc/spawn.toml", lines, &bad)) {
++        Warn("no se encontró Content/npc/spawn.toml");
++        return table;
++    }
++    for (const auto& line : bad)
++        Warn("línea " + std::to_string(line.number) + " inválida: " + line.value);
++    for (const auto& line : lines) {
++        int type = -1;
++        const bool inSpawn = line.section.rfind("spawn.", 0) == 0
++                          && TomlLines::ParseInt(line.section.substr(6), type)
++                          && NpcSlot(type) >= 0;
++        if (!inSpawn || !ParseField(line.key, line.value, table[NpcSlot(type)]))
++            Warn("línea " + std::to_string(line.number) + " inválida: " + line.key + " = " + line.value);
++    }
++    return table;
++}
++
++} // namespace
++
++const NpcSpawn* NpcSpawn_Get(int type)
++{
++    if (NpcSlot(type) < 0) return nullptr;
++    static const SpawnTable table = Read();
++    const NpcSpawn& row = table[NpcSlot(type)];
++    if (row.Model != (type == 240 ? 346 : 338) || row.File != (type == 240 ? "Storage" : "Smith")) return nullptr;
++    return &row;
++}
+diff --git a/client/src/game/npc/NpcSpawnTable.h b/client/src/game/npc/NpcSpawnTable.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..de289773725b8a423de03fb55849c6351ba075ff
+--- /dev/null
++++ b/client/src/game/npc/NpcSpawnTable.h
+@@ -0,0 +1,19 @@
++#pragma once
++#include <string>
++
++inline constexpr int kNpcClasses[] = {240, 251};
++inline constexpr int kNpcCount = sizeof(kNpcClasses) / sizeof(*kNpcClasses);
++constexpr int NpcSlot(int id)
++{
++    for (int i = 0; i < kNpcCount; ++i)
++        if (kNpcClasses[i] == id) return i;
++    return -1;
++}
++
++struct NpcSpawn {
++    int Model = -1;
++    float Scale = 0.0f;
++    std::string File;
++};
++
++const NpcSpawn* NpcSpawn_Get(int type);

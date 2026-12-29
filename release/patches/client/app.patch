@@ -1,0 +1,1158 @@
+diff --git a/client/src/app/config/Config.h b/client/src/app/config/Config.h
+index 0509b64ac5c0144e7a8a4c282612233a3d2ffc2b..d3b56613a4ab4994e5ff84e5c638179baa35610c 100644
+--- a/client/src/app/config/Config.h
++++ b/client/src/app/config/Config.h
+@@ -9,7 +9,6 @@
+ // Load all config (registry + config.ini).
+ // Registry key: HKCU\SOFTWARE\Webzen\Mu\Config
+ //   SoundOnOff  -> g_SoundOn
+-//   MusicOnOff  -> g_MusicOn
+ //   Resolution  -> sets g_ScreenW / g_ScreenH:
+ //     0=640x480  1=800x600  2=1024x768  3=1280x1024  4=1600x1200
+ //   TextOut     -> g_iRenderTextType
+@@ -27,7 +26,6 @@ int  Config_ReadServerAddr(void* pConfig, char* lpCmdLine, char* outIP, unsigned
+ // La resolucion va a WindowWidth / WindowHeight (DAT_0056156c/70, globals.h);
+ // no declarar g_ScreenW / g_ScreenH propias.
+ extern DWORD g_SoundOn;    // lpData_055c9fe8  (1 = sound on)
+-// Música: gSound.GetMusicEnabled()/SetMusicEnabled().
+ extern DWORD g_Resolution; // lpData_055c9e38 (0-4)
+ 
+ // -- Modo ventana (DESVIACION DELIBERADA) ------------------------------------
+diff --git a/client/src/app/config/Config_Load.cpp b/client/src/app/config/Config_Load.cpp
+index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3aeb94abc7 100644
+--- a/client/src/app/config/Config_Load.cpp
++++ b/client/src/app/config/Config_Load.cpp
+@@ -8,7 +8,6 @@
+ //    Values:
+ //      (default)   -> version string (g_szSavedUsername, 11 bytes)
+ //      SoundOnOff  -> DWORD -> g_SoundOn  (default: 1)
+-//      MusicOnOff  -> DWORD -> m_MusicOnOff @ 0x055C9E3C (default: 0)
+ //      Resolution  -> DWORD -> resolution index (default: 0)
+ //      TextOut     -> DWORD -> g_iRenderTextType   (default: 0)
+ //
+@@ -43,7 +42,6 @@
+ //     SetByte(0x0041EFB5, 0xEB);  // Crack gg init
+ 
+ #include "stdafx.h"
+-#include "platform/Web/WebPage.h"
+ #include "platform/UserPath.h"
+ #include "platform/ClientSettings.h"
+ #include "platform/Text.h"
+@@ -53,7 +51,6 @@
+ #include "app/config/ServerConfig.h"
+ #include "app/config/Release.h"
+ #include "app/config/UserSettings.h"
+-#include "audio/SoundManager.h"
+ 
+ extern "C" void DbgLogPublic(const char* msg);
+ 
+@@ -67,7 +64,6 @@ extern const char kMarker[] = "MuRelease1:" MU_RELEASE;
+ // La resolucion se escribe en WindowWidth / WindowHeight (DAT_0056156c/70),
+ // igual que el binario; ver el switch de resolucion, mas abajo.
+ DWORD g_SoundOn    = 1;      // DAT_?? (default 1 = sound on)
+-// La preferencia de música vive en CSound (IDA 0x055C9E3C).
+ DWORD g_Resolution = 0;      // DAT_?? (default 0 = 640x480)
+ 
+ char  ConfigLoginVersion[12] = {}; // IDA: m_ExeVersion — config.ini [LOGIN] Version string
+@@ -132,11 +128,11 @@ int Config_Load(void)
+     // --- 4. Registry: HKCU\SOFTWARE\Webzen\Mu\Config ---
+     Platform::InitialClientSettings initial;
+     std::memcpy(initial.username, g_szSavedUsername, sizeof(initial.username));
+-    initial.sound = g_SoundOn; initial.music = gSound.GetMusicEnabled();
++    initial.sound = g_SoundOn;
+     initial.resolution = g_Resolution; initial.textOut = g_iRenderTextType;
+     Platform::GetClientSettings().ReadDefaults(initial, configPath);
+     std::memcpy(g_szSavedUsername, initial.username, sizeof(initial.username));
+-    g_SoundOn = initial.sound; gSound.SetMusicEnabled(initial.music);
++    g_SoundOn = initial.sound;
+     g_Resolution = initial.resolution; g_iRenderTextType = initial.textOut;
+ 
+     // --- 4b. Preferencias de Config.ini (DESVIACION, ver UserSettings.h) ---
+@@ -145,7 +141,6 @@ int Config_Load(void)
+     // son el mismo nombre).
+     gUserSettings.Load(configPath);
+     if (gUserSettings.GetEnableSound() >= 0) g_SoundOn    = (DWORD)gUserSettings.GetEnableSound();
+-    if (gUserSettings.GetEnableMusic() >= 0) gSound.SetMusicEnabled((DWORD)gUserSettings.GetEnableMusic());
+     {
+         const bool windowMode = gUserSettings.GetWindowMode() >= 0
+                               ? gUserSettings.GetWindowMode() != 0 : gWindow.IsWindowMode();
+@@ -177,10 +172,6 @@ int Config_Load(void)
+         }
+     }
+ 
+-#ifdef __EMSCRIPTEN__
+-    // Navegador: la ventana es el espacio de la página (WebPage.h).
+-    WebPage::Size(width, height);
+-#endif
+ 
+     // --- 6. Escalas de pixel -> layout lógico 640x480 ---
+     // CWindow::SetResolution las calcula con las fórmulas de IDA (L144-145).
+@@ -243,26 +234,13 @@ int Config_Load(void)
+ // identidad del server vienen compiladas en Config/ServerConfig.h, como en
+ // MU 5.2. Ver ese archivo para apuntar a otro server.
+ //
+-// Con ConnectServerPort != 0 se usa el flujo ConnectServer: outIP/outPort
+-// apuntan al ConnectServer y el GameServer queda como fallback. Con 0 se
+-// conecta directo al GameServer.
+-//
+-// Además deja el serial y la versión que viajan en el login F1/01, y deriva la
+-// clave de encriptación de MuEmu.
+ int Config_ReadServerAddr(void* pConfig, char* lpCmdLine, char* outIP, unsigned short* outPort)
+ {
+     (void)pConfig; (void)lpCmdLine;
+     if (outIP == nullptr || outPort == nullptr) return 0;
+ 
+-    if (ServerConfig::ConnectServerPort != 0) {
+-        Platform::TextCopy(outIP, ServerConfig::ConnectServerIP, 128);
+-        *outPort = ServerConfig::ConnectServerPort;
+-        gNetwork.SetConnectServer(true);
+-    } else {
+-        Platform::TextCopy(outIP, ServerConfig::GameServerIP, 128);
+-        *outPort = ServerConfig::GameServerPort;
+-        gNetwork.SetConnectServer(false);
+-    }
++    Platform::TextCopy(outIP, ServerConfig::GameServerIP, 128);
++    *outPort = ServerConfig::GameServerPort;
+ 
+     // Serial del login: el server compara 16 bytes contra su m_ServerSerial[17],
+     // relleno de ceros (Protocol.cpp:1193).
+@@ -290,9 +268,7 @@ int Config_ReadServerAddr(void* pConfig, char* lpCmdLine, char* outIP, unsigned
+ 
+ 
+     char line[256];
+-    Platform::TextFormat(line, "ServerConfig: %s=%s:%u GameServer=%s:%u version='%s' release=%s",
+-              gNetwork.HasConnectServer() ? "ConnectServer" : "GameServer(directo)",
+-              outIP, (unsigned)*outPort,
++    Platform::TextFormat(line, "ServerConfig: GameServer=%s:%u version='%s' release=%s",
+               ServerConfig::GameServerIP, (unsigned)ServerConfig::GameServerPort, v5,
+               ClientRelease::Version());
+     DbgLogPublic(line);
+diff --git a/client/src/app/config/OptionTable.h b/client/src/app/config/OptionTable.h
+index 11131ae3289d45677cfefd23d77be8a441fcc83d..417cd73a4813ed0031f504eb6e09c2fd0d1392f6 100644
+--- a/client/src/app/config/OptionTable.h
++++ b/client/src/app/config/OptionTable.h
+@@ -30,25 +30,19 @@ constexpr IntOption kGraphicsValidation{ "Window", "GraphicsValidation", 0, 1, 0
+ constexpr IntOption kTextureQuality{ "Window", "TextureQuality", 0, 2, 0 };
+ constexpr IntOption kSharpness{ "Window", "Sharpness", 0, 3, 0 };
+ constexpr IntOption kAntialiasing{ "Window", "Antialiasing", 0, 3, 0 };
+-constexpr IntOption kHDTextures{ "Window", "HDTextures", 0, 1, 0 };
+ constexpr IntOption kShadows{ "Window", "Shadows", 0, 2, 0 };
+ constexpr IntOption kDepthFog{ "Window", "DepthFog", 0, 1, 0 };
+ constexpr IntOption kDynamicLights{ "Window", "DynamicLights", 0, 2, 1 };
+ constexpr IntOption kBloom{ "Window", "Bloom", 0, 2, 1 };
+-constexpr IntOption kSky{ "Window", "Sky", 0, 1, 1 };
+-constexpr IntOption kUnderwater{ "Window", "Underwater", 0, 2, 2 };
+-constexpr IntOption kWorldWater{ "Window", "WorldWater", 0, 1, 1 };
+ // Monturas (Uniria, Dinorant y las del catálogo) como pet chico en zona segura.
+ constexpr IntOption kMountAsPet{ "Window", "MountAsPet", 0, 1, 1 };
+ constexpr IntOption kDrawDistance{ "Window", "DrawDistance", 0, 3, 0 };
+ // 0: sin límite.
+ constexpr IntOption kFpsLimit{ "Window", "FpsLimit", 0, 2147483647, 60 };
+ 
+-// [Sound]: si faltan EnableSound/EnableMusic o los niveles, manda el registro.
++// [Sound]: si faltan EnableSound o SoundLevel, manda el registro.
+ constexpr IntOption kEnableSound{ "Sound", "EnableSound", 0, 1, 1 };
+-constexpr IntOption kEnableMusic{ "Sound", "EnableMusic", 0, 1, 1 };
+ constexpr IntOption kSoundLevel{ "Sound", "SoundLevel", 0, 9, 8 };
+-constexpr IntOption kMusicLevel{ "Sound", "MusicLevel", 0, 9, 6 };
+ 
+ // [Input] ControlMode: 0 automático (táctil si la página web detectó pantalla
+ // táctil; si no, mouse y teclado con el mando habilitado), 1 clásico (mouse y
+@@ -63,7 +57,6 @@ constexpr IntOption kMiniMapZoom{ "MiniMap", "ZoomLevel", 0, 6, 0 };
+ // [Font] efectos (valen con cualquier fuente).
+ constexpr IntOption kTextShadow{ "Font", "TextShadow", 0, 1, 0 };
+ constexpr IntOption kTextOutline{ "Font", "TextOutline", 0, 1, 0 };
+-constexpr IntOption kColorEmoji{ "Font", "ColorEmoji", 0, 1, 1 };
+ 
+ // [Window] Resolution: índice en esta tabla.  Los cuatro primeros coinciden con
+ // los del registro del 0.97k; el 4 no (ahí era 1600x1200).  Misma tabla que
+@@ -88,14 +81,14 @@ constexpr const char* kRenderBackendNames[] = { "OpenGL", "WebGPU", "DirectX 12"
+ constexpr int kRenderBackendCount = 5;
+ 
+ // [Language] LangSelection, en el orden de eUserLanguage.
+-constexpr const char* kLanguageSuffixes[] = { "Eng", "Spn", "Por" };
+-constexpr int kLanguageCount = 3;
++constexpr const char* kLanguageSuffixes[] = { "Eng", "Chs" };
++constexpr int kLanguageCount = 2;
+ 
+ // [Antilag], en el orden de eAntilag.  0|1, por defecto 0.
+ constexpr const char* kAntilagKeys[] = {
+ 	"DeleteShadows", "DeleteObjects", "DeleteFloor", "DeleteSkills",
+ 	"DeleteStaticEffects", "DeleteDynamicEffects", "DeleteWings",
+-	"DeleteHealthBar", "DeleteInterface", "DeleteWeather", "DeleteGlow",
++	"DeleteHealthBar", "DeleteInterface", "DeleteGlow",
+ };
+ constexpr int kAntilagCount = static_cast<int>(sizeof(kAntilagKeys) / sizeof(kAntilagKeys[0]));
+ 
+diff --git a/client/src/app/config/ServerConfig.h b/client/src/app/config/ServerConfig.h
+index 952cdeaa8eb24f6b9c0b6b79a9e2fa43480e3f38..6056a7cff09a903e33a654f79c585d2cd0a78e4c 100644
+--- a/client/src/app/config/ServerConfig.h
++++ b/client/src/app/config/ServerConfig.h
+@@ -19,19 +19,15 @@
+ //   - ServerSerial y ClientVersion además se comparan en el login F1/01; si no
+ //     coinciden, el server responde "versión incorrecta".
+ 
+-// Valores de un build: el CMake los genera desde -DMU_CONNECT_SERVER y
++// Valores de un build: el CMake los genera desde -DMU_GAME_SERVER y
+ // compañía (ver client/CMakeLists.txt y tools/compile/compile.sh).  Cada uno
+ // que traiga pisa el de abajo; los que no, quedan como están acá.
+ #ifdef MU_SERVER_CONFIG_LOCAL
+ #include "ServerConfigLocal.h"
+ #endif
+ 
+-#ifndef MU_CFG_CONNECT_SERVER_IP
+-#define MU_CFG_CONNECT_SERVER_IP   "mu.server-pups.space"
+-#define MU_CFG_CONNECT_SERVER_PORT 44405
+-#endif
+ #ifndef MU_CFG_GAME_SERVER_IP
+-#define MU_CFG_GAME_SERVER_IP      "mu.server-pups.space"
++#define MU_CFG_GAME_SERVER_IP      "127.0.0.1"
+ #define MU_CFG_GAME_SERVER_PORT    55901
+ #endif
+ #ifndef MU_CFG_CUSTOMER_NAME
+@@ -49,15 +45,6 @@
+ 
+ namespace ServerConfig {
+ 
+-// ConnectServer: lista de servers y ocupación (F4/02), redirect al GameServer
+-// (F4/03). Con puerto 0 no se usa: el cliente conecta directo al GameServer y el
+-// select-server muestra una entrada fija.
+-constexpr char           ConnectServerIP[]   = MU_CFG_CONNECT_SERVER_IP;
+-constexpr unsigned short ConnectServerPort   = MU_CFG_CONNECT_SERVER_PORT;
+-
+-// GameServer: destino directo cuando no hay ConnectServer, y fallback si el
+-// ConnectServer no responde. Con ConnectServer, el GameServer al que se salta lo
+-// manda el server en el redirect F4/03 (sale de su ServerList.dat).
+ constexpr char           GameServerIP[]      = MU_CFG_GAME_SERVER_IP;
+ constexpr unsigned short GameServerPort      = MU_CFG_GAME_SERVER_PORT;
+ 
+diff --git a/client/src/app/config/UserSettings.cpp b/client/src/app/config/UserSettings.cpp
+index e20125a137790f9776d16fc4373d18d22e31f33f..50f670ea049b78bb41b7d7b57aab72c297367a7e 100644
+--- a/client/src/app/config/UserSettings.cpp
++++ b/client/src/app/config/UserSettings.cpp
+@@ -9,7 +9,9 @@
+ #include "platform/IGLContext.h"
+ #include "render/Gfx.h"
+ #include "platform/IInput.h"
+-#include "platform/Web/WebPage.h"
++#ifdef MU_SDL_FONTS
++#include "platform/SDL3/SDLFont.h"
++#endif
+ #include <cerrno>
+ #include <climits>
+ #include <cctype>
+@@ -20,6 +22,18 @@ CUserSettings gUserSettings;
+ 
+ namespace {
+ 
++int AvailableLanguage(int requested)
++{
++    if (requested == USER_LANG_CHINESE) {
++#ifdef MU_SDL_FONTS
++        if (Platform::SDLFont::SupportsChinese()) return USER_LANG_CHINESE;
++#endif
++        DbgLogPublic("No system font covers Simplified Chinese. Using English.");
++    }
++    return USER_LANG_ENGLISH;
++}
++
++
+ namespace Opt = UserOptionTable;
+ 
+ // Las tablas viven en OptionTable.h (las comparte el launcher).
+@@ -109,14 +123,10 @@ void CUserSettings::Load(const char* iniPath)
+     m_TextureQuality = m_StartupTextureQuality = ReadOption(Opt::kTextureQuality, iniPath);
+     m_Sharpness = ReadOption(Opt::kSharpness, iniPath);
+     m_Antialiasing = m_StartupAntialiasing = ReadOption(Opt::kAntialiasing, iniPath);
+-    m_HDTextures = m_StartupHDTextures = ReadOption(Opt::kHDTextures, iniPath) != 0;
+     m_Shadows = ReadOption(Opt::kShadows, iniPath);
+     m_DepthFog = ReadOption(Opt::kDepthFog, iniPath) != 0;
+     m_DynamicLights = ReadOption(Opt::kDynamicLights, iniPath);
+     m_Bloom = ReadOption(Opt::kBloom, iniPath);
+-    m_Sky = ReadOption(Opt::kSky, iniPath) != 0;
+-    m_Underwater = ReadOption(Opt::kUnderwater, iniPath);
+-    m_WorldWater = ReadOption(Opt::kWorldWater, iniPath) != 0;
+     m_MountAsPet = ReadOption(Opt::kMountAsPet, iniPath) != 0;
+     m_ControlMode = ReadOption(Opt::kControlMode, iniPath);
+     Platform::GetInput().SetGamepadEnabled(GetEffectiveControlMode() != CONTROL_CLASSIC);
+@@ -130,10 +140,8 @@ void CUserSettings::Load(const char* iniPath)
+     }
+ 
+     m_EnableSound = ReadFlag("Sound", "EnableSound", iniPath);
+-    m_EnableMusic = ReadFlag("Sound", "EnableMusic", iniPath);
+     // -1: no está; manda el registro.
+     m_SoundLevel  = ReadRange(Opt::kSoundLevel.section, Opt::kSoundLevel.key, iniPath, Opt::kSoundLevel.min, Opt::kSoundLevel.max, -1);
+-    m_MusicLevel  = ReadRange(Opt::kMusicLevel.section, Opt::kMusicLevel.key, iniPath, Opt::kMusicLevel.min, Opt::kMusicLevel.max, -1);
+ 
+     Platform::GetFileSystem().ReadIniString("User", "Username", "", m_Username, sizeof(m_Username), iniPath);
+     m_MiniMapAlpha = ReadOption(Opt::kMiniMapAlpha, iniPath);
+@@ -141,13 +149,8 @@ void CUserSettings::Load(const char* iniPath)
+ 
+     char language[8] = {};
+     Platform::GetFileSystem().ReadIniString("Language", "LangSelection", "", language, sizeof(language), iniPath);
+-    for (int i = 0; language[0] && i < MAX_USER_LANGUAGE; ++i)
+-        if (Platform::TextCompareIgnoreCase(language, GetLanguageSuffix(i)) == 0) m_Language = i;
+-    if (language[0] && m_Language == USER_LANG_DEFAULT) {
+-        char line[96];
+-        Platform::TextFormat(line, "Config.ini: LangSelection=%s IGNORADO (Eng, Spn o Por)", language);
+-        DbgLogPublic(line);
+-    }
++    m_Language = AvailableLanguage(Platform::TextCompareIgnoreCase(language, "Chs") == 0
++                                   ? USER_LANG_CHINESE : USER_LANG_ENGLISH);
+ 
+     // [Font]: si la sección existe, cada clave que falte toma el default del DLL.
+     char section[8] = {};
+@@ -170,12 +173,11 @@ void CUserSettings::Load(const char* iniPath)
+     // Independientes de que exista la fuente propia: valen con cualquiera.
+     m_TextShadow = ReadFlag("Font", "TextShadow", iniPath) > 0;
+     m_TextOutline = ReadFlag("Font", "TextOutline", iniPath) > 0;
+-    m_ColorEmoji = ReadFlag("Font", "ColorEmoji", iniPath) != 0;
+ 
+     char line[160];
+     Platform::TextFormat(line, "Config.ini: WindowMode=%d Borderless=%d Resolution=%d "
+-                    "EnableSound=%d EnableMusic=%d (-1 = no está)",
+-              m_WindowMode, m_Borderless, m_Resolution, m_EnableSound, m_EnableMusic);
++                    "EnableSound=%d (-1 = no está)",
++              m_WindowMode, m_Borderless, m_Resolution, m_EnableSound);
+     DbgLogPublic(line);
+     if (m_Font.present) {
+         Platform::TextFormat(line, "Config.ini: Font='%s' %d (bold=%d quality=%d)",
+@@ -201,9 +203,9 @@ void CUserSettings::SaveInt(const char* section, const char* key, int value) con
+ 
+ void CUserSettings::SetLanguage(int language)
+ {
+-    if (language < USER_LANG_DEFAULT || language >= MAX_USER_LANGUAGE) return;
+-    m_Language = language;
+-    // Sin selección se borra la clave: vuelven los archivos del 0.97k.
++    if (language < 0 || language >= MAX_USER_LANGUAGE) return;
++    m_Language = AvailableLanguage(language);
++    if (m_Language != language) return; // Keep the preference on machines without CJK fonts.
+     if (m_IniPath[0])
+         Platform::GetFileSystem().WriteIniString("Language", "LangSelection", GetLanguageSuffix(language), m_IniPath);
+ }
+@@ -214,12 +216,6 @@ void CUserSettings::SetSoundLevel(int level)
+     SaveInt("Sound", "SoundLevel", level);
+ }
+ 
+-void CUserSettings::SetMusicLevel(int level)
+-{
+-    m_MusicLevel = level;
+-    SaveInt("Sound", "MusicLevel", level);
+-}
+-
+ void CUserSettings::SetAntilag(eAntilag option, bool enabled)
+ {
+     if (option < 0 || option >= MAX_ANTILAG) return;
+@@ -268,12 +264,6 @@ void CUserSettings::SetSharpness(int level)
+     SaveInt(Opt::kSharpness.section, Opt::kSharpness.key, level);
+ }
+ 
+-void CUserSettings::SetHDTextures(bool enabled)
+-{
+-    m_HDTextures = enabled;
+-    SaveInt(Opt::kHDTextures.section, Opt::kHDTextures.key, enabled ? 1 : 0);
+-}
+-
+ void CUserSettings::SetShadows(int level)
+ {
+     if (!Opt::InRange(Opt::kShadows, level)) return;
+@@ -303,12 +293,6 @@ void CUserSettings::SetBloom(int level)
+     SaveInt(Opt::kBloom.section, Opt::kBloom.key, level);
+ }
+ 
+-void CUserSettings::SetSky(bool enabled)
+-{
+-    m_Sky = enabled;
+-    SaveInt(Opt::kSky.section, Opt::kSky.key, enabled ? 1 : 0);
+-}
+-
+ void CUserSettings::SetMountAsPet(bool enabled)
+ {
+     m_MountAsPet = enabled;
+@@ -326,23 +310,9 @@ void CUserSettings::SetControlMode(int mode)
+ int CUserSettings::GetEffectiveControlMode() const
+ {
+     // Fuera del navegador no hay interfaz táctil (la dibuja la página).
+-    if (m_ControlMode == CONTROL_TOUCH && !WebPage::IsWeb()) return CONTROL_GAMEPAD;
++    if (m_ControlMode == CONTROL_TOUCH) return CONTROL_GAMEPAD;
+     if (m_ControlMode != CONTROL_AUTO) return m_ControlMode;
+-    return WebPage::DetectedTouch() ? CONTROL_TOUCH : CONTROL_GAMEPAD;
+-}
+-
+-void CUserSettings::SetUnderwater(int level)
+-{
+-    if (!Opt::InRange(Opt::kUnderwater, level)) return;
+-    m_Underwater = level;
+-    SaveInt(Opt::kUnderwater.section, Opt::kUnderwater.key, level);
+-}
+-
+-void CUserSettings::SetWorldWater(bool enabled)
+-{
+-    m_WorldWater = enabled;
+-    Gfx::SetWater(enabled);
+-    SaveInt(Opt::kWorldWater.section, Opt::kWorldWater.key, enabled ? 1 : 0);
++    return CONTROL_GAMEPAD;
+ }
+ 
+ void CUserSettings::SetDrawDistance(int level)
+@@ -363,8 +333,7 @@ bool CUserSettings::RestartPending() const
+ {
+     return m_RenderBackend != m_StartupRenderBackend ||
+         (m_TextureQuality >= 1) != (m_StartupTextureQuality >= 1) ||
+-        (m_Antialiasing >= 2) != (m_StartupAntialiasing >= 2) ||
+-        m_HDTextures != m_StartupHDTextures;
++        (m_Antialiasing >= 2) != (m_StartupAntialiasing >= 2);
+ }
+ 
+ void CUserSettings::SetRenderBackend(RenderBackendPreference preference)
+@@ -422,21 +391,18 @@ void CUserSettings::SetFont(const UserFontSettings& font)
+     SaveInt("Font", "FontStrikeOut", m_Font.strikeOut);
+ }
+ 
+-void CUserSettings::SetTextEffects(bool shadow, bool outline, bool colorEmoji)
++void CUserSettings::SetTextEffects(bool shadow, bool outline)
+ {
+     m_TextShadow = shadow;
+     m_TextOutline = outline;
+-    m_ColorEmoji = colorEmoji;
+     SaveInt("Font", "TextShadow", shadow);
+     SaveInt("Font", "TextOutline", outline);
+-    SaveInt("Font", "ColorEmoji", colorEmoji);
+ }
+ 
+ void CUserSettings::ResetFont()
+ {
+     m_Font = UserFontSettings{};
+     m_TextShadow = m_TextOutline = false;
+-    m_ColorEmoji = true;
+     if (m_IniPath[0]) Platform::GetFileSystem().WriteIniString("Font", NULL, NULL, m_IniPath);
+ }
+ 
+diff --git a/client/src/app/config/UserSettings.h b/client/src/app/config/UserSettings.h
+index f8ceed51c33e687042d39a12772c3b0bcd4d242d..67fddb9112cbd7a9e76e6741c53c4ee9feea26bb 100644
+--- a/client/src/app/config/UserSettings.h
++++ b/client/src/app/config/UserSettings.h
+@@ -9,16 +9,16 @@
+ // default del binario).
+ //
+ //   [Window]  WindowMode=0|1   Borderless=0|1   Resolution=0..7 (tabla de abajo)
+-//   [Sound]   EnableSound=0|1  EnableMusic=0|1  SoundLevel=0..9  MusicLevel=0..9
++//   [Sound]   EnableSound=0|1  SoundLevel=0..9
+ //   [User]    Username=        (precarga el campo de usuario del login)
+ //   [Font]    FontName FontHeight FontBold FontItalic FontCharset FontWidth
+ //             FontUnderline FontQuality FontStrikeOut  (ver UserFontSettings)
+ //
+-//   [Language] LangSelection=Eng|Spn|Por  (Text/Dialog y textos del cliente)
++//   [Language] LangSelection=Eng|Chs  (Text/Dialog y textos del cliente)
+ //
+ //   [Antilag] DeleteShadows DeleteObjects DeleteFloor DeleteSkills
+ //             DeleteStaticEffects DeleteDynamicEffects DeleteWings
+-//             DeleteHealthBar DeleteInterface DeleteWeather DeleteGlow
++//             DeleteHealthBar DeleteInterface DeleteGlow
+ //             (0|1, ver eAntilag)
+ //   [MiniMap] Alpha=3..10  ZoomLevel=0..6  (UI/MiniMap.cpp)
+ 
+@@ -44,10 +44,9 @@ enum eUserResolution {
+ 
+ // Valores del F1/04 del server (PMSG_SET_LANG_RECV, LANGUAGE_*).
+ enum eUserLanguage {
+-    USER_LANG_DEFAULT = -1,   // sin selección: archivos del 0.97k (Text.bmd)
++    USER_LANG_DEFAULT = -1,   // sin selección: archivos del 0.97k (Text.mltx)
+     USER_LANG_ENGLISH = 0,
+-    USER_LANG_SPANISH,
+-    USER_LANG_PORTUGUESE,
++    USER_LANG_CHINESE,
+     MAX_USER_LANGUAGE
+ };
+ 
+@@ -74,7 +73,6 @@ enum eAntilag {
+     ANTILAG_HEALTH_BAR,       // barras de vida (UI/HealthBar.cpp)
+     ANTILAG_INTERFACE,        // HUD, avisos y viewport 3D a pantalla completa
+     // Propias (no estaban en el DLL; texto en ClientText):
+-    ANTILAG_WEATHER,          // RenderLeaves (0x0046CB70): hojas, lluvia, nieve
+     ANTILAG_GLOW,             // brillo +N y del set completo
+     MAX_ANTILAG
+ };
+@@ -141,10 +139,6 @@ public:
+     bool GetAntialiasing() const { return m_Antialiasing == 1 || m_Antialiasing == 3; }   // FXAA
+     int Multisample() const { return m_StartupAntialiasing >= 2 ? 4 : 0; }
+     void SetAntialiasingLevel(int level);
+-    // DESVIACION: versiones -hd al lado de los archivos ([Window] HDTextures);
+-    // se aplica al reiniciar.
+-    bool GetHDTextures() const { return m_HDTextures; }
+-    void SetHDTextures(bool enabled);
+     // DESVIACION: sombras proyectadas ([Window] Shadows): 0 apagadas (sombra
+     // plana del original), 1 suaves, 2 fuertes. Se aplica en caliente.
+     int GetShadows() const { return m_Shadows; }
+@@ -154,7 +148,7 @@ public:
+     bool GetDepthFog() const { return m_DepthFog; }
+     void SetDepthFog(bool enabled);
+     // DESVIACION: iluminación mejorada (sólo WebGPU, en caliente; ver
+-    // render/LightingProfiles.h). [Window] DynamicLights: 0 apagadas, 1
++    // render/world/LightingProfiles.h). [Window] DynamicLights: 0 apagadas, 1
+     // conservadoras (la luz del 0.97k sigue mandando), 2 contrastadas.
+     int GetDynamicLights() const { return m_DynamicLights; }
+     void SetDynamicLights(int level);
+@@ -162,9 +156,6 @@ public:
+     int GetBloom() const { return m_Bloom; }
+     float BloomAmount() const { static const float amount[3] = { 0.0f, 0.35f, 0.65f }; return amount[m_Bloom]; }
+     void SetBloom(int level);
+-    // [Window] Sky: cielo en los mapas abiertos, con la cámara 3D (F10).
+-    bool GetSky() const { return m_Sky; }
+-    void SetSky(bool enabled);
+     // [Window] MountAsPet: en zona segura la montura sigue al personaje como
+     // un pet chico en vez de quedar debajo de él.
+     bool GetMountAsPet() const { return m_MountAsPet; }
+@@ -177,14 +168,6 @@ public:
+     // El modo que vale ahora: resuelve el automático y descarta el táctil fuera
+     // del navegador.  Nunca devuelve CONTROL_AUTO.
+     int GetEffectiveControlMode() const;
+-    // [Window] Underwater: efectos bajo el agua en Atlans. 0 apagados, 1 sin
+-    // ondulación de la imagen (a algunos marea), 2 completos.
+-    int GetUnderwater() const { return m_Underwater; }
+-    void SetUnderwater(int level);
+-    // [Window] WorldWater: agua mejorada de los mapas y del login (WebGPU). 0 =
+-    // el mar original del 0.97k.
+-    bool GetWorldWater() const { return m_WorldWater; }
+-    void SetWorldWater(bool enabled);
+     // DESVIACION: distancia de dibujado ([Window] DrawDistance): con la cámara
+     // 3D (F10) multiplica su alcance (y con él el terreno que se dibuja); con
+     // la cámara normal no se aplica.
+@@ -194,9 +177,7 @@ public:
+     // true si alguna opción guardada se aplica recién al reiniciar.
+     bool RestartPending() const;
+     int GetEnableSound() const { return m_EnableSound; }
+-    int GetEnableMusic() const { return m_EnableMusic; }
+     int GetSoundLevel()  const { return m_SoundLevel; }
+-    int GetMusicLevel()  const { return m_MusicLevel; }
+     bool GetDeleteHealthBar() const { return m_Antilag[ANTILAG_HEALTH_BAR]; }
+     bool GetAntilag(eAntilag option) const { return m_Antilag[option]; }
+     void SetAntilag(eAntilag option, bool enabled);
+@@ -211,12 +192,9 @@ public:
+     // renderers de texto propios (SDL); la GDI no los tiene.
+     bool GetTextShadow() const { return m_TextShadow; }
+     bool GetTextOutline() const { return m_TextOutline; }
+-    // DESVIACION (Fase 4, Config.ini [Font] ColorEmoji, por defecto 1): los
+-    // emoji se dibujan en color con la fuente de emoji del sistema.
+-    bool GetColorEmoji() const { return m_ColorEmoji; }
+     // Desde el menú de opciones: se guardan en [Font] junto con el resto.
+-    void SetTextEffects(bool shadow, bool outline, bool colorEmoji);
+-    // "Eng", "Spn" o "Por"; nullptr para USER_LANG_DEFAULT.
++    void SetTextEffects(bool shadow, bool outline);
++    // "Eng" o "Chs"; nullptr para USER_LANG_DEFAULT.
+     static const char* GetLanguageSuffix(int language);
+     const UserFontSettings& GetFont() const { return m_Font; }
+ 
+@@ -224,7 +202,6 @@ public:
+     // el mismo Config.ini que se leyó.
+     void SetLanguage(int language);
+     void SetSoundLevel(int level);
+-    void SetMusicLevel(int level);
+     void SetWindow(bool windowMode, bool borderless, int resolution);
+     bool SetPresentation(bool decoupled, bool vsync, int fpsLimit);
+     int  GetMiniMapAlpha() const { return m_MiniMapAlpha; }
+@@ -255,27 +232,20 @@ private:
+     int m_TextureQuality = 0, m_StartupTextureQuality = 0;
+     int m_Sharpness = 0;
+     int m_Antialiasing = 0, m_StartupAntialiasing = 0;
+-    bool m_HDTextures = false, m_StartupHDTextures = false;
+     int m_Shadows = 0;
+     bool m_DepthFog = false;
+     int m_DynamicLights = 1;
+     int m_Bloom = 1;
+-    bool m_Sky = true;
+     bool m_MountAsPet = true;
+     int m_ControlMode = 0;
+-    int m_Underwater = 2;
+-    bool m_WorldWater = true;
+     int m_DrawDistance = 0;
+     int  m_EnableSound = -1;
+-    int  m_EnableMusic = -1;
+     int  m_SoundLevel  = -1;
+-    int  m_MusicLevel  = -1;
+     bool m_Antilag[MAX_ANTILAG] = {};
+     bool m_PvPWithoutControl = false;
+-    int  m_Language = USER_LANG_DEFAULT;
++    int  m_Language = USER_LANG_ENGLISH;
+     bool m_TextShadow = false;
+     bool m_TextOutline = false;
+-    bool m_ColorEmoji = true;
+     int  m_MiniMapAlpha = 10;   // defaults del DLL
+     int  m_MiniMapZoom  = 0;
+     char m_IniPath[MAX_PATH] = {};
+diff --git a/client/src/app/core/Legacy_Runtime.cpp b/client/src/app/core/Legacy_Runtime.cpp
+index e52c03652ae6859aacdc31c2eb9d1acc22ff53f7..9a09ee79ac5c828c22665bece99a21ce32261353 100644
+--- a/client/src/app/core/Legacy_Runtime.cpp
++++ b/client/src/app/core/Legacy_Runtime.cpp
+@@ -5,7 +5,7 @@
+ #include "functions.h"
+ #include "net/MuEmu.h"
+ #include "net/Net.h"
+-#include "render/Camera.h"
++#include "render/camera/Camera.h"
+ 
+ // ── Missing globals (extern-declared in various .cpp but never defined) ──────
+ BYTE* g_EntityBase    = nullptr;  // DAT_07abf5d0
+diff --git a/client/src/app/core/Runtime_Externs.cpp b/client/src/app/core/Runtime_Externs.cpp
+index c7885101e23a5f2ced303cfa96099ad2be370316..2605d9422ec2468faf039f97136ba27f667687e5 100644
+--- a/client/src/app/core/Runtime_Externs.cpp
++++ b/client/src/app/core/Runtime_Externs.cpp
+@@ -7,13 +7,11 @@ void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "functions.h"
+ 
+ // -- Declaraciones de funciones definidas en otros modulos -------------------
+-// Cloth_Integrate vive en Scene/Scene_CharSelect_Nav.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+ void __fastcall Cloth_Integrate(int*, float);
+ int  __cdecl    Cloth_Solve(DWORD *a1);
+ 
+ #include "net/Net.h"
+-#include "ui/ChatListBox.h"
++#include "ui/chat/ChatListBox.h"
+ 
+ extern "C" BYTE OffsetInventoryItems[];
+ extern void __cdecl operator_delete(void* ptr);
+diff --git a/client/src/app/core/Runtime_Linker.cpp b/client/src/app/core/Runtime_Linker.cpp
+index 3ef8fceda97e941cd18ca00def64befe7ea7c229..14e1c80032f0921c4ef33f4b3a67bf49d99f9a5c 100644
+--- a/client/src/app/core/Runtime_Linker.cpp
++++ b/client/src/app/core/Runtime_Linker.cpp
+@@ -4,9 +4,7 @@
+ #include "structs.h"
+ #include "platform/Text.h"
+ 
+-extern "C" DWORD GoldenArcherOpenType;   // Golden Archer panel flag (globals.cpp)
+ extern void __cdecl operator_delete(void* ptr);
+-extern void ClearActionObject(void);
+ 
+ #define ITEM_SPECIAL_SKILL_OPTION             0
+ #define ITEM_SPECIAL_LUCK_OPTION              1
+@@ -48,12 +46,6 @@ void __cdecl Crt_Free(void *ptr) {
+ 
+ // StopBuffer @ 0x00404C60 — implementado en Render/Render_WorldHelpers.cpp (delega a Sound_StopBuffer).
+ 
+-// StopMp3 @ 0x004127F0 — delega al port fiel (Music_StopTrack, src/audio/Music.cpp).
+-// No reimplementarlo acá: es el mismo símbolo del binario.
+-void __cdecl StopMp3(char *cmd, int param) {
+-    Music_StopTrack(cmd, param);
+-}
+-
+ // crt_exit @ 0x00543839 (4 lines) — CRT _cinit wrapper
+ // Forwards to internal CRT initializer with default params.
+ void __cdecl crt_exit(int param) {
+diff --git a/client/src/app/core/Runtime_Medium.cpp b/client/src/app/core/Runtime_Medium.cpp
+index 7a2a6ec23243ae436d0cca2866406bb6e183ecb4..5b80186414b5545edca8f67a595cf36231d81d44 100644
+--- a/client/src/app/core/Runtime_Medium.cpp
++++ b/client/src/app/core/Runtime_Medium.cpp
+@@ -12,18 +12,16 @@
+ //   - IAT thunk landing pads
+ 
+ #include "stdafx.h"
+-#include "ui/BuffBar.h"
+-#include "assets/model/SmdImport.h"
++#include "game/terrain/TowerConfig.h"
++#include "ui/hud/BuffBar.h"
+ #include "game/physics/ClothTypes.h"
+ #include "render/text/TextCore.h"
+ #include "game/entity/ClothPresentation.h"
+ #include "platform/ITimer.h"
+ #include "platform/IInput.h"
+ #include "platform/IFileSystem.h"
+-#include "net/Reconnect.h"
+-#include "ui/MiniMap.h"
+-#include "ui/MoveList.h"
+-#include "game/core/MapManager.h"
++#include "ui/hud/MiniMap.h"
++#include "game/terrain/Tower.h"
+ #include "globals.h"
+ #include "functions.h"
+ 
+@@ -51,7 +49,6 @@ int __cdecl GetGoldTextColor(int param_1) {
+ // IDA: RenderInformation (0x0051E200), 58 bytes — render all HUD info layers
+ void __cdecl RenderInformation(void) {
+     RenderErrorMessage(); // RenderErrorMessage / stats panel
+-    gReconnect.Render();  // DESVIACION (DLL Reconnect.cpp, 0x00525CC1)
+     Scene_MapTick(); // Scene_MapTick
+     UI_RenderNotices(); // RenderNotices
+     // DESVIACION (Fase 4): la zona de avisos del sistema se dibuja siempre; en
+@@ -64,14 +61,13 @@ void __cdecl RenderInformation(void) {
+     gBuffBar.Render();
+     // DESVIACION (DLL Interface.cpp, hook 0x00525CEC): mapa (Tab) y menú M.
+     gMiniMap.Render();
+-    gMoveList.Render();
+     Cursor_Render(); // RenderCursor
+     RenderInfomation3D(); // RenderInfomation3D
+ }
+ 
+-// IDA: GetMapName (0x004EF120) — nombre del mapa; ver CMapManager.
++// IDA: GetMapName (0x004EF120) — nombre del mapa; ver TowerSettings.
+ char *__cdecl GetMapName(int iMap) {
+-    return (char*)gMapManager.GetName(iMap);
++    return (char*)TowerName(iMap);
+ }
+ 
+ // LevelConvert @ 0x0045C850 (66 bytes) — wing level to display level
+@@ -104,24 +100,6 @@ void __cdecl OpenMacro(char *FileName) {
+     fclose(fp);
+ }
+ 
+-// CSQuest::setQuestLists @ 0x00401160 (73 bytes) — set quest list from packet
+-void __fastcall CSQuest__setQuestLists(BYTE* ecx, int /*edx*/, BYTE *byList, int num, int Class) {
+-    if (Class != -1) {
+-        *(BYTE *)(ecx + 4) = (BYTE)Class & 7;
+-        *(char *)(ecx + 5) = (char)(Class >> 3);
+-    }
+-    memset((void *)(ecx + 0x1c848), 0, 0x32);
+-    memcpy((void *)(ecx + 0x1c848), byList, num);
+-}
+-
+-// GameGuard_SeedRandom @ 0x005404C0 (71 bytes) — GameGuard: seed RNG from system time
+-// IDA: sub_5404C0 (0x005404C0); Ghidra: FUN_005404c0
+-int __fastcall GameGuard_SeedRandom(int param_1) {
+-    const auto st = Platform::GetTimer().LocalTime();
+-    // DAT_083bbb74 = (st.wSecond | ((int)st.wMinute << 16)) * st.wMonth * st.wYear ^ 0xdad53a;
+-    return param_1;
+-}
+-
+ // CheckMouseIn @ 0x0040C490 (110 bytes) — check if mouse is within rectangle
+ int __cdecl CheckMouseIn(int x, int y, int width, int height, int direction) {
+     if (direction == 2) {
+@@ -247,21 +225,6 @@ int __cdecl FindTextureByName(char *Name, char **dwTexture) {
+ // BATCH 3: Game functions + BST/STL + Codec (56-200+ bytes)
+ // ═══════════════════════════════════════════════════════════════════════════════
+ 
+-// CSQuest::ShowQuestNpcWindow @ 0x00401910 (75 bytes) — open quest NPC dialog
+-void __fastcall CSQuest__ShowQuestNpcWindow(void *This, int /*edx*/, int index) {
+-    BYTE* quest = static_cast<BYTE*>(This);
+-    if (index != -1) {
+-        *(char *)(quest + 0x1c87a) = (char)index;
+-    }
+-    CloseInventoryRelatedWindows();
+-    _g_bEventChipDialogEnable = 0;
+-    InventoryOpened = 0;
+-    CharacterOpened = 0;
+-    *(quest + 0x1c87f) = 1;
+-    CSQuest__CheckQuestState(This, 0xff);
+-    CSQuest__ShowDialogText((int)*(short *)(quest + 0x1c880), 0);
+-}
+-
+ // ChatFilter_Matches @ 0x0040E730 (105 bytes) — text filter: check word against blocklist
+ // IDA: sub_40E730 (0x0040E730); Ghidra: FUN_0040e730
+ int __fastcall ChatFilter_Matches(void *This, int /*edx*/, char *param_1) {
+@@ -288,50 +251,6 @@ void __cdecl FUN_00451ea0(intptr_t param_1, void *param_2, int param_3) {
+         Position, WorldPosition, false);
+ }
+ 
+-// RenderTerrainAlphaBitmaps @ 0x00479540 (120 bytes) — render terrain alpha bitmaps
+-// RenderTerrainAlphaBitmaps (IDA-activated)
+-void RenderTerrainAlphaBitmaps()
+-{
+-  float *v0; // esi
+-  float Rotation; // [esp+0h] [ebp-10h]
+-
+-  EnableAlphaBlend();
+-  // IDA: anclaje +0x24 dentro de cada Pointer, no una tabla independiente.
+-  v0 = (float *)(g_PointerPool+0x24);
+-  for (int slot=0;slot<100;++slot)
+-  {
+-    if ( *((BYTE *)v0 - 36) )
+-    {
+-      if ( Bitmaps[*((DWORD *)v0 - 8)].Components == 3 )
+-      {
+-        EnableAlphaBlend();
+-      }
+-      else
+-      {
+-        EnableAlphaTest(1);
+-      }
+-      Rotation = -*v0;
+-      RenderTerrainAlphaBitmap(*((DWORD *)v0 - 8), *(v0 - 5), *(v0 - 4), *(v0 - 6), *(v0 - 6), v0 + 1, Rotation, v0[4]);
+-    }
+-    v0 += 28;
+-  }
+-
+-}
+-
+-// OpenSMDFile @ 0x0040B200 (106 bytes) — open and parse SMD model file
+-// Parser con estado propio; el archivo se cierra sin alterar el lector de tablas.
+-bool __cdecl OpenSMDFile(char *FileName, int Type, bool Flip) {
+-    // Invalidar la conversión pendiente incluso si falla la apertura. No tocar
+-    // SMDFile: GetToken y los lectores de tablas poseen ese FILE* por separado.
+-    Smd::Read(nullptr,Type,Flip);
+-    if (!FileName) return false;
+-    FILE* file = Platform::GetFileSystem().Open(FileName,"rb");
+-    if (!file) return false;
+-    const bool result = Smd::Read(file,Type,Flip);
+-    fclose(file);
+-    return result;
+-}
+-
+ // Pool_AllocNextSlot @ 0x00410270 (88 bytes) — allocate next free slot in pool
+ // Pool_AllocNextSlot (IDA-activated)
+ int __cdecl Pool_AllocNextSlot(DWORD *_this)
+@@ -367,35 +286,6 @@ LABEL_6:
+ // END BATCH 3
+ // ═══════════════════════════════════════════════════════════════════════════════
+ 
+-// CSQuest_FindQuestItemsInInven @ 0x00482dd0 — CSQuest::FindQuestItemsInInven
+-// Counts items in inventory matching nType (param_1), optional level filter (param_3).
+-// Returns shortage = nCount - found (0 means at least nCount items present).
+-// Inventory grid: 8 rows × 8 cols at DAT_07EA9328..DAT_07EA9504 (stride 0x44 per cell row,
+-// 0x11 ints = 68 bytes per outer step). Iterates 8 outer × 8 inner = 64 cells.
+-// Se itera por cantidad y no contra el bound de IDA (0x7ea9328) porque en este
+-// build &DAT_07ea9504 no está en la VA original.
+-int __cdecl CSQuest_FindQuestItemsInInven(int param_1, int param_2, uint param_3)
+-{
+-    int iVar3 = 0;
+-    int *piVar4 = &DAT_07ea9504;
+-    // El bound de IDA es `while (v5 >= &unk_7EA9328)` arrancando en
+-    // &unk_7EA9504 con paso de -17 ints (-68 bytes):
+-    // (0x7EA9504 - 0x7EA9328) / 68 + 1 = 8 columnas.
+-    for (int outer = 0; outer < 8; ++outer) {
+-        int *piVar1 = piVar4;
+-        for (int iVar2 = 7; iVar2 >= 0; --iVar2) {
+-            if ((((short)piVar1[-0xe] == param_1) && (0 < *piVar1)) &&
+-                ((param_3 == 0xffffffff || ((uint)(piVar1[-0xd] >> 3) & 0xfU) == param_3))) {
+-                iVar3++;
+-                if (param_2 <= iVar3) return 0;
+-            }
+-            piVar1 -= 0x88;
+-        }
+-        piVar4 -= 0x11;
+-    }
+-    return param_2 - iVar3;
+-}
+-
+ // ═══════════════════════════════════════════════════════════════════════════════
+ // BATCH 4: JPEG/libjpeg codec (statically linked) + IAT thunks
+ // ═══════════════════════════════════════════════════════════════════════════════
+diff --git a/client/src/app/core/Runtime_Small.cpp b/client/src/app/core/Runtime_Small.cpp
+index ad413c34b69f21b403734f1c672ae09a8c966add..9f48bd055cc2b27f7f53024f2989beac63aeddb7 100644
+--- a/client/src/app/core/Runtime_Small.cpp
++++ b/client/src/app/core/Runtime_Small.cpp
+@@ -14,7 +14,7 @@
+ #include "render/Gfx.h"
+ #include "platform/IAudio.h"
+ #include "game/item/ItemDefines.h"
+-#include "game/core/MapManager.h"
++#include "game/terrain/Tower.h"
+ #include "globals.h"
+ #include "functions.h"
+ 
+@@ -105,19 +105,8 @@ void __fastcall CErrorReport__AddSeparator(intptr_t This) {
+ }
+ 
+ // ClearNotice @ 0x0047FAC0 (17 bytes) — zero-fill notice text array
+-// Notice vive en 0x07DB80D8 (6 x 0x108).  DAT_083a2370 + 0x10
+-// es otra cosa (la lista de objetos interactuables, Operates).
+ void __cdecl ClearNotice(void) { memset(Notice, 0, 0x630); }
+ 
+-// ── 18-byte ─────────────────────────────────────────────────────────────────
+-
+-// GameGuard_QueryHealth @ 0x0053D580 (18 bytes) — GameGuard query wrapper
+-// IDA: sub_53D580 (0x0053D580); Ghidra: FUN_0053d580
+-int __stdcall GameGuard_QueryHealth(void) {
+-    if (lpParameter == NULL) return 0;
+-    return GameGuard_HealthCheck(lpParameter);
+-}
+-
+ // ── 19-byte ─────────────────────────────────────────────────────────────────
+ 
+ // FUN_00405290 @ 0x00405290 (19 bytes) — CErrorReport field init
+@@ -434,33 +423,10 @@ void __fastcall HashWidget_InitFields(intptr_t param_1) {
+     *(int *)(param_1 + 0x18) = 0;
+ }
+ 
+-// FUN_004cbdd0 @ 0x004CBDD0 (29 bytes) — clear one of the item-slot tables.
+-//
+-// In the source binary, the IDA decompile reads as:
+-//   result = dword_7E11FB0;
+-//   *(WORD*)((char*)result - 56) = -1;   // type field at -56 from result
+-//   *result = 0;                          // active flag at +0
+-//   result += 17 (=68 bytes);
+-// The "-56" offset reaches into a SEPARATE global `DAT_07e11f78` (Net_Packet
+-// Session.cpp:228-235 confirms this is a paired layout: type-field array at
+-// _07e11f78, active-flag array at _07e11fb0, both 0x880 bytes / 32 slots ×
+-// 68-byte stride). We use the symbol bases here so the linker's placement
+-// is irrelevant.
+-void __cdecl FUN_004cbdd0(void) {
+-    BYTE* typeBase   = (BYTE*)&DAT_07e11f78;
+-    BYTE* activeBase = (BYTE*)&DAT_07e11fb0;
+-    for (int i = 0; i < 32; ++i) {
+-        int off = i * 0x44;
+-        *(short*)(typeBase   + off) = (short)0xffff;
+-        *(int*  )(activeBase + off) = 0;
+-    }
+-}
+-
+ // ReleaseMainData @ 0x005110A0 (29 bytes) — release all game data
+ void __cdecl ReleaseMainData(void) {
+     DeleteObjects();
+     DeleteNpcs();
+-    DeleteMonsters();
+     ClearItems();
+     ClearCharacters(-1);
+ }
+@@ -523,23 +489,12 @@ void __fastcall FUN_00405240_init(void *This) {
+ 
+ // ── 32-byte ─────────────────────────────────────────────────────────────────
+ 
+-// CSQuest::setQuestList @ 0x004011B0 (32 bytes)
+-void __fastcall CSQuest__setQuestList(BYTE* ecx, int /*edx*/, int index, int result) {
+-    *(char *)(ecx + 0x1c87a) = (char)index;
+-    *(BYTE *)(((index & 0xff) >> 2) + 0x1c848 + ecx) = (BYTE)result;
+-}
+-
+ // DecryptCheckSumKey @ 0x00412D30 (32 bytes)
+ WORD __cdecl DecryptCheckSumKey(WORD wSource) {
+     WORD uVar1 = wSource ^ 0xb479;
+     return (uVar1 >> 6 ^ uVar1) & 0xf ^ uVar1 >> 6;
+ }
+ 
+-// IDA: StopMusic (0x00513420) — corta la música del mapa; ver CMapManager.
+-void __cdecl StopMusic(void) {
+-    gMapManager.StopMusic();
+-}
+-
+ // ── 33-byte ─────────────────────────────────────────────────────────────────
+ 
+ // FUN_00406e60 @ 0x00406E60 (33 bytes) — free two allocations + zero count
+@@ -588,11 +543,6 @@ void __fastcall FUN_0040a830(intptr_t param_1) {
+     if (*(void **)(param_1 + 8) != NULL) operator_delete(*(void **)(param_1 + 8));
+ }
+ 
+-// getEqualMonster @ 0x0047EBD1 (38 bytes) — DevilSquare kill check
+-bool __cdecl getEqualMonster(int addV) {
+-    return m_iKillMonster <= m_iMaxKillMonster + addV;
+-}
+-
+ // ── 42-byte ─────────────────────────────────────────────────────────────────
+ 
+ // FreeDirectSound @ 0x00404B80 (42 bytes) — release DirectSound device.
+@@ -651,55 +601,8 @@ void __cdecl MoveBlurs(void) {
+     }
+ }
+ 
+-// ── 49-byte ─────────────────────────────────────────────────────────────────
+-
+-// SetMatchInfo @ 0x0047EBA0 (49 bytes) - parametros del panel de evento
+-// (Devil Square / Blood Castle).  Los lee `sub_4BF2D0` (Render_MapLoadText).
+-// `m_iMatchTime` es un global aparte de `m_iMatchTimeMax` (0x00559CCC); no es
+-// una doble asignacion.
+-void __cdecl SetMatchInfo(BYTE byType, int iMaxTime, int iTime, int iMaxMonster, int iKillMonster_p) {
+-    m_byMatchType = byType;
+-    m_iMatchTimeMax = iMaxTime;
+-    m_iMatchTime = iTime;
+-    m_iMaxKillMonster = iMaxMonster;
+-    m_iKillMonster = iKillMonster_p;
+-}
+-
+-// clearMatchInfo @ 0x0047EB80 (31 bytes).
+-// OJO: no es FUN_004827a0, que cae en medio de sub_4824C0 (el scan de flechas
+-// del inventario).
+-// IDA: clearMatchInfo (0x0047EB80)
+-void __cdecl clearMatchInfo(void) {
+-    m_byMatchType     = 0;
+-    m_iMatchTimeMax   = -1;
+-    m_iMatchTime      = -1;
+-    m_iMaxKillMonster = -1;
+-    m_iKillMonster    = -1;
+-}
+-
+ // ── 50-byte ─────────────────────────────────────────────────────────────────
+ 
+-// getMonsterName @ 0x0047D200 — lookup name by type en la tabla MonsterScript.
+-// La tabla es de 512 × 0x36 y la carga NPCName_Load con Type[0]/Name[1].
+-// IDA: `mov dl,[eax]` (Type es un
+-// BYTE en [0]), stride 0x36, hasta GateAttribute.  Aca acotamos por el contador
+-// real (EditMonsterNumber = EditMonsterNumber) en vez del literal 0x7cf5600.
+-char *__cdecl getMonsterName(int type) {
+-    // DESVIACION (0.97.40): el nombre traducido que mandó el server va primero.
+-    if (char *text = gContentCatalog.GetMonsterText(type)) return text;
+-    int n = EditMonsterNumber;
+-    if (n > 512) n = 512;
+-    for (int i = 0; i < n; ++i) {
+-        BYTE *m = &MonsterScript[i * 0x36];
+-        if (m[0] == (BYTE)type)
+-            return (char *)(m + 1);   // Name en [1]
+-    }
+-    return NULL;
+-}
+-
+-// ═══════════════════════════════════════════════════════════════════════════════
+-// END BATCH: ~80 functions implemented (1-52 bytes range)
+-
+ // ── Xor_ConvertStream (IDA-activated, absent in Ghidra) ──
+ // IDA: sub_405240 (0x00405240); Ghidra: FUN_00405240
+ int __cdecl Xor_ConvertStream(void *lpBuffer, int iSize, int iKey)
+diff --git a/client/src/app/core/String_ResourceLegacy.cpp b/client/src/app/core/String_ResourceLegacy.cpp
+index 04e7446f14b1875f1cc92e56cf217b7e591b3c7d..febcad5f8a76857f8d31eb849464dde06c116c5d 100644
+--- a/client/src/app/core/String_ResourceLegacy.cpp
++++ b/client/src/app/core/String_ResourceLegacy.cpp
+@@ -8,8 +8,6 @@ void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "functions.h"
+ 
+ // -- Declaraciones de funciones definidas en otros modulos -------------------
+-// Cloth_Integrate vive en Scene/Scene_CharSelect_Nav.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+ void __fastcall Cloth_Integrate(int*, float);
+ int  __cdecl    Cloth_Solve(DWORD *a1);
+ 
+diff --git a/client/src/app/core/Window.cpp b/client/src/app/core/Window.cpp
+index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..93246f6f105c85050b4ec6de8101b03acfbc03dc 100644
+--- a/client/src/app/core/Window.cpp
++++ b/client/src/app/core/Window.cpp
+@@ -3,7 +3,7 @@
+ #include "stdafx.h"
+ #include "game/entity/EntityName.h"
+ #include "render/RenderProfile.h"
+-#include "render/TerrainDraw.h"
++#include "render/terrain/TerrainDraw.h"
+ #include "platform/Text.h"
+ #include "platform/ITimer.h"
+ #include "app/core/Font.h"
+@@ -17,10 +17,9 @@
+ #include "app/config/UserSettings.h"
+ #include "game/core/FrameLimiter.h"
+ #include "render/BufferedDraw.h"
+-#include "render/MeshDraw.h"
+-#include "render/GlyphAtlas.h"
++#include "render/model/MeshDraw.h"
++#include "render/text/GlyphAtlas.h"
+ #include "render/Gfx.h"
+-#include "render/Texture/Texture.h"
+ #include "render/RenderBackend.h"
+ #ifdef MU_RENDER_WEBGPU
+ #include "rhi/WebGPU/Device.h"
+@@ -37,14 +36,16 @@ void CWindow::UpdateTitle()
+     if (m_TitleScene == SceneFlag && now - m_LastTitleUpdate < 1000) return;
+     m_TitleScene = SceneFlag;
+     m_LastTitleUpdate = now;
+-    char title[160] = "Mu Online";
++    const bool chinese = gUserSettings.GetLanguage() == USER_LANG_CHINESE;
++    char title[160]{};
++    Platform::TextCopySecure(title, chinese ? "快餐奇迹" : "MuLite");
+     if (SceneFlag == 5 && CharacterAttribute) {
+         const CharacterAttributeView attributes((void*)(uintptr_t)CharacterAttribute);
+         DWORD milliseconds;
+         char ping[32] = "--";
+         if (gPing.GetMilliseconds(milliseconds))
+             Platform::TextFormatSecure(ping, "%lu ms", milliseconds);
+-        Platform::TextFormatSecure(title, gClientText.Get(ClientTextId::WindowTitle),
++        Platform::TextFormatSecure(title, chinese ? "快餐奇迹  |  %s  ·  %s %u  |  %s  ·  %.1f FPS" : "MuLite  |  %s  -  %s %u  |  %s  -  %.1f FPS",
+                   (Hero ? EntityName::Get(Hero) : attributes.Name()), GlobalText[161], (unsigned int)attributes.Level(), ping, FPS);
+     }
+     Platform::GetWindow().SetTitle(title);
+@@ -139,17 +140,15 @@ bool CWindow::Create(HINSTANCE hInst, WNDPROC wndProc)
+     // DESVIACION: calidad de texturas elegida por el jugador, antes de subir ninguna.
+     Gfx::SetTextureQuality(gUserSettings.GetTextureQuality() >= 1, gUserSettings.GetTextureQuality() >= 2);
+     Gfx::SetMultisample(gUserSettings.Multisample());
+-    Gfx::SetHDTextures(gUserSettings.GetHDTextures());
+     Gfx::SetShadowMaps(gUserSettings.GetShadows() > 0, gUserSettings.ShadowStrength());
+     Gfx::SetDepthFog(gUserSettings.GetDepthFog());
+-    Gfx::SetWater(gUserSettings.GetWorldWater());
+ #ifdef MU_RENDER_WEBGPU
+     // DESVIACION: backend de render elegido en Config.ini ([Window] RenderBackend).
+-    RenderBackend::active = gUserSettings.GetRenderBackend() == RenderBackendPreference::OpenGL
+-        ? RenderBackend::Kind::OpenGL : RenderBackend::Kind::WebGPU;
+ #ifdef __EMSCRIPTEN__
+-    // Navegador: el backend GL es OpenGL 3.3 de escritorio, que WebGL2 no tiene.
+     RenderBackend::active = RenderBackend::Kind::WebGPU;
++#else
++    RenderBackend::active = gUserSettings.GetRenderBackend() == RenderBackendPreference::OpenGL
++        ? RenderBackend::Kind::OpenGL : RenderBackend::Kind::WebGPU;
+ #endif
+ #endif
+     if (!Platform::GetWindow().Create({m_Width, m_Height, m_WindowMode, m_Borderless, !RenderBackend::IsWebGPU(), Gfx::Multisample()}))
+@@ -259,7 +258,6 @@ void CWindow::ReleaseOpenGL()
+ 
+ void CWindow::Present()
+ {
+-    Texture_PumpHD();
+     BufferedDraw::Suspend();
+ #ifdef MU_RENDER_WEBGPU
+     if (RenderBackend::IsWebGPU()) { WebGPU::SubmitFrame(); return; }
+diff --git a/client/src/app/debug/Benchmark.cpp b/client/src/app/debug/Benchmark.cpp
+index bde5ee0b3e37f9f1fdfc7a95e17d12f7e2df91ba..d751cfd1141354c51e1d150ed23b745c912265fe 100644
+--- a/client/src/app/debug/Benchmark.cpp
++++ b/client/src/app/debug/Benchmark.cpp
+@@ -17,7 +17,7 @@
+ #include "platform/IInput.h"
+ #include "globals.h"
+ #include "functions.h"
+-#include "game/core/MapManager.h"
++#include "game/terrain/Tower.h"
+ 
+ namespace Benchmark {
+ namespace {
+@@ -25,7 +25,7 @@ namespace {
+ constexpr int kKeyBase   = 0x6000;   // lejos de los índices que reparte el server
+ constexpr int kMaxCount  = 350;      // el pool tiene 400 slots; dejamos lugar a lo real
+ constexpr int kNameSize  = (int)NetText::CharacterNameSize;
+-constexpr int kEntrySize = 46 + kNameSize;   // PMSG_VIEWPORT_PLAYER (protocolo 13: + velocidades + ExtItem + GmLevel)
++constexpr int kEntrySize = 46 + kNameSize;   // PMSG_VIEWPORT_PLAYER (protocolo 13: + velocidades + ExtItem + 2 bytes reservados)
+ 
+ struct Bot {
+     WORD key;
+@@ -239,7 +239,7 @@ void Spawn()
+         g_bots.push_back(b);
+         SendViewport(b, x, y);
+     }
+-    g_world  = gMapManager.GetCurrentMap();
++    g_world  = Tower::CurrentId();
+     g_active = true;
+ }
+ 
+@@ -274,7 +274,7 @@ void Tick()
+     if (!g_active) return;
+ 
+     // Cambio de mapa o relog: el pool de entidades ya se vació.
+-    if (!Hero || gMapManager.GetCurrentMap() != g_world) {
++    if (!Hero || Tower::CurrentId() != g_world) {
+         g_bots.clear();
+         g_active = false;
+         return;
+diff --git a/client/src/app/util/Misc.cpp b/client/src/app/util/Misc.cpp
+index d06e06d78ec47c9e1e825247ce495a5599ff3ee0..60880378b5e79d3be39690ad875a3476700c7381 100644
+--- a/client/src/app/util/Misc.cpp
++++ b/client/src/app/util/Misc.cpp
+@@ -7,7 +7,6 @@
+ // CPhysicsManager::Render @ 0x00409CF0 (IDA: FUN_00409CF0).
+ // Object_SetRectFields @ 0x0040c690 — Object_SetRectFields
+ // Object_ClearMembers @ 0x0040e590 — Object_ClearMembers
+-// Packet_ParseReceived @ 0x00402fd0 — Packet_ParseReceived
+ // MoveItems @ 0x00503760 — Entity_UpdateGravity
+ 
+ #include "stdafx.h"
+@@ -114,32 +113,6 @@ void __cdecl Object_ClearMembers(void* param_1)
+ }
+ 
+ 
+-// Packet_ParseReceived — Packet_ParseReceived
+-// Dispatches an incoming packet from param_1 based on the sub-type byte
+-// at param_1+0x1c87f. Type 1: CSQuest_ProceedButton. Type 2: Packet_ParseType2.
+-// Returns 1 (non-zero) on both paths.
+-undefined4 __cdecl Packet_ParseReceived(void *param_1)
+-{
+-  const byte* quest = static_cast<const byte*>(param_1);
+-  int iVar1;
+-  undefined4 uVar2;
+-
+-  if (*(quest + 0x1c87f) == 1) {
+-    iVar1 = CSQuest_ProceedButton(param_1);
+-    (void)iVar1;
+-  }
+-  else {
+-    iVar1 = *(quest + 0x1c87f) - 2;
+-    if (iVar1 == 0) {
+-      uVar2 = Packet_ParseType2(param_1);
+-      (void)uVar2;
+-      return 1;
+-    }
+-  }
+-  return 1;
+-}
+-
+-
+ // IDA: MoveItems (0x00503760)
+ // Recorre el pool de items en el suelo DAT_07e12840 (1000 slots, stride 0x204).
+ // Per active slot: advances Z by velocity, decays velocity by _DAT_005527d0. Checks terrain
