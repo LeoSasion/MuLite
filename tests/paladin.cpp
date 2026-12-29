@@ -142,7 +142,18 @@ static void verifyMotion()
     assert(Sample(4, 0, 1).guard == 0 && Sample(4, 0, 9).guard < 0);
     assert(Sample(23, 1, 9).lean > Sample(15, 1, 9).lean);
     assert(Sample(35, 2, 9).twist * Sample(36, 2, 9).twist < 0);
-    for (int op = 1; op <= 8; ++op) {
+    // The five classic skills keep their original keys. On foot only
+    // Impale's elevated mounted base is replaced by MU's standing track.
+    for (int native : {61, 62, 63, 66, 67}) {
+        assert(Sample(native, 3, 9).guard == 0);
+        for (int bone = 0; bone <= 42; ++bone) {
+            assert(Track(native, bone, true) == native);
+            assert(Track(native, bone, false) == ((native == 66 && bone <= 15) ? 3 : native));
+        }
+    }
+    for (int op = 4; op <= 8; ++op)
+        assert(!PaladinMotion::Skill(op, .5f).weight);
+    for (int op = 1; op <= 3; ++op) {
         bool moved = false;
         for (int frame = 0; frame <= 100; ++frame) {
             const auto pose = PaladinMotion::Skill(op, frame / 100.f);

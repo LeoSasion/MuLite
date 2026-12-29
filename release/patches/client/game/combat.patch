@@ -1,5 +1,5 @@
 diff --git a/client/src/game/combat/Combat.cpp b/client/src/game/combat/Combat.cpp
-index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..da4c0ee587db9122f2e9f0499ec59bd2e1d03e79 100644
+index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..2d3e781c4210ee5299252f672b3b6324e03f7345 100644
 --- a/client/src/game/combat/Combat.cpp
 +++ b/client/src/game/combat/Combat.cpp
 @@ -415,19 +415,21 @@
@@ -291,7 +291,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..da4c0ee587db9122f2e9f0499ec59bd2
          CurrentSkill = (DWORD)iType;                          // IDA L3197
          Combat_SendDuration1E_97k(entity, iType, 0, 0, 0);    // IDA: [41][gx][gy][0][0][0]
          SetAttackSpeed();                                       // IDA LABEL_497: SetAttackSpeed
-+        PaladinCast::Skill(AsCharacter(entity), 41);
++        PaladinCast::UseNativeSkill(AsCharacter(entity), 41);
          SetAction(AsObject(entity), 61);
          *(char *)&AsCharacter(entity)->Movement = 0;
          return;
@@ -308,7 +308,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..da4c0ee587db9122f2e9f0499ec59bd2
          }
          CurrentSkill = (DWORD)iType;                          // IDA L3809
          Combat_SendDuration1E_97k(entity, iType, 0, 0, 0);
-+        PaladinCast::Skill(AsCharacter(entity), 42);
++        PaladinCast::UseNativeSkill(AsCharacter(entity), 42);
          SetAction(AsObject(entity), 62);             // IDA LABEL_930 (sin SetAttackSpeed)
          *(char *)&AsCharacter(entity)->Movement = 0;
          return;
@@ -318,7 +318,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..da4c0ee587db9122f2e9f0499ec59bd2
 +        if (lowMana) return;
          if (!hasAg) return;                                   // IDA L4397
          Attack_SendSkill19_97k(iType, (WORD)HeroKey);
-+        PaladinCast::Skill(AsCharacter(entity), 48);
++        PaladinCast::UseNativeSkill(AsCharacter(entity), 48);
          SetAction(AsObject(entity), 63);             // IDA LABEL_811
          *(char *)&AsCharacter(entity)->Movement = 0;
          return;
@@ -3780,7 +3780,7 @@ index 0000000000000000000000000000000000000000..e5742bd68434e128d0b827bab5877f1f
 +}
 +} // namespace SkillSlots
 diff --git a/client/src/game/combat/Skills.cpp b/client/src/game/combat/Skills.cpp
-index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..4d6b4e6b1234bd3edd1b330d282be0909ff01ac3 100644
+index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..4663803e1a74ba9975e6ee844bfaa4400a9ba7bb 100644
 --- a/client/src/game/combat/Skills.cpp
 +++ b/client/src/game/combat/Skills.cpp
 @@ -6,8 +6,6 @@
@@ -3841,7 +3841,7 @@ index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..4d6b4e6b1234bd3edd1b330d282be090
      // reaches its attack-frame limit; without this assignment it only sees
      // stale/zero data and therefore plays the pose without creating the spell
      // effect.
-+    PaladinCast::Skill(AsCharacter(caster),skill_type);
++    PaladinCast::UseNativeSkill(AsCharacter(caster),skill_type);
      AsCharacter(caster)->Skill = (BYTE)skill_type;
  
      AsCharacter(caster)->TargetCharacter = (short)target_idx;
@@ -3867,7 +3867,7 @@ index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..4d6b4e6b1234bd3edd1b330d282be090
      }
  
 diff --git a/client/src/game/combat/Skills_WarriorLegacy.cpp b/client/src/game/combat/Skills_WarriorLegacy.cpp
-index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..145e9f0d101b12cfd037a34cd21bf1b759b3b1a6 100644
+index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..4006565428951939881c746338ff92cd3276cc94 100644
 --- a/client/src/game/combat/Skills_WarriorLegacy.cpp
 +++ b/client/src/game/combat/Skills_WarriorLegacy.cpp
 @@ -1,22 +1,14 @@
@@ -3916,7 +3916,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..145e9f0d101b12cfd037a34cd21bf1b7
  
      if (*(short*)(o + 2) == 390) {
          SetAttackSpeed(); // SetAttackSpeed
-+        PaladinCast::Skill(AsCharacter(c),skillType);
++        PaladinCast::UseNativeSkill(AsCharacter(c),skillType);
          if (skillType == 43) {
              SetAction(AsObject(o), 67);
          } else if (skillType == 47) {

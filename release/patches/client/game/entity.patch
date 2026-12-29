@@ -3614,7 +3614,7 @@ index 0000000000000000000000000000000000000000..3090f12648ff6249c38db523764bdd6f
 +}
 +}
 diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
-index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d3019900747336125751b 100644
+index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5da4ec911b 100644
 --- a/client/src/game/entity/ObjectPose.cpp
 +++ b/client/src/game/entity/ObjectPose.cpp
 @@ -1,6 +1,8 @@
@@ -3717,7 +3717,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
      BMD& model = *AsModel(this_);
      // clamp anim indices to bone count
      short boneCount = model.NumActions;
-@@ -132,48 +132,68 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -132,48 +132,63 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
      if (boneCount > 0) {
          const ModelAnimationAction* actions = reinterpret_cast<const ModelAnimationAction*>(model.Actions);
          const ModelAnimationAction* animA = actions + param_4;
@@ -3750,14 +3750,9 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
              if (bonePtr->Dummy == '\0') {
 -                const ModelAnimationKeys* animPtrA = bonePtr->Keys + param_4;
 -                const ModelAnimationKeys* animPtrB = bonePtr->Keys + model.CurrentAction;
-+                // Only clavicle through left-hand attachments use the guard pose.
-+                const bool guard = paladin && boneIdx >= 34 && boneIdx <= 42;
 +                auto track = [&](int action, int& frame) {
-+                    // Native Impale's mounted track floats about 40 units above
-+                    // the ground. Keep its timing, with a standing base on foot.
-+                    const bool onFoot = paladin && !layer.mounted && action == 66;
-+                    if (!guard && !onFoot) return bonePtr->Keys + action;
-+                    const int target = onFoot ? 3 : PaladinMotion::GuardTrack(action);
++                    if (!paladin) return bonePtr->Keys + action;
++                    const int target = PaladinMotion::Track(action, boneIdx, layer.mounted);
 +                    if (target == action || target >= model.NumActions || actions[target].FrameCount <= 0)
 +                        return bonePtr->Keys + action;
 +                    const int end = actions[action].FrameCount - 1;
@@ -3814,7 +3809,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
                  }
                  // slerp between quatA and quatB
                  // IDA: `(char *)&unk_5826E18 + 16 * boneIdx` — paso de 16 BYTES.
-@@ -185,6 +205,15 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -185,6 +200,15 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                  if (!same)
                      QuatSlerp(quatA, quatB, fFrac, outQuat);
                  else { outQuat[0]=quatA[0]; outQuat[1]=quatA[1]; outQuat[2]=quatA[2]; outQuat[3]=quatA[3]; }
@@ -3830,7 +3825,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
                  // quaternion to 3x3 rotation matrix, embedded in a 3x4.
                  // QuatToMatrix solo escribe posiciones [0,1,2,4,5,6,8,9,10] (9 floats de
                  // 3x3). Las posiciones 3,7,11 (columna de translación) las lee
-@@ -192,8 +221,8 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -192,8 +216,8 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                  float rot33[12] = {0};
                  QuatToMatrix(outQuat, rot33, 0, 0);
                  // get translation from frame keys (3 floats × priorFrameInt)
@@ -3841,7 +3836,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
                  float tX, tY, tZ;
                  if (boneIdx == 0 &&
                      (actions[param_4].LockPositions != '\0' ||
-@@ -211,6 +240,16 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -211,6 +235,16 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                      tY = fFrac * ptransB[1] + fFrac2 * ptransA[1];
                      tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2];
                  }
@@ -3858,7 +3853,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
                  // apply parent transform
                  short parentIdx = bonePtr->Parent;
                  float* parentMat;
-@@ -259,7 +298,7 @@ void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int
+@@ -259,7 +293,7 @@ void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int
      unsigned char priorAction, unsigned int* angles, float* head, char special, char translate)
  {
      AnimateWithScratch(model,bones,frame,priorFrame,priorAction,angles,head,special,translate,
@@ -3867,7 +3862,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
  }
  
  namespace {
-@@ -292,6 +331,7 @@ struct PreparedBones {
+@@ -292,6 +326,7 @@ struct PreparedBones {
      int boneCount=0;
      bool geometry=false;
      bool valid=false, writesParent=false;
@@ -3875,7 +3870,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
  };
  // Cada slot conserva capacidad y resultados propios; nunca se escriben los
  // huesos ni los modelos vivos durante la preparación paralela.
-@@ -310,7 +350,7 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
+@@ -310,7 +345,7 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
          DWORD priorFrame; memcpy(&priorFrame,&o->PriorAnimationFrame,4);
          AnimateWithScratch(p.model.data(),p.bones.data(),o->AnimationFrame,priorFrame,
              o->PriorAction,(unsigned int*)o->Angle,o->HeadAngle,0,0,
@@ -3884,7 +3879,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
          if(p.geometry) {
              BMD* model=AsModel(p.model.data());
              p.direction={0,0,0};
-@@ -355,7 +395,7 @@ void ObjectPose_BeginBatch() {
+@@ -355,7 +390,7 @@ void ObjectPose_BeginBatch() {
          if(base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
              const auto* mesh=reinterpret_cast<const ClothModelMesh*>(base)+m;
              const int vc=mesh->VertexCount,nc=mesh->NormalCount;
@@ -3893,7 +3888,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
          }
      }
      if(visible<4 || (vertexWork<16384 && boneWork<1024)) return;
-@@ -395,6 +435,7 @@ void ObjectPose_BeginBatch() {
+@@ -395,6 +430,7 @@ void ObjectPose_BeginBatch() {
          AsModel(p.model.data())->BodyHeight=0.f; // Calc_RenderObject, antes de animar.
          PrepareContext(AsObject(p.object.data()),p.model.data());
          p.inputModel=p.model;
@@ -3901,7 +3896,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
          p.originalModel=model; p.boneCount=count; p.valid=true;
          // Congelar fuentes: tela u otra pasada puede modificarlas antes del draw.
          // La validación de consumo detecta ese caso y usa la ruta original.
-@@ -412,7 +453,7 @@ void ObjectPose_BeginBatch() {
+@@ -412,7 +448,7 @@ void ObjectPose_BeginBatch() {
              auto& mesh=p.meshes[m];
              mesh.vertices=source->Vertices;
              mesh.normals=static_cast<const unsigned char*>(source->Normals);
@@ -3910,7 +3905,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
                 (uintptr_t)mesh.vertices<0x10000 || (uintptr_t)mesh.normals<0x10000) { p.geometry=false;break; }
              if(fresh) {
                  frozen.vertices[m].assign(mesh.vertices,mesh.vertices+vc*16);
-@@ -433,7 +474,7 @@ void ObjectPose_BeginBatch() {
+@@ -433,7 +469,7 @@ void ObjectPose_BeginBatch() {
                  mesh.rotatedNormals.data(),mesh.light.data(),(std::size_t)vc,(std::size_t)nc});
          }
          if(fresh) { frozen.geometry=p.geometry;frozen.usedBones=p.usedBones; }
@@ -3919,7 +3914,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
          p.coefficients={0.8f,0.4f,0.2f};
          jobs.push_back(&p);
          actualBones+=p.boneCount;
-@@ -454,7 +495,7 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+@@ -454,7 +490,7 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
      const auto base=(uintptr_t)CharactersClient, address=(uintptr_t)entity;
      if(address<base || address-base>=400*sizeof(CHARACTER) || (address-base)%sizeof(CHARACTER)) return false;
      auto& p=prepared[(address-base)/sizeof(CHARACTER)];
@@ -3928,7 +3923,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..87373c628b57bfb6e31d301990074733
      const BMD* current=AsModel(model);
      // Sólo entradas leídas por BMD_Animation; BodyLight/material no intervienen.
      const std::size_t modelRanges[][2]={{offsetof(BMD,NumBones),2},{offsetof(BMD,NumActions),2},
-@@ -510,9 +551,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+@@ -510,9 +546,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
      }
      for(std::size_t m=0;m<p.meshes.size();++m) {
          const auto& mesh=p.meshes[m];
@@ -3956,10 +3951,10 @@ index f94ed0663e9a7338a4eccf7a1d8b318c0b565c8d..2363cb74673db2df034abb6f719951d3
  void ObjectPose_EndBatch();
 diff --git a/client/src/game/entity/PaladinCast.cpp b/client/src/game/entity/PaladinCast.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..96e3cbab23d25b42aa971d3654a44eb3b5744510
+index 0000000000000000000000000000000000000000..d181652eeff7bc14c4ee7be0c456f0d8a5bc8b89
 --- /dev/null
 +++ b/client/src/game/entity/PaladinCast.cpp
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,209 @@
 +#include "stdafx.h"
 +#include "game/entity/PaladinCast.h"
 +#include "game/entity/EntityTypes.h"
@@ -3975,7 +3970,7 @@ index 0000000000000000000000000000000000000000..96e3cbab23d25b42aa971d3654a44eb3
 +
 +namespace PaladinCast {
 +namespace {
-+constexpr DWORD length[] = {0,1200,700,650,800,800,950,720,1050};
++constexpr DWORD length[] = {0,1200,700,650};
 +constexpr DWORD cooldown[] = {0,3000,3000,5000};
 +struct State {
 +    DWORD start;
@@ -4140,7 +4135,7 @@ index 0000000000000000000000000000000000000000..96e3cbab23d25b42aa971d3654a44eb3
 +    if (!s || (!s->move.op && !s->op)) return;
 +    if (s->key!=c->Key || c->Dead || !c->Object.Live) { *s={}; return; }
 +    const DWORD t=now();
-+    if (s->op && (t-s->start>=length[s->op] || (s->op<=3 && c->Weapon[1].Type<0))) s->op=0;
++    if (s->op && (t-s->start>=length[s->op] || c->Weapon[1].Type<0)) s->op=0;
 +    auto& d=s->move;
 +    if (!d.op) return;
 +    // Wait for 0x11 to validate the landing tile, and yield to a new path.
@@ -4158,21 +4153,20 @@ index 0000000000000000000000000000000000000000..96e3cbab23d25b42aa971d3654a44eb3
 +    if (a>=1.f) d={};
 +}
 +
-+void Skill(CHARACTER* c,int skill)
++void UseNativeSkill(CHARACTER* c,int skill)
 +{
 +    if (!IsPaladin(c)) return;
-+    const int op=skill==47 ? 4 : skill==41 ? 5 : skill==42 ? 6 : skill==43 ? 7 : skill==48 ? 8 : 0;
-+    if (!op) return;
-+    const DWORD t=now();
-+    const auto* s=state(c);
-+    // A local skill can be echoed, Greater Life can arrive once per ally.
-+    if (s && s->op==op && t-s->start<180) return;
-+    begin(c,op,t);
++    switch (skill) {
++    case 41: case 42: case 43: case 47: case 48:
++        // Cancel only the shield pose. Keep cooldowns and confirmed travel.
++        if (auto* s=state(c)) s->op=0;
++        break;
++    }
 +}
 +}
 diff --git a/client/src/game/entity/PaladinCast.h b/client/src/game/entity/PaladinCast.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a2b5b9ad8d85a9afc83261d07e9c424f1b345898
+index 0000000000000000000000000000000000000000..560cf199ee4998cb1da8dae58cafc5b2ebb80bc9
 --- /dev/null
 +++ b/client/src/game/entity/PaladinCast.h
 @@ -0,0 +1,15 @@
@@ -4186,17 +4180,17 @@ index 0000000000000000000000000000000000000000..a2b5b9ad8d85a9afc83261d07e9c424f
 +int Remaining(int op);
 +const char* Message();
 +void Receive(unsigned char* msg, int size, unsigned char, unsigned char, bool);
-+void Skill(CHARACTER* caster, int skill);
++void UseNativeSkill(CHARACTER* caster, int skill);
 +void Tick(CHARACTER* c);
 +void Reset(CHARACTER* c);
 +void DamagePoint(CHARACTER* target, unsigned char effect, int value, float* color, float scale);
 +}
 diff --git a/client/src/game/entity/PaladinMotion.h b/client/src/game/entity/PaladinMotion.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..ed3ac24ce9522ed875b8eaf23a28ff927b021856
+index 0000000000000000000000000000000000000000..cca628678877dc32b39cc709a0f13296130efa88
 --- /dev/null
 +++ b/client/src/game/entity/PaladinMotion.h
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,182 @@
 +#pragma once
 +#include <cmath>
 +
@@ -4270,16 +4264,20 @@ index 0000000000000000000000000000000000000000..ed3ac24ce9522ed875b8eaf23a28ff92
 +    }
 +}
 +
-+// A cast is evaluated once per pose, independently of the current weapon's
-+// animation length. The first four skills own the upper body during contact.
-+// The others accent the native strike without replacing its weapon path.
++// Native MU actions own the whole pose. Ground only the pelvis and
++// legs of an unmounted Impale. Keep the native spine, arms and weapon.
++constexpr int Track(int action, int bone, bool mounted)
++{
++    if (!mounted && action == 66 && bone <= 15) return 3;
++    return bone >= 34 && bone <= 42 ? GuardTrack(action) : action;
++}
++
 +struct Angles { float x=0, y=0, z=0; };
 +struct SkillPose {
 +    float weight=0, lean=0, twist=0, reach=0, bend=0, step=0, roll=0;
 +    float run=0, phase=0;
 +    Angles left, elbow, right, wrist;
 +    float sword=0;
-+    bool additive=false;
 +};
 +inline float Ease(float a, float b, float t)
 +{
@@ -4292,7 +4290,7 @@ index 0000000000000000000000000000000000000000..ed3ac24ce9522ed875b8eaf23a28ff92
 +inline SkillPose Skill(int op, float t)
 +{
 +    SkillPose p;
-+    if (op < 1 || op > 8 || !(t > 0 && t < 1)) return p;
++    if (op < 1 || op > 3 || !(t > 0 && t < 1)) return p;
 +    const auto window = [t](float start, float peak, float release, float end) {
 +        return Ease(start,peak,t)*(1.f-Ease(release,end,t));
 +    };
@@ -4333,49 +4331,6 @@ index 0000000000000000000000000000000000000000..ed3ac24ce9522ed875b8eaf23a28ff92
 +        p.roll = (dash ? 81.f : 76.f)-13*drive;
 +        p.bend = (1-p.run)*(12+6*recoil);
 +        p.step = 14*hit;
-+    } else if (op == 4) {
-+        // Grounded impale. Retract behind the high guard, then open the
-+        // shield to the flank as shoulder, elbow and finally wrist extend.
-+        p.weight = window(0,.24f,.74f,1);
-+        const float turn = window(.29f,.54f,.61f,.88f);
-+        const float drive = window(.36f,.58f,.65f,.87f);
-+        const float tip = window(.34f,.56f,.65f,.87f);
-+        const float fold = 4*drive*(1-drive);
-+        p.lean = 2+23*turn;
-+        p.twist = -25+65*turn;
-+        p.reach = 16*(1-turn);
-+        p.left = {9-4*turn,38+5*turn,-26-9*turn};
-+        p.elbow = {-44+12*turn,0,-117+23*turn};
-+        // Fold the elbow past the hip, keeping the weapon on the thrust line.
-+        p.right = {-67+104*drive+27*fold,-14+25*drive-52*fold,50-91*drive};
-+        p.sword = -90+56*drive-40*fold;
-+        p.wrist = {104+3*tip-7*fold,-11-25*tip+6*fold,17+76*tip+28*fold};
-+        p.roll = 73-33*turn;
-+        p.bend = 13+5*turn;
-+        p.step = 21*turn;
-+    } else {
-+        p.additive = true;
-+        p.weight = window(0,.18f,.75f,1);
-+        const float hit = window(.22f,.47f,.54f,.86f);
-+        if (op == 5) { // A shield-led sweep followed by a wide counter-swing.
-+            const float sweep = std::sin(6.2831853f*t);
-+            p.twist = -24*sweep; p.lean = 9*hit;
-+            p.left = {0,-21*hit,-16*sweep}; p.elbow.z = -35+21*hit;
-+            p.right.z = 14*sweep;
-+        } else if (op == 6) { // Lift the guard, then compress into the slam.
-+            p.lean = -9+24*hit; p.twist = 12-18*hit;
-+            p.left.z = -28+47*hit; p.elbow.z = -21;
-+            p.right.z = -14+24*hit;
-+        } else if (op == 7) { // Short stab with a tight reverse parry.
-+            p.lean = 11*hit; p.twist = -11+27*hit;
-+            p.left = {0,15*hit,-18+30*hit}; p.elbow.z = -32;
-+            p.right.z = -10*hit;
-+        } else { // Rally: raise both arms and let the elbows follow.
-+            const float lift = window(.08f,.35f,.72f,.95f);
-+            p.lean = -11*lift; p.twist = -9+12*hit;
-+            p.left = {0,-19*lift,-21*lift}; p.elbow.z = -29*lift;
-+            p.right.z = -17*lift; p.sword = -13*lift;
-+        }
 +    }
 +    return p;
 +}
@@ -4384,7 +4339,6 @@ index 0000000000000000000000000000000000000000..ed3ac24ce9522ed875b8eaf23a28ff92
 +{
 +    if (p.weight == 0) return;
 +    Angles a;
-+    bool relative = p.additive;
 +    switch (bone) {
 +        case 3: case 10: // sink onto the leading leg and keep the soles level
 +            Rotate(q,2,p.weight*(p.bend + (bone==3 ? p.step : -.5f*p.step)));
@@ -4393,10 +4347,9 @@ index 0000000000000000000000000000000000000000..ed3ac24ce9522ed875b8eaf23a28ff92
 +        case 5: case 12:
 +            Rotate(q,2,p.weight*(p.bend - (bone==5 ? p.step : -.5f*p.step)));
 +            return;
-+        case 17: a = relative ? Angles{0,0,p.lean} : Angles{0,-5,5+p.lean}; break;
-+        case 18: a = relative ? Angles{p.twist,0,0} : Angles{p.twist,1,-7}; break;
-+        case 20: a = relative ? Angles{-.7f*p.twist,0,-.6f*p.lean}
-+                              : Angles{14-p.twist,-.014f*p.twist*p.lean,-.76f*p.lean}; break;
++        case 17: a = Angles{0,-5,5+p.lean}; break;
++        case 18: a = Angles{p.twist,1,-7}; break;
++        case 20: a = Angles{14-p.twist,-.014f*p.twist*p.lean,-.76f*p.lean}; break;
 +        case 26: a = p.right; break;
 +        case 27: a.z = p.sword; break;
 +        case 28: a = p.wrist; break;
@@ -4404,10 +4357,6 @@ index 0000000000000000000000000000000000000000..ed3ac24ce9522ed875b8eaf23a28ff92
 +        case 35: a = p.left; break;
 +        case 36: a = p.elbow; break;
 +        default: return;
-+    }
-+    if (relative) {
-+        Rotate(q,2,a.z*p.weight); Rotate(q,1,a.y*p.weight); Rotate(q,0,a.x*p.weight);
-+        return;
 +    }
 +    // Match the model's ZYX Euler convention. Shortest-path normalized
 +    // blending avoids sudden wrist flips when the weapon stance changes.
