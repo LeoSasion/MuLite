@@ -2,6 +2,8 @@
 #include "game/entity/PaladinDrape.h"
 #include "render/entity/PaladinBrocade.h"
 #include "render/entity/PaladinShield.h"
+#include "render/entity/PaladinLance.h"
+#include "render/entity/PaladinVisuals.h"
 #include <cassert>
 #include <cstdio>
 
@@ -20,7 +22,7 @@ static Frame pose(Vec pos, float yaw, float scale) {
 static void checkDrape(float scale) {
     ClothNode nodes[Count]{};
     Vec pos{20100,7500,30};
-    float idle=0, run=0, settled=0;
+    float idle=0, run=0, settled=0, previousZ=0;
     for (int tick=0;tick<300;++tick) {
         if (tick>=60 && tick<100) pos.y-=17.f*scale;
         if (tick==211) pos.x+=600;
@@ -35,14 +37,53 @@ static void checkDrape(float scale) {
             assert((nodes[i].Flags!=0)==(i<Columns));
         }
         Vec span=load(nodes[Count-1].Position)-load(nodes[Count-Columns].Position);
-        assert(span.dot(f.shoulder)>30*scale);
+        const Vec yoke=load(nodes[Columns-1].Position)-load(nodes[0].Position);
+        const float width=yoke.dot(f.shoulder);
+        assert(std::abs(width-48*scale)<.02f);
+        assert(span.dot(f.shoulder)>1.9f*width);
         Vec hem=load(nodes[Count-1-Columns/2].Position);
+        // A pivot in place must not launch the skirt into the air.
+        if (tick==180) assert(std::abs(hem.z-previousZ)<10*scale);
+        previousZ=hem.z;
         float trail=(hem-pos).dot(f.back)/scale;
         if (tick==59) idle=trail;
         if (tick==80) run=trail;
         if (tick==155) settled=trail;
     }
     assert(run>idle+20 && run>settled+20);
+}
+
+static void checkLance() {
+    CHARACTER player{};
+    player.Object.Type=390;
+    player.Class=GuestRole::ClassByte(GuestRole::Paladin);
+    player.Weapon[0].Type=MODEL_SPEAR+10;
+    assert(!UsesPaladinGear(player,0) && !UsesPaladinGear(player,1));
+    player.Appearance=GuestRole::Paladin;
+    assert(UsesPaladinGear(player,0) && UsesPaladinGear(player,1));
+    player.Change=1;
+    assert(!UsesPaladinGear(player,0) && !UsesPaladinGear(player,1));
+    player.Change=0;
+    for (int type : {-1, MODEL_SWORD+17, MODEL_SPEAR+2, MODEL_SPEAR+9}) {
+        player.Weapon[0].Type=type;
+        assert(!UsesPaladinGear(player,0) && UsesPaladinGear(player,1));
+    }
+    const auto& lance=PaladinLance::geometry();
+    assert(lance.size()==320*3);
+    float tip=0, rear=0;
+    int tips=0;
+    for (const auto& v:lance) {
+        assert(std::isfinite(v.x+v.y+v.z));
+        tip=std::max(tip,-v.y);
+        rear=std::max(rear,v.y);
+        if (-v.y>PaladinLance::Seat+.001f) {
+            assert(v.x==0 && v.z==0 && -v.y==PaladinLance::Tip);
+            ++tips;
+        }
+    }
+    assert(tips==PaladinLance::Sides);
+    assert(std::abs(tip+rear-229.92591f*1.12f)<.001f);
+    assert(std::abs(PaladinLance::Seat+rear-229.92591f*.12f)<.001f);
 }
 
 static void checkPack(const char* tmp) {
@@ -73,6 +114,7 @@ static void checkPack(const char* tmp) {
 int main(int argc,char** argv) {
     assert(argc==2);
     checkPack(argv[1]);
+    checkLance();
     checkDrape(.85f);
     checkDrape(1.f);
     checkDrape(1.3f);
@@ -80,7 +122,7 @@ int main(int argc,char** argv) {
     Shin({0,0,60},{0,0,0}).resolve(cloth,{0,1,0});
     assert(cloth.y>=17);
     const auto& shield=PaladinShield::geometry();
-    assert(shield.size()==596*3);
+    assert(shield.size()==1047*3);
     float width=0,bottom=0,top=0,rear=0,front=0;
     for (const auto& v:shield) {
         width=std::max(width,std::abs(v.p.x));
@@ -89,13 +131,12 @@ int main(int argc,char** argv) {
         rear=std::min(rear,v.p.z);
         front=std::max(front,v.p.z);
     }
-    // The old 64 by 84 profile grows around the handle at local z=-11.
-    assert(std::abs(2*width-73.6f)<.001f && std::abs(top-bottom-96.6f)<.001f);
-    assert(std::abs(rear+13.3f)<.001f && std::abs(front-19.705f)<.001f);
+    assert(std::abs(2*width-92.f)<.001f && std::abs(top-bottom-94.185f)<.001f);
+    assert(std::abs(rear+13.3f)<.001f && std::abs(front-10.85f)<.001f);
     const auto pixels=PaladinBrocade::weave();
     constexpr int n=PaladinBrocade::Size;
     assert(pixels.size()==n*n*4);
     for (int i=3;i<n*n*4;i+=4) assert(pixels[i]==255);
-    std::printf("Paladin visuals OK: %zu shield triangles, %d cape triangles, %d nodes.\n",
-                shield.size()/3,2*(Columns-1)*(Rows-1),Count);
+    std::printf("Paladin visuals OK: %zu shield triangles, %zu lance triangles, %d cape triangles, %d nodes.\n",
+                shield.size()/3,PaladinLance::geometry().size()/3,2*(Columns-1)*(Rows-1),Count);
 }

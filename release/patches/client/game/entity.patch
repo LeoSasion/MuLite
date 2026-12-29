@@ -4235,10 +4235,10 @@ index 0000000000000000000000000000000000000000..560cf199ee4998cb1da8dae58cafc5b2
 +}
 diff --git a/client/src/game/entity/PaladinDrape.h b/client/src/game/entity/PaladinDrape.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3da434218701d9d0db323e1bf4d750cb2c16e966
+index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121f81f0bc7
 --- /dev/null
 +++ b/client/src/game/entity/PaladinDrape.h
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,182 @@
 +#pragma once
 +#include "game/entity/CharacterCloth.h"
 +#include "game/physics/ClothTypes.h"
@@ -4279,15 +4279,17 @@ index 0000000000000000000000000000000000000000..3da434218701d9d0db323e1bf4d750cb
 +            for (int c=0; c<Columns; ++c) {
 +                int i=r*Columns+c;
 +                float u=2.f*c/(Columns-1)-1.f;
-+                // Curved yoke, three box pleats and a longer central gore.
-+                float fold=(1-std::cos(9.424778f*u))*(1.f+2.3f*v);
-+                seam[i]={u*(31+24*v), 20*v-7*u*u+fold, -3*u*u-v*(129-16*u*u)};
++                // A single flared panel, 48 units across the yoke and 132 at
++                // the hem. The same continuous UVs span every row of cloth.
++                float fold=(1-std::cos(9.424778f*u))*(1.f+2.6f*v);
++                seam[i]={u*(24+42*v), 20*v-6*u*u+fold, -3*u*u-v*(129-11*u*u)};
 +                if (r) edge(i,i-Columns,.98f);
 +                if (c) edge(i,i-1,.92f);
-+                if (r && c) edge(i,i-Columns-1,.44f);
-+                if (r && c+1<Columns) edge(i,i-Columns+1,.44f);
-+                if (r>1) edge(i,i-2*Columns,.28f);
-+                if (c>1) edge(i,i-2,.20f);
++                if (r && c) edge(i,i-Columns-1,.38f);
++                if (r && c+1<Columns) edge(i,i-Columns+1,.38f);
++                // Allow the skirt to bend without stretching its warp/weft.
++                if (r>1) edge(i,i-2*Columns,.22f-.12f*v);
++                if (c>1) edge(i,i-2,.16f-.08f*v);
 +            }
 +        }
 +    }
@@ -4321,9 +4323,9 @@ index 0000000000000000000000000000000000000000..3da434218701d9d0db323e1bf4d750cb
 +inline bool step(ClothNode* nodes, const Frame& f, unsigned tick) {
 +    static const Weave cut;
 +    const float inv=1.f/f.scale;
-+    const Vec travel=(f.collar-load(nodes[Columns/2].Position))*inv;
-+    const bool reset=!(nodes[0].Flags&1) || travel.dot(travel)>145.f*145.f;
-+    const float speed=reset ? 0.f : (std::clamp)(-travel.dot(f.back)/21.f,0.f,1.f);
++    const Vec oldCollar=load(nodes[Columns/2].Position);
++    const Vec shift=(f.collar-oldCollar)*inv;
++    const bool reset=!(nodes[0].Flags&1) || shift.dot(shift)>145.f*145.f;
 +    const Vec hip=(f.hip-f.collar)*inv;
 +    const Shin legs[]={
 +        {(f.knees[0]-f.collar)*inv,(f.ankles[0]-f.collar)*inv},
@@ -4337,6 +4339,11 @@ index 0000000000000000000000000000000000000000..3da434218701d9d0db323e1bf4d750cb
 +    const Vec after=f.shoulder;
 +    const float turn=reset ? 0.f : std::atan2(before.x*after.y-before.y*after.x,
 +                                       before.x*after.x+before.y*after.y);
++    // The yoke sits 17 units behind the neck. Its arc during a pivot is
++    // already applied by rotate(), and must not also drive the wind or drag.
++    const Vec oldBack=f.back*std::cos(turn)+side*std::sin(turn);
++    const Vec travel=shift-(f.back-oldBack)*17.f;
++    const float speed=reset ? 0.f : (std::clamp)(-travel.dot(f.back)/21.f,0.f,1.f);
 +    const float follow=turn-(std::clamp)(turn*.47f,-.26f,.26f);
 +    const float cs=std::cos(follow),sn=std::sin(follow);
 +    const auto rotate=[&](Vec a) -> Vec { return {a.x*cs-a.y*sn,a.x*sn+a.y*cs,a.z}; };
@@ -4346,7 +4353,7 @@ index 0000000000000000000000000000000000000000..3da434218701d9d0db323e1bf4d750cb
 +        Vec seam=cut.seam[i];
 +        Vec span=f.shoulder*(1-v)+side*v;
 +        rest[i]=span*seam.x+f.back*seam.y+Vec{0,0,seam.z};
-+        p[i]=reset ? rest[i] : rotate((load(nodes[i].Position)-f.collar)*inv+travel)-travel;
++        p[i]=reset ? rest[i] : rotate((load(nodes[i].Position)-oldCollar)*inv)-travel;
 +        velocity[i]=reset ? Vec{} : rotate(load(nodes[i].Velocity));
 +    }
 +    // 25 Hz game tick, two 20 ms substeps. No dependence on draw rate or RNG.
@@ -4367,9 +4374,9 @@ index 0000000000000000000000000000000000000000..3da434218701d9d0db323e1bf4d750cb
 +                previous[i]=p[i];
 +                // Drag carries the cloth with the wearer. The lower edge
 +                // retains more momentum when the wearer stops or changes yaw.
-+                float drag=.32f-.16f*v;
++                float drag=.30f-.18f*v;
 +                Vec drift=velocity[i]*(1-drag)+(reset ? Vec{} : travel*(.5f*drag));
-+                p[i]=p[i]+drift+wind+(rest[i]-p[i])*(.061f-.05f*v);
++                p[i]=p[i]+drift+wind+(rest[i]-p[i])*(.047f-.042f*v);
 +            }
 +        }
 +        for (int pass=0; pass<3; ++pass) {

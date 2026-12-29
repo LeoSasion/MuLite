@@ -7520,13 +7520,94 @@ index 0000000000000000000000000000000000000000..7a63a34ec9c626002f02235db60f66a8
 +    return pixels;
 +}
 +}
+diff --git a/client/src/render/entity/PaladinLance.h b/client/src/render/entity/PaladinLance.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce101b2b8de70ef660135a6a1925743ecc07f680
+--- /dev/null
++++ b/client/src/render/entity/PaladinLance.h
+@@ -0,0 +1,74 @@
++#pragma once
++#include <cmath>
++#include <vector>
++
++// A separate rigid skin in the right-hand socket's local space. Spear03
++// (3,2) in the pinned baseline spans Y -201.93461 .. +27.99130 after
++// its bind transform. Keep the full span for the cone. The crown adds
++// 12 percent and straddles the grip, so the hand stays inside the cuff.
++namespace PaladinLance {
++constexpr float Shaft = 229.92591f;
++constexpr float Cuff = .12f * Shaft;
++constexpr float Heel = -.57f * Cuff;
++constexpr float Seat = Heel + Cuff;
++constexpr float Tip = Seat + Shaft;
++constexpr int Sides = 16;
++
++struct Vertex { float x, y, z, r, g, b; };
++inline const std::vector<Vertex>& geometry()
++{
++    static const auto mesh = [] {
++        std::vector<Vertex> out;
++        struct Point { float x,y,z; };
++        auto emit=[&](Point p, unsigned rgb, float light) {
++            float k=light/255.f;
++            out.push_back({p.x,p.y,p.z,k*(rgb>>16),k*((rgb>>8)&255),k*(rgb&255)});
++        };
++        // Four red enamel points, with a gold lining visible from behind.
++        // Profile stations: radius, axial distance from hand, scallop depth.
++        struct Ring { float radius, distance, scallop; unsigned color; };
++        constexpr Ring profile[] = {
++            { 8.6f,  5,      0, 0x491328},
++            {11.4f, Heel+1,  8, 0xbd7327},
++            {15.9f, Heel,    8, 0xffdc74},
++            {16.9f, Heel+1,  8, 0xfbb541},
++            {16.3f, Heel+4,  8, 0x8f4217},
++            {15.0f, Heel+5,  8, 0xd60e2e},
++            {11.7f, Seat-5,  0, 0x9a061e},
++            {13.0f, Seat-4,  0, 0xfed05b},
++            {12.9f, Seat-1,  0, 0xb36c23},
++            {11.8f, Seat,    0, 0xffdf89}
++        };
++        constexpr int stations=sizeof(profile)/sizeof(profile[0]);
++        out.reserve(Sides * stations * 6);
++        auto rim=[](int index, Ring r) -> Point {
++            const int j=index%Sides;
++            const float t=6.28318531f*j/Sides;
++            const float cut=.5f*std::abs(2-(j%4));
++            return {r.radius*std::cos(t),-r.distance-r.scallop*cut,r.radius*std::sin(t)};
++        };
++        for (int i=0;i<Sides;++i) {
++            const float a=6.28318531f*(i+.5f)/Sides;
++            const float key=.82f+.22f*std::cos(a-.6f);
++            const float strip=std::cos(2*a+.7f);
++            const float light=key+.35f*strip*strip*strip;
++            for (int j=1;j<stations;++j) {
++                const auto from=profile[j-1], to=profile[j];
++                const Point p=rim(i,from),q=rim(i+1,from),r=rim(i+1,to),s=rim(i,to);
++                emit(p,from.color,light); emit(q,from.color,light); emit(r,from.color,key);
++                emit(r,from.color,key); emit(s,from.color,key); emit(p,from.color,light);
++            }
++            // Closed base, one uninterrupted metal facet per sector. No
++            // deployed state or animated blade, even during Impale.
++            emit({0,-profile[0].distance,0},0x411322,1);
++            emit(rim(i+1,profile[0]),0x411322,1);
++            emit(rim(i,profile[0]),0x411322,1);
++            emit(rim(i,profile[stations-1]),0xbecbe0,light);
++            emit(rim(i+1,profile[stations-1]),0xbecbe0,light);
++            emit({0,-Tip,0},0xeff7ff,light);
++        }
++        return out;
++    }();
++    return mesh;
++}
++}
 diff --git a/client/src/render/entity/PaladinShield.h b/client/src/render/entity/PaladinShield.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7ef399381eec882cf6ec1061288fa083f149da1b
+index 0000000000000000000000000000000000000000..f02787ef0c4d208087523314d97fcde1761edb26
 --- /dev/null
 +++ b/client/src/render/entity/PaladinShield.h
 @@ -0,0 +1,163 @@
 +#pragma once
++#include <cmath>
 +#include <vector>
 +
 +namespace PaladinShield {
@@ -7535,12 +7616,13 @@ index 0000000000000000000000000000000000000000..7ef399381eec882cf6ec1061288fa083
 +constexpr float Scale = 1.15f;
 +constexpr float GripZ = -11.f; // midpoint of the handle, between -9 and -13
 +
-+// Shared rigid mesh. Only the forearm transform and the cast roll vary per draw.
++// A single rigid shield. The 36 sides divide evenly into twelve inlays and
++// three locks. All the relief stays fixed, including during guard and bash.
 +inline const std::vector<Corner>& geometry()
 +{
 +    static const auto mesh = [] {
 +        std::vector<Corner> out;
-+        out.reserve(600*3);
++        out.reserve(1050*3);
 +        auto emit = [&](Point p, unsigned rgb, float light = 1.f) {
 +            const float k = light / 255.f;
 +            out.push_back({p, k*(rgb>>16), k*((rgb>>8)&255), k*(rgb&255)});
@@ -7551,115 +7633,114 @@ index 0000000000000000000000000000000000000000..7ef399381eec882cf6ec1061288fa083
 +        auto quad = [&](Point a, Point b, Point c, Point d, unsigned color) {
 +            tri(a,b,c,color); tri(c,d,a,color);
 +        };
-+        constexpr unsigned ivory=0xfff2b4, pale=0xffd16b, gold=0xe6942f,
-+                           amber=0x99501f, bronze=0x542117, shadow=0x280e19;
++        constexpr unsigned ivory=0xfff7c5, pale=0xffdb76, gold=0xe9a63d,
++                           amber=0x9d5318, bronze=0x552715, shadow=0x2e2331,
++                           wine=0x570b1c, ruby=0xb80821, scarlet=0xff303c;
 +
-+        // One half of the crown, upturned quillon, stepped shoulder and keel.
-+        // The third component controls the light break along each chased edge.
-+        constexpr Point edge[] = {
-+            {0,39,.92f}, {9,30,.73f}, {18,27,.91f}, {29,34,1.f}, {28,22,.72f},
-+            {32,16,.95f}, {29,-2,.78f}, {23,-16,.68f}, {14,-27,.86f},
-+            {6,-34,.73f}, {0,-45,1.f}
-+        };
-+        struct Ring { float scale, z; };
-+        auto at = [](Point p, Ring r) -> Point { return {p.x*r.scale,p.y*r.scale,r.z}; };
-+        constexpr Ring back{.82f,-2.8f}, lip{.93f,-3.9f}, heel{1,-2},
-+                       face{1,1}, ridge{.95f,3.6f}, bevel{.875f,4.3f},
-+                       recess{.814f,1.65f}, line{.76f,2}, field{.735f,2.2f};
-+        for (float sign : {-1.f, 1.f}) {
-+            for (int i=0; i<10; ++i) {
-+                Point a=edge[i], b=edge[i+1];
-+                a.x*=sign; b.x*=sign;
-+                const float l=a.z+(sign<0 ? .09f : -.04f);
-+                auto strip = [&](Ring outer, Ring inner, unsigned dark, unsigned bright) {
-+                    Point p=at(a,outer), q=at(b,outer), r=at(b,inner), t=at(a,inner);
-+                    emit(p,dark,l); emit(q,dark,l); emit(r,bright,l);
-+                    emit(r,bright,l); emit(t,bright,l); emit(p,dark,l);
-+                };
-+                strip(back,lip,bronze,gold);
-+                strip(lip,heel,pale,amber);
-+                strip(heel,face,shadow,amber);
-+                strip(face,ridge,amber,ivory);
-+                strip(ridge,bevel,ivory,gold);
-+                strip(bevel,recess,amber,shadow);
-+                strip(recess,line,0x420718,0x8e1022);
-+                strip(line,field,amber,pale);
-+                emit(at(a,field),0x610419,l); emit(at(b,field),0x81091b,l);
-+                emit({0,0,6.5f},0xec1830,l);
-+                emit(at(a,back),0x340e19,l); emit(at(b,back),0x54101a,l);
-+                emit({0,0,-2},0xad2630,l);
-+            }
++        // Clockwise, starting at the top. In each sector +Y is radial and
++        // +X is tangential. Reuse the first spoke to close the last sector.
++        constexpr int sides=36;
++        Point spoke[sides];
++        for (int i=0; i<sides; ++i) {
++            const float a=i*(6.28318531f/sides);
++            spoke[i]={std::sin(a),std::cos(a),0};
 +        }
-+
-+        // A folded feather has a bright leading edge and a dark return. Sink
-+        // the perimeter into the enamel so it also reads in profile.
-+        auto facet = [&](Point a, Point b, Point c, Point d, Point peak,
-+                         unsigned ab, unsigned bc, unsigned cd, unsigned da) {
-+            tri(a,b,peak,ab); tri(b,c,peak,bc);
-+            tri(c,d,peak,cd); tri(d,a,peak,da);
++        auto at = [&](int i,float x,float y,float z) -> Point {
++            const auto& n=spoke[i%sides];
++            return {n.y*x+n.x*y,n.y*y-n.x*x,z};
 +        };
-+        for (float side : {-1.f, 1.f}) {
-+            auto feather = [&](Point a, Point b, Point c, Point d, Point peak) {
-+                a.x*=side; b.x*=side; c.x*=side; d.x*=side; peak.x*=side;
-+                facet(a,b,c,d,peak,ivory,pale,amber,gold);
-+                Point lowA=a, lowB=b, lowC=c, lowD=d;
-+                lowA.z-=2; lowB.z-=2; lowC.z-=2; lowD.z-=2;
-+                quad(a,lowA,lowB,b,amber);
-+                quad(b,lowB,lowC,c,bronze); quad(c,lowC,lowD,d,shadow);
++        for (int i=0; i<sides; ++i) {
++            // Changes in the radial profile catch light from opposite
++            // directions on the outer lip and the recessed silver face.
++            const auto& n=spoke[i];
++            const float key=.8f*n.y-.6f*n.x;
++            auto band = [&](float r0,float z0,float r1,float z1,
++                            unsigned outer,unsigned inner,float l) {
++                Point a=at(i,0,r0,z0), b=at(i+1,0,r0,z0);
++                Point c=at(i+1,0,r1,z1), d=at(i,0,r1,z1);
++                emit(a,outer,l); emit(b,outer,l); emit(c,inner,l);
++                emit(c,inner,l); emit(d,inner,l); emit(a,outer,l);
 +            };
-+            feather({3,9,6.8f},{21,22,3.8f},{17,12,4.7f},{5,4,7},{11,12,8.5f});
-+            feather({4,3,7},{22,12,3.8f},{18,4,4.6f},{6,-1,7},{13,5,8});
-+            feather({4,-2,7},{19,1,4.4f},{14,-5,5},{5,-8,6.5f},{10,-3,8});
-+
-+            // Four through-rivets on each side and the rear reinforcing ribs.
-+            for (int index : {1,5,7,9}) {
-+                const float x=side*edge[index].x*.91f, y=edge[index].y*.91f;
-+                for (float z : {4.05f,-3.7f}) {
-+                    const float r=1.6f;
-+                    facet({x,y+r,z},{x+r,y,z},{x,y-r,z},{x-r,y,z},
-+                          {x,y,z*1.42f},pale,amber,bronze,ivory);
-+                }
++            emit({0,0,-2},0x2a2b38);
++            emit(at(i,0,35,-3),0x545160); emit(at(i+1,0,35,-3),0x545160);
++            band(35,-3, 39,-2, shadow,amber,1);
++            band(39,-2, 40,-1, pale,gold,.89f-.22f*key);
++            band(40,-1, 40,2, bronze,amber,.95f+.38f*key);
++            band(40,2, 38.8f,4.6f, gold,ivory,.86f+.32f*key);
++            band(38.8f,4.6f, 32,4.6f, 0xcf8124,pale,.98f+.16f*key*key);
++            band(32,4.6f, 31,2.4f, amber,bronze,.96f-.38f*key);
++            band(31,2.4f, 30.25f,2.4f, shadow,0x697083,1);
++            band(30.25f,2.4f, 22,2.4f, 0xe5e8f6,0xa7a7b9,.98f+.12f*key);
++            band(22,2.4f, 21,3.7f, amber,ivory,.9f+.23f*key);
++            band(21,3.7f, 20,2.6f, gold,bronze,.92f-.28f*key);
++            emit(at(i,0,20,2.6f),0xb1b3bf); emit(at(i+1,0,20,2.6f),0xb1b3bf);
++            emit({0,0,2.6f},0xffffff);
++        }
++        for (int i=0; i<sides; i+=3) {
++            auto p=[&](float x,float y,float z) { return at(i,x,y,z); };
++            if (i%12) {
++                // Nine gold pentagons with a cut edge and a raised crown.
++                const Point rim[]={p(0,22,2.3f),p(3.9f,25,2.3f),p(2.6f,29.8f,2.3f),
++                                   p(-2.6f,29.8f,2.3f),p(-3.9f,25,2.3f)};
++                const Point peak=p(-.6f,26,5.5f);
++                constexpr unsigned colors[]={amber,gold,pale,ivory,gold};
++                for (int j=0; j<5; ++j) tri(rim[j],rim[(j+1)%5],peak,colors[j]);
++                continue;
 +            }
-+            for (float end : {-1.f,1.f}) {
-+                facet({0,6*end,-2.7f},{17*side,21*end,-3},{14*side,12*end,-3},
-+                      {0,0,-2.7f},{8*side,10*end,-4.4f},gold,amber,bronze,pale);
++            // The three enamel keys alternate with the studs. On the
++            // outer border, the small diamonds sit between the locks.
++            const Point foot=p(0,40.9f,1), tip=p(0,36,4.5f), peak=p(0,39,6);
++            const Point left=p(-2.4f,39.4f,3.6f), right=p(2.4f,39.4f,3.6f);
++            tri(left,foot,peak,pale); tri(foot,right,peak,amber);
++            tri(right,tip,peak,gold); tri(tip,left,peak,ivory);
++            tri(left,right,foot,bronze); tri(left,tip,right,amber);
++            const Point a=p(-4,30.3f,2.3f), b=p(4,30.3f,2.3f);
++            const Point c=p(3.3f,21.7f,2.3f), d=p(-3.3f,21.7f,2.3f);
++            const Point e=p(-3.2f,29,4), f=p(3.2f,29,4);
++            const Point g=p(2.6f,22.6f,4), h=p(-2.6f,22.6f,4);
++            quad(a,b,f,e,scarlet); quad(b,c,g,f,shadow); quad(c,d,h,g,wine);
++            quad(d,a,e,h,ruby); quad(e,f,g,h,0x8d1127);
++
++            // Inlaid panel lines branching out from each small crystal.
++            for (float s : {-1.f,1.f}) {
++                const Point j=p(11.6f*s,13.2f,2.7f), k=p(11.1f*s,14.5f,2.7f);
++                quad(p(0,13.2f,2.7f),j,k,p(0,14.5f,2.7f),shadow);
++                quad(j,p(14.5f*s,15,2.7f),p(13.4f*s,16,2.7f),k,shadow);
 +            }
 +        }
 +
-+        // A long two-tone blade and a split pommel form the vertical axis.
-+        for (float side : {-1.f,1.f}) {
-+            const Point top{0,27,4}, hilt{4*side,17,5}, centre{0,2,7},
-+                        guard{5*side,-9,6}, tip{0,-32,3.6f};
-+            tri(top,hilt,{0,17,9},side>0 ? pale : ivory);
-+            tri(hilt,centre,{0,17,9},side>0 ? amber : gold);
-+            tri(centre,guard,{0,-10,10},side>0 ? pale : gold);
-+            tri(guard,tip,{0,-10,10},side>0 ? amber : ivory);
-+            auto wall = [&](Point a,Point b) {
-+                quad(a,b,{b.x,b.y,b.z-2},{a.x,a.y,a.z-2},bronze);
-+            };
-+            wall(top,hilt); wall(hilt,centre); wall(centre,guard); wall(guard,tip);
++        // Three gold bridge locks over the lip with a dark socket on each.
++        for (int i=6; i<sides; i+=12) {
++            auto p=[&](float x,float y,float z) { return at(i,x,y,z); };
++            for (float s : {-1.f,1.f}) {
++                const Point a=p(0,41,1), b=p(4.8f*s,38,2);
++                const Point c=p(3.1f*s,30,2), d=p(0,26.4f,2);
++                const Point e=p(0,39,7), f=p(3.6f*s,37,7), g=p(2.8f*s,31,7), h=p(0,29,7);
++                quad(a,b,f,e,pale); quad(b,c,g,f,s>0?amber:ivory);
++                quad(c,d,h,g,amber); quad(e,f,g,h,s>0?gold:pale);
++                tri(a,b,p(0,38,2),bronze);
++                quad(p(0,34.7f,7.2f),p(1.5f*s,33.9f,7.2f),p(1.5f*s,32,7.2f),p(0,31.2f,7.2f),bronze);
++            }
 +        }
 +
-+        // Claw setting and cut turquoise. Separate facets keep the white
-+        // reflection and deep teal edge visible even at inventory scale.
-+        constexpr Point setting[] = {{10,13,4},{10,13,7},{9,12,9.5f},
-+                                     {6.8f,9.2f,11},{5.7f,8,11.5f}};
-+        constexpr unsigned metal[][4] = {
-+            {bronze,shadow,shadow,amber}, {gold,amber,bronze,pale},
-+            {pale,amber,gold,ivory}, {0x007f89,0x062f4c,0x005063,0x16898f}
++        // Dark bevels outline each triangular ruby on the silver plate.
++        auto crystal=[&](int i,float y,float r,float z) {
++            Point base[3], cut[3];
++            for (int j=0; j<3; ++j) {
++                const auto& u=spoke[j*12];
++                base[j]=at(i,r*u.x,y+r*u.y,2.6f);
++                cut[j]=at(i,.8f*r*u.x,y+.8f*r*u.y,4.5f);
++            }
++            const Point peak=at(i,-.12f*r,y,z);
++            constexpr unsigned edges[]={wine,shadow,0x961329}, faces[]={ruby,wine,scarlet};
++            for (int j=0; j<3; ++j) {
++                const int k=(j+1)%3;
++                quad(base[j],base[k],cut[k],cut[j],edges[j]);
++                emit(cut[j],faces[j]); emit(cut[k],faces[j]); emit(peak,0xff3542);
++            }
 +        };
-+        auto stone = [](Point r,int i) -> Point {
-+            constexpr float x[]={0,1,0,-1,0}, y[]={1,0,-1,0,1};
-+            return {r.x*x[i],2+r.y*y[i],r.z};
-+        };
-+        for (int j=0; j<4; ++j) {
-+            const auto a=setting[j], b=setting[j+1];
-+            for (int i=0; i<4; ++i)
-+                quad(stone(a,i),stone(a,i+1),stone(b,i+1),stone(b,i),metal[j][i]);
-+        }
-+        const auto jewel=setting[4];
-+        facet(stone(jewel,0),stone(jewel,1),stone(jewel,2),stone(jewel,3),
-+              {0,3,15.7f},0x42faff,0x0099ad,0x08d9cc,0xe0ffff);
++        crystal(18,0,12.3f,8);
++        for (int i=0; i<sides; i+=12) crystal(i,11.7f,5.1f,6.4f);
 +
 +        // Padded grip and two mounting feet. The grip runs across the
 +        // forearm in its resting pose and follows the boss during a bash.
@@ -7678,7 +7759,6 @@ index 0000000000000000000000000000000000000000..7ef399381eec882cf6ec1061288fa083
 +        };
 +        for (float y : {-11.f,11.f}) grip(y-2,y+2,-2,-13,3.2f,gold,amber);
 +        grip(-9,9,-9,-13,2.2f,0x752f20,0x371923);
-+        // Enlarge the rigid mesh once, with the grip fixed in forearm space.
 +        for (auto& v : out) {
 +            v.p.x *= Scale;
 +            v.p.y *= Scale;
@@ -7691,10 +7771,10 @@ index 0000000000000000000000000000000000000000..7ef399381eec882cf6ec1061288fa083
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..5191ca3a037bf45075c622d74c2b583a2f758e72
+index 0000000000000000000000000000000000000000..7ea17e258efa7b9dd2a4306ed4b5c776153b9c8b
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,241 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
@@ -7709,6 +7789,7 @@ index 0000000000000000000000000000000000000000..5191ca3a037bf45075c622d74c2b583a
 +#include "render/RenderState.h"
 +#include "render/entity/PaladinBrocade.h"
 +#include "render/entity/PaladinShield.h"
++#include "render/entity/PaladinLance.h"
 +#include <cmath>
 +#include "app/config/UserSettings.h"
 +
@@ -7794,6 +7875,23 @@ index 0000000000000000000000000000000000000000..5191ca3a037bf45075c622d74c2b583a
 +    End();
 +    Gfx::BindTexture(saved); // also restore the previous wrapping mode
 +    Gfx::PopAttrib();
++}
++
++void DrawLance(const CHARACTER& character)
++{
++    const auto& owner=character.Object;
++    const auto& bone=owner.BoneMatrices[character.Weapon[0].LinkBone];
++    Begin(Primitive::Triangles);
++    for (const auto& v : PaladinLance::geometry()) {
++        float p[3];
++        for (int i=0; i<3; ++i) {
++            const auto& a=bone[i];
++            p[i]=owner.Position[i]+owner.Scale*(a[0]*v.x+a[1]*v.y+a[2]*v.z+a[3]);
++        }
++        Color3f(v.r,v.g,v.b);
++        Vertex3fv(p);
++    }
++    End();
 +}
 +
 +void DrawShield(const CHARACTER& character)
@@ -7906,6 +8004,7 @@ index 0000000000000000000000000000000000000000..5191ca3a037bf45075c622d74c2b583a
 +    GL_SetAlphaTest(0); // untextured
 +    GL_DisableCullFace();
 +    if (owner.Cloth) DrawCape(ClothSystem(owner.Cloth));
++    if (UsesPaladinGear(character, 0)) DrawLance(character);
 +    DrawShield(character);
 +    DrawShieldCast(character);
 +    BufferedDraw::Color3f(1,1,1);
@@ -7919,14 +8018,22 @@ index 0000000000000000000000000000000000000000..5191ca3a037bf45075c622d74c2b583a
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.h b/client/src/render/entity/PaladinVisuals.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..f94b17a389162b351145b1dffd2ed80db33f9362
+index 0000000000000000000000000000000000000000..8d27f844d30000a16353cbde726b516f498ea64f
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.h
-@@ -0,0 +1,6 @@
+@@ -0,0 +1,14 @@
 +#pragma once
-+struct CHARACTER;
++#include "game/entity/EntityTypes.h"
++#include "game/item/ItemDefines.h"
 +
-+// Decorative equipment only. The actual off-hand stays in the inventory.
++// Draw one visual per socket. Keep the actual inventory, link bone and
++// skill selection intact. Dragon Spear (3,10) is in the trimmed catalog.
++inline bool UsesPaladinGear(const CHARACTER& character, int hand)
++{
++    if (!IsPaladin(&character) || character.Change) return false;
++    return hand == 1 || (hand == 0 && character.Weapon[0].Type == MODEL_SPEAR + 10);
++}
++
 +void DrawPaladinVisuals(const CHARACTER& character);
 +void ReleasePaladinVisuals();
 diff --git a/client/src/render/entity/Player_Render.cpp b/client/src/render/entity/Player_Render.cpp
@@ -8263,7 +8370,7 @@ index b896cafd9729ce67913d75bd2e9ecaff8c49432c..45f7a14b095cf22a93d488180c92d8b4
              unsigned int uv = (unsigned int)rand() & 0x80000001u;
              bool bEven = (uv == 0);
 diff --git a/client/src/render/entity/Render_PlayerEquipment.cpp b/client/src/render/entity/Render_PlayerEquipment.cpp
-index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e94896f55b6c 100644
+index 400e8e684b9503b7b3571d4527252df7cd38078b..7cb5aa094d27cdb5f5c6c5f8446f68d45175724f 100644
 --- a/client/src/render/entity/Render_PlayerEquipment.cpp
 +++ b/client/src/render/entity/Render_PlayerEquipment.cpp
 @@ -12,8 +12,6 @@
@@ -8275,7 +8382,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
  // Cuando bBindBack=true: weapon → bone 47 (espalda), Render_PlayerWeaponLoop
  // se SALTA. Cuando false: Render_PlayerWeaponLoop renderiza en mano (default).
  //
-@@ -40,55 +38,17 @@
+@@ -40,55 +38,18 @@
  // obfuscation, no afectan render.
  
  #include "stdafx.h"
@@ -8283,6 +8390,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
 -#include "render/EquipmentVisuals.h"
 +#include "game/item/ArenaSupplies.h"
 +#include "render/entity/EquipmentVisuals.h"
++#include "render/entity/PaladinVisuals.h"
  #include "platform/Text.h"
  #include "platform/ITimer.h"
  #include "assets/data/ContentCatalog.h"
@@ -8334,7 +8442,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
  #include <math.h>
  
  extern "C" void DbgLogPublic(const char*);
-@@ -208,7 +168,6 @@ static inline float* BoneMat16(void* o, int bone) {
+@@ -208,7 +169,6 @@ static inline float* BoneMat16(void* o, int bone) {
      return (float*)((char*)(uintptr_t)(intptr_t)((OBJECT*)(uintptr_t)(o))->BoneMatrices + 16 * (3 * bone));
  }
  
@@ -8342,7 +8450,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
  // ── Weapon-specific FX por tipo (IDA case 0x194..0x25E) ───────────────────────
  // param_1 = entity c (int)
  // puVar13 = entity o (int* alias)
-@@ -233,31 +192,7 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
+@@ -233,31 +193,7 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
      short Type = *(short*)v121;
  
      switch (Type) {
@@ -8375,7 +8483,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
              WorldPosition[0] = 0.0f;
              WorldPosition[1] = -150.0f;
              WorldPosition[2] = 0.0f;
-@@ -392,14 +327,6 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
+@@ -392,14 +328,6 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
              break;
          }
  
@@ -8390,7 +8498,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
          case 0x235: { // Halo + sparks
              float L2[3] = { Targetj * 0.40000001f, Targetj * 0.60000002f, Targetj };
              WorldPosition[0] = 0.0f; WorldPosition[1] = -145.0f; WorldPosition[2] = 0.0f;
-@@ -478,11 +405,6 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
+@@ -478,11 +406,6 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
      }
  }
  
@@ -8402,7 +8510,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
  // Llamada por Entity_UpdateRender al inicio del render del hero in-game.
  // Ya no restaura slots: reconstruye el hero (SetCharacterClass) sólo cuando
  // cambia el equipo.
-@@ -522,7 +444,7 @@ extern "C" void HeroEquipWatchdog(CHARACTER* c)
+@@ -522,7 +445,7 @@ extern "C" void HeroEquipWatchdog(CHARACTER* c)
          // IDA/source base path: let SetCharacterClass rebuild the world hero
          // from CharacterMachine, instead of keeping a partial local mirror.
          // Sólo cuando CAMBIA el equipo: en IDA `SetCharacterClass` (0x45C130) se
@@ -8411,7 +8519,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
          // y termina cancelando la animación en curso fuera de [0x22, 0x5B]:
          //     if (!(v11 >= 0x85 && v11 <= 0x8C) && (v11 < 0x22 || v11 > 0x5B))
          //         SetPlayerStop(c);
-@@ -568,7 +490,7 @@ static bool IsBackItem(int iType)
+@@ -568,7 +491,7 @@ static bool IsBackItem(int iType)
  
  // Mano cuyo item se esta colgando (0 = Weapon[0], 1 = Weapon[1]).  La lee la
  // tabla de poses de RenderLinkObject; equivale al `SecondWeaponFixVal` del DLL.
@@ -8420,7 +8528,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
  
  extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
  {
-@@ -581,29 +503,18 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -581,29 +504,18 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
      int Bind = 0;
  
      // DESVIACION DEL PORT: gate por state=5 (in-game).
@@ -8452,7 +8560,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
  
      // IDA LABEL_275: los no-jugadores saltan a LABEL_330 (loop de manos), que
      // el caller resuelve con el valor de retorno.
-@@ -632,31 +543,26 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -632,31 +544,26 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
      bool bBack = false;
  
      for (int i = 0; i < 2; ++i) {
@@ -8473,8 +8581,8 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
 +        int iOption1 = source.Option1;
 +        const ArenaSupplies::WeaponTint tint(ammo >= 0 ? source.Type : -1);
 +
-+        // The paladin's shield is attached to the forearm even in safe zones.
-+        if (iType < 0 || (i == 1 && IsPaladin(AsCharacter(c))))
++        // The two rigid paladin attachments stay at their sockets.
++        if (iType < 0 || UsesPaladinGear(*AsCharacter(c), i))
              continue;
  
 -        // Esqueleto NPC de Lorencia (Kind 4, World 0, SubType 206..208): baculo
@@ -8498,7 +8606,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
          if (iType == 535 || iType == 543)
              bBack = true;
          else if (!Bind)
-@@ -695,7 +601,7 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -695,7 +602,7 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
          g_BackItemHand = i;      // lo lee la tabla de poses de RenderLinkObject
          // El PART del ala hace de scratch: lleva el color del arma mientras tanto.
          const BYTE wingGlow = AsCharacter(c)->Wing.Glow;
@@ -8507,7 +8615,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
          RenderLinkObject(0.0f, 0.0f, 15.0f, c, FieldAddress(c, &AsCharacter(c)->Wing.Type),
                       iType, (char)iLevel, (unsigned int)iOption1,
                       Link, '\x01', 0);
-@@ -709,7 +615,6 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -709,7 +616,6 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
      return Bind;
  }
  
@@ -8515,7 +8623,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
  // ── Render del Helper (IDA líneas 1267-1288) ─────────────────────────────────
  // Llamado después del Wing render. Helper.Type == 817 dispara la creación de
  // un sprite-glow rojo en la mano del char (LinkBone=34).
-@@ -738,7 +643,6 @@ extern "C" void Render_PlayerHelper(intptr_t c, intptr_t o)
+@@ -738,7 +644,6 @@ extern "C" void Render_PlayerHelper(intptr_t c, intptr_t o)
      Equipment_AddSprite(1150, WorldPos, 1.5f, Light, o, 0.0f, 0);
  }
  
@@ -8523,12 +8631,13 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
  // ── Loop principal de armas (IDA `if (!Bind) { do { ... } while (v234 < 2) }`)
  //   Recorre Weapon[0] (v234=0) y Weapon[1] (v234=1). Por cada arma:
  //   - Skip si action 62 + frame<=4 (ataque-animación-mid sin hand swap)
-@@ -773,17 +677,16 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+@@ -773,17 +678,17 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
          intptr_t v121  = (intptr_t)&AsCharacter(c)->Weapon[v234];   // v119 = 3*v234 + 78: c+624 o c+648
          short v120 = *(short*)v121;          // weapon Type
  
 -        if (v120 == -1 || v120 == 535 || v120 == 543) {
-+        if (v120 == -1 || v120 == 535 || v120 == 543 || (v234 == 1 && IsPaladin(AsCharacter(c)))) {
++        if (v120 == -1 || v120 == 535 || v120 == 543 ||
++            UsesPaladinGear(*AsCharacter(c), v234)) {
              goto label_419;  // skip empty/bolts/arrows (rendered separately)
          }
  
@@ -8543,7 +8652,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
              if (v120 == 469) {
                  // Special weapon 469: bone 0, 2x action[1].PlaySpeed
                  *(unsigned char*)(v121 + 5) = 0;
-@@ -804,35 +707,6 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+@@ -804,35 +709,6 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
                  *(unsigned char*)(v121 + 5) = 0;
                  *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + 20);
              }
@@ -8579,7 +8688,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..9fdb293bde19b124014b9767c400e948
          }
  
          // ── Main weapon render ──────────────────────────────────────────────
-@@ -872,9 +746,7 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+@@ -872,9 +748,7 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
  
          // ── Weapon-specific FX (sólo en world bajo 6 y level != 4) ──────────
          unsigned char v126 = AsCharacter(c)->PK;
