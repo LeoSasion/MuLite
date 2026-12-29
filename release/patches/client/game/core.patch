@@ -22,7 +22,7 @@ index 18cca12029b0f0bdfd3d16a2d58d04bbfe831aa2..cc8569995071e00cc06a5f65ae533f7e
  /* BUFFS */
  
 diff --git a/client/src/game/core/Game_MainLoop.cpp b/client/src/game/core/Game_MainLoop.cpp
-index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae592183529bc14737 100644
+index 37c56296398f3a15c004508c18c5866dd74cc76c..353fc68c7aa77e7fd27f33daeff35fa9aaf3d3d1 100644
 --- a/client/src/game/core/Game_MainLoop.cpp
 +++ b/client/src/game/core/Game_MainLoop.cpp
 @@ -1,9 +1,9 @@
@@ -168,7 +168,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
  
          CHK("ML/pre_tick");
          // IDA: los previews emitían después del mundo. Sus joints de vida 0
-@@ -195,8 +214,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -195,14 +214,14 @@ void __cdecl Game_MainLoop(HDC param_1)
  
          // Dispatch per-state game logic
          if (SceneFlag == 2) { Game_SceneUpdate();     CHK("ML/post_SceneUpdate"); }
@@ -176,9 +176,21 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
 -        if (SceneFlag == 5) { Game_CharSelectTick();  CHK("ML/post_CharSelectTick"); }
 +        if (SceneFlag == 5) { WorldTick();  CHK("ML/post_WorldTick"); }
  
-         // IDA 0x52626B: cinco pasos de fisica por frame con fTime = 0.005
-         // (0x3BA3D70A).  Ademas del recorrido de la lista (vacia en el 0.97k:
-@@ -222,7 +240,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+-        // IDA 0x52626B: cinco pasos de fisica por frame con fTime = 0.005
+-        // (0x3BA3D70A).  Ademas del recorrido de la lista (vacia en el 0.97k:
+-        // nadie registra objetos en g_PhysicsManager), cada paso mueve el
+-        // viento flt_590AF0 que usa la tela (sub_4089B0).
+-        for (int i = 0; i < 5; i++) CPhysicsManager_Move(g_PhysicsManager, 0.005f);
++        // Five cloth-wind steps per tick preserve both the RNG sequence and clamping.
++        for (int i = 0; i < 5; ++i) {
++            ClothWindStrength += float(_rand() % 200 - 100) * 0.001f;
++            if (ClothWindStrength < -0.2f) ClothWindStrength = -0.2f;
++            if (ClothWindStrength > 1.f) ClothWindStrength = 1.f;
++        }
+ 
+         // Input update
+         Chat_TickNoticeTimer();   CHK("ML/post_0047fcb0");
+@@ -222,7 +241,6 @@ void __cdecl Game_MainLoop(HDC param_1)
  
          // Decrement countdown counters
          if (ChatTime > 0) ChatTime--;
@@ -186,7 +198,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
          if (MacroTime > 0) MacroTime--;
  
          // Frame index mod 32
-@@ -240,9 +257,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -240,9 +258,7 @@ void __cdecl Game_MainLoop(HDC param_1)
          Simulation_PrepareStep();
          Chat_TickPresentation();
          MaterialVisuals_TickUi();
@@ -196,7 +208,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
          Sprite_CaptureStep();
          RenderSnapshots_EndStep();
          // IDA: Scene_Dispatch limpiaba Enter después del frame ligado a SIM.
-@@ -260,7 +275,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -260,7 +276,6 @@ void __cdecl Game_MainLoop(HDC param_1)
      if (DAT_055ca018 != '\0') return;
  
      // ── PRE-RENDER SETUP ──────────────────────────────────────────────────────
@@ -204,7 +216,17 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
      ItemServerInfo::Tick();   // DESVIACION 0.97.50: pedidos de valores de items
      Sound_Update3DPositions();
      {
-@@ -308,14 +322,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -276,9 +291,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+         // crea una sola vez por sesion y, si no se puede crear, se cae a la
+         // raiz, que es el comportamiento original.
+         //
+-        // Se usa barra normal a proposito: fopen la acepta en Windows y es lo
+-        // que ya usa el resto del archivo (ver Monster_SaveSetBase mas abajo).
+-        //
+         // SCREENSHOT_DIR_DEVIATION en 0 devuelve el comportamiento de IDA.
+         #define SCREENSHOT_DIR_DEVIATION 1
+         const char* shotDir = "";
+@@ -308,14 +320,7 @@ void __cdecl Game_MainLoop(HDC param_1)
  
      // Build window title: serverName + " " + charName
      {
@@ -220,7 +242,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
          const char* charName   = Hero ? EntityName::Get(Hero) : "";
          // Copia defensiva con tope: %s puede ser largo si DAT_07abf5d8+0x1c1
          // apunta a bytes no-inicializados; wsprintfA no trunca.
-@@ -337,16 +344,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -337,16 +342,7 @@ void __cdecl Game_MainLoop(HDC param_1)
          UIChatLogWindow_AddText((const char*)&DAT_083a7c94, nameBuf, 1);
  
      // ── GL CLEAR ──────────────────────────────────────────────────────────────
@@ -238,7 +260,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
      GL_BeginViewport(0, 0, 0x280, 0x1e0);   // BeginOpengl(0,0,640,480) → push PROJECTION+MODELVIEW
      CHK("ML/post_viewport");
      { RenderProfile::Scope measured(RenderProfile::Pass::Scene);Gfx::Clear(Gfx::ClearColorBuffer | Gfx::ClearDepthBuffer); }  // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT
-@@ -362,8 +360,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -362,8 +358,6 @@ void __cdecl Game_MainLoop(HDC param_1)
      // UI se dibuja con state incorrecto (blend off → quads opacos sobre negro,
      // textura off → rectángulos negros, etc). Aquí forzamos ambos en sync.
      //
@@ -247,7 +269,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
      Gfx::Disable(Gfx::Cap::Blend);       AlphaBlendType = 0;    // blend OFF (setters lo activarán)
      Gfx::Enable(Gfx::Cap::CullFace);    CullFaceEnable = 1;
      Gfx::Enable(Gfx::Cap::Texture2D);   TextureEnable = 1;
-@@ -375,28 +371,13 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -375,35 +369,16 @@ void __cdecl Game_MainLoop(HDC param_1)
      // Invalidar cache de última textura ligada para forzar rebind
      CachTexture = 0xFFFFFFFFu;
  
@@ -264,7 +286,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
      renderFlag  = 0;
  
      { RenderProfile::Scope sceneMeasured(RenderProfile::Pass::Scene);
-     // ── SCENE RENDER ──────────────────────────────────────────────────────────
+-    // ── SCENE RENDER ──────────────────────────────────────────────────────────
 -    if (SceneFlag == 2) { renderFlag = (char)Scene_Login();      CHK("ML/post_Scene_Login"); }
 -    if (SceneFlag == 4) { renderFlag = (char)Scene_CharSelect(); CHK("ML/post_Scene_CharSelect"); }
      if (SceneFlag == 5) { renderFlag = (char)Game_RenderTick();  CHK("ML/post_RenderTick"); }
@@ -273,10 +295,17 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
 -    //  bool correctamente ahora que el init-loop no se repite por frame y el
 -    //  buffer de bones no desborda. Forzarlo causaba SwapBuffers prematuro.)
 -
-     CPhysicsManager_Render(g_PhysicsManager);   // IDA 0x5269C3: CPhysicsManager::Render
+-    CPhysicsManager_Render(g_PhysicsManager);   // IDA 0x5269C3: CPhysicsManager::Render
      }
      { RenderProfile::Scope measured(RenderProfile::Pass::Restore);Simulation_EndRender(); }
-@@ -433,14 +414,14 @@ void __cdecl Game_MainLoop(HDC param_1)
+ 
+     if (GrabEnable != '\0') {
+-        if (DAT_083a410c != '\0')
+-            Monster_SaveSetBase("Data2/MonsterSetBase2.txt");
+         GL_CaptureScreenshot();
+     }
+ 
+@@ -433,14 +408,14 @@ void __cdecl Game_MainLoop(HDC param_1)
      // ── LIVECLIENT KEEPALIVE (opcode 0x0E) ────────────────────────────────────
      // El server MuEmu (CGLiveClientRecv) espera C3/0E cada ~1-3 s después de
      // OBJECT_LOGGED; si no llega, manda F1/02 sub=0 (Exit). Se envía también desde
@@ -293,7 +322,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
          static DWORD s_lastLive = 0;
          DWORD now = Platform::GetTimer().Ticks();
          if (now - s_lastLive >= 1000) {
-@@ -449,7 +430,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -449,7 +424,7 @@ void __cdecl Game_MainLoop(HDC param_1)
              pkt.header = { 0xC1, sizeof(pkt), 0x0E };
              pkt.TickCount = now;
              // F3/E1 ya trae la velocidad del server: no descontar bebida dos veces.
@@ -302,7 +331,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..2d6402df0ef817b0c3f305ae59218352
              // todavía el del personaje anterior: van en 0, que el server no
              // compara (sólo corta si el cliente dice MÁS que él).
              if (!gServerCharacterStats.GetSpeeds(pkt.PhysiSpeed, pkt.MagicSpeed) && CharacterAttribute &&
-@@ -469,66 +450,3 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -469,66 +444,3 @@ void __cdecl Game_MainLoop(HDC param_1)
      #endif
  
  }

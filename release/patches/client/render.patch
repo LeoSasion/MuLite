@@ -65,10 +65,10 @@ index 21ef4e61b0f0f5ac1995e2f3452c8ce8d998a8f0..2d3ba12b0f5a51a26e320a78b52c080d
 -  BufferedDraw::End();
 -}
 diff --git a/client/src/render/GL_LegacyState.cpp b/client/src/render/GL_LegacyState.cpp
-index 391f0382ce6c4f5f9826fda73b7232b722ababe5..f70d7c39400eb53c3797341de0b46496b585a10b 100644
+index 391f0382ce6c4f5f9826fda73b7232b722ababe5..7118d88c9a5fd858889ed23647ee4aaf53dbd1fe 100644
 --- a/client/src/render/GL_LegacyState.cpp
 +++ b/client/src/render/GL_LegacyState.cpp
-@@ -4,7 +4,7 @@
+@@ -4,15 +4,13 @@
  
  #include "stdafx.h"
  #include "render/Gfx.h"
@@ -77,6 +77,14 @@ index 391f0382ce6c4f5f9826fda73b7232b722ababe5..f70d7c39400eb53c3797341de0b46496
  #include "render/Texture/ImageCodec.h"
  #include "platform/IFileSystem.h"
  #include "globals.h"
+ #include "functions.h"
+ #include "net/Net.h"
+ 
+-extern void __cdecl operator_delete(void* ptr);
+-
+ // GL helpers — cached OpenGL state wrappers
+ // CORRECCION: 0xb71 es GL_DEPTH_TEST, NO GL_SCISSOR_TEST (que es 0x0c11).
+ // EnableDepthTest @ 0x005114D0 — GL_EnableDepthTest
 diff --git a/client/src/render/GL_State.cpp b/client/src/render/GL_State.cpp
 index 8abb3de9fbd3583b3f4cfbdb85acbcdc7ee32a7c..0579037edc2854fdce239add43cd0e303453eb46 100644
 --- a/client/src/render/GL_State.cpp
@@ -420,24 +428,24 @@ index 3af9e4948796e9f1f8101c0304355ecd0a7c04a1..b6721e6f56796db818ef943f0f0fe90c
  void PostEffects(const PostLook& look);
  
 diff --git a/client/src/render/Render.h b/client/src/render/Render.h
-index b2afab9efe7e4051534eadfa9500e43e377ba6f3..f112ff65d705b7ea1519b7bbadb034630f297969 100644
+index b2afab9efe7e4051534eadfa9500e43e377ba6f3..85b1f4c0c8a251349bbe6af0c191ed904473e94f 100644
 --- a/client/src/render/Render.h
 +++ b/client/src/render/Render.h
-@@ -5,13 +5,11 @@
+@@ -5,13 +5,8 @@
  //   Game_MainLoop
  //     └── Game_RenderTick   @ 0x00525A00
  //           └── Render_GameFrame @ 0x004BBFB0
 -//                 ├── Render_CharInfoPanel  @ 0x004BC220 - char info / name panel
  //                 ├── Render_HPBars         @ 0x004BCA20 - world-space HP bars
- //                 ├── AntiTamper_HashMaintain_A @ 0x004BF540 - XOR obfuscation block
- //                 ├── Render_CharPartyInfo  @ 0x004BEC00 - party/char stat text
- //                 ├── Render_CharNameTags   @ 0x004BE710 - names/HP above chars
+-//                 ├── AntiTamper_HashMaintain_A @ 0x004BF540 - XOR obfuscation block
+-//                 ├── Render_CharPartyInfo  @ 0x004BEC00 - party/char stat text
+-//                 ├── Render_CharNameTags   @ 0x004BE710 - names/HP above chars
  //                 ├── Render_MacroTimer     @ 0x004BF090 - macro timer display
 -//                 ├── Render_MapLoadText    @ 0x004BF2D0 - map transition text
  //                 ├── Render_FloatingText   @ 0x004BD090 - damage/exp floating numbers
  //                 ├── Render_QuickButtons   @ 0x004F5820 - quick-action buttons (hover)
  //                 ├── Render_BottomHUD      @ 0x004BD2B0 - life/mana bar area (y=387/432)
-@@ -22,11 +20,10 @@
+@@ -22,11 +17,10 @@
  //                 └── Render_Scene3D        @ 0x004BFDE0 - 3D world geometry
  
  #include "stdafx.h"
@@ -453,21 +461,29 @@ index b2afab9efe7e4051534eadfa9500e43e377ba6f3..f112ff65d705b7ea1519b7bbadb03463
  
  // Renders one complete frame (called from Game_MainLoop)
  // @ 0x00525A00
-@@ -41,12 +38,10 @@ void Render_GameFrame(void);
+@@ -41,12 +35,8 @@ void Render_GameFrame(void);
  void Render_Scene3D(void);
  
  // --- HUD sub-renderers ---
 -void Render_CharInfoPanel(void);      // @ 0x004BC220
  void Render_HPBars(void);             // @ 0x004BCA20
- void Render_CharPartyInfo(void);      // @ 0x004BEC00
- void Render_CharNameTags(void);       // @ 0x004BE710
+-void Render_CharPartyInfo(void);      // @ 0x004BEC00
+-void Render_CharNameTags(void);       // @ 0x004BE710
  void Render_MacroTimer(void);         // @ 0x004BF090
 -void Render_MapLoadText(void);        // @ 0x004BF2D0
  void Render_FloatingText(void);       // @ 0x004BD090
  void Render_QuickButtons(void);       // @ 0x004F5820
  void Render_BottomHUD(void);          // @ 0x004BD2B0
+@@ -54,7 +44,6 @@ void Render_ChatBox(void);            // @ 0x004BE4F0
+ 
+ // --- Anti-tamper HashTable maintenance blocks (interspersed in render pipeline) ---
+ // Pattern: HashTable_GetIndex + counter@0x161 + XOR 0x584 bytes with DAT_00559050
+-void AntiTamper_HashMaintain_A(void); // @ 0x004BF540
+ void AntiTamper_HashMaintain_B(void); // @ 0x004BF990
+ void AntiTamper_HashMaintain_C(void); // @ 0x004BD650
+ void AntiTamper_HashMaintain_D(void); // @ 0x004BCD20
 diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
-index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0dea2d09b4f 100644
+index ee231fe578f6b7e650c47478e9a4752fe403b736..ef09198034a12540232e484d30cf4c7be27f2b91 100644
 --- a/client/src/render/Render_Frame.cpp
 +++ b/client/src/render/Render_Frame.cpp
 @@ -70,12 +70,10 @@
@@ -491,21 +507,30 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  //   Render_DrawSpritePool()    → Sigil_RenderAll()           — círculos de invocación/sigils
  //                         itera DAT_07c85894 stride 0x1bc; tipos 0/1/2 → blend distinto
  //                         llama Render_DrawSprite (Sigil_Draw) + resetea active flag
-@@ -147,13 +144,11 @@
+@@ -107,7 +104,7 @@
+ //
+ // ── 2D OVERLAY PASS ──────────────────────────────────────────────────────────
+ //
+-//   if !debug_view: Render_GameFrame()  → 2D HUD overlay (HUD_Render.cpp)
++//   if !debug_view: Render_GameFrame()  → 2D HUD overlay
+ //   RenderErrorMessage()    → CharInfo_TextRender()       — texto info personaje (stats panel)
+ //                         múltiples LPCSTR, tagSIZE, texto centrado; ~40+ líneas
+ //   Scene_MapTick()    → TeleportUI_Update()         — update/click handler del teleport
+@@ -147,13 +144,9 @@
  //     004BBfe4: [0x005522C4]  → render callback function pointer
  //     004BBFEA: GL_SetBlendAdditive  → — (counter/timer update)
  //     004BC044: FUN_005128C0  → SwapBuffers / Present
 -//     004BC0A9: FUN_004BC220  → Render_CharInfoPanel()
  //     004BC0AE: FUN_004BCA20  → Render_HPBars()
  //     004BC0B3: FUN_004BF540  → AntiTamper_A()
- //     004BC0C1: FUN_004BEC00  → Render_CharPartyInfo()
- //     004BC0C7: FUN_004BE710  → Render_CharNameTags()
+-//     004BC0C1: FUN_004BEC00  → Render_CharPartyInfo()
+-//     004BC0C7: FUN_004BE710  → Render_CharNameTags()
  //     004BC0CF: FUN_004BF090  → Render_MacroTimer()
 -//     004BC0D4: FUN_004BF2D0  → Render_MapLoadText()
  //     004BC0D9: FUN_004BD090  → Render_FloatingText()
  //     004BC0DE: FUN_004F5820  → Render_QuickButtons()
  //     004BC0EE: FUN_004BD2B0  → Render_BottomHUD()
-@@ -163,7 +158,6 @@
+@@ -163,7 +156,6 @@
  //     004BC102: FUN_004BCD20  → AntiTamper_D()
  //     004BC107: Render_Scene3D @ 0x004BFDE0
  //     004BC10C: FUN_004F6050  → — post-process?
@@ -513,7 +538,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  //
  // ── FUNCTION CROSS-REFERENCE ─────────────────────────────────────────────────
  //
-@@ -177,9 +171,7 @@
+@@ -177,9 +169,7 @@
  //   RenderBoids  → Entity_UpdatePositions()       — timer/pos update pool DAT_0839be18
  //   Entity_RenderAll_3D  → Entity_RenderAll_3D()
  //   Entity_Render  → Entity_Render_Sprites()        — billboards 2D-in-3D
@@ -523,7 +548,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  //   FUN_00473710  → ItemDrop_Render()
  //   RenderEffects  → MapEffect_RenderAll()          — efectos mapa pool DAT_07b11698
  //   FUN_00475110  → Player_Render()
-@@ -206,11 +198,10 @@
+@@ -206,11 +196,10 @@
  //   TestFrustrum2D  → Frustum_IsVisible(x, y, z)   — world→screen cull check
  
  #include "stdafx.h"
@@ -538,7 +563,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  #include <cmath>
  #include <cstring>
  #include "render/RenderProfile.h"
-@@ -218,14 +209,14 @@
+@@ -218,33 +207,28 @@
  #include "platform/ITimer.h"
  #include "assets/data/ContentCatalog.h"
  #include "app/config/UserSettings.h"
@@ -556,17 +581,20 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  // Forward decls for HUD helpers defined later in this TU.
 -void Render_CharInfoPanel(void);
  void Render_HPBars(void);
- void Render_CharPartyInfo(void);
+-void Render_CharPartyInfo(void);
  extern "C" bool __cdecl RenderNumArrow_(void);
-@@ -233,7 +224,6 @@ extern "C" int  __cdecl RenderEquipedHelperLife_(bool a2);
+ extern "C" int  __cdecl RenderEquipedHelperLife_(bool a2);
  extern "C" void __cdecl RenderBrokenItem_(int a1);
- void Render_CharNameTags(void);
+-void Render_CharNameTags(void);
  void Render_MacroTimer(void);
 -void Render_MapLoadText(void);
  void Render_FloatingText(void);
  void Render_QuickButtons(void);
  void Render_BottomHUD(void);
-@@ -244,7 +234,6 @@ void AntiTamper_HashMaintain_C(void);
+ void Render_ChatBox(void);
+-void AntiTamper_HashMaintain_A(void);
+ void AntiTamper_HashMaintain_B(void);
+ void AntiTamper_HashMaintain_C(void);
  void AntiTamper_HashMaintain_D(void);
  void Render_HotbarItems3D(void);
  void Render_HudPass_4F6050(void);
@@ -574,7 +602,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  
  unsigned int Game_RenderTick(void)
  {
-@@ -276,13 +265,11 @@ unsigned int Game_RenderTick(void)
+@@ -276,13 +260,11 @@ unsigned int Game_RenderTick(void)
  // IDA verified call order (off + name + size in bytes):
  //   if (World==8) { swirling-water bg via RenderBitmapUV }
  //   glColor3f(1,1,1)
@@ -588,7 +616,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  //   RenderBooleans                           floating-numbers/booleans (0x4BD090, 534 b)
  //   sub_4F5820   Render_QuickButtons
  //   (*dword_55C9FF0 + 0x10)(self)            chat scroll listbox render
-@@ -293,75 +280,11 @@ unsigned int Game_RenderTick(void)
+@@ -293,75 +275,11 @@ unsigned int Game_RenderTick(void)
  //   sub_4BCD20                               HUD pass D (867 b — was misnamed D)
  //   sub_4BFDE0                               3D-projected hotbar items (434 b)
  //   sub_4F6050                               HUD pass (973 b, HUD_Pass3.cpp)
@@ -664,7 +692,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
      Render_HPBars();                // RenderPartyHP @ 0x4BCA20
      gHealthBar.DrawViewport();       // DLL HealthBar.cpp, después de las barras de party
      // IDA Render_GameFrame L26-28: cada indicador de arriba a la derecha baja
-@@ -372,15 +295,17 @@ void Render_GameFrame(void)
+@@ -372,15 +290,17 @@ void Render_GameFrame(void)
          RenderBrokenItem_(helperY);                            // 0x4BE710
      }
      Render_MacroTimer();            // sub_4BF090
@@ -684,7 +712,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
          DWORD* obj = (DWORD*)DAT_055c9ff0;
          void** vt  = ChatWidget_GetVTable(obj);
          if (vt) {
-@@ -396,60 +321,56 @@ void Render_GameFrame(void)
+@@ -396,60 +316,53 @@ void Render_GameFrame(void)
      AntiTamper_HashMaintain_D();    // sub_4BCD20 (240L HUD pass — NOT anti-tamper)
      Render_HotbarItems3D();         // sub_4BFDE0 (3D hotbar items)
      Render_HudPass_4F6050();        // sub_4F6050
@@ -703,12 +731,12 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  // quad over every visible entity; the real function only does it for
  // party members.
  
- // Render_CharPartyInfo (sub_4BEC00 = RenderEquipedHelperLife) is implemented
+-// Render_CharPartyInfo (sub_4BEC00 = RenderEquipedHelperLife) is implemented
 -// in src/render/HUD_Pass2.cpp.  IDA name disagrees with the old "party
 +// in src/ui/hud/HUD_Pass2.cpp.  IDA name disagrees with the old "party
  // stats" guess — it's the equipped pet/helper life bar at top centre.
  
- // Render_CharNameTags (sub_4BE710 = RenderBrokenItem) is now implemented in
+-// Render_CharNameTags (sub_4BE710 = RenderBrokenItem) is now implemented in
 -// src/render/HUD_Pass2.cpp.  Old comment ("names text above characters")
 +// src/ui/hud/HUD_Pass2.cpp.  Old comment ("names text above characters")
  // was wrong — IDA shows it's the equipped-item durability warning.
@@ -735,7 +763,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  // errónea: IDA muestra que son pasadas de HUD normales, NO código anti-tamper.
  // Se conserva el símbolo (sus únicos callers están en Render_GameFrame).
  
- // AntiTamper_HashMaintain_A (= RenderNumArrow @ 0x004BF540) is now
+-// AntiTamper_HashMaintain_A (= RenderNumArrow @ 0x004BF540) is now
 -// implemented in src/render/HUD_Pass3.cpp.
 +// implemented in src/ui/hud/HUD_Pass3.cpp.
  //
@@ -757,7 +785,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  
  // ── Game_RenderTick / RenderMainScene @ 0x00525A00 ──────────────────────────
  // Port directo del IDA. Sin esto el InGame state=5 mostraba pantalla negra
-@@ -467,12 +388,9 @@ void Render_GameFrame(void)
+@@ -467,12 +380,9 @@ void Render_GameFrame(void)
  //   Entity_RenderAll_3D  → Entity_RenderAll_3D / RenderCharactersClient
  //   Entity_Render  → RenderItems / Entity_Render_Sprites
  //   RenderBugs  → RenderBoids / NPC_UpdateVisibleList
@@ -770,7 +798,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  //   FUN_0046c3e0  → RenderBlurs / Particle_Render
  //   RenderParticles  → RenderParticles (effect pool)
  //   Render_DrawSpritePool  → RenderSprites
-@@ -535,19 +453,11 @@ void Render_Scene3D(void)
+@@ -535,19 +445,11 @@ void Render_Scene3D(void)
      GL_EndOpenGL();
  
      // ── 4. Clear color por World ──────────────────────────────────────────────
@@ -791,7 +819,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
          cr = fog[0]; cg = fog[1]; cb = fog[2];
      }
      Gfx::ClearColor(cr, cg, cb, 1.0f);
-@@ -562,19 +472,13 @@ void Render_Scene3D(void)
+@@ -562,19 +464,13 @@ void Render_Scene3D(void)
      int vpHeight = (topView || noInterface || gWindow.IsWide()) ? 0x1e0 : 0x1b0;
      GL_BeginViewport(0, 0, w, vpHeight);
      Camera_BuildMouseRay(MouseX, MouseY, (float*)&DAT_083a4110);
@@ -814,7 +842,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
      // DESVIACION: sombras proyectadas (opción). Lo que se dibuja hasta
      // EndShadowScene proyecta y recibe sombra; centradas en el héroe.
      Gfx::BeginShadowScene(camPos);
-@@ -584,10 +488,8 @@ void Render_Scene3D(void)
+@@ -584,10 +480,8 @@ void Render_Scene3D(void)
          light.gain = dynamicLights > 0 ? lightLook.gain[lightMode] : 0.0f;
          light.base = dynamicLights > 0 ? lightLook.base[lightMode] : 1.0f;
          light.radius = lightLook.radius[lightMode];
@@ -825,7 +853,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
          light.focus[0] = heroX; light.focus[1] = heroY;
          Gfx::Lighting(light);
      }
-@@ -595,31 +497,10 @@ void Render_Scene3D(void)
+@@ -595,31 +489,10 @@ void Render_Scene3D(void)
      // ── 6. 3D render passes ──────────────────────────────────────────────────
      // RenderTerrain dibuja la malla de tiles del terreno.
      { RenderProfile::Scope measured(RenderProfile::Pass::Terrain);
@@ -857,7 +885,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
      // Particle_Render (FUN_0046BE40) — IDA Game_RenderTick:113. Itera el effect
      // pool y renderiza partículas (gate sparks, magic glow, etc).
      }
-@@ -635,17 +516,16 @@ void Render_Scene3D(void)
+@@ -635,17 +508,16 @@ void Render_Scene3D(void)
      if (!topView) {                              // if (!CameraTopViewEnable) Entity_Render()
          Entity_Render();                          // Entity_Render (sprites)
      }
@@ -879,7 +907,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
      // una bruma suave hacia el color de fondo (el de la niebla del server, si hay).
      // Se ata al alcance de la cámara: empieza a la mitad y llega casi al máximo
      // en el borde de lo dibujado, que así no se ve.
-@@ -656,39 +536,14 @@ void Render_Scene3D(void)
+@@ -656,39 +528,14 @@ void Render_Scene3D(void)
          // El frustum del culling llega al 90 % del alcance (_DAT_005526e8):
          // la niebla tiene que completarse antes.
          const float end = CameraViewFar * 0.85f;
@@ -922,7 +950,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
      Render_DrawSpritePool();                              // RenderSprites
      RenderParticles();                              // RenderParticles (effect pool)
      // Números de daño flotantes (IDA Game_RenderTick:139). Va entre
-@@ -701,21 +556,12 @@ void Render_Scene3D(void)
+@@ -701,21 +548,12 @@ void Render_Scene3D(void)
      }
      // Los targets se publican en Simulation_PrepareStep, fuera del dibujo.
  
@@ -945,7 +973,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
          Gfx::PostEffects(post);
      }
      Gfx::PostProcess(gUserSettings.GetAntialiasing(), gUserSettings.SharpnessAmount());
-@@ -733,6 +579,10 @@ void Render_Scene3D(void)
+@@ -733,6 +571,10 @@ void Render_Scene3D(void)
      // Y/global and ended up hiding the whole HUD whenever certain windows or
      // temporary states were open.
      if (!noInterface) Render_GameFrame();        // full HUD render
@@ -957,7 +985,7 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..5f870be0ffcfe2cd3eb4f31a744ff0de
  
      if (g_pRenderText != 0 && *(BYTE*)(g_pRenderText + 8) == 1) {
 diff --git a/client/src/render/Render_LegacyLinker.cpp b/client/src/render/Render_LegacyLinker.cpp
-index f73cc84f51031648df4040d2e7f538a45b7074c1..ad86c6c4aff7265915998f0dbbb7ff20547b7167 100644
+index f73cc84f51031648df4040d2e7f538a45b7074c1..f45a8d64df85e760d6745e9f036f97cbb3e82c20 100644
 --- a/client/src/render/Render_LegacyLinker.cpp
 +++ b/client/src/render/Render_LegacyLinker.cpp
 @@ -1,7 +1,7 @@
@@ -969,17 +997,17 @@ index f73cc84f51031648df4040d2e7f538a45b7074c1..ad86c6c4aff7265915998f0dbbb7ff20
  #include "render/Gfx.h"
  #include "render/RenderState.h"
  #include "ui/Cover.h"
-@@ -10,9 +10,7 @@
+@@ -10,9 +10,6 @@
  #include "functions.h"
  #include "structs.h"
  
 -extern "C" DWORD GoldenArcherOpenType;
- extern void __cdecl operator_delete(void* ptr);
+-extern void __cdecl operator_delete(void* ptr);
 -extern void ClearActionObject(void);
  #define ITEM_SPECIAL_SKILL_OPTION 0
  #define ITEM_SPECIAL_LUCK_OPTION 1
  #define ITEM_OPTION_ADD_PHYSI_DAMAGE_CODE 60
-@@ -143,13 +141,7 @@ int ItemMaterials_ResolvePreviewModel(int itemType, int Level, int *adjustedLeve
+@@ -143,13 +140,7 @@ int ItemMaterials_ResolvePreviewModel(int itemType, int Level, int *adjustedLeve
              if ((Level >> 3) == 1) modelId = 958;
              break;
          }
@@ -994,7 +1022,7 @@ index f73cc84f51031648df4040d2e7f538a45b7074c1..ad86c6c4aff7265915998f0dbbb7ff20
          }
  
      if (adjustedLevel) *adjustedLevel=levelArg;
-@@ -254,22 +246,9 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
+@@ -254,22 +245,9 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
              }
              case 431:
                  ofsXmul = 0.60f; ofsYmul = 1.00f; resolved = true; break;
@@ -1017,7 +1045,7 @@ index f73cc84f51031648df4040d2e7f538a45b7074c1..ad86c6c4aff7265915998f0dbbb7ff20
      if (!resolved && Type >= 416 && Type < 448) {
          ofsXmul = 0.50f; ofsYmul = 0.70f; resolved = true;
      }
-@@ -293,11 +272,6 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
+@@ -293,11 +271,6 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
                  resolved = true;
                  break;
              }
@@ -1029,7 +1057,7 @@ index f73cc84f51031648df4040d2e7f538a45b7074c1..ad86c6c4aff7265915998f0dbbb7ff20
              case 469: {
                  // IDA: if (!(Level>>3)) LABEL_62 (0.5/0.5)
                  //      else if ((Level>>3) == 1) { sx += W*0.4; LABEL_73: sy += H*0.8 }
-@@ -309,14 +283,7 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
+@@ -309,14 +282,7 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
                  resolved = true;
                  break;
              }
@@ -1045,7 +1073,7 @@ index f73cc84f51031648df4040d2e7f538a45b7074c1..ad86c6c4aff7265915998f0dbbb7ff20
              // IDA no tiene casos 475/476/477/478/479: caen al final de la cadena y, por
              // estar dentro de [448,480), terminan en `goto LABEL_90` = 0.50/0.95 (el
              // mismo fallback de más abajo).
-@@ -379,100 +346,3 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
+@@ -379,100 +345,3 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
      RenderObjectScreen(modelId, (unsigned int)levelArg, (unsigned char)Option1,
                   0, Position, Success ? 1 : 0, PickUp ? 1 : 0);
  }
@@ -1147,10 +1175,34 @@ index f73cc84f51031648df4040d2e7f538a45b7074c1..ad86c6c4aff7265915998f0dbbb7ff20
 -  }
 -}
 diff --git a/client/src/render/Render_LegacyTransforms.cpp b/client/src/render/Render_LegacyTransforms.cpp
-index 23031447a462f0b9e802c1efbdc963dc82c9e5e7..c08573eaabbfca4065a14a1821c1ae297c07cfcb 100644
+index 23031447a462f0b9e802c1efbdc963dc82c9e5e7..96980ed976f73e811c4fcd7768283e19b1740e4e 100644
 --- a/client/src/render/Render_LegacyTransforms.cpp
 +++ b/client/src/render/Render_LegacyTransforms.cpp
-@@ -113,29 +113,6 @@ void __cdecl QuatSlerp(const float* q1, float* q2, float t, float* out) {
+@@ -1,23 +1,11 @@
+ // Render_LegacyTransforms.cpp
+ 
+ #include "stdafx.h"
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"
+ #include "functions.h"
+ 
+-// -- Declaraciones de funciones definidas en otros modulos -----------------
+-// Cloth_Integrate vive en Physics/Cloth_Simulation.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+-
+ #include "net/Net.h"
+ 
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
+ // EulerToMatrix @ 0x004F9E90 — EulerToMatrix(angles[3], out_mat[12])
+ // Converts Euler angles (in game units × π/180) to 3×4 rotation matrix.
+ // Row-major: out[0..2]=X-row, out[4..6]=Y-row, out[8..10]=Z-row; out[3,7,11]=0.
+@@ -113,29 +101,6 @@ void __cdecl QuatSlerp(const float* q1, float* q2, float t, float* out) {
      for (int i=0;i<4;i++) out[i] = scale0*q1[i] + scale1*q2[i];
  }
  
@@ -1193,8 +1245,68 @@ index a434b35ba3ef387f97bc5befc8fbfb2761a79579..fbd7b60d1042638415a3315e8226e517
  
  // ── GL_PopMatrixAll ───────────────────────────────────────────────────────────
  // Fuerza el reset completo de los stacks PROJECTION y MODELVIEW a identidad:
+diff --git a/client/src/render/Texture/ImageCodec.cpp b/client/src/render/Texture/ImageCodec.cpp
+index 40ee7173c6c99993e6e6134c46670d2c145b74e7..214b265c81394c26adc0b868014946f11962bf46 100644
+--- a/client/src/render/Texture/ImageCodec.cpp
++++ b/client/src/render/Texture/ImageCodec.cpp
+@@ -6,7 +6,6 @@
+ 
+ #define STBI_ONLY_JPEG
+ #define STBI_ONLY_TGA
+-#define STBI_ONLY_PNG
+ #define STB_IMAGE_IMPLEMENTATION
+ #include "../../../lib/stb/stb_image.h"
+ #define STB_IMAGE_WRITE_IMPLEMENTATION
+@@ -76,33 +75,6 @@ bool DecodeBuffer(unsigned char* data, size_t length, Format format, int maxSize
+     return true;
+ }
+ 
+-bool DecodePng(FILE* file, int channels, int maxSize, Image& out)
+-{
+-    if (!file || (channels != 3 && channels != 4) || maxSize <= 0 || fseek(file, 0, SEEK_END)) return false;
+-    const long end = ftell(file);
+-    if (end <= 8 || end > INT_MAX || fseek(file, 0, SEEK_SET)) return false;
+-    std::unique_ptr<unsigned char, decltype(&free)> bytes(static_cast<unsigned char*>(malloc(size_t(end))), &free);
+-    if (!bytes || fread(bytes.get(), 1, size_t(end), file) != size_t(end)) return false;
+-    return DecodePngBuffer(bytes.get(), size_t(end), channels, maxSize, out);
+-}
+-
+-bool DecodePngBuffer(const unsigned char* data, size_t length, int channels, int maxSize, Image& out)
+-{
+-    if (!data || length <= 8 || length > INT_MAX || (channels != 3 && channels != 4) || maxSize <= 0) return false;
+-    const int end = int(length);
+-    static const unsigned char signature[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
+-    if (memcmp(data, signature, 8)) return false;
+-    int width = 0, height = 0, sourceChannels = 0;
+-    if (!stbi_info_from_memory(data, int(end), &width, &height, &sourceChannels) ||
+-        width <= 0 || height <= 0 || width > maxSize || height > maxSize) return false;
+-    unsigned char* pixels = stbi_load_from_memory(data, int(end), &width, &height, &sourceChannels, channels);
+-    if (!pixels) return false;
+-    stbi_image_free(out.pixels);
+-    out.pixels = pixels;
+-    out.width = width; out.height = height; out.channels = channels;
+-    return true;
+-}
+-
+ struct Writer { FILE* file; bool ok; };
+ static void Write(void* context, void* data, int size)
+ {
+diff --git a/client/src/render/Texture/ImageCodec.h b/client/src/render/Texture/ImageCodec.h
+index de87a2515f50f4646357eda24ced4eb80b3d5ebf..790e8608ab665cf6a1c6f32f5896ff3b3f903447 100644
+--- a/client/src/render/Texture/ImageCodec.h
++++ b/client/src/render/Texture/ImageCodec.h
+@@ -20,9 +20,6 @@ int PaddedExtent(int size, int maxSize);
+ // Igual que Decode, desde memoria. `data` necesita 2 bytes de capacidad libres
+ // después de `length` (el JPEG sin marcador final se completa ahí).
+ bool DecodeBuffer(unsigned char* data, size_t length, Format format, int maxSize, Image& out);
+-bool DecodePngBuffer(const unsigned char* data, size_t length, int channels, int maxSize, Image& out);
+-// PNG del pack HD, con `channels` canales (3 o 4), filas tal como están en el archivo.
+-bool DecodePng(FILE* file, int channels, int maxSize, Image& out);
+ // Framebuffer is RGB, bottom-up. Writes through the caller's filesystem FILE.
+ bool WriteJpeg(FILE* file, int width, int height, const void* framebuffer, int quality);
+ }
 diff --git a/client/src/render/Texture/Texture.cpp b/client/src/render/Texture/Texture.cpp
-index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512f36d94ed 100644
+index e34e47b419f9d633a9fc0d640c623e568d28175f..7cd4bff3ee65fc2d580ccb1b9b09f442210d892e 100644
 --- a/client/src/render/Texture/Texture.cpp
 +++ b/client/src/render/Texture/Texture.cpp
 @@ -1,236 +1,12 @@
@@ -1332,9 +1444,7 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -extern char g_tex_ext_lq[];       // DAT_00561b70  low-quality extension  (e.g. ".OZT")
 -extern float g_scale_x;           // DAT_0056156c  screen scale X
 -extern float g_scale_y;           // DAT_0055283c  screen scale Y
-+#include <string>
-+#include <cstring>
- 
+-
 -
 -// ============================================================
 -// Texture_BindLocalCached — module-local compatibility helper.
@@ -1383,7 +1493,9 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -
 -    float w = slot->width;
 -    float h = slot->height;
--
++#include <string>
++#include <cstring>
+ 
 -    if (slot->ref_count != 0)
 -    {
 -        slot->ref_count--;
@@ -1723,7 +1835,7 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
  void FadeDecalBorder(int id, unsigned char* pixels, int width, int height, int pitch, int channels)
  {
      if (id != BITMAP_FLAME || !pixels || channels < 3 || width < 2 || height < 2) return;
-@@ -538,478 +43,107 @@ void FadeDecalBorder(int id, unsigned char* pixels, int width, int height, int p
+@@ -538,478 +43,125 @@ void FadeDecalBorder(int id, unsigned char* pixels, int width, int height, int p
          }
      }
  }
@@ -1754,13 +1866,7 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -    return !job.bytes.empty();
 -}
 -bool BuildHD(HDJob& job)
-+} // namespace
-+
-+namespace {
-+// Only text composition and terrain sampling read back decoded pixels. All
-+// other slots own a graphics handle and a ref count, independent of Buffer.
-+bool KeepPixels(int id)
- {
+-{
 -    if (!ReadHD(job)) return false;
 -    // Mismo formato que el clásico: OZJ = JPEG con 24 bytes de cabecera,
 -    // OZT = TGA de 32 bits con 4 bytes; .jpg/.tga sin cabecera.
@@ -1792,9 +1898,8 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -    FadeDecalBorder(job.id, job.canvas.data(), hd.width, hd.height, int(pw), c);
 -    job.k = k; job.canvasWidth = int(pw); job.canvasHeight = int(ph);
 -    return true;
-+    return id == 0 || id == 1 ||
-+        (id >= 35 && id < 35 + int(sizeof(TowerFloor::Textures) / sizeof(*TowerFloor::Textures)));
- }
+-}
++} // namespace
  
 -// DESVIACION: decodificar una HD frena entre 30 y 70 ms, y los modelos de
 -// NPC y monstruos se cargan recién cuando aparecen en pantalla, así que el
@@ -1868,11 +1973,65 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -HDLoader& Loader() { static HDLoader loader; return loader; }
 -// Una carga nueva en el mismo slot invalida la HD que estaba en camino.
 -std::vector<unsigned> s_hdGeneration;
--
++namespace {
++// Only text composition and terrain sampling read back decoded pixels. All
++// other slots own a graphics handle and a ref count, independent of Buffer.
++bool KeepPixels(int id)
++{
++    return id == 0 || id == 1 ||
++        (id >= 35 && id < 35 + int(sizeof(TowerFloor::Textures) / sizeof(*TowerFloor::Textures)));
++}
++
++std::string ImagePath(const char* path, bool jpeg)
++{
++    std::string name(path);
++    if (name.size() >= 5 && (name[0] == 'D' || name[0] == 'd') &&
++        (name[1] == 'a' || name[1] == 'A') && (name[2] == 't' || name[2] == 'T') &&
++        (name[3] == 'a' || name[3] == 'A') && (name[4] == '/' || name[4] == '\\'))
++        name.erase(0, 5);
++    if (!g_tex_ext_mode) return DAT_0055a7a4 + name;
++    const auto dot = name.rfind('.');
++    if (dot != std::string::npos) name.resize(dot);
++    return DAT_0055a79c + name + "." + (jpeg ? DAT_00561b70 : DAT_00561ba8);
++}
++
++void Release(BITMAP_t& slot)
++{
++    if (slot.TextureNumber) Gfx::DeleteTexture(slot.TextureNumber);
++    if (slot.Buffer) ::operator delete(slot.Buffer);
++    const unsigned bytes = unsigned(slot.Width) * unsigned(slot.Height) * unsigned(slot.Components);
++    m_dwUsedTextureMemory -= (std::min)(bytes, unsigned(m_dwUsedTextureMemory));
++    slot = {};
++}
++
++void UploadSlot(int id, int filter, int wrap, int w, int h, int channels, BYTE* pixels, bool keep)
++{
++    const auto bytes = std::size_t(w) * h * channels;
++    const bool jpeg = channels == 3;
++    ResourceTables::EnsureTextures(std::size_t(id) + 1);
++    auto& slot = Bitmaps[id];
++    const BYTE references = slot.Ref;
++    if (slot.Ref || slot.Buffer || slot.TextureNumber) Release(slot);
++    slot.Width = float(w);
++    slot.Height = float(h);
++    slot.Components = char(channels);
++    slot.Ref = references ? references : 1;
++    slot.Buffer = keep ? pixels : nullptr;
++    m_dwUsedTextureMemory += bytes;
++    slot.TextureNumber = Gfx::CreateTexture();
++    Gfx::BindTexture(slot.TextureNumber);
++    Gfx::TexImage2D(channels, w, h, jpeg ? Gfx::Format::RGB : Gfx::Format::RGBA, pixels);
++    if (!jpeg) Gfx::TexEnvMode(Gfx::TexEnv::Modulate);
++    Gfx::TexParameter(Gfx::TexParam::MagFilter, Gfx::TexValueFromLegacy(filter));
++    Gfx::TexParameter(Gfx::TexParam::MinFilter, Gfx::TexValueFromLegacy(filter));
++    Gfx::TexParameter(Gfx::TexParam::WrapS, Gfx::TexValueFromLegacy(wrap));
++    Gfx::TexParameter(Gfx::TexParam::WrapT, Gfx::TexValueFromLegacy(wrap));
++}
+ 
 -// Encola la HD de la textura recién creada. El llamador sube la original
 -// igual: la HD la reemplaza cuando esté lista (Texture_PumpHD).
 -void UploadHD(int id, unsigned handle, const char* fullPath, int width, int height, int paddedWidth, int paddedHeight, int channels)
-+std::string ImagePath(const char* path, bool jpeg)
++int LoadImageSlot(const char* path, int id, int filter, int wrap, ImageCodec::Format format)
  {
 -    if (id < 0) return;
 -    if (s_hdGeneration.size() <= size_t(id)) s_hdGeneration.resize(size_t(id) + 1, 0);
@@ -1889,20 +2048,45 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -    job.maxLayer = Platform::GetFileSystem().FindLayer(fullPath, INT_MAX);
 -    if (job.maxLayer < 0) return;
 -    Loader().Push(std::move(job));
--}
-+    std::string name(path);
-+    if (name.size() >= 5 && (name[0] == 'D' || name[0] == 'd') &&
-+        (name[1] == 'a' || name[1] == 'A') && (name[2] == 't' || name[2] == 'T') &&
-+        (name[3] == 'a' || name[3] == 'A') && (name[4] == '/' || name[4] == '\\'))
-+        name.erase(0, 5);
-+    if (!g_tex_ext_mode) return DAT_0055a7a4 + name;
-+    const auto dot = name.rfind('.');
-+    if (dot != std::string::npos) name.resize(dot);
-+    return DAT_0055a79c + name + "." + (jpeg ? DAT_00561b70 : DAT_00561ba8);
++    if (id < 0 || !path || !*path) return 0;
++    const bool jpeg = format == ImageCodec::Format::Jpeg;
++    const auto file = ImagePath(path, jpeg);
++    FILE* stream = Platform::GetFileSystem().Open(file.c_str(), "rb");
++    if (!stream) return 0;
++    ImageCodec::Image image;
++    const int limit = tex_max_size();
++    const bool ok = ImageCodec::Decode(stream, jpeg ? 24 : (g_tex_ext_mode ? 4 : 0), format, limit, image);
++    fclose(stream);
++    if (!ok) return 0;
++
++    const int w = ImageCodec::PaddedExtent(image.width, limit);
++    const int h = ImageCodec::PaddedExtent(image.height, limit);
++    const int channels = image.channels;
++    const size_t bytes = size_t(w) * h * channels;
++    const bool keep = KeepPixels(id);
++    BYTE* pixels = image.pixels;
++    // For power-of-two images, upload the codec's storage directly. Clear
++    // padding on other images so scaled UI edges sample transparent black.
++    if (keep || w != image.width || h != image.height) {
++        pixels = static_cast<BYTE*>(operator_new(bytes));
++        if (!pixels) return 0;
++        std::memset(pixels, 0, bytes);
++        for (int row = 0; row < image.height; ++row)
++            std::memcpy(pixels + row * w * channels, image.pixels + row * image.width * channels,
++                        image.width * channels);
++    }
++    if (jpeg) FadeDecalBorder(id, pixels, image.width, image.height, w, channels);
++
++    UploadSlot(id, filter, wrap, w, h, channels, pixels, keep);
++    if (!keep && pixels != image.pixels) ::operator delete(pixels);
++    return 1;
+ }
  }
  
 -void Texture_PumpHD()
-+void Release(BITMAP_t& slot)
++// Slot zero is the text compositor's writable scratch texture. It starts
++// transparent on every backend, including the native DIB path.
++void CreateFontInputTexture()
  {
 -    Loader().Drain([](HDJob& job) {
 -        // Si el slot se liberó o se recargó mientras tanto, la HD ya no corresponde.
@@ -1920,11 +2104,11 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -            DbgLogPublic(line);
 -        }
 -    });
-+    if (slot.TextureNumber) Gfx::DeleteTexture(slot.TextureNumber);
-+    if (slot.Buffer) operator_delete(slot.Buffer);
-+    const unsigned bytes = unsigned(slot.Width) * unsigned(slot.Height) * unsigned(slot.Components);
-+    m_dwUsedTextureMemory -= (std::min)(bytes, unsigned(m_dwUsedTextureMemory));
-+    slot = {};
++    constexpr int width = 256, height = 32;
++    constexpr auto bytes = width * height * 4;
++    auto* pixels = static_cast<BYTE*>(operator_new(bytes));
++    std::memset(pixels, 0, bytes);
++    UploadSlot(0, 0x2600, 0x2900, width, height, 4, pixels, true);
  }
  
 -// ── OpenJPG @ 0x00529740 — Texture_Load (OZJ/JPEG) ─────────────────────
@@ -1935,7 +2119,7 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -// OZJ files: fseek(f, 24, SEEK_SET) to skip 24-byte Webzen header before JPEG data.
 -// Limits: GL_MAX_TEXTURE_SIZE (tex_max_size), rounds to power-of-2 before GL upload.
 -int __cdecl OpenJPG(const char* path, int id, int filter, int wrap, int flags, char show_err)
-+int LoadImageSlot(const char* path, int id, int filter, int wrap, ImageCodec::Format format)
++int __cdecl OpenJPG(const char* path, int id, int filter, int wrap, int, char)
  {
 -    // --- Path construction ---
 -    char full_path[256];
@@ -1985,12 +2169,7 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -    }
 -
 -    // Preserve the 24-byte OZJ prefix; decode fully before altering the slot.
-+    if (id < 0 || !path || !*path) return 0;
-+    const bool jpeg = format == ImageCodec::Format::Jpeg;
-+    const auto file = ImagePath(path, jpeg);
-+    FILE* stream = Platform::GetFileSystem().Open(file.c_str(), "rb");
-+    if (!stream) return 0;
-     ImageCodec::Image image;
+-    ImageCodec::Image image;
 -    const bool decoded = ImageCodec::Decode(f, 24, ImageCodec::Format::Jpeg, tex_max_size(), image);
 -    fclose(f);
 -    if (!decoded) return 0;
@@ -2051,52 +2230,14 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -    Gfx::BindTexture(slot->TextureNumber);
 -    UploadHD(id, slot->TextureNumber, full_path, img_w, img_h, pow2_w, pow2_h, 3);
 -    Gfx::TexImage2D(3, pow2_w, pow2_h, Gfx::Format::RGB, pixels);
-+    const int limit = tex_max_size();
-+    const bool ok = ImageCodec::Decode(stream, jpeg ? 24 : (g_tex_ext_mode ? 4 : 0), format, limit, image);
-+    fclose(stream);
-+    if (!ok) return 0;
-+
-+    const int w = ImageCodec::PaddedExtent(image.width, limit);
-+    const int h = ImageCodec::PaddedExtent(image.height, limit);
-+    const int channels = image.channels;
-+    const size_t bytes = size_t(w) * h * channels;
-+    const bool keep = KeepPixels(id);
-+    BYTE* pixels = image.pixels;
-+    // For power-of-two images, upload the codec's storage directly. Clear
-+    // padding on other images so scaled UI edges sample transparent black.
-+    if (keep || w != image.width || h != image.height) {
-+        pixels = static_cast<BYTE*>(operator_new(bytes));
-+        if (!pixels) return 0;
-+        std::memset(pixels, 0, bytes);
-+        for (int row = 0; row < image.height; ++row)
-+            std::memcpy(pixels + row * w * channels, image.pixels + row * image.width * channels,
-+                        image.width * channels);
-+    }
-+    if (jpeg) FadeDecalBorder(id, pixels, image.width, image.height, w, channels);
-+
-+    ResourceTables::EnsureTextures(std::size_t(id) + 1);
-+    auto& slot = Bitmaps[id];
-+    const BYTE references = slot.Ref;
-+    if (slot.Ref || slot.Buffer || slot.TextureNumber) Release(slot);
-+    slot.Width = float(w);
-+    slot.Height = float(h);
-+    slot.Components = char(channels);
-+    slot.Ref = references ? references : 1;
-+    slot.Buffer = keep ? pixels : nullptr;
-+    m_dwUsedTextureMemory += bytes;
-+    slot.TextureNumber = Gfx::CreateTexture();
-+    Gfx::BindTexture(slot.TextureNumber);
-+    Gfx::TexImage2D(channels, w, h, jpeg ? Gfx::Format::RGB : Gfx::Format::RGBA, pixels);
-+    if (!keep && pixels != image.pixels) operator_delete(pixels);
-+    if (!jpeg) Gfx::TexEnvMode(Gfx::TexEnv::Modulate);
-     Gfx::TexParameter(Gfx::TexParam::MagFilter, Gfx::TexValueFromLegacy(filter));
-     Gfx::TexParameter(Gfx::TexParam::MinFilter, Gfx::TexValueFromLegacy(filter));
-     Gfx::TexParameter(Gfx::TexParam::WrapS, Gfx::TexValueFromLegacy(wrap));
-     Gfx::TexParameter(Gfx::TexParam::WrapT, Gfx::TexValueFromLegacy(wrap));
+-    Gfx::TexParameter(Gfx::TexParam::MagFilter, Gfx::TexValueFromLegacy(filter));
+-    Gfx::TexParameter(Gfx::TexParam::MinFilter, Gfx::TexValueFromLegacy(filter));
+-    Gfx::TexParameter(Gfx::TexParam::WrapS, Gfx::TexValueFromLegacy(wrap));
+-    Gfx::TexParameter(Gfx::TexParam::WrapT, Gfx::TexValueFromLegacy(wrap));
 -
-     return 1;
+-    return 1;
++    return LoadImageSlot(path, id, filter, wrap, ImageCodec::Format::Jpeg);
  }
-+}
  
 -// ── OpenTGA @ 0x00529BD0 — OpenTGA ──────────────────────────────────────
 -// Loads a custom TGA variant (32-bpp, 6-byte mini-header) from disk,
@@ -2114,7 +2255,7 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -//        = 0x10 when DAT_0055a7c4 != 0 (Data  / plain mode)
 -int __cdecl OpenTGA(const char* szFileName, int uiTextureIndex,
 -                         int uiFilter, int uiWrapMode, int bFullPath, char bCheck)
-+int __cdecl OpenJPG(const char* path, int id, int filter, int wrap, int, char)
++int __cdecl OpenTGA(const char* path, int id, int filter, int wrap, int, char)
  {
 -    char local_200[256];
 -    char local_100[256];
@@ -2238,11 +2379,7 @@ index e34e47b419f9d633a9fc0d640c623e568d28175f..1fdb661918ae52f9dbd5a6cba6b82512
 -        Gfx::TexParameter(Gfx::TexParam::WrapT, Gfx::TexValueFromLegacy(uiWrapMode));
 -        return 1;
 -    }
-+    return LoadImageSlot(path, id, filter, wrap, ImageCodec::Format::Jpeg);
-+}
- 
-+int __cdecl OpenTGA(const char* path, int id, int filter, int wrap, int, char)
-+{
+-
 +    return LoadImageSlot(path, id, filter, wrap, ImageCodec::Format::Tga32);
  }
  
@@ -2530,6 +2667,418 @@ index 01e4642ce7d90cede14598c33b43203599b2fabd..f2f6ff861843881f212fcf6f8b5ce1ec
 -constexpr int BITMAP_ADV_SMOKE      = 1381;
 +constexpr int BITMAP_ADV_SMOKE      = 1382;
  constexpr int BITMAP_POUNDING_BALL  = 1383;
+diff --git a/client/src/render/effects/EffectMotion.cpp b/client/src/render/effects/EffectMotion.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef0382b6b0e99bba28c2dce370a2ab29444b3280
+--- /dev/null
++++ b/client/src/render/effects/EffectMotion.cpp
+@@ -0,0 +1,406 @@
++#include "stdafx.h"
++#include "render/effects/JointTypes.h"
++#include "game/entity/EntityName.h"
++#include "render/BufferedDraw.h"
++#include "render/ResourceTables.h"
++#include "platform/Text.h"
++#include "render/Gfx.h"
++#include "game/item/ItemDefines.h"
++#include "globals.h"
++#include "functions.h"
++#include "net/Net.h"
++#include "game/party/Party.h"
++
++// Called per-frame from MoveEffect (3 sites) and MoveJoint (1 site) when
++// a projectile/effect entity is moving. Two paths:
++//   A) Target[+132] != 0: targeted skill — 50% rand check, hero-only,
++//      cooldown decrement (skill 52), radius 100 collision, then dispatch
++//      CreateJoint (skill 52 chain) / CreateBomb (skill 51 explosion) /
++//      sound + bomb (other).
++//   B) Target[+132] == 0: AOE — scan CharactersClient for any non-self
++//      visible entity within 100u, then dispatch similar.
++//
++// Used skill IDs (read from CharacterAttribute[+87 + Target[+133]]):
++//   51 = explosion / bomb
++//   52 = chain / joint hit
++//
++// Entity types triggering bomb FX:
++//   223 (0xDF), 243 (0xF3) — produce CreateBomb on hit
++// Effect_SpawnSmokeBurst declared in functions.h as (float*, char). Using through normal
++// linkage (no extern decl needed here).
++
++void __cdecl Effect_CollisionCheck(intptr_t Target) {
++    char* T = (char*)(uintptr_t)Target;
++    if (!T) return;
++    const BYTE* ca = static_cast<const BYTE*>(CharacterAttribute);  // CharacterAttribute
++    if (ca == 0) return;
++
++    if (*(unsigned char*)(T + 132) != 0) {
++        // ── Path A: targeted skill ────────────────────────────────────────
++        int rcheck = rand() & 0x80000001;
++        // IDA test reduces to: rcheck == 0 || (rcheck has wrap-around). The
++        // intent is a ~50% pass with sign-bit handling for negative rand.
++        bool randPass;
++        if (rcheck < 0) {
++            randPass = ((((unsigned char)rcheck - 1) | 0xFFFFFFFE) == 0xFFFFFFFF);
++        } else {
++            randPass = (rcheck == 0);
++        }
++        if (!randPass) return;
++        if (*(intptr_t*)(T + 252) != (intptr_t)Hero) return;  // hero only
++
++        // Anti-tamper hash table — skipped
++
++        // Read skill ID from CharacterAttribute[+87 + Target[+133]]
++        unsigned char skillIdx = *(unsigned char*)(T + 133);
++        DWORD v36 = (DWORD)*(unsigned char*)(skillIdx + ca + 87);
++
++        // Anti-tamper hash table — skipped
++
++        if (v36 == 52) {
++            int cd = *(int*)(T + 244);
++            if (cd > 0) {
++                *(int*)(T + 244) = cd - 1;
++                return;
++            }
++        }
++        float* posPtr = (float*)(T + 16);
++        if (Entity_FindNearby_SendPacket((unsigned int)skillIdx, posPtr, 100.0f,
++                         *(unsigned char*)(T + 136),
++                         *(short*)(T + 134))) {
++            short type = *(short*)(T + 2);
++            if (v36 == 51) {
++                *T = 0;
++                if (type != 223 && type != 243) return;
++            } else {
++                if (v36 == 52) {
++                    if (*(int*)(T + 4) == 2) {
++                        if (type == 243 && *(int*)(T + 96) > 14) {
++                            *(int*)(T + 244) = 5;
++                        } else if (type == 223) {
++                            *(int*)(T + 244) = 5;
++                        } else {
++                            *(int*)(T + 244) = 2;
++                        }
++                        Joint_Create(1249, posPtr, posPtr,
++                                     (float*)(T + 28), 6, Target, 30.0f, -1, 0);
++                    } else {
++                        *T = 0;
++                        Effect_SpawnSmokeBurst(posPtr, (char)1);
++                    }
++                    return;
++                }
++                // v36 != 51 and v36 != 52 — generic hit
++                *T = 0;
++                int rs = rand();
++                PlayBuffer(rs % 7 + 50, AsObject(Target), 0);
++                if (type != 223 && type != 243) return;
++            }
++            Effect_SpawnSmokeBurst(posPtr, (char)1);
++        }
++    }
++    else {
++        // ── Path B: AOE — scan all entities within 100 units ──────────────
++        intptr_t owner = *(intptr_t*)(T + 252);
++        char* charBase = (char*)(uintptr_t)CharactersClient;  // CharactersClient
++        const int kEntStride = CHARACTER_STRIDE;
++        char* found = nullptr;
++        for (int idx = 0; idx < 400; ++idx) {
++            char* ent = charBase + idx * kEntStride;
++            if ((intptr_t)ent == (intptr_t)owner) continue;
++            if (*ent == 0) continue;
++            // visibility flag at +332
++            if (AsObject(ent)->Visible == 0) continue;
++            // skip hero
++            if (ent == (char*)(uintptr_t)Hero) continue;
++            // skip if "dead" flag at +745+20
++            if (AsCharacter(ent)->Dead != 0) continue;
++            // distance check (XY only, sqrt <= 100)
++            float dx = *(float*)(T + 16) - *(float*)(ent + 16);
++            float dy = *(float*)(T + 20) - *(float*)(ent + 20);
++            if (sqrtf(dx*dx + dy*dy) > 100.0f) continue;
++            found = ent;
++            break;
++        }
++        if (!found) return;
++
++        // Anti-tamper hash table — skipped
++
++        unsigned char skillIdx = *(unsigned char*)(T + 133);
++        DWORD v39 = (DWORD)*(unsigned char*)(skillIdx + ca + 87);
++
++        // Anti-tamper hash table — skipped
++
++        float* posPtr = (float*)(T + 16);
++        if (v39 != 51 && v39 == 52) {
++            if (*(int*)(T + 4) == 2) {
++                Joint_Create(1249, posPtr, posPtr,
++                             (float*)(T + 28), 6, Target, 30.0f, -1, 0);
++            } else {
++                *T = 0;
++                Effect_SpawnSmokeBurst(posPtr, (char)1);
++            }
++        } else {
++            short type = *(short*)(T + 2);
++            *T = 0;
++            if (type == 223 || type == 243) {
++                Effect_SpawnSmokeBurst(posPtr, (char)1);
++            }
++        }
++    }
++}
++
++// MoveJoint @ 0x00470030 — MoveJoint(entity_ptr, frame_id)    [Kayito: MoveJoint]
++// Implemented in Render/MoveJoint.cpp
++
++// TEXCOORD @ 0x00511BF0 — sets *param_1 = param_2, param_1[1] = (DWORD)param_3
++// Signature from decompile: (undefined4 *param_1, undefined4 param_2, undefined4 param_3)
++void __cdecl TEXCOORD(float* param_1, float param_2, int param_3) {
++    // Match Ghidra: *param_1 = param_2; param_1[1] = param_3
++    *param_1 = param_2;
++    *(int*)(param_1 + 1) = param_3;
++}
++
++// EulerToMatrix — implemented below (EulerToMatrix)
++// Joint_BoneOffsetApply @ 0x00465FE0 — Joint_BoneOffsetApply(entity_ptr, flag)
++// If flag != 0: builds rotation matrix from euler (+0x1c..0x24), transforms +0xc0 offset,
++//   adds result to world pos (+0x10/+0x14/+0x18).
++// If flag == 0: directly adds +0xc0/+0xc4/+0xc8 to world pos.
++void __cdecl Joint_BoneOffsetApply(BYTE* param_1, int param_2) {
++    OBJECT& object = *AsObject(param_1);
++    // Ghidra separó un float[3] de salida en tres locales (local_3c/38/34) y
++    // Vector_Rotate escribe 3 floats contiguos: se usa un array real.
++    float out[3] = {0.0f, 0.0f, 0.0f};
++    float local_30[12];
++    if (param_2 != 0) {
++        Matrix_BuildFromEuler(object.Angle, local_30);
++        Vector_Rotate(object.Direction, local_30, out);
++        for (int axis = 0; axis < 3; ++axis) object.Position[axis] += out[axis];
++    } else {
++        for (int axis = 0; axis < 3; ++axis) object.Position[axis] += object.Direction[axis];
++    }
++}
++
++// Entity_FindNearby_SendPacket @ 0x0045FEC0 — Entity_FindNearby_SendPacket
++// Scans up to 400 entities for those within radius param_3 of world pos param_2.
++// Collects up to kMaxMultiSkillTargets entity IDs matching type/team filter (IDA: 5).
++// If any found, sends C1-0x1d packet with entity list XOR-encrypted.
++// param_1  = char data stat slot index (indexes into CharacterAttribute+0x57)
++// param_2  = float[2] world position to search from
++// param_3  = search radius
++// param_4  = zone/flag byte written into packet
++// param_5  = team/guild ID (for player-type entity matching)
++// Returns 0 on no entities, 1 on packet sent or send error.
++float* __cdecl Entity_FindNearby_SendPacket(unsigned int param_1, float* param_2, float param_3, int param_4, short param_5)
++{
++    // 1. Read character stat byte for this slot
++    BYTE uVar19 = *(BYTE*)((char*)CharacterAttribute + 0x57 + param_1);
++
++    // IDA sub_45FEC0 L157-195.  El bucle ancla en `v16 = CharactersClient + 747`
++    // y todos los campos salen relativos a ese puntero:
++    //     *(v16 - 747)          -> ent + 0     (activo)
++    //     *(float *)(v16 - 731) -> ent + 16    (x)
++    //     *(float *)(v16 - 727) -> ent + 20    (y)
++    //     *(v16 - 395)          -> ent + 352   (visible, 0x160)
++    //     v16 - 747 != Hero
++    //     v16[18]               -> ent + 765   (0x2FD, dead_flag)
++    //     *(v16 - 615)          -> ent + 132   (Kind: 2 = monstruo, 1 = jugador)
++    //     *(_WORD *)(v16 - 271) -> ent + 476   (Key)
++    //     *v16                  -> ent + 747   (tipo de monstruo)
++    //     v16[25]               -> ent + 772
++    //
++    // El port habia tomado `v16[18]` como offset 18 desde la BASE de la entidad
++    // en vez de desde `v16` (= base + 747), o sea leia `ent + 18`, que cae en
++    // medio del float Position[0].  Para cualquier X de mundo realista ese byte
++    // es != 0, asi que el `continue` descartaba TODAS las entidades y el barrido
++    // devolvia count = 0 siempre — por eso el 0x1D no salia nunca y ningun skill
++    // multi-objetivo hacia dano.  Mismo error en el bloque 8/9, que leia
++    // `ent + 0x105` (CurrentAction) donde IDA lee `*v16` = ent + 747.
++    // DESVIACION: el binario corta en 5 blancos (`count < 5`). Un skill de área
++    // tiene que alcanzar a todo lo que esté en el radio, así que se juntan hasta
++    // kMaxMultiSkillTargets: 8 + 2*80 = 168 bytes, que con el serial del C3
++    // entra en el byte de tamaño del frame.
++    constexpr int kMaxMultiSkillTargets = 80;
++    int count = 0;
++    short nearbyIds[kMaxMultiSkillTargets] = {};
++    char *pcEnt = (char *)CharactersClient;
++    for (int i = 0; i < 400 && count < kMaxMultiSkillTargets; i++, pcEnt += CHARACTER_STRIDE) {
++        if (*(char *)&AsCharacter(pcEnt)->Object.Live == '\0') continue;                    // IDA: *(v16 - 747)
++        if (*(char *)&AsCharacter(pcEnt)->Object.Visible == '\0') continue;                // IDA: *(v16 - 395)
++        if (pcEnt == Hero) continue;               // IDA: v16 - 747 != Hero
++        if (*(char *)&AsCharacter(pcEnt)->Dead != '\0') continue;                   // IDA: v16[18] = ent + 765
++
++        // IDA L160-163: v17 = a2[1] - ent.y ; v19 = a2[0] - ent.x ; sqrt <= a3
++        float dx = param_2[0] - AsCharacter(pcEnt)->Object.Position[0];
++        float dy = param_2[1] - AsCharacter(pcEnt)->Object.Position[1];
++        if (SQRT(dx*dx + dy*dy) > param_3) continue;
++
++        // IDA L170-171: Kind == 2 (monstruo) o Kind == 1 (jugador) con Key == a5
++        char cType = *(char *)&AsCharacter(pcEnt)->Object.Kind;                          // IDA: *(v16 - 615)
++        short sKey  = *(short *)&AsCharacter(pcEnt)->Key;            // IDA: *(_WORD *)(v16 - 271)
++        if (cType != '\x02' && !(cType == '\x01' && sKey == param_5))
++            continue;
++
++        // IDA L173-180: marca de AOE para los grupos de skill 8 y 9.
++        if ((uVar19 == 8) || (uVar19 == 9)) {
++            FieldAs(pcEnt, AsCharacter(pcEnt)->StormTime) = 10;
++        }
++
++        nearbyIds[count++] = sKey;                         // IDA L181
++    }
++
++    if (count < 1)
++        return (float*)(uintptr_t)0;
++
++    // IDA L197-218: si el nombre del heroe contiene "webzen" (aWebzen_2,
++    // 0x559B80) sale sin mandar el 0x1D.  Exencion de las cuentas de Webzen.
++    if (Hero && strstr(EntityName::Get(Hero), "webzen"))
++        return (float*)(uintptr_t)1;
++
++    // 3. Paquete C1:1D — PMSG_MULTI_SKILL_ATTACK_RECV.
++    //
++    // IDA sub_45FEC0 anexa, en este orden (L228, 277, 326, 374, 427 y el bucle
++    // de L476/L525):
++    //     [0x1D]
++    //     v111 = *(BYTE *)(CharacterAttribute + a1 + 87)   // skill
++    //     v29  = (int)(a2[0] * 0.01)                       // x  (grilla)
++    //     v32  = (int)(a2[1] * 0.01)                       // y
++    //     a4                                               // serial
++    //     LOBYTE(v109) = count
++    //     por entidad:  [id >> 8][(BYTE)id]                // index[2] big-endian
++    //
++    // Coincide 1:1 con el server (GameServer/SkillManager.h:67):
++    //     struct PMSG_MULTI_SKILL_ATTACK_RECV { PBMSG_HEAD header; BYTE skill;
++    //                                           BYTE x; BYTE y; BYTE serial; BYTE count; };
++    //     struct PMSG_MULTI_SKILL_ATTACK      { BYTE index[2]; };
++    //
++    // Este es el paquete que cierra los skills multi-objetivo (Penetration,
++    // Twisting Slash, Rageful Blow, Death Stab, Hell Fire, Twister, Evil Spirit,
++    // Aqua Beam, Blast, Inferno, Flame, Fire Slash): el C3:1E solo arma
++    // `MultiSkillIndex` y es el 0x1D el que trae la lista de blancos y dispara
++    // gAttack.Attack().
++    BYTE pkt[3 + 5 + kMaxMultiSkillTargets * 2];
++    int len = 0;
++    pkt[len++] = 0xC1;
++    pkt[len++] = 0;                                   // tamanio, se rellena abajo
++    pkt[len++] = 0x1D;
++    pkt[len++] = uVar19;                              // IDA: v111 (skill del slot)
++    pkt[len++] = (BYTE)(int)(param_2[0] * 0.01f);     // IDA: v29
++    pkt[len++] = (BYTE)(int)(param_2[1] * 0.01f);     // IDA: v32
++    pkt[len++] = (BYTE)param_4;                       // IDA: a4 (serial)
++    pkt[len++] = (BYTE)count;                         // IDA: LOBYTE(v109)
++    for (int i = 0; i < count; i++) {
++        pkt[len++] = (BYTE)((nearbyIds[i] >> 8) & 0xFF);   // IDA: v42
++        pkt[len++] = (BYTE)(nearbyIds[i] & 0xFF);          // IDA: v45
++    }
++    pkt[1] = (BYTE)len;
++
++    // El original arma la trama a mano (chain-XOR + serial + CSimpleModulus).
++    // gNetwork.Send hace exactamente eso y ademas corrige el frame contra
++    // HackPacketCheck.txt, que es el camino que ya usan todos los demas opcodes.
++    gNetwork.Send(pkt, len);
++    return (float*)(uintptr_t)1;
++}
++
++// Joint_SegmentTick @ 0x0046FE90 — Joint_SegmentTick(joint_ptr, mat)
++// Pushes all existing vertex segments one position forward (scroll back),
++// then computes 4 new billboard vertices (at ±half-width perpendicular offsets)
++// using Vector_Rotate and the weapon-scale constants _DAT_00552a14/_DAT_00552504.
++void __cdecl Joint_SegmentTick(intptr_t param_1, float *param_2) {
++    // Ghidra produjo `float local_18[4], local_8, local_4;` y escribía la salida
++    // de Vector_Rotate en `local_18 + 3`, esperando local_18[4]==local_8 y
++    // local_18[5]==local_4: se expande el array a 6 para que sea contiguo.
++    // Slots used: local_18[0..2] = input vec, local_18[3..5] = output vec.
++    float local_18[6] = {0};
++    #define local_8 local_18[4]
++    #define local_4 local_18[5]
++    // scroll: shift all existing segments one step back
++    int iVar4 = AsJoint(param_1)->NumTails + 1;
++    int iVar1 = AsJoint(param_1)->MaxTails - 1;
++    AsJoint(param_1)->NumTails = iVar4;
++    if (iVar1 < iVar4) AsJoint(param_1)->NumTails = iVar1;
++    iVar1 = AsJoint(param_1)->NumTails;
++    if (0 <= iVar1 - 1) {
++        // IDA lleva DOS punteros: `v6` = base de la fila (retrocede 0x30 por
++        // segmento) y `v7` = cursor que camina esa fila; `v7` se RE-INICIALIZA desde
++        // `v6` en cada vuelta:
++        //     v6 = 48*(count-1) + a1 + 136;
++        //     do { v7 = v6; <4 × copiar vec3, v7 += 3>; v6 -= 48; } while(--v5);
++        // No colapsarlos en uno: el paso neto por vuelta tiene que ser -48.
++        char* rowBase = (char*)&AsJoint(param_1)->Tails[iVar1][0][0];
++        do {
++            unsigned int* puVar3 = (unsigned int*)rowBase;
++            for (int k = 0; k < 4; k++) {
++                puVar3[0] = puVar3[-0xc];
++                puVar3[1] = puVar3[-0xb];
++                puVar3[2] = puVar3[-10];
++                puVar3 += 3;
++            }
++            rowBase -= 0x30;
++            iVar1--;
++        } while (iVar1 != 0);
++    }
++    // compute new tip vertices
++    local_18[0] = AsJoint(param_1)->Scale * (-0.5f);
++    local_18[1] = 0.0f; local_18[2] = 0.0f;
++    Vector_Rotate(local_18, param_2, local_18 + 3);
++    local_18[1] = 0.0f; local_18[2] = 0.0f;
++    AsJoint(param_1)->Tails[0][0][0] = local_18[3] + AsJoint(param_1)->Position[0];
++    AsJoint(param_1)->Tails[0][0][1] = local_8    + AsJoint(param_1)->Position[1];
++    AsJoint(param_1)->Tails[0][0][2] = local_4    + AsJoint(param_1)->Position[2];
++    local_18[0] = AsJoint(param_1)->Scale * 0.5f;
++    Vector_Rotate(local_18, param_2, local_18 + 3);
++    local_18[0] = 0.0f;
++    AsJoint(param_1)->Tails[0][1][0] = local_18[3] + AsJoint(param_1)->Position[0];
++    local_18[1] = 0.0f;
++    AsJoint(param_1)->Tails[0][1][1] = local_8    + AsJoint(param_1)->Position[1];
++    AsJoint(param_1)->Tails[0][1][2] = local_4    + AsJoint(param_1)->Position[2];
++    local_18[2] = AsJoint(param_1)->Scale * (-0.5f);
++    Vector_Rotate(local_18, param_2, local_18 + 3);
++    local_18[0] = 0.0f;
++    AsJoint(param_1)->Tails[0][2][0] = local_18[3] + AsJoint(param_1)->Position[0];
++    local_18[1] = 0.0f;
++    AsJoint(param_1)->Tails[0][2][1] = local_8    + AsJoint(param_1)->Position[1];
++    AsJoint(param_1)->Tails[0][2][2] = local_4    + AsJoint(param_1)->Position[2];
++    local_18[2] = AsJoint(param_1)->Scale * 0.5f;
++    Vector_Rotate(local_18, param_2, local_18 + 3);
++    AsJoint(param_1)->Tails[0][3][0] = local_18[3] + AsJoint(param_1)->Position[0];
++    AsJoint(param_1)->Tails[0][3][1] = local_8    + AsJoint(param_1)->Position[1];
++    AsJoint(param_1)->Tails[0][3][2] = local_4    + AsJoint(param_1)->Position[2];
++    #undef local_8
++    #undef local_4
++}
++
++// MoveHumming @ 0x0043E4A0 — MoveHumming(Position, Angle, TargetPosition, Turn)
++// Gira Angle hacia el target y **devuelve la distancia** al target.
++// NO mueve la posicion (de eso se encarga el tick generico del joint).
++//
++// Hex-Rays la tipa `void` porque el valor sale en st0. El source original de
++// MU 5.2 (ZzzAI.cpp:131) lo deja explicito:
++//     float MoveHumming(...) { ...; return VectorLength(Range); }
++// y el consumidor lo usa como distancia (ZzzEffectJoint.cpp:3368):
++//     Distance = MoveHumming(...);
++//     if (Distance <= 35.f)  { o->Live = false; ... }        // absorber
++//     else if (Distance <= 70.f && ...) { Velocity -= 10; }  // frenar
++float __cdecl MoveHumming(float *param_1, float *param_2, float *param_3, float param_4)
++{
++    // Horizontal angle: from (pos.x, pos.y) to (target.x, target.y)
++    float horizAngle = CreateAngle(param_1[0], param_1[1], param_3[0], param_3[1]);
++    // Interpolate rot[2] (yaw) toward horizontal angle
++    param_2[2] = TurnAngle2(param_2[2], horizAngle, param_4);
++
++    // Compute delta vector for vertical angle
++    float dx = param_1[0] - param_3[0];
++    float dy = param_1[1] - param_3[1];
++    float dz = param_1[2] - param_3[2];
++    float horizDist = sqrtf(dx * dx + dy * dy);
++
++    // Vertical angle: from (pos.z, horizDist) to (target.z, 0)
++    float vertAngle = CreateAngle(param_1[2], horizDist, param_3[2], 0.0f);
++    // Interpolate rot[0] (pitch) toward (360 - vertAngle)
++    param_2[0] = TurnAngle2(param_2[0], 360.0f - vertAngle, param_4);
++
++    // VectorLength(Range) — el valor de retorno de la funcion.
++    float local[3] = { dx, dy, dz };
++    return Vec3_Length(local);
++}
 diff --git a/client/src/render/effects/Effect_Combat.cpp b/client/src/render/effects/Effect_Combat.cpp
 index 959857259a8c7556e597129ef8efcb34b2ee19a1..bf6e0a97d43f2038f008ca44ac18c3386bae2a23 100644
 --- a/client/src/render/effects/Effect_Combat.cpp
@@ -3914,10 +4463,18 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..61914cd81d2e49cfd7e97cdb4fe3f4c5
          }
        }
 diff --git a/client/src/render/effects/MoveEffect_Helpers.cpp b/client/src/render/effects/MoveEffect_Helpers.cpp
-index 802749e045334fce38a72ddca79cfba841e90e05..859696006c4606e3c36c173c09aff867bd2bbe95 100644
+index 802749e045334fce38a72ddca79cfba841e90e05..26e03c2a7845ac42238ad0e0fd6dd91b055e222f 100644
 --- a/client/src/render/effects/MoveEffect_Helpers.cpp
 +++ b/client/src/render/effects/MoveEffect_Helpers.cpp
-@@ -116,7 +116,6 @@ void __cdecl Effect_SpawnLightningBurst(intptr_t param_1)
+@@ -7,7 +7,6 @@
+ // Effect_SpawnProximityHit @ 0x00465E60  — Effect_OnHitProximity (proximity hit fx by entity type)
+ // Ring_ComputeOrbit @ 0x00473D90  — Ring_ComputeOrbit    (Lissajous ring position calculator)
+ //
+-// Effect_CollisionCheck @ 0x00466440 no esta aca: vive en Render/SMD_Parser.cpp.
+ 
+ #include "stdafx.h"
+ 
+@@ -116,7 +115,6 @@ void __cdecl Effect_SpawnLightningBurst(intptr_t param_1)
  // Checks if the entity's target (at +0xfc) is within _DAT_005524f0 distance.
  // If within range, spawns hit effects based on entity type (+0x02):
  //   0x00BF: spawns 2 random type 0xC5/0xC6 effects (physical hit variants)
@@ -3925,7 +4482,7 @@ index 802749e045334fce38a72ddca79cfba841e90e05..859696006c4606e3c36c173c09aff867
  //   0x049C: spawns particle 0x498 at scale 6.0 (area-of-effect indicator)
  // param_1: entity pointer (int, base of entity struct)
  // IDA: FUN_00465e60
-@@ -175,30 +174,6 @@ void __cdecl Effect_SpawnProximityHit(intptr_t param_1)
+@@ -175,30 +173,6 @@ void __cdecl Effect_SpawnProximityHit(intptr_t param_1)
        }
      }
      else {
@@ -4443,11 +5000,39 @@ index 37366a91d8c8f6d15e78b5ed76318004d33e6270..b6425f90aa38fe6db78bd0e283685c55
          ParticleSpawn_Type1382(pcVar11);
          return iVar6;
      case 0x598:
+diff --git a/client/src/render/effects/Render_LegacyTrails.cpp b/client/src/render/effects/Render_LegacyTrails.cpp
+index 1a144220b6bd3dc53bbbffc55f2d063e67a34bc8..0cd9ad9dff0f43f1647f344e954f1ef3d12b152f 100644
+--- a/client/src/render/effects/Render_LegacyTrails.cpp
++++ b/client/src/render/effects/Render_LegacyTrails.cpp
+@@ -2,23 +2,11 @@
+ 
+ #include "stdafx.h"
+ #include "render/BufferedDraw.h"
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"
+ #include "functions.h"
+ 
+-// -- Declaraciones de funciones definidas en otros modulos -----------------
+-// Cloth_Integrate vive en Physics/Cloth_Simulation.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+-
+ #include "net/Net.h"
+ 
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
+ // Particle_Update @ 0x0046C3E0 — Trail_RenderAll: render weapon/beam trails in pool.
+ // Pool: g_RenderPool_07c608a8 (= shared joint/trail pool, 100 slots × 0x2f0);
+ // iteration count is 100 (matching IDA bound `< 0x7c72e74` = base + 100*0x2f0).
 diff --git a/client/src/render/entity/Entity_AnimationLegacy.cpp b/client/src/render/entity/Entity_AnimationLegacy.cpp
-index 960db83996a2e2a07d48b33779e9199446cbe5c5..b849b5d81f2aeaa74d8085bd91a1cdf69955e8f0 100644
+index 960db83996a2e2a07d48b33779e9199446cbe5c5..ca27ba60150a1d3ff3a16a23228e7129f8827030 100644
 --- a/client/src/render/entity/Entity_AnimationLegacy.cpp
 +++ b/client/src/render/entity/Entity_AnimationLegacy.cpp
-@@ -10,7 +10,7 @@
+@@ -10,13 +10,12 @@
  #include "net/Net.h"
  #include "game/entity/ObjectBounds.h"
  #include "game/entity/ObjectPose.h"
@@ -4456,7 +5041,13 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..b849b5d81f2aeaa74d8085bd91a1cdf6
  #include "render/TransformMath.h"
  #include "render/TransformWorkers.h"
  #include <vector>
-@@ -103,12 +103,7 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+ 
+ extern "C" void DbgLogPublic(const char* msg);
+-extern void __cdecl operator_delete(void* ptr);
+ 
+ // FUN_004FAA70 @ 0x004FAA70 — Entity_PrepareRenderData(entity_ptr, shadow_pass, lod).
+ // Copies entity data into the class render struct at DAT_05828D58 + entity_type*0xBC.
+@@ -103,12 +102,7 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
      float local_30[12];
      int   local_58 = 0;
      int   local_64 = 0, local_6c = 0;
@@ -4470,7 +5061,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..b849b5d81f2aeaa74d8085bd91a1cdf6
      float* local_68_base = (float*)&DAT_077e298c;  // base del mesh actual
      float* local_68      = local_68_base;          // puntero de trabajo
      intptr_t local_74;
-@@ -186,9 +181,9 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -186,9 +180,9 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
              const auto* np=(const unsigned char*)(uintptr_t)(intptr_t)((ClothModelMesh*)(uintptr_t)mesh)->Normals;
              // Si se superponen slots de salida, conservar el orden secuencial.
              if((uintptr_t)vp<0x10000u || (uintptr_t)np<0x10000u ||
@@ -4483,7 +5074,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..b849b5d81f2aeaa74d8085bd91a1cdf6
                  (std::size_t)vc,(std::size_t)nc});
          }
          const int nBones=*(const short*)((char*)this_+0x22);
-@@ -242,8 +237,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -242,8 +236,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
                      DbgLogPublic(_ib);
                  }
                  local_6c += sizeof(ClothModelMesh);
@@ -4494,7 +5085,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..b849b5d81f2aeaa74d8085bd91a1cdf6
                  continue;
              }
          }
-@@ -340,10 +335,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -340,10 +334,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
              float* pfFirst = (float*)((char*)&DAT_05846224 + 0);
          }
          local_6c += sizeof(ClothModelMesh);
@@ -4507,7 +5098,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..b849b5d81f2aeaa74d8085bd91a1cdf6
      }
      // DESVIACION: capturar huesos/atributos de esta pose antes de que otro
      // objeto reutilice los scratch CPU. No retirar los consumidores lógicos.
-@@ -355,8 +348,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -355,8 +347,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
          const auto* vp=(const unsigned char*)(uintptr_t)(intptr_t)((ClothModelMesh*)(uintptr_t)mesh)->Vertices;
          const auto* np=(const unsigned char*)(uintptr_t)(intptr_t)((ClothModelMesh*)(uintptr_t)mesh)->Normals;
          if((uintptr_t)vp<0x10000u || (uintptr_t)np<0x10000u || vc<=0 || vc>20000 || nc<0 || nc>20000) continue;
@@ -4518,7 +5109,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..b849b5d81f2aeaa74d8085bd91a1cdf6
      }
      const float zero[3]{},coefficients[3]{0.8f,0.4f,0.2f};
      Skinning::Capture(this_,(const float*)(uintptr_t)param_1,(std::min)(200,int(*(short*)((char*)this_+0x22))),
-@@ -375,8 +368,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -375,8 +367,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
  }
  // BMD_TransformPosition — implemented in src/game/math/Math_3D.cpp (Bone_TransformVertex)
  // Triangle_ComputeNormal — implemented in src/game/math/Math_3D.cpp
@@ -4529,7 +5120,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..b849b5d81f2aeaa74d8085bd91a1cdf6
  // PressKey — implemented in src/platform/input/Input.cpp
  // UIChatLogWindow_AddText — UIChatLogWindow_AddText — implemented above as UIChatLogWindow_AddText
  // TestFrustrum2D — implemented in src/game/terrain/Terrain_Utils.cpp
-@@ -386,9 +379,9 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -386,9 +378,9 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
  // CSimpleModulus crypto (CSimpleModulus_Encode/cd20/cca0/ce30 + helpers) vive en
  // src/net/Crypto.cpp.
  
@@ -7142,7 +7733,7 @@ index b896cafd9729ce67913d75bd2e9ecaff8c49432c..45f7a14b095cf22a93d488180c92d8b4
              unsigned int uv = (unsigned int)rand() & 0x80000001u;
              bool bEven = (uv == 0);
 diff --git a/client/src/render/entity/Render_PlayerEquipment.cpp b/client/src/render/entity/Render_PlayerEquipment.cpp
-index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a49232770fe1 100644
+index 400e8e684b9503b7b3571d4527252df7cd38078b..dd311ec1a4403781908755280d77bdbba8cb8902 100644
 --- a/client/src/render/entity/Render_PlayerEquipment.cpp
 +++ b/client/src/render/entity/Render_PlayerEquipment.cpp
 @@ -12,8 +12,6 @@
@@ -7213,7 +7804,15 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
  #include <math.h>
  
  extern "C" void DbgLogPublic(const char*);
-@@ -233,31 +193,7 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
+@@ -208,7 +168,6 @@ static inline float* BoneMat16(void* o, int bone) {
+     return (float*)((char*)(uintptr_t)(intptr_t)((OBJECT*)(uintptr_t)(o))->BoneMatrices + 16 * (3 * bone));
+ }
+ 
+-
+ // ── Weapon-specific FX por tipo (IDA case 0x194..0x25E) ───────────────────────
+ // param_1 = entity c (int)
+ // puVar13 = entity o (int* alias)
+@@ -233,31 +192,7 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
      short Type = *(short*)v121;
  
      switch (Type) {
@@ -7246,7 +7845,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
              WorldPosition[0] = 0.0f;
              WorldPosition[1] = -150.0f;
              WorldPosition[2] = 0.0f;
-@@ -392,14 +328,6 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
+@@ -392,14 +327,6 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
              break;
          }
  
@@ -7261,7 +7860,19 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
          case 0x235: { // Halo + sparks
              float L2[3] = { Targetj * 0.40000001f, Targetj * 0.60000002f, Targetj };
              WorldPosition[0] = 0.0f; WorldPosition[1] = -145.0f; WorldPosition[2] = 0.0f;
-@@ -522,7 +450,7 @@ extern "C" void HeroEquipWatchdog(CHARACTER* c)
+@@ -478,11 +405,6 @@ static void RenderWeaponFX(intptr_t c, intptr_t o, intptr_t v121, float Targetj,
+     }
+ }
+ 
+-
+-
+-
+-extern "C" BYTE OffsetInventoryItems[];
+-
+ // Llamada por Entity_UpdateRender al inicio del render del hero in-game.
+ // Ya no restaura slots: reconstruye el hero (SetCharacterClass) sólo cuando
+ // cambia el equipo.
+@@ -522,7 +444,7 @@ extern "C" void HeroEquipWatchdog(CHARACTER* c)
          // IDA/source base path: let SetCharacterClass rebuild the world hero
          // from CharacterMachine, instead of keeping a partial local mirror.
          // Sólo cuando CAMBIA el equipo: en IDA `SetCharacterClass` (0x45C130) se
@@ -7270,7 +7881,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
          // y termina cancelando la animación en curso fuera de [0x22, 0x5B]:
          //     if (!(v11 >= 0x85 && v11 <= 0x8C) && (v11 < 0x22 || v11 > 0x5B))
          //         SetPlayerStop(c);
-@@ -568,7 +496,7 @@ static bool IsBackItem(int iType)
+@@ -568,7 +490,7 @@ static bool IsBackItem(int iType)
  
  // Mano cuyo item se esta colgando (0 = Weapon[0], 1 = Weapon[1]).  La lee la
  // tabla de poses de RenderLinkObject; equivale al `SecondWeaponFixVal` del DLL.
@@ -7279,7 +7890,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
  
  extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
  {
-@@ -581,29 +509,17 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -581,29 +503,17 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
      int Bind = 0;
  
      // DESVIACION DEL PORT: gate por state=5 (in-game).
@@ -7309,7 +7920,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
  
      // IDA LABEL_275: los no-jugadores saltan a LABEL_330 (loop de manos), que
      // el caller resuelve con el valor de retorno.
-@@ -632,31 +548,25 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -632,31 +542,25 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
      bool bBack = false;
  
      for (int i = 0; i < 2; ++i) {
@@ -7352,7 +7963,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
          if (iType == 535 || iType == 543)
              bBack = true;
          else if (!Bind)
-@@ -695,7 +605,7 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+@@ -695,7 +599,7 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
          g_BackItemHand = i;      // lo lee la tabla de poses de RenderLinkObject
          // El PART del ala hace de scratch: lleva el color del arma mientras tanto.
          const BYTE wingGlow = AsCharacter(c)->Wing.Glow;
@@ -7361,7 +7972,23 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
          RenderLinkObject(0.0f, 0.0f, 15.0f, c, FieldAddress(c, &AsCharacter(c)->Wing.Type),
                       iType, (char)iLevel, (unsigned int)iOption1,
                       Link, '\x01', 0);
-@@ -778,12 +688,11 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+@@ -709,7 +613,6 @@ extern "C" int RenderCharacterBackItem(intptr_t c, intptr_t o)
+     return Bind;
+ }
+ 
+-
+ // ── Render del Helper (IDA líneas 1267-1288) ─────────────────────────────────
+ // Llamado después del Wing render. Helper.Type == 817 dispara la creación de
+ // un sprite-glow rojo en la mano del char (LinkBone=34).
+@@ -738,7 +641,6 @@ extern "C" void Render_PlayerHelper(intptr_t c, intptr_t o)
+     Equipment_AddSprite(1150, WorldPos, 1.5f, Light, o, 0.0f, 0);
+ }
+ 
+-
+ // ── Loop principal de armas (IDA `if (!Bind) { do { ... } while (v234 < 2) }`)
+ //   Recorre Weapon[0] (v234=0) y Weapon[1] (v234=1). Por cada arma:
+ //   - Skip si action 62 + frame<=4 (ataque-animación-mid sin hand swap)
+@@ -778,12 +680,11 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
          }
  
          // ── Bone+anim setup ─────────────────────────────────────────────────
@@ -7375,7 +8002,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
              if (v120 == 469) {
                  // Special weapon 469: bone 0, 2x action[1].PlaySpeed
                  *(unsigned char*)(v121 + 5) = 0;
-@@ -804,35 +713,6 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+@@ -804,35 +705,6 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
                  *(unsigned char*)(v121 + 5) = 0;
                  *(int*)(v121 + 16) = *(int*)((char*)GetPlayerActions() + 20);
              }
@@ -7411,7 +8038,7 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..04ff736f8d0a13486fb067273e27a492
          }
  
          // ── Main weapon render ──────────────────────────────────────────────
-@@ -872,9 +752,7 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
+@@ -872,9 +744,7 @@ extern "C" void Render_PlayerWeaponLoop(intptr_t c, intptr_t o)
  
          // ── Weapon-specific FX (sólo en world bajo 6 y level != 4) ──────────
          unsigned char v126 = AsCharacter(c)->PK;
@@ -7908,11 +8535,18 @@ index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..330588d7767b9a1d8fe5918a3675707a
      BufferedDraw::End();
      // Restaurar el depth-mask al salir: el path chrome (flag&0x40) llama
 diff --git a/client/src/render/model/BMD_LegacyDraw.cpp b/client/src/render/model/BMD_LegacyDraw.cpp
-index 027884cd5275e05190fffa7f4aabf2a9801dce5a..1b96e12a5fbb55a55666a9036b4aeeb25aa5f8e6 100644
+index 027884cd5275e05190fffa7f4aabf2a9801dce5a..cb662df008291af2e9c490bd7c2c5c9ee8b4844e 100644
 --- a/client/src/render/model/BMD_LegacyDraw.cpp
 +++ b/client/src/render/model/BMD_LegacyDraw.cpp
-@@ -5,11 +5,11 @@
- #include "stdafx.h"
+@@ -1,23 +1,22 @@
++#include "stdafx.h"
++#include "render/ResourceTables.h"
++#include "render/model/BMDDevice.h"
+ #include <cstdint>
+ // BMD_LegacyDraw.cpp
+ // BMD__RenderMeshTranslate y RenderObjectScreen (ítems 3D de las grillas).
+ 
+-#include "stdafx.h"
  #include "assets/model/ModelTypes.h"
  #include "render/BufferedDraw.h"
 -#include "render/MeshDraw.h"
@@ -7921,14 +8555,21 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..1b96e12a5fbb55a55666a9036b4aeeb2
 -#include "render/MaterialVisuals.h"
 -#include "render/InventoryPoseTable.h"
 +#include "render/model/MeshDraw.h"
-+#include "render/model/BMDDevice.h"
 +#include "render/entity/LooseWingVisuals.h"
 +#include "render/material/MaterialVisuals.h"
 +#include "ui/inventory/InventoryPoseTable.h"
  #include "platform/ITimer.h"
  #include <array>
  #include "assets/data/ContentCatalog.h"
-@@ -46,16 +46,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+ #include "globals.h"
+ #include "functions.h"
+ 
+-extern void __cdecl operator_delete(void* ptr);
+-
+ // IDA Hex-Rays intrinsic shims.
+ 
+ // IDA: sub_4414D0 (0x004414D0) -- dibujado de una malla con deformacion
+@@ -46,16 +45,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
      const int blendMesh = f4;
      const float *bodyLight = bmd->BodyLight;
  
@@ -7946,7 +8587,7 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..1b96e12a5fbb55a55666a9036b4aeeb2
                          (f5 != 0.0f || f6 != 0.0f);
  
      // v58: LightEnable del modelo.  Con StreamMesh el color es plano; si no,
-@@ -67,8 +59,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -67,8 +58,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
          lightEnable = 0;
      } else if (lightEnable) {
          const int nNormals = mesh->NormalCount;
@@ -7957,7 +8598,7 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..1b96e12a5fbb55a55666a9036b4aeeb2
          for (int i = 0; i < nNormals; ++i) {
              dst[i * 3 + 0] = src[i] * bodyLight[0];
              dst[i * 3 + 1] = src[i] * bodyLight[1];
-@@ -110,30 +102,28 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -110,30 +101,28 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
      BufferedDraw::Begin(BufferedDraw::Primitive::Triangles);
      const int polyCount = mesh->TriangleCount;
      for (int poly = 0; poly < polyCount; ++poly) {
@@ -7995,7 +8636,7 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..1b96e12a5fbb55a55666a9036b4aeeb2
                  for (int k = 0; k < 3; ++k)
                      moved[k] = sn * nrm[k] * 28.0f + pos[k];
                  pos = moved;
-@@ -145,7 +135,6 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -145,7 +134,6 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
  }
  
  // IDA: RenderObjectScreen (0x004E13A0).
@@ -8003,6 +8644,43 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..1b96e12a5fbb55a55666a9036b4aeeb2
  // Chaos. Fija los ángulos compartidos, arma un OBJECT en la pila y llama a
  // BMD_Animation + RenderPartObject.
  void __cdecl RenderObjectScreen(int Type, unsigned int ItemLevel, unsigned char Option1,
+@@ -244,3 +232,36 @@ void __cdecl RenderObjectScreen(int Type, unsigned int ItemLevel, unsigned char
+     // DESVIACION: efectos del catálogo con on = "inventory".
+     gContentCatalog.RunInventoryEffects(drawType, (void*)(Models + (int)drawType * BMD_STRIDE), scale);
+ }
++
++// BMD__RenderBody @ 0x00441E00 — BMD::RenderBodyTranslate
++// Signature IDA: __thiscall(this, Flag, Alpha, BlendMesh, BlendMeshLight,
++//                           BlendMeshTexCoordU, BlendMeshTexCoordV, HiddenMesh, Texture8)
++void __cdecl BMD__RenderBody(void *model, int flags, float f1, int f2, float f3, float f4, float f5, int f6, int rgba) {
++    // Valida un slot completo del pool real, no una dirección virtual de Windows.
++    // Linux ELF32 puede reservar este pool por encima de 2 GB.
++    const uintptr_t base = static_cast<uintptr_t>(Models);
++    const uintptr_t address = reinterpret_cast<uintptr_t>(model);
++    constexpr size_t stride = sizeof(BMD);
++    if (!base || address < base) return;
++    const uintptr_t offset = address - base;
++    if (offset % stride != 0 || offset / stride >= ResourceTables::ModelCount()) return;
++    const auto* bmd = AsModel(model);
++    if (bmd->NumMeshs == 0) return;
++    const auto* meshBase = reinterpret_cast<const ClothModelMesh*>(bmd->Meshs);
++    if (!meshBase || reinterpret_cast<uintptr_t>(meshBase) < 0x100000) return;
++    BMD__BeginRender();
++    if (bmd->LightEnable == '\0') {
++        // IDA usa < 0.99f (_DAT_00552544), no < 1.0f.
++        if (f1 < 0.99f) BufferedDraw::Color4f(bmd->BodyLight[0],bmd->BodyLight[1],bmd->BodyLight[2],f1);
++        else BufferedDraw::Color3fv(bmd->BodyLight);
++    }
++    // HiddenMesh: entero (indice de malla a ocultar, o -1), como el a8 de IDA.
++    int HiddenMesh = f6;
++    int numMesh = (int)bmd->NumMeshs;
++    for (int i = 0; i < numMesh; i++) {
++        if (i == HiddenMesh) continue;
++        const int blend = meshBase[i].Additive ? i : f2;
++        BMD__RenderMesh(model, (float)i, flags, f1, blend, f3, f4, f5, (unsigned int)rgba);
++    }
++    BMDDevice::EndModel();
++}
 diff --git a/client/src/render/model/BMD_LegacyEffects.cpp b/client/src/render/model/BMD_LegacyEffects.cpp
 index e055e266fb90553788ef33ec1d36e6f716a638d0..52e06815f9d827359ed04d579e1df9955bfeac84 100644
 --- a/client/src/render/model/BMD_LegacyEffects.cpp
@@ -8468,10 +9146,10 @@ index 38ab4bd9af080da56ee447f9210542bf377e7ba1..286cf57f90774a6cc9492f4b3fb099df
 -    SMD2BMDAnimation(ID, LockPosition);
 -}
 diff --git a/client/src/render/model/BMD_Load.cpp b/client/src/render/model/BMD_Load.cpp
-index fdadedd57780ace7104e13e4b25e16eed348274f..7b08fa1a3a217deb2946261c72b52baea2850ee0 100644
+index fdadedd57780ace7104e13e4b25e16eed348274f..5c442c872580d5eaebe1494b6aeb3ad7c55aca1b 100644
 --- a/client/src/render/model/BMD_Load.cpp
 +++ b/client/src/render/model/BMD_Load.cpp
-@@ -1,217 +1,176 @@
+@@ -1,217 +1,177 @@
 -// BMD_Load.cpp
 -//
 -// BMD (Mu Online 3D model format) loaders:
@@ -8491,6 +9169,7 @@ index fdadedd57780ace7104e13e4b25e16eed348274f..7b08fa1a3a217deb2946261c72b52bae
 +#include "assets/model/CompactModel.h"
 +#include "render/model/MeshTopology.h"
 +#include <cstdio>
++#include "platform/IFileSystem.h"
 +#include <string>
 +#include <string_view>
 +#include <unordered_map>
@@ -8641,7 +9320,7 @@ index fdadedd57780ace7104e13e4b25e16eed348274f..7b08fa1a3a217deb2946261c72b52bae
 +{
 +    model->BodyLight[0] = model->BodyLight[1] = model->BodyLight[2] = 1.f;
 +    const std::string path = std::string(dir) + filename;
-+    FILE* file = crt_fopen(path.c_str(), DAT_005580ac);
++    FILE* file = Platform::GetFileSystem().Open(path.c_str(), "rb");
 +    if (!file) return;
 +    const long size = std::fseek(file, 0, SEEK_END) ? -1L : std::ftell(file);
 +    if (size < 8 || size > static_cast<long>(BmdFile::MaxBytes) || std::fseek(file, 0, SEEK_SET)) {
@@ -8836,7 +9515,7 @@ index fdadedd57780ace7104e13e4b25e16eed348274f..7b08fa1a3a217deb2946261c72b52bae
      for (int m = 0; m < numMeshes; ++m) {
          auto* mesh = reinterpret_cast<ClothModelMesh*>(model->Meshs) + m;
          BmdFile::MeshHeader header;
-@@ -221,62 +180,26 @@ void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, i
+@@ -221,62 +181,26 @@ void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, i
          mesh->TexCoordCount = header.TexCoordCount;
          mesh->TriangleCount = header.TriangleCount;
          mesh->TextureIndex = header.TextureIndex;
@@ -8915,7 +9594,7 @@ index fdadedd57780ace7104e13e4b25e16eed348274f..7b08fa1a3a217deb2946261c72b52bae
      // Acciones: cabeceras de archivo de tres bytes, sin punteros.
      auto* actions = reinterpret_cast<ModelAnimationAction*>(model->Actions);
      for (int action = 0; action < numActions; ++action) {
-@@ -287,268 +210,43 @@ void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, i
+@@ -287,268 +211,43 @@ void __cdecl BMD__Open(BMD* param_1, const char* param_2, const char* param_3, i
          actions[action].LockPositions = header.LockPositions;
          if (header.LockPositions != 0) {
              const int bytes = header.FrameCount * BmdFile::VectorBytes;
@@ -9225,6 +9904,122 @@ index 55c49d0881b9341efd952a7265fba735c1645ac7..d96f79b957e8f88cf891d4c93ec05b81
  
  
  void __cdecl BMD_SetupRenderByType(void *model, uintptr_t param_2, int param_3, float param_4, uint param_5)
+diff --git a/client/src/render/model/ClothDraw.cpp b/client/src/render/model/ClothDraw.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..53ecfcf01b6cb7c7bd25605e21c33eef35a57000
+--- /dev/null
++++ b/client/src/render/model/ClothDraw.cpp
+@@ -0,0 +1,110 @@
++#include "stdafx.h"
++#include "game/physics/ClothTypes.h"
++#include "render/BufferedDraw.h"
++#include "game/entity/ClothPresentation.h"
++#include "globals.h"
++#include "functions.h"
++
++void __fastcall SpringNode_GetPos(void *node, float *out);
++
++// ClothWidget_Render @ 0x00408FF0 (~43 lines) — BMD mesh render: prepare vertices + draw front/back faces
++// __fastcall(ecx=meshObj). Aloca un buffer temporal de vértices (count*0xC), llama a SpringNode_GetPos para transformar
++// cada vértice, setea el modo de alpha según los flags de obj+0x14 (0=deshabilitar, 0x1000=alphaTest),
++// y después llama dos veces a ClothWidget_EmitQuads, para la cara frontal (textura obj+0xC) y la trasera (textura obj+0x10).
++// IDA: sub_408FF0 (0x00408FF0); Ghidra: FUN_00408ff0
++void __fastcall ClothWidget_Render(void* param_1) {
++    // Port FIEL de IDA `sub_408FF0` — arma el buffer de vértices transformando
++    // cada nodo y dibuja las dos caras.
++    int *thiz = (int *)param_1;
++    if (!thiz) return;
++    int cols  = ClothSystem(thiz).Columns;   // +0x28
++    int rows  = ClothSystem(thiz).Rows;   // +0x2c
++    int count = ClothSystem(thiz).NodeCount;   // +0x30
++    ClothNode* nodes = ClothSystem(thiz).Nodes;   // +0x34
++    if (cols < 2 || rows < 2 || count <= 0 || !nodes) return;
++
++    float *verts = (float *)operator_new(12 * count);
++    if (!verts) return;
++
++    for (int r = 0; r < rows; ++r)
++        for (int c = 0; c < cols; ++c) {
++            const int index=c+r*cols;
++            SpringNode_GetPos(nodes + index,&verts[3*index]);
++            ClothPresentation_Vertex(param_1,index,&verts[3*index]);
++        }
++
++    unsigned flags = (unsigned)ClothSystem(thiz).Flags & 0x3000u;                 // +0x14
++    if (flags == 0)          GL_ResetState();                      // DisableAlphaBlend
++    else if (flags == 0x1000) GL_SetBlendSrcOver('');               // EnableAlphaTest
++
++    BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
++    float texFront, texBack;
++    memcpy(&texFront, &ClothSystem(thiz).FrontTexture, 4);   // +0x0C
++    memcpy(&texBack,  &ClothSystem(thiz).BackTexture, 4);   // +0x10
++    ClothWidget_EmitQuads(param_1, 0, 1, texFront, verts);
++    ClothWidget_EmitQuads(param_1, 0, 0, texBack,  verts);
++
++    operator_delete((unsigned char *)verts);
++}
++
++// ClothWidget_EmitQuads @ 0x004090B0 (~54 lines) — BMD mesh: emit quads for one face side
++// __thiscall(this=meshObj, param_1=windingOrder, param_2=textureId, param_3=vertexBuf).
++// Binds texture, glBegin(GL_QUADS=7), nested loop over rows/cols emitting 4 vertices per quad
++// vía ClothWidget_EmitVertex. El orden de winding se invierte según param_1 (0=atrás, 1=adelante).
++// IDA: sub_4090B0 (0x004090B0); Ghidra: FUN_004090b0
++void __fastcall ClothWidget_EmitQuads(void* ecx, void* /*edx*/, int param_1, float param_2, const float* param_3) {
++    // Port FIEL de IDA `sub_4090B0`. `param_2` es un GLfloat que en realidad
++    // lleva el ID de textura en sus BITS (IDA: `BindTexture(SLODWORD(t))`),
++    // igual que el `t` de sub_4091D0 lleva el índice de fila.
++    int *thiz = (int *)ecx;
++    if (!thiz || !param_3) return;
++    int cols = ClothSystem(thiz).Columns;   // +0x28
++    int rows = ClothSystem(thiz).Rows;   // +0x2c
++    int texId; memcpy(&texId, &param_2, 4);
++
++    GL_BindTextureSlot(texId);
++    BufferedDraw::Begin(BufferedDraw::Primitive::Quads);
++    if (param_1) {
++        // cara delantera: (c,r) (c+1,r) (c+1,r+1) (c,r+1)
++        for (int r = 0; r < rows - 1; ++r)
++            for (int c = 0; c < cols - 1; ++c) {
++                ClothWidget_EmitVertex(ecx, 0, param_3, c,     (float)r);
++                ClothWidget_EmitVertex(ecx, 0, param_3, c + 1, (float)r);
++                ClothWidget_EmitVertex(ecx, 0, param_3, c + 1, (float)(r + 1));
++                ClothWidget_EmitVertex(ecx, 0, param_3, c,     (float)(r + 1));
++            }
++    } else {
++        // cara trasera: winding invertido — (c,r) (c,r+1) (c+1,r+1) (c+1,r)
++        for (int r = 0; r < rows - 1; ++r)
++            for (int c = 0; c < cols - 1; ++c) {
++                ClothWidget_EmitVertex(ecx, 0, param_3, c,     (float)r);
++                ClothWidget_EmitVertex(ecx, 0, param_3, c,     (float)(r + 1));
++                ClothWidget_EmitVertex(ecx, 0, param_3, c + 1, (float)(r + 1));
++                ClothWidget_EmitVertex(ecx, 0, param_3, c + 1, (float)r);
++            }
++    }
++    BufferedDraw::End();
++}
++
++// ClothWidget_EmitVertex @ 0x004091D0 (~21 lines) — BMD mesh: emit single vertex with texcoord
++// __thiscall. Calcula la UV desde la posición en la grilla: u = col/(cols-1), v = row/(rows-1), clampeado a 0.99.
++// Emite glTexCoord2f + glVertex3f desde el buffer de vértices en param_1 + (row*cols+col)*0xC.
++// IDA: sub_4091D0 (0x004091D0); Ghidra: FUN_004091d0
++void __fastcall ClothWidget_EmitVertex(void* ecx, void* /*edx*/, const float* param_1, int param_2, float param_3) {
++    // Port FIEL de IDA `sub_4091D0`. param_1 = buffer de vértices (stride 12),
++    // param_2 = columna, param_3 = fila (llega como float con valor entero).
++    int *thiz = (int *)ecx;
++    if (!thiz || !param_1) return;
++    int cols = ClothSystem(thiz).Columns;   // +0x28
++    int rows = ClothSystem(thiz).Rows;   // +0x2c
++    int row  = (int)param_3;
++    if (cols < 2 || rows < 2) return;
++
++    float v = (float)row / (float)(rows - 1);
++    if (v > 0.99f) v = 0.99f;               // IDA clampea a 0.99
++    float u = (float)param_2 / (float)(cols - 1);
++
++    const float *vert = param_1 + 3 * (param_2 + row * cols);
++    BufferedDraw::TexCoord2f(u, v);
++    BufferedDraw::Vertex3f(vert[0], vert[1], vert[2]);
++}
 diff --git a/client/src/render/model/MeshDraw.h b/client/src/render/model/MeshDraw.h
 index 9eaa898fa1a50875a7d86d4225d3ab3fc04cbe90..3127b1efe09d33a99ef07e35f55ccb38848c2e4c 100644
 --- a/client/src/render/model/MeshDraw.h
@@ -9415,330 +10210,6 @@ index 4c15d74e60e061de126800adce522ab7fc318ee8..3ed66b50d01cb2e75aa4e01fd8fe2a87
 +void Forget(const void* key);
  void Release();
  }
-diff --git a/client/src/render/model/SMD_Parser.cpp b/client/src/render/model/SMD_Parser.cpp
-index 9a701099a9883ba560fa49703bc1bdd5647a783f..b63a456ceb91b6998766c3965a948819035b023e 100644
---- a/client/src/render/model/SMD_Parser.cpp
-+++ b/client/src/render/model/SMD_Parser.cpp
-@@ -1,15 +1,7 @@
--// SMD_Parser.cpp
--//
--// Módulo heterogéneo: puente OpenSMDFile, OpenModels y helpers de render/red.
--// El importador y los conversores SMD viven en SMD_Legacy.cpp.
--// (ClearCharacters, Effect_CollisionCheck, AddTerrainLight, Joint_SegmentTick,
--// MoveHumming, BMD__RenderBody, CheckAttack, Net_Connect, ...).
--
- #include "stdafx.h"
--#include "assets/model/SmdImport.h"
--#include "render/JointTypes.h"
-+#include "render/effects/JointTypes.h"
- #include "game/entity/EntityName.h"
--#include "render/BMDDevice.h"
-+#include "render/model/BMDDevice.h"
- #include "render/BufferedDraw.h"
- #include "render/ResourceTables.h"
- #include "platform/IWindow.h"
-@@ -19,40 +11,12 @@
- #include "platform/IFileSystem.h"
- #include "app/config/UserSettings.h"
- #include "render/Gfx.h"
--#include "ui/HealthBar.h"
--#include "ui/MoveList.h"
--#include "ui/EventTimer.h"
--#include "ui/GoldenArcher.h"
--#include "game/item/ChaosMixRates.h"
-+#include "ui/hud/HealthBar.h"
- #include "game/item/ItemDefines.h"
- #include "globals.h"
- #include "functions.h"
- #include "net/Net.h"
- #include "game/party/Party.h"
--#include "ui/DuelWindow.h"
--
--extern void __cdecl operator_delete(void* ptr);
--
--// Puente C hacia el importador SMD. La firma externa conserva char*.
--extern bool __cdecl OpenSMDFile(char *FileName, int Type, bool Flip);  // impl C++ en Core/Runtime_Medium.cpp
--extern "C" bool __cdecl OpenSMDFile(const char* FileName, int Type, char Flip) {
--    return OpenSMDFile(const_cast<char*>(FileName), Type, (bool)Flip);
--}
--// FixupSMD y los conversores se implementan en SMD_Legacy.cpp (IDA 0x40B630..0x40C16D).
--// OpenModels @ 0x00506050 — OpenModels(Model, FileName, i)
--// Port FIEL del IDA: construye "prefix01.smd" (i<10) o "prefix11.smd" (i>=10),
--// llama OpenSMDModel + OpenSMDAnimation. Mismo no-op silencioso si SMD no
--// existe en filesystem.
--void __cdecl OpenModels(int Model, const char* FileName, int i) {
--    char Buffer[256];
--    if (i >= 10) {
--        crt_sprintf(Buffer, "%s%d.smd", FileName, i);
--    } else {
--        crt_sprintf(Buffer, "%s0%d.smd", FileName, i);
--    }
--    OpenSMDModel(Model, Buffer, 1, 0);
--    OpenSMDAnimation(Model, Buffer, 0);
--}
- 
- // CRT file helpers
- FILE* __cdecl crt_fopen(const char* path, const void* mode) {
-@@ -61,10 +25,6 @@ FILE* __cdecl crt_fopen(const char* path, const void* mode) {
- void __cdecl crt_fclose(FILE* f) {
-     if (f) fclose(f);
- }
--void __cdecl putc(int ch, int *fp) {
--    if (fp) fputc(ch, (FILE*)fp);
--}
--
- // OpenJPG (Texture_Load OZJ), OpenTGA (OpenTGA), UnloadImage (Texture_FreeSlot)
- // viven en src/render/Texture/Texture.cpp.
- 
-@@ -149,54 +109,6 @@ void __cdecl crt_fprintf(void* param_1, void* param_2) {
-     fprintf((FILE*)param_1, "%s", (const char*)param_2);
- }
- 
--// BMD__Release @ 0x00442090 — BMD_FreeModel(model_ptr)
--// Frees all bone mesh/action/texture data from a model slot at param_1.
--// Bones: stride 0x8c, sub-meshes: stride 0x28, actions: stride 0x10, textures via Texture_Unload.
--void __cdecl BMD__Release(BMD* model) {
--    Smd::Forget(model);
--    // IDA 0x00442090: el cero de NumBones corta incluso si quedan otras tablas.
--    const short numBones = model->NumBones;
--    const short numActions = model->NumActions;
--    const short numMeshes = model->NumMeshs;
--    if (numBones == 0) return;
--    auto* bones = reinterpret_cast<ModelAnimationBone*>(model->Bones);
--    for (int bi = 0; bi < numBones; ++bi) {
--        if (bones[bi].Dummy == 0) {
--            for (int ai = 0; ai < numActions; ++ai) {
--                operator_delete(bones[bi].Keys[ai].Positions);
--                operator_delete(bones[bi].Keys[ai].EulerAngles);
--                operator_delete(bones[bi].Keys[ai].Quaternions);
--            }
--            operator_delete(bones[bi].Keys);
--        }
--    }
--    auto* actions = reinterpret_cast<ModelAnimationAction*>(model->Actions);
--    for (int ai = 0; ai < numActions; ++ai)
--        if (actions[ai].LockPositions != 0) operator_delete(actions[ai].Positions);
--    auto* meshes = reinterpret_cast<ClothModelMesh*>(model->Meshs);
--    for (int mi = 0; mi < numMeshes; ++mi) {
--        auto& mesh = meshes[mi];
--        operator_delete(mesh.Vertices);
--        operator_delete(mesh.Normals);
--        operator_delete(mesh.TexCoords);
--        operator_delete(mesh.Triangles);
--        if (mesh.TextureFlags != nullptr) {
--            operator_delete(mesh.TextureFlags);
--            mesh.TextureFlags = nullptr;
--        }
--        const int texture = model->IndexTexture[mesh.TextureIndex];
--        if (texture != 0x12d) UnloadImage(texture);
--    }
--    if (model->Meshs != nullptr) { operator_delete(model->Meshs); model->Meshs = nullptr; }
--    if (model->Bones != nullptr) { operator_delete(model->Bones); model->Bones = nullptr; }
--    if (model->Actions != nullptr) { operator_delete(model->Actions); model->Actions = nullptr; }
--    if (model->Textures != nullptr) { operator_delete(model->Textures); model->Textures = nullptr; }
--    if (model->IndexTexture != nullptr) { operator_delete(model->IndexTexture); model->IndexTexture = nullptr; }
--    model->NumBones = 0;
--    model->NumActions = 0;
--    model->NumMeshs = 0;
--}
--
- // DeleteObjects @ 0x004FFD50 — Terrain_ResetObjects
- // Calls BMD_FreeModel on every model slot (stride 0xbc, count 0x7580/0xbc).
- // Then walks the 16x16 scene-entity grid (DAT_083a0218, stride 0x10) freeing nodes via Entity_GridUnlink.
-@@ -225,31 +137,8 @@ void __cdecl DeleteObjects(void) {
-         if (puVar5 == gridEnd) {
-             // unload tile textures
-             for (int ti = 0x23; ti < 0x68; ti++) UnloadImage(ti);
--            // ── Pool zero-clear loops (DESACTIVADOS, salvo Operates) ─────────────────
--            // DESVIACION: el binario limpia acá 9 pools de partículas/efectos/entidades
--            // recorriendo direcciones ABSOLUTAS de su .bss (0x07c85890..0x83a3fe8, más
--            // literales como `(char*)0x83a2e90` y `(char*)0x7c5ab30`), que en este build
--            // no son válidas.  Esos clears no se portaron; si se portan, acotar con el
--            // sizeof de cada símbolo.
--            //
--            // La de `Operates` (DAT_083a2370) SI hay que limpiarla.
--            // IDA la borra aca (`v12 = &unk_83A2370; do { *v12 = 0; v12 += 12; }`)
--            // y es la lista de objetos interactuables que arma `sub_4FF580` desde
--            // CreateObject.  Sin el clear, al cambiar de mapa quedan punteros a
--            // objetos ya liberados y el picker (sub_4B0240) los deferencia; ademas
--            // la lista se llena y los objetos del mapa nuevo no entran.
--            // El array es real y esta dimensionado, asi que se acota con sizeof en
--            // vez del bound absoluto del binario.
--            memset(DAT_083a2370, 0, sizeof(DAT_083a2370));
--    memset(g_OperateObjects, 0, sizeof(g_OperateObjects));
--            // Tambien se portan, acotados con sizeof, tres de esos pools que nadie
--            // mas limpia al cambiar de mapa: los sprites (unk_7C85890), los Boids y
--            // los numeros de daño (unk_7C80110).  Sin el de Boids, al salir de
--            // Atlans quedaban vivos los cardumenes de los slots 5..39 (fuera de
--            // Atlans e Icarus el tick sólo recorre los primeros), sin moverse ni
--            // morir, y RenderBoids los seguia dibujando con el modelo que hubiera
--            // en su slot en el mapa nuevo: peces o rocas flotando en Devias.
--            for (OBJECT& o : Sprites) o.Live = 0;
-+            // Clear transient entities and damage numbers when the scene closes.
-+            ClearWorldSprites();
-             for (OBJECT& o : Boids) o.Live = 0;
-             memset(DAT_07c80110, 0, sizeof(DAT_07c80110));
-             return;
-@@ -269,10 +158,6 @@ void __cdecl DeleteObjects(void) {
- void __cdecl ClearCharacters(int param_1) {
-     gHealthBar.Clear();
-     // DESVIACION: cerrar las extensiones al reconstruir el mapa, sin borrar catálogos.
--    gMoveList.Close();
--    gEventTimer.Close();
--    gChaosMixRates.Reset();
--    GoldenArcher_ResetCharacter();
-     char* butterflesEnd = (char*)&Butterfles[10];
-     for (int i = 0; i < 400 * CHARACTER_STRIDE; i += CHARACTER_STRIDE) {
-         char* puVar1 = (char*)(i + CharactersClient);
-@@ -485,47 +370,6 @@ void __cdecl Joint_BoneOffsetApply(BYTE* param_1, int param_2) {
-     }
- }
- 
--// AddTerrainLight @ 0x004F76C0 — suma una esfera de luz al buffer de luz del
--// terreno.  dst se indexa como [(row & 0xff) * 0x100 + (col & 0xff)] * 3 floats.
--//
--// A diferencia de AddTerrainLightClip (0x004F7800) esta NO clampea a 1.0: solo
--// evita valores negativos, que es lo que produce el resplandor del fuego.
--void __cdecl AddTerrainLight(float xf, float yf, float *Light, int Range, float *Buffer) {
--    // DESVIACION (DLL Antilag, ret en 0x004F76C0): sin luces de skills sobre el terreno.
--    if (gUserSettings.GetAntilag(ANTILAG_SKILLS)) return;
--    // DESVIACION (iluminación mejorada, WebGPU): las luces que suman (no las
--    // sombras de algunos efectos) van también a la luz por píxel. En el modo
--    // contrastado van sólo ahí: la grilla queda con la luz fija del mapa.
--    const int dynamicLights = Gfx::SceneEffectsSupported() ? gUserSettings.GetDynamicLights() : 0;
--    if (dynamicLights > 0 && Range > 0 && Buffer == &DAT_081cb608[0] &&
--        Light[0] >= 0.0f && Light[1] >= 0.0f && Light[2] >= 0.0f && Light[0] + Light[1] + Light[2] > 0.01f) {
--        const float position[3] = {xf, yf, RequestTerrainHeight(xf, yf) + 90.0f};
--        Gfx::DynamicLight(position, Light, ((float)Range + 0.5f) * 100.0f);
--        if (dynamicLights == 2) return;
--    }
--    float cx   = xf * 0.01f;
--    float cy   = yf * 0.01f;
--    int   icx  = (int)cx;
--    int   icy  = (int)cy;
--    int   rMin = icy - Range,  rMax = icy + Range;
--    if (rMin > rMax) return;
--    unsigned int uRow = (unsigned int)rMin;
--    for (int row = rMin; row <= rMax; row++, uRow++) {
--        float fRow = (float)row;
--        float fDy  = cy - fRow;
--        int   cMin = icx - Range, cMax = Range + icx;
--        for (int col = cMin; col <= cMax; col++) {
--            float fDx  = cx - (float)col;
--            float fVal = ((float)Range - sqrtf(fDx * fDx + fDy * fDy)) / (float)Range;
--            if (0.0f >= fVal) continue;
--            float *dst = Buffer + ((uRow & 0xff) * 0x100 + ((unsigned int)col & 0xff)) * 3;
--            for (int k = 0; k < 3; k++) {
--                float fv = fVal * Light[k] + dst[k];
--                dst[k] = (fv < 0.0f) ? 0.0f : fv;
--            }
--        }
--    }
--}
- // Entity_FindNearby_SendPacket @ 0x0045FEC0 — Entity_FindNearby_SendPacket
- // Scans up to 400 entities for those within radius param_3 of world pos param_2.
- // Collects up to kMaxMultiSkillTargets entity IDs matching type/team filter (IDA: 5).
-@@ -588,11 +432,7 @@ float* __cdecl Entity_FindNearby_SendPacket(unsigned int param_1, float* param_2
- 
-         // IDA L173-180: marca de AOE para los grupos de skill 8 y 9.
-         if ((uVar19 == 8) || (uVar19 == 9)) {
--            char monsterType = *(char *)&AsCharacter(pcEnt)->MonsterIndex;                 // IDA: *v16
--            if (monsterType != 77 && monsterType != 75 && monsterType != 73 &&
--                monsterType != (char)-125 && monsterType != (char)-124 &&
--                monsterType != (char)-123 && monsterType != (char)-122)
--                FieldAs(pcEnt, AsCharacter(pcEnt)->StormTime) = '\n';                         // IDA: v16[25] = 10
-+            FieldAs(pcEnt, AsCharacter(pcEnt)->StormTime) = 10;
-         }
- 
-         nearbyIds[count++] = sKey;                         // IDA L181
-@@ -759,10 +599,6 @@ float __cdecl MoveHumming(float *param_1, float *param_2, float *param_3, float
- // BMD__RenderBody @ 0x00441E00 — BMD::RenderBodyTranslate
- // Signature IDA: __thiscall(this, Flag, Alpha, BlendMesh, BlendMeshLight,
- //                           BlendMeshTexCoordU, BlendMeshTexCoordV, HiddenMesh, Texture8)
--// Port parcial: valida el modelo, hace BMD__BeginRender y fija el color
--// (glColor4f si Alpha < 0.99); NO recorre ni dibuja las mallas.  En IDA el
--// loop de mallas hace `if (NULL && i != HiddenMesh) goto render;`, con la
--// comparación `i != HiddenMesh` como INT (no float).
- void __cdecl BMD__RenderBody(void *model, int flags, float f1, int f2, float f3, float f4, float f5, int f6, int rgba) {
-     // Valida un slot completo del pool real, no una dirección virtual de Windows.
-     // Linux ELF32 puede reservar este pool por encima de 2 GB.
-@@ -786,23 +622,9 @@ void __cdecl BMD__RenderBody(void *model, int flags, float f1, int f2, float f3,
-     int HiddenMesh = f6;
-     int numMesh = (int)bmd->NumMeshs;
-     for (int i = 0; i < numMesh; i++) {
--        const char* pcVar1 = static_cast<const char*>(meshBase[i].TextureFlags);
--        int fVar3 = f2;  // BlendMesh (entero, como el a4 de IDA)
--        bool render = false;
--        if (pcVar1 == nullptr) {
--            // IDA: NULL && i != HiddenMesh → render
--            if (i != HiddenMesh) render = true;
--        }
--        else if ((pcVar1[1] == '\0') && (i != HiddenMesh)) {
--            // IDA sub_441E00: `if (*v12) v11 = v10;` -- el indice de malla
--            // pisa el BlendMesh recibido.
--            if (*pcVar1 != 0) fVar3 = i;
--            render = true;
--        }
--        // else: skip (mesh marked hidden or has [1]!='\0')
--        if (render) {
--            BMD__RenderMesh(model, (float)i, flags, f1, fVar3, f3, f4, f5, (unsigned int)rgba);
--        }
-+        if (i == HiddenMesh) continue;
-+        const int blend = meshBase[i].Additive ? i : f2;
-+        BMD__RenderMesh(model, (float)i, flags, f1, blend, f3, f4, f5, (unsigned int)rgba);
-     }
-     BMDDevice::EndModel();
- }
-@@ -829,9 +651,6 @@ void __cdecl Model_SetAnimationSlots(int param_1, int param_2, int param_3, int
- // This is deliberately a boolean predicate, despite the historical unsigned
- // return type in functions.h.  Every caller uses it as one: the combat paths
- // decide whether to retain a target key, and Cursor_Render selects the attack
--// cursor.  The guild-war branch is controlled by EnableGuildWar and the
--// entity's relation byte at +745 (2 = current war opponent), exactly as in
--// the original client.
- unsigned int __cdecl CheckAttack(void) {
-     if (SelectedCharacter == -1) {
-         return 0;
-@@ -847,35 +666,11 @@ unsigned int __cdecl CheckAttack(void) {
-     }
- 
-     const BYTE targetPkLevel = AsCharacter(target)->PK;
--    if (!EnableGuildWar) {
--        return targetPkLevel >= 6 ||
--               ((gUserSettings.GetPvPWithoutControl() ||   // DESVIACION (DLL, 0x0048322F)
--                 DuelWindow::IsFighting() ||                // DESVIACION 0.97.55: el rival del duelo
--                 ((unsigned short)Platform::GetInput().KeyState(VK_CONTROL) >> 8) == 0x80) &&
--                target != (BYTE*)(uintptr_t)Hero);
--    }
--
--    // In a war, a PK target from our own guild remains protected before the
--    // opponent-relation test.  The original indexes the same 80-byte guild
--    // name table used by GuildMark_AssociateEntities.
--    if (targetPkLevel >= 6) {
--        const short targetGuild = AsCharacter(target)->GuildMarkIndex;
--        if (targetGuild != -1) {
--            const short heroGuild = AsCharacter((BYTE*)(uintptr_t)Hero)->GuildMarkIndex;
--            if (strcmp(DAT_07e919bc + 80 * heroGuild,
--                       DAT_07e919bc + 80 * targetGuild) == 0) {
--                return 0;
--            }
--        }
--    }
--
--    if (AsCharacter(target)->GuildTeam == 2 && target != (BYTE*)(uintptr_t)Hero) {
--        return 1;
--    }
--
--    return targetPkLevel;
-+    return target != (BYTE*)(uintptr_t)Hero && (targetPkLevel >= 6 ||
-+           gUserSettings.GetPvPWithoutControl() ||
-+           ((unsigned short)Platform::GetInput().KeyState(VK_CONTROL) >> 8) == 0x80);
- }
--// GetScreenWidth @ 0x004CB520 vive en src/render/HUD_Pass2.cpp.
-+// GetScreenWidth @ 0x004CB520 vive en src/ui/hud/HUD_Pass2.cpp.
- // SecondPassword_Handler vive en src/net/SecondPassword.cpp y los hit-tests de
- // los paneles (004e4760-004ec330) en src/ui/UI_PanelInput.cpp.
- 
 diff --git a/client/src/render/model/Skinning.cpp b/client/src/render/model/Skinning.cpp
 index c898f1aada1620b3559e389b9806bbca8dab44f0..5546ae86f06fb16d2d19f4977e6432af6fa5fd77 100644
 --- a/client/src/render/model/Skinning.cpp
@@ -9753,10 +10224,10 @@ index c898f1aada1620b3559e389b9806bbca8dab44f0..5546ae86f06fb16d2d19f4977e6432af
  #include <cstring>
  
 diff --git a/client/src/render/sprite/Render_LegacyBillboards.cpp b/client/src/render/sprite/Render_LegacyBillboards.cpp
-index a94071f9d79add38378ce82df68b00b3ae729dfd..4c2f099e81f3dc0dd846dc4420e40b7364f85de4 100644
+index a94071f9d79add38378ce82df68b00b3ae729dfd..a83dafdac6fdbff85c127806d51d0f4a5ede5a7f 100644
 --- a/client/src/render/sprite/Render_LegacyBillboards.cpp
 +++ b/client/src/render/sprite/Render_LegacyBillboards.cpp
-@@ -1,11 +1,12 @@
+@@ -1,29 +1,19 @@
  // Render_LegacyBillboards.cpp
  
  #include "stdafx.h"
@@ -9769,8 +10240,26 @@ index a94071f9d79add38378ce82df68b00b3ae729dfd..4c2f099e81f3dc0dd846dc4420e40b73
 +#include "render/material/Materials.h"
  #include "assets/data/ContentCatalog.h"
  void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
- void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
-@@ -76,8 +77,8 @@ void __cdecl RenderPlane(int cls, float *pos, float *rot, float sc) {
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"
+ #include "functions.h"
+ 
+-// -- Declaraciones de funciones definidas en otros modulos -----------------
+-// Cloth_Integrate vive en Physics/Cloth_Simulation.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+-
+ #include "net/Net.h"
+ 
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
+ // ItemDrop_SetupRenderRef @ 0x00475170 — ItemDrop_SetupRenderRef(slot_ptr)
+ // Resolves the entity reference at slot+0x3c, copies its world position to the
+ // model render slot, selects the target bone via equip-flags, then calls
+@@ -76,8 +66,8 @@ void __cdecl RenderPlane(int cls, float *pos, float *rot, float sc) {
      Gfx::PopMatrix();
      GL_ResetState();
  }
@@ -9781,7 +10270,7 @@ index a94071f9d79add38378ce82df68b00b3ae729dfd..4c2f099e81f3dc0dd846dc4420e40b73
  
  // ── Weapon/Entity color helpers ───────────────────────────────────────────────
  
-@@ -86,6 +87,9 @@ void __cdecl RenderPlane(int cls, float *pos, float *rot, float sc) {
+@@ -86,6 +76,9 @@ void __cdecl RenderPlane(int cls, float *pos, float *rot, float sc) {
  // flag=1 or flag=8 overrides selection for type 0x129/0x1f9.
  void __cdecl PartObjectColor(int param_1, float param_2, float param_3, float *param_4, char param_5)
  {
@@ -9791,7 +10280,7 @@ index a94071f9d79add38378ce82df68b00b3ae729dfd..4c2f099e81f3dc0dd846dc4420e40b73
      // DESVIACION (Glow Crystals): una pieza o un item teñido usa el color del
      // cristal, con la misma intensidad que el brillo de siempre (el blanco es
      // el caso 5 de abajo).  PartObjectColor sólo se pide desde +7.
-@@ -165,6 +169,9 @@ apply:;
+@@ -165,6 +158,9 @@ apply:;
  // Scales existing color[3] in place by (scale * half_scale).
  void __cdecl Weapon_SetColorAlt(int param_1, float param_2, float param_3, float *param_4)
  {
@@ -9801,7 +10290,7 @@ index a94071f9d79add38378ce82df68b00b3ae729dfd..4c2f099e81f3dc0dd846dc4420e40b73
      int iVar4 = 0;
      if ((param_1==0x215)||(param_1==0x21d)||(param_1==0x19e)||(param_1==0x235)) { iVar4=2; }
      else if (param_1==0x1a2) { iVar4=0; }
-@@ -266,7 +273,7 @@ void* __cdecl Entity_SetModelColorAlt(void *model, uintptr_t entity, int etype,
+@@ -266,7 +262,7 @@ void* __cdecl Entity_SetModelColorAlt(void *model, uintptr_t entity, int etype,
      return nullptr;
  }
  // RenderLinkObject @ 0x00455430 — RenderLinkObject (COMPLETO)
@@ -9810,6 +10299,34 @@ index a94071f9d79add38378ce82df68b00b3ae729dfd..4c2f099e81f3dc0dd846dc4420e40b73
  // DeleteCloth @ 0x00449840 — Entity_ClearBoneLinks(param1, param2, param3)
  // Clears bone/widget link arrays on entity objects.
  // For param2: iterates (+0x184, count at +0x180), calls Widget_Release + vtable[0](3) per entry.
+diff --git a/client/src/render/sprite/Render_LegacyRotatedRect.cpp b/client/src/render/sprite/Render_LegacyRotatedRect.cpp
+index a30c6907fe3ea0a52e34de5b55205657bf9de8a9..23f2793fadc7330ca72dcfa23572c03e8d24c83e 100644
+--- a/client/src/render/sprite/Render_LegacyRotatedRect.cpp
++++ b/client/src/render/sprite/Render_LegacyRotatedRect.cpp
+@@ -2,23 +2,11 @@
+ 
+ #include "stdafx.h"
+ #include "render/BufferedDraw.h"
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"
+ #include "functions.h"
+ 
+-// -- Declaraciones de funciones definidas en otros modulos -----------------
+-// Cloth_Integrate vive en Physics/Cloth_Simulation.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+-
+ #include "net/Net.h"
+ 
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
+ // GL / 2D render
+ // GL_DrawRotatedRect @ 0x005126E0 — GL_DrawRotatedRect
+ // Draws a textured, rotated 2D quad using GL_TRIANGLE_FAN.
 diff --git a/client/src/render/sprite/Render_SpriteHelpers.cpp b/client/src/render/sprite/Render_SpriteHelpers.cpp
 index c9c84b915b10ed76cc7f733cba20bfe1e54e0152..af59c84fdcee16058bc84e288d03b42033c12b6d 100644
 --- a/client/src/render/sprite/Render_SpriteHelpers.cpp
@@ -10926,14 +11443,60 @@ index cff96cba1e73cd954b428fca2dd4f7e14979ef99..87b6ef351482c21bad830d3efa97348d
 -  }
 -  return result;
 -}
+diff --git a/client/src/render/text/Font_Layout.cpp b/client/src/render/text/Font_Layout.cpp
+index e5ffc0b7ecf4b2e83741fd494c66fc9feed534ef..47c5e81842ce7148700adb4334d9f9d02b851e6e 100644
+--- a/client/src/render/text/Font_Layout.cpp
++++ b/client/src/render/text/Font_Layout.cpp
+@@ -8,21 +8,9 @@
+ // con fondo transparente. Se llama antes de Font_CreateRenderer (0x40F570).
+ void __cdecl Font_CreateTextDib(int dc)
+ {
+-    // Ancho y alto salen de Bitmaps[0]. IDA sub_50F5F0(HDC hdc, int a2):
+-    //     biWidth  = 2 * (std::int64_t)*(float *)(a2 + 32);
+-    //     biHeight =    -(std::int64_t)*(float *)(a2 + 36);
+-    // OpenFont (0x50F690) la llama con a2 = tabla de bitmaps; +32/+36 son
+-    // Bitmaps[0].Width/Height (floats), que en nuestro build son DAT_083a7cc0 /
+-    // DAT_083a7cc4. Los puebla el OpenTGA de "Interface/FontInput.tga" que corre
+-    // justo antes en OpenFont.
+-    const LONG fontW = (LONG)(*(float *)&DAT_083a7cc0);   // Bitmaps[0].Width
+-    const LONG fontH = (LONG)(*(float *)&DAT_083a7cc4);   // Bitmaps[0].Height
+-
+-    // DESVIACION: si FontInput.tga todavía no pobló Bitmaps[0], estos valores
+-    // vienen en 0 o basura, y un DIB de esas dimensiones hace que el pixel-copy
+-    // de sub_47F360 se salga del buffer (AV dentro de GDI). En ese caso no se
+-    // crea la superficie: sub_47F360 saltea el copy porque los bits quedan nulos.
+-    // Valores verificados en runtime: 256 x 32 -> DIB de 512 x 32.
++    // OpenFont creates the writable texture before the native text surface.
++    const LONG fontW = static_cast<LONG>(Bitmaps[0].Width);
++    const LONG fontH = static_cast<LONG>(Bitmaps[0].Height);
+     if (fontW <= 0 || fontH <= 0 || fontW > 4096 || fontH > 4096) {
+         return;
+     }
 diff --git a/client/src/render/text/Font_LegacyFactory.cpp b/client/src/render/text/Font_LegacyFactory.cpp
-index d49e89782a4b31799d32990aac7c3f69a0668417..43d83dea7d9d240d838767792dc2c7c529d0be36 100644
+index d49e89782a4b31799d32990aac7c3f69a0668417..08ea95ad119cd2c230514c5a74a7862518ecf878 100644
 --- a/client/src/render/text/Font_LegacyFactory.cpp
 +++ b/client/src/render/text/Font_LegacyFactory.cpp
-@@ -19,7 +19,7 @@ extern "C" BYTE OffsetInventoryItems[];
- extern void __cdecl operator_delete(void* ptr);
- extern void MapFileDecrypt(BYTE* buf, int size);
+@@ -2,24 +2,12 @@
+ // Creación del renderer de fuentes (Font_CreateRenderer).
  
+ #include "stdafx.h"
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"
+ #include "functions.h"
+ 
+-// -- Declaraciones de funciones definidas en otros módulos --------------------
+-// Cloth_Integrate vive en Physics/Cloth_Simulation.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+-
+ #include "net/Net.h"
+ 
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
 -// Font_CreateTextDib (FUN_0050f5f0) — implemented in src/render/Font_Layout.cpp
 +// Font_CreateTextDib (FUN_0050f5f0) — implemented in src/render/text/Font_Layout.cpp
  // FUN_0040f570 @ 0x0040F570 — Font_CreateRenderer(this, type, dc)
@@ -11651,10 +12214,10 @@ index 77f6e9e55dd61e00ffdff80e85998955ad8fd587..4aa19c3292a4c31fb893f5ae8a27d74a
 +inline constexpr Look Tower{};
  }
 diff --git a/client/src/render/world/Render_WorldHelpers.cpp b/client/src/render/world/Render_WorldHelpers.cpp
-index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195e4a5fdd6 100644
+index 17f616ba617a06033c58c2f5631f43572020bc91..019e94bb165abcd1d89c17efd65e61a0fbf486bf 100644
 --- a/client/src/render/world/Render_WorldHelpers.cpp
 +++ b/client/src/render/world/Render_WorldHelpers.cpp
-@@ -9,151 +9,55 @@
+@@ -9,151 +9,53 @@
  // infer behaviour.
  
  #include "stdafx.h"
@@ -11687,8 +12250,8 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
  #include "globals.h"
  #include "functions.h"
  
- extern void __cdecl operator_delete(void* ptr);
- 
+-extern void __cdecl operator_delete(void* ptr);
+-
  // ── In-game render helpers (declared in functions.h, called from Render_Scene3D) ──
 -// RenderBoids @ 0x00500AA0 — RenderBoids
 -// Port FIEL del IDA: itera DAT_0839BE18 pool stride 444B (40 entries).
@@ -11836,7 +12399,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
      }
  }
  
-@@ -163,15 +67,12 @@ void __cdecl RenderBoids(void)
+@@ -163,15 +65,12 @@ void __cdecl RenderBoids(void)
  //   2. Resolve model slot por type (special handling 624..783, 860).
  //   3. BMD_Animation con bone matrix.
  //   4. RequestTerrainLight + offset by entity color.
@@ -11853,7 +12416,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
      BYTE* items = (BYTE*)Items;
      BYTE* end   = items + 1000 * GROUND_ITEM_STRIDE;
      BYTE* v0    = items + 333;
-@@ -224,52 +125,10 @@ void __cdecl Entity_Render(void)
+@@ -224,53 +123,10 @@ void __cdecl Entity_Render(void)
                  Light[1] += *(float*)(v0 - 25);
                  Light[2] += *(float*)(v0 - 21);
  
@@ -11903,10 +12466,11 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
 -                                                     * (double)0.002f)
 -                                                 * (double)10.0f + v22);
 -                }
- 
+-
                  // IDA (L161-163) pasa `*((short*)v1 + 1)` = v1+2 = el TYPE del entity
                  // (= model del item, ej 662) a RenderPartObject.
-@@ -308,8 +167,6 @@ void __cdecl Entity_Render(void)
+                 RenderPartObject((intptr_t)v1, *(short*)(v1 + 2), 0, Light,
+@@ -308,8 +164,6 @@ void __cdecl Entity_Render(void)
          }
      next_entry:
          v0  += GROUND_ITEM_STRIDE;
@@ -11915,7 +12479,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
          v15 += 1237;
      }
  }
-@@ -342,7 +199,7 @@ void __cdecl ItemDrop_Render(void)
+@@ -342,7 +196,7 @@ void __cdecl ItemDrop_Render(void)
          bool useMinus = (type == 1253 || type == 1250);
          if (type == 1253) {
              int sub = j->SubType;
@@ -11924,7 +12488,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
          }
          if (type == 1250) {
              if (j->SubType != 4) useMinus = false;
-@@ -495,7 +352,7 @@ void __cdecl ItemDrop_Render(void)
+@@ -495,7 +349,7 @@ void __cdecl ItemDrop_Render(void)
  // NPC interaction packet helpers
  // =============================================
  // Wire formats per server source Mu-linux-97K/Source/MuServer/GameServer/
@@ -11933,7 +12497,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
  // Cada uno sale como C1 por CNetwork (chain-XOR + MuEmu).
  
  namespace {
-@@ -512,27 +369,6 @@ extern "C" void Net_SendNpcTalkClose(void) {
+@@ -512,27 +366,6 @@ extern "C" void Net_SendNpcTalkClose(void) {
  }
  
  // 0x32 PMSG_ITEM_BUY_RECV — buy item from shop
@@ -11961,7 +12525,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
  // 0x23 PMSG_ITEM_DROP_RECV — drop item to ground
  // Wire: [C1][06][23][x][y][slot]
  extern "C" void Net_SendItemDrop(BYTE gridX, BYTE gridY, BYTE invSlot) {
-@@ -546,96 +382,7 @@ extern "C" void Net_SendItemUse(BYTE srcSlot, BYTE tgtSlot) {
+@@ -546,96 +379,7 @@ extern "C" void Net_SendItemUse(BYTE srcSlot, BYTE tgtSlot) {
      BYTE pkt[6] = { 0xC1, 0x05, 0x26, srcSlot, tgtSlot, 0 };
      SendNpcPacket(pkt, 5);
  }
@@ -12058,7 +12622,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
  // RenderMonsterName @ 0x004CB6F0 — Target_Render (sub_4CB6F0)
  // Renderiza el nombre del target hovered (NPC/mob/item) sobre la HUD 2D.
  //
-@@ -663,9 +410,6 @@ void __cdecl RenderMonsterName(int /*unused*/, int /*unused*/, int /*unused*/, i
+@@ -663,9 +407,6 @@ void __cdecl RenderMonsterName(int /*unused*/, int /*unused*/, int /*unused*/, i
      BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
      GL_ResetState();  // DisableAlphaBlend
  
@@ -12068,7 +12632,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
      if (SceneFlag != 5) return;
  
      // Orden según el flujo de IDA (sub_4CB6F0): PASO 1 dibuja UNO solo, por
-@@ -757,67 +501,6 @@ void __cdecl RenderMonsterName(int /*unused*/, int /*unused*/, int /*unused*/, i
+@@ -757,67 +498,6 @@ void __cdecl RenderMonsterName(int /*unused*/, int /*unused*/, int /*unused*/, i
      }
  }
  
@@ -12136,7 +12700,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
  // RenderEffects @ 0x0046BBA0 — RenderEffects
  // Port FIEL del IDA: itera HeadAngle pool stride 111 floats (444 bytes).
  // Dispatcher por type code para spell effects, weapon glow, gates.
-@@ -952,16 +635,13 @@ void __cdecl EffectPool_RenderAll(void)
+@@ -952,16 +632,13 @@ void __cdecl EffectPool_RenderAll(void)
          }
  
          // ── Tipos 238/239/243/244: fuera del rango genérico ──────────────────
@@ -12155,7 +12719,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
          if (type == 238 || type == 243) {
              continue;                       // IDA: `break` — no renderiza nada
          }
-@@ -974,14 +654,8 @@ void __cdecl EffectPool_RenderAll(void)
+@@ -974,14 +651,8 @@ void __cdecl EffectPool_RenderAll(void)
              continue;
          }
  
@@ -12171,7 +12735,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
              Entity_PrepareRender((unsigned char*)(v0 - 10), 0, 0, 0);
              continue;
          }
-@@ -1055,18 +729,6 @@ void __cdecl EffectPool_RenderAll(void)
+@@ -1055,18 +726,6 @@ void __cdecl EffectPool_RenderAll(void)
      }
  }
  
@@ -12190,7 +12754,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
  // DESVIACION: cuánto hay que estirar el plano lejano para que las esquinas de
  // arriba del cuadro lleguen al suelo. Con pantalla ancha (y el FOV de 50) los
  // rayos de esas esquinas cortan el suelo más allá del alcance fijo y quedaba un
-@@ -1102,7 +764,7 @@ static float FarPlaneToGround(float groundZ)
+@@ -1102,7 +761,7 @@ static float FarPlaneToGround(float groundZ)
  
  // MoveMainCamera @ 0x00524CB0 — MoveMainCamera  (port 1:1 desde IDA)
  // Setea los parámetros de cámara que consume Camera_SetupFrustum:
@@ -12199,7 +12763,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
  //   CameraViewFar = 2000 (o 3200 en topview)
  //   CameraDistance = 1000 + smoothing (CameraDistanceTarget)
  //   CameraPosition vía AngleMatrix(CameraAngle)+VectorIRotate del offset (0,-1000,0)
-@@ -1115,16 +777,11 @@ bool __cdecl MoveMainCamera(void) {
+@@ -1115,16 +774,11 @@ bool __cdecl MoveMainCamera(void) {
      float out[3];
      float matrix[3][4];
  
@@ -12218,7 +12782,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
      if (CameraTopViewEnabled) {                            // CameraTopViewEnable
          CameraViewFar = 3200.0f;
          CameraPosition[2] = 3200.0f;
-@@ -1155,11 +812,6 @@ bool __cdecl MoveMainCamera(void) {
+@@ -1155,11 +809,6 @@ bool __cdecl MoveMainCamera(void) {
          CameraPosition[2] = *(float*)(Hero + 24) + CameraDistance - gCamera3D.GetHeight();
          CameraAngle[0] = EarthQuake - gCamera3D.GetPitch();       // pitch después de la posición
      }
@@ -12230,7 +12794,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
      // Smoothing de CameraDistance hacia CameraDistanceTarget (IDA final).
      CameraDistance = (CameraDistanceTarget - CameraDistance) * 0.33333334f + CameraDistance;
      return false;
-@@ -1170,62 +822,39 @@ void __cdecl StopBuffer(int Buffer, int /*Object*/) { Sound_StopBuffer(Buffer);
+@@ -1170,62 +819,37 @@ void __cdecl StopBuffer(int Buffer, int /*Object*/) { Sound_StopBuffer(Buffer);
  // BMD__RotationPosition @ 0x00440a30 — implemented in Render/BMD_SetupRender.cpp
  // ItemObjectAttribute @ 0x00502ba0 — implemented in Entity/Entity_Reset.cpp
  // Model_BoneParticle @ 0x004553c0 — implemented in Render/BMD_SetupRender.cpp
@@ -12241,8 +12805,8 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
 +// RenderCharacter — implemented in src/render/entity/Entity_UpdateRender.cpp (Entity_UpdateRender, 2195 lines)
 +// Entity_RenderAll_3D — implemented in src/render/entity/Entity_Render.cpp
  // CreateCharacterPointer — implemented in src/game/entity/Entity_Spawn.cpp (Entity_Spawn, 797 lines)
- // CreateHero — implemented in src/game/entity/Entity_Init.cpp
- // SaveMonsters (Monster_SaveSetBase) — implemented in src/game/entity/Entity_Init.cpp
+-// CreateHero — implemented in src/game/entity/Entity_Init.cpp
+-// SaveMonsters (Monster_SaveSetBase) — implemented in src/game/entity/Entity_Init.cpp
 -// Effect_TickAll (IDA: MoveEffects) — implemented in src/render/Effect_Tick.cpp
 -// FUN_0046c3e0 — implemented in src/render/Joint_Render.cpp
 -// WeatherParticles_Update (IDA: MoveLeaves) — implemented in src/render/Weather_Particles.cpp
@@ -12313,7 +12877,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
      for (int i = 0; i < 10; ++i) {
          intptr_t entity = (intptr_t)((char *)&Butterfles[i]);
          OBJECT &o = *AsObject(entity);
-@@ -1239,7 +868,7 @@ void Fauna_TickSprites() {
+@@ -1239,7 +863,7 @@ void Fauna_TickSprites() {
  }
  
  void EffectPool_TickRenderState() {
@@ -12322,7 +12886,7 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195
      if (gUserSettings.GetAntilag(ANTILAG_SKILLS) || !Models) return;
      for (int i = 0; i < kEffectPoolSize; ++i) {
          OBJECT &o = *(OBJECT *)((char *)&Effects[i]);
-@@ -1258,7 +887,7 @@ void EffectPool_TickRenderState() {
+@@ -1258,7 +882,7 @@ void EffectPool_TickRenderState() {
              const float *velocity = (const float *)((BYTE *)&o + 192);
              for (int n = 0; n < 30; ++n) {
                  x += velocity[0]; y += velocity[1];

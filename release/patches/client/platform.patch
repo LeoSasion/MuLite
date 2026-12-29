@@ -371,21 +371,33 @@ index 3534965e71d2de7edcfdd142056fd8a48e470a32..f8582f46fde380ad01423a10eb58b84e
  #endif
      }
 diff --git a/client/src/platform/ContentLayers.cpp b/client/src/platform/ContentLayers.cpp
-index d01309257fd5d0a70eb42f9202654997efe59ea8..73dcaea0792c8c2629edda12a184c700d043b8ea 100644
+index d01309257fd5d0a70eb42f9202654997efe59ea8..1b923a4f72560658b6b048e6b89b52dbcb2a7c34 100644
 --- a/client/src/platform/ContentLayers.cpp
 +++ b/client/src/platform/ContentLayers.cpp
-@@ -1,4 +1,3 @@
+@@ -1,11 +1,9 @@
 -#include "platform/Web/WebFiles.h"
  #include "platform/ContentLayers.h"
  #include <algorithm>
  #include <filesystem>
-@@ -21,14 +20,13 @@ struct State {
+ #include <fstream>
+ #include <memory>
+ #include <mutex>
+-#include <sstream>
+ #include <unordered_map>
+ 
+ namespace Platform::ContentLayers {
+@@ -20,15 +18,17 @@ struct State {
+     bool legacy = false;                   // existe Data/ (instalación vieja)
      // Alias en minúsculas y con '/', ordenados del prefijo más largo al más corto.
      std::vector<std::pair<std::string, std::string>> aliases;
-     // Alias de archivo generados por el registro (ver ReadEntities):
+-    // Alias de archivo generados por el registro (ver ReadEntities):
 -    // "monster/monster01.bmd" -> "monster/01-BullFighter/Monster01.bmd".
++    // Alias de archivo generados por el registro (ver RegisterFolder):
 +    // "item/helper01.bmd" -> "item/13-helpers/000/Helper01.bmd".
      std::unordered_map<std::string, std::string> files;
++    // The base layer shares physical files. Server and pack paths keep their
++    // original virtual names so each item can still be overridden separately.
++    std::unordered_map<std::string, std::string> shared;
      int entities = 0;
  };
  
@@ -395,111 +407,195 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..73dcaea0792c8c2629edda12a184c700
  
  std::string Lower(std::string text)
  {
-@@ -49,6 +47,41 @@ std::string Normalize(const std::string& path)
+@@ -49,6 +49,13 @@ std::string Normalize(const std::string& path)
      return out;
  }
  
 +
-+// Within the base layer only. Keep the requested name for entity registration,
-+// pack overrides and directory listings. Targets are always physical files.
-+struct SharedAsset { const char* name; const char* target; };
-+constexpr SharedAsset sharedAssets[] = {
-+    {"item/14-potions/101/Jewel118.bmd", "item/14-potions/100/Jewel118.bmd"},
-+    {"item/14-potions/101/crystal08.ozj", "item/14-potions/100/crystal08.ozj"},
-+    {"npc/240-SafetyGuardian/boots_07.OZJ", "set/05-Leather/boots_07.OZJ"},
-+    {"npc/240-SafetyGuardian/gloves_07.OZJ", "set/05-Leather/gloves_07.OZJ"},
-+    {"npc/240-SafetyGuardian/head_02.OZJ", "set/00-Bronze/head_02.OZJ"},
-+    {"npc/240-SafetyGuardian/head_07.OZJ", "set/05-Leather/head_07.OZJ"},
-+    {"npc/240-SafetyGuardian/hide.OZJ", "set/00-Bronze/hide_m.OZJ"},
-+    {"npc/240-SafetyGuardian/upper_02_m.OZJ", "set/00-Bronze/upper_02_m.OZJ"},
-+    {"npc/240-SafetyGuardian/upper_02b_m.ozt", "set/00-Bronze/upper_02b_m.ozt"},
-+    {"npc/_shared/skin_special_01.OZJ", "player/base/skin_special_01.OZJ"},
-+    {"set/21-GreatDragon/boots22.OZJ", "player/base/boots.OZJ"},
-+    {"set/21-GreatDragon/glove22.OZJ", "player/base/glove.OZJ"},
-+    {"set/21-GreatDragon/head22.OZJ", "player/base/head.OZJ"},
-+    {"set/21-GreatDragon/hide.OZJ", "set/00-Bronze/hide.OZJ"},
-+    {"set/21-GreatDragon/level_man01.OZJ", "set/16-BlackDragon/level_man01.OZJ"},
-+    {"set/21-GreatDragon/pants22.OZJ", "player/base/pants.OZJ"},
-+    {"set/21-GreatDragon/upper22.OZJ", "player/base/upper.OZJ"},
-+};
-+
-+const char* SharedTarget(const std::string& name)
++const char* SharedTarget(const State& state, const std::string& name)
 +{
-+    static const auto paths = [] {
-+        std::unordered_map<std::string, const char*> result;
-+        for (const auto& asset : sharedAssets) result.emplace(Lower(asset.name), asset.target);
-+        return result;
-+    }();
-+    auto it = paths.find(Lower(name));
-+    return it == paths.end() ? nullptr : it->second;
++    const auto it = state.shared.find(Lower(name));
++    return it == state.shared.end() ? nullptr : it->second.c_str();
 +}
 +
  std::string Trim(const std::string& text)
  {
      const auto first = text.find_first_not_of(" \t\r\n");
-@@ -67,14 +100,8 @@ std::string Unquote(std::string text)
- // Un .toml de Content (ruta relativa, con '/').  "" si no está.
- std::string ReadToml(const std::string& path)
- {
+@@ -64,117 +71,72 @@ std::string Unquote(std::string text)
+     return text;
+ }
+ 
+-// Un .toml de Content (ruta relativa, con '/').  "" si no está.
+-std::string ReadToml(const std::string& path)
+-{
 -    std::string text;
 -    if (source.read) {
 -        if (!source.read(path, text)) text.clear();
 -        return text;
 -    }
 -    WebFiles::Ensure("Content/" + path);
-     std::ifstream file(fs::path("Content") / fs::u8path(path), std::ios::binary);
+-    std::ifstream file(fs::path("Content") / fs::u8path(path), std::ios::binary);
 -    if (!file) return text;
-+    if (!file) return {};
-     std::ostringstream all;
-     all << file.rdbuf();
-     return all.str();
-@@ -84,10 +111,6 @@ std::string ReadToml(const std::string& path)
- std::vector<std::string> ListToml()
+-    std::ostringstream all;
+-    all << file.rdbuf();
+-    return all.str();
+-}
+-
+-// Todos los .toml de Content, relativos y con '/'.
+-std::vector<std::string> ListToml()
++bool IsDirectory(const fs::path& path)
  {
-     std::vector<std::string> out;
+-    std::vector<std::string> out;
 -    if (source.list) {
 -        source.list(out);
 -        return out;
 -    }
      std::error_code error;
-     for (fs::recursive_directory_iterator it("Content", fs::directory_options::skip_permission_denied, error), stop;
-          !error && it != stop; it.increment(error))
-@@ -140,16 +163,16 @@ std::string ReadSource(const std::string& toml)
-     return {};
+-    for (fs::recursive_directory_iterator it("Content", fs::directory_options::skip_permission_denied, error), stop;
+-         !error && it != stop; it.increment(error))
+-        if (it->is_regular_file(error) && Lower(it->path().extension().string()) == ".toml")
+-            out.push_back(Normalize(it->path().lexically_relative("Content").generic_string()));
+-    return out;
++    return fs::is_directory(path, error);
  }
  
+-// Content/alias.toml: sección [alias] con líneas "vieja" = "nueva", rutas
+-// relativas al interior de Data y de cada capa.
+-void ReadAliases(State& state)
++// [folders] maps a physical directory under Content to a logical Data prefix.
++// Only direct children are visible. Alphabetically earlier directories win.
++using SharedNames = std::unordered_multimap<std::string, std::string>;
++
++void RegisterFolder(State& state, const std::string& target, const std::string& source,
++                    const SharedNames& names)
+ {
+-    std::istringstream file(ReadToml("alias.toml"));
+-    std::string line, section;
+-    while (std::getline(file, line)) {
+-        const auto hash = line.find('#');
+-        if (hash != std::string::npos && line.find('"') > hash) line.erase(hash);
+-        line = Trim(line);
+-        if (line.empty()) continue;
+-        if (line.front() == '[') { section = Lower(Trim(line.substr(1, line.find(']') - 1))); continue; }
+-        const auto equal = line.find('=');
+-        if (section != "alias" || equal == std::string::npos) continue;
+-        const std::string from = Lower(Normalize(Unquote(line.substr(0, equal))));
+-        const std::string to = Normalize(Unquote(line.substr(equal + 1)));
+-        if (!from.empty() && !to.empty()) state.aliases.emplace_back(from, to);
++    std::error_code error;
++    const fs::path folder = fs::path("Content") / fs::u8path(target);
++    for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
++        if (!it->is_regular_file(error) || Lower(it->path().extension().string()) == ".toml") continue;
++        const std::string name = it->path().filename().string();
++        state.files.emplace(Lower(source + "/" + name), target + "/" + name);
+     }
+-    std::stable_sort(state.aliases.begin(), state.aliases.end(),
+-        [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
++    // Some folders (notably item 14/101) contain only shared assets, so the
++    // physical directory may not even exist in a packaged client.
++    const auto range = names.equal_range(target);
++    for (auto it = range.first; it != range.second; ++it)
++        state.files.emplace(Lower(source + "/" + it->second), target + "/" + it->second);
++    ++state.entities;
+ }
+ 
+-bool IsDirectory(const fs::path& path)
++bool RelativeKey(const std::string& path)
+ {
+-    std::error_code error;
+-    return fs::is_directory(path, error);
++    if (path.empty() || path.front() == '/' || path.find(':') != std::string::npos) return false;
++    for (const auto& part : fs::u8path(path)) if (part == ".." || part == ".") return false;
++    return true;
+ }
+ 
+-// `source = "..."` antes de la primera sección de un .toml de entidad.
+-std::string ReadSource(const std::string& toml)
++void ReadAliases(State& state)
+ {
+-    std::istringstream file(ReadToml(toml));
+-    std::string line;
++    std::ifstream file("Content/alias.toml", std::ios::binary);
++    std::string line, section;
++    std::vector<std::pair<std::string, std::string>> folders;
++    SharedNames names;
+     while (std::getline(file, line)) {
+         line = Trim(line);
+         if (line.empty() || line.front() == '#') continue;
+-        if (line.front() == '[') break;
+-        const auto equal = line.find('=');
+-        if (equal != std::string::npos && Lower(Trim(line.substr(0, equal))) == "source")
+-            return Normalize(Unquote(line.substr(equal + 1)));
+-    }
+-    return {};
+-}
+-
 -// Registro (Fase 5): cada entidad es una carpeta Content/<tipo>/<nombre>/ con
 -// un <tipo>.toml que dice qué carpeta de Data reemplaza (`source = "Monster"`).
-+// Cada entidad es una carpeta Content/<tipo>/.../ con
-+// un <tipo>.toml que dice qué carpeta de Data reemplaza (`source = "Item"`).
- // Cada archivo de la carpeta pasa a responder por "<source>/<archivo>", así el
+-// Cada archivo de la carpeta pasa a responder por "<source>/<archivo>", así el
 -// código sigue pidiendo "Data\Monster\Monster01.bmd". Si dos entidades traen
-+// código sigue pidiendo "Data/Item/Helper01.bmd". Si dos entidades traen
- // el mismo archivo gana la primera en orden alfabético.
- void ReadEntities(State& state)
- {
-     std::error_code error;
-     // (carpeta de la entidad relativa a Content/, nombre del .toml) a cualquier
+-// el mismo archivo gana la primera en orden alfabético.
+-void ReadEntities(State& state)
+-{
+-    std::error_code error;
+-    // (carpeta de la entidad relativa a Content/, nombre del .toml) a cualquier
 -    // profundidad dentro de cada tipo: monster/01-BullFighter/, item/00-swords/000/.
-+    // profundidad dentro de cada tipo: player/base/, item/13-helpers/000/.
-     std::vector<std::pair<std::string, std::string>> folders;
-     for (const std::string& path : ListToml()) {
-         const auto first = path.find('/');
-@@ -173,6 +196,13 @@ void ReadEntities(State& state)
-             state.files.emplace(Lower(source + "/" + name), target + "/" + name);
+-    std::vector<std::pair<std::string, std::string>> folders;
+-    for (const std::string& path : ListToml()) {
+-        const auto first = path.find('/');
+-        const auto last = path.rfind('/');
+-        if (first == std::string::npos) continue;
+-        const std::string type = path.substr(0, first);
+-        const std::string name = path.substr(last + 1);
+-        if (Lower(name) == Lower(type + ".toml")) folders.emplace_back(path.substr(0, last), name);
+-    }
+-    std::sort(folders.begin(), folders.end(), [](const auto& a, const auto& b) {
+-        return Lower(a.first) < Lower(b.first);
+-    });
+-    for (const auto& [target, toml] : folders) {
+-        const std::string source = ReadSource(target + "/" + toml);
+-        if (source.empty()) continue;
+-        const fs::path folder = fs::path("Content") / fs::u8path(target);
+-        for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+-            if (!it->is_regular_file(error)) continue;
+-            const std::string name = it->path().filename().string();
+-            if (Lower(it->path().extension().string()) == ".toml") continue;
+-            state.files.emplace(Lower(source + "/" + name), target + "/" + name);
++        if (line.front() == '[') {
++            section = Lower(Trim(line.substr(1, line.find(']') - 1)));
++            continue;
          }
-         error.clear();
-+        // A shared texture can be the only file registered for this source.
-+        for (const auto& asset : sharedAssets) {
-+            const std::string key(asset.name);
-+            const auto split = key.rfind('/');
-+            if (key.compare(0, split, target) == 0)
-+                state.files.emplace(Lower(source + key.substr(split)), key);
-+        }
-         ++state.entities;
+-        error.clear();
+-        ++state.entities;
++        const auto equal = line.find('=');
++        if (equal == std::string::npos) continue;
++        const std::string from = Normalize(Unquote(line.substr(0, equal)));
++        const std::string to = Normalize(Unquote(line.substr(equal + 1)));
++        if (!RelativeKey(from) || !RelativeKey(to)) continue;
++        if (section == "folders") folders.emplace_back(from, to);
++        else if (section == "shared") {
++            const auto split = from.rfind('/');
++            if (split != std::string::npos && state.shared.emplace(Lower(from), to).second)
++                names.emplace(from.substr(0, split), from.substr(split + 1));
++        } else if (section == "alias") state.aliases.emplace_back(Lower(from), to);
      }
++    // Registration waits for all three sections, regardless of file order.
++    std::sort(folders.begin(), folders.end(),
++        [](const auto& a, const auto& b) { return Lower(a.first) < Lower(b.first); });
++    for (const auto& [target, source] : folders) RegisterFolder(state, target, source, names);
++    std::stable_sort(state.aliases.begin(), state.aliases.end(),
++        [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
  }
-@@ -197,12 +227,6 @@ void Init()
+ } // namespace
+ 
+@@ -191,18 +153,12 @@ void Init()
+     state->content = IsDirectory("Content");
+     state->system = IsDirectory("System");
+     state->legacy = IsDirectory("Data");
+-    if (state->content) { ReadAliases(*state); ReadEntities(*state); }
++    if (state->content) ReadAliases(*state);
+     std::lock_guard<std::mutex> lock(mutex);
+     state->server = current->server;
      current = state;
  }
  
@@ -512,27 +608,27 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..73dcaea0792c8c2629edda12a184c700
  void SetServer(const std::string& id)
  {
      std::lock_guard<std::mutex> lock(mutex);
-@@ -223,7 +247,11 @@ std::vector<Candidate> Candidates(const char* path)
+@@ -223,7 +179,11 @@ std::vector<Candidate> Candidates(const char* path)
      }
      if (!path || (state->server.empty() && state->packs.empty() && !state->content && !state->system)) return {};
      const std::string normalized = Normalize(path);
 -    // Sólo "Data/...": relativas al directorio del cliente.
 +    if (state->content && Lower(normalized.substr(0, 8)) == "content/") {
-+        if (const char* target = SharedTarget(normalized.substr(8)))
++        if (const char* target = SharedTarget(*state, normalized.substr(8)))
 +            return {{std::string("Content/") + target, 0}};
 +        return {};
 +    }
      if (normalized.size() < 6 || Lower(normalized.substr(0, 5)) != "data/") return {};
      const std::string inner = normalized.substr(5);
      const std::string lower = Lower(inner);
-@@ -240,8 +268,12 @@ std::vector<Candidate> Candidates(const char* path)
+@@ -240,8 +200,12 @@ std::vector<Candidate> Candidates(const char* path)
      std::vector<Candidate> out;
      int layer = 0;
      auto add = [&](const std::string& root) {
 -        if (!aliased.empty()) out.push_back({ root + "/" + aliased, layer });
 -        out.push_back({ root + "/" + inner, layer });
 +        auto candidate = [&](const std::string& key) {
-+            const char* target = root == "Content" ? SharedTarget(key) : nullptr;
++            const char* target = root == "Content" ? SharedTarget(*state, key) : nullptr;
 +            out.push_back({ root + "/" + (target ? target : key), layer });
 +        };
 +        if (!aliased.empty()) candidate(aliased);
@@ -540,41 +636,101 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..73dcaea0792c8c2629edda12a184c700
          ++layer;
      };
      if (!state->server.empty()) add(state->server);
-@@ -291,6 +323,16 @@ std::vector<Entry> List(const char* dir, const Resolver& resolve)
-         if (seen.emplace(Lower(name), out.size()).second) out.push_back({ name, path, layer });
-     };
-     auto addFolder = [&](const std::string& folder, int layer) {
-+        if (Lower(folder.substr(0, 8)) == "content/") {
-+            const auto key = Lower(Normalize(folder.substr(8)));
-+            for (const auto& asset : sharedAssets) {
-+                if (!DirectChild(Lower(asset.name), key)) continue;
-+                const auto actual = Real(std::string("Content/") + asset.target, resolve);
-+                std::error_code ec;
-+                if (!actual.empty() && fs::is_regular_file(actual, ec))
-+                    addFile(Leaf(asset.name), actual, layer);
-+            }
-+        }
-         const std::string real = Real(folder, resolve);
-         if (real.empty()) return;
-         std::error_code error;
-@@ -299,12 +341,13 @@ std::vector<Entry> List(const char* dir, const Resolver& resolve)
-             // La ruta tal cual la da el sistema: Normalize le saca la barra del
-             // principio y "/mu/System/Font" quedaba relativa ("mu/System/Font"),
-             // así que en Linux y en la web no se abría ningún archivo listado (las
+@@ -265,92 +229,8 @@ std::string Real(const std::string& path, const Resolver& resolve)
+ {
+     return resolve ? resolve(path) : path;
+ }
+-
+-// Último componente de una ruta con '/'.
+-std::string Leaf(const std::string& path)
+-{
+-    const auto slash = path.rfind('/');
+-    return slash == std::string::npos ? path : path.substr(slash + 1);
+-}
+-
+-// Si `key` es "<folder>/<archivo>" sin más carpetas, el nombre del archivo.
+-bool DirectChild(const std::string& key, const std::string& folder)
+-{
+-    return key.size() > folder.size() + 1 && key.compare(0, folder.size(), folder) == 0 &&
+-        key[folder.size()] == '/' && key.find('/', folder.size() + 1) == std::string::npos;
+-}
+ } // namespace
+ 
+-std::vector<Entry> List(const char* dir, const Resolver& resolve)
+-{
+-    std::vector<Entry> out;
+-    if (!dir) return out;
+-    const auto state = Current();
+-    std::unordered_map<std::string, size_t> seen;
+-    auto addFile = [&](const std::string& name, const std::string& path, int layer) {
+-        if (seen.emplace(Lower(name), out.size()).second) out.push_back({ name, path, layer });
+-    };
+-    auto addFolder = [&](const std::string& folder, int layer) {
+-        const std::string real = Real(folder, resolve);
+-        if (real.empty()) return;
+-        std::error_code error;
+-        for (fs::directory_iterator it(real, error), end; !error && it != end; it.increment(error)) {
+-            if (!it->is_regular_file(error)) { error.clear(); continue; }
+-            // La ruta tal cual la da el sistema: Normalize le saca la barra del
+-            // principio y "/mu/System/Font" quedaba relativa ("mu/System/Font"),
+-            // así que en Linux y en la web no se abría ningún archivo listado (las
 -            // fuentes de respaldo, entre ellas la de emoji).
-+            // fuentes de respaldo).
-             addFile(it->path().filename().string(), it->path().generic_string(), layer);
-         }
-     };
-     auto addMoved = [&](const std::string& path, int layer) {
+-            addFile(it->path().filename().string(), it->path().generic_string(), layer);
+-        }
+-    };
+-    auto addMoved = [&](const std::string& path, int layer) {
 -        const std::string real = Real(path, resolve);
-+        const char* target = path.compare(0, 8, "Content/") == 0 ? SharedTarget(path.substr(8)) : nullptr;
-+        const std::string real = Real(target ? std::string("Content/") + target : path, resolve);
-         std::error_code error;
-         if (!real.empty() && fs::is_regular_file(real, error)) addFile(Leaf(path), real, layer);
-     };
+-        std::error_code error;
+-        if (!real.empty() && fs::is_regular_file(real, error)) addFile(Leaf(path), real, layer);
+-    };
+-
+-    const std::string normalized = Normalize(dir);
+-    const std::string lowerDir = Lower(normalized);
+-    const bool layered = (lowerDir == "data" || lowerDir.compare(0, 5, "data/") == 0) &&
+-        (!state->server.empty() || !state->packs.empty() || state->content || state->system);
+-    int layer = 0;
+-    if (layered) {
+-        const std::string inner = normalized.size() > 5 ? normalized.substr(5) : std::string();
+-        const std::string lower = Lower(inner);
+-        // Archivos de esta carpeta que viven en otra: registro de entidades y
+-        // alias de un archivo solo. Ganan sobre la carpeta, como en Candidates.
+-        std::vector<std::string> moved;
+-        if (!lower.empty()) {
+-            for (const auto& [from, to] : state->files) if (DirectChild(from, lower)) moved.push_back(to);
+-            for (const auto& [from, to] : state->aliases) if (DirectChild(from, lower)) moved.push_back(to);
+-            std::sort(moved.begin(), moved.end());
+-        }
+-        std::string aliased;
+-        for (const auto& [from, to] : state->aliases) {
+-            if (lower.empty() || lower.compare(0, from.size(), from) != 0) continue;
+-            if (lower.size() > from.size() && lower[from.size()] != '/') continue;
+-            aliased = to + inner.substr(from.size());
+-            break;
+-        }
+-        auto addRoot = [&](const std::string& root) {
+-            for (const std::string& path : moved) addMoved(root + "/" + path, layer);
+-            if (!aliased.empty()) addFolder(root + "/" + aliased, layer);
+-            addFolder(inner.empty() ? root : root + "/" + inner, layer);
+-            ++layer;
+-        };
+-        if (!state->server.empty()) addRoot(state->server);
+-        for (const auto& pack : state->packs) addRoot(pack);
+-        if (state->content) addRoot("Content");
+-        if (state->system) addFolder(inner.empty() ? std::string("System") : "System/" + inner, layer);
+-    }
+-    if (!layered || state->legacy || !state->system) addFolder(dir, layer);
+-    std::sort(out.begin(), out.end(), [](const Entry& a, const Entry& b) {
+-        const std::string la = Lower(a.name), lb = Lower(b.name);
+-        return la != lb ? la < lb : a.name < b.name;
+-    });
+-    return out;
+-}
+-
+ void Walk(const char* root, const std::function<bool(const std::string&)>& visit, const Resolver& resolve)
+ {
+     if (!root || !visit) return;
 diff --git a/client/src/platform/ContentLayers.h b/client/src/platform/ContentLayers.h
-index a74cff1a344012dad6128cb8f3a880bb54498ce4..9e29ab4572fa27e3bb3aeb62fdb00056a8e8f152 100644
+index a74cff1a344012dad6128cb8f3a880bb54498ce4..cb8d2158446541d2e4b75de634b76a8e66a6bb71 100644
 --- a/client/src/platform/ContentLayers.h
 +++ b/client/src/platform/ContentLayers.h
 @@ -17,7 +17,7 @@
@@ -602,6 +758,26 @@ index a74cff1a344012dad6128cb8f3a880bb54498ce4..9e29ab4572fa27e3bb3aeb62fdb00056
  // Capa del server ("" = ninguna). El id es el mismo de User/Cache/<id>.
  void SetServer(const std::string& id);
  // Un lugar donde buscar `path`: la ruta y su capa (0 = la que más gana; Data
+@@ -42,19 +33,10 @@ struct Candidate { std::string path; int layer; };
+ // Candidatos para leer `path`, en orden. Vacío si la ruta no pasa por las
+ // capas (se usa tal cual).
+ std::vector<Candidate> Candidates(const char* path);
+-// Un archivo de una carpeta vista a través de las capas: el nombre con que lo
+-// pide el código, dónde está de verdad y en qué capa.
+-struct Entry { std::string name; std::string path; int layer; };
+ // Ruta real de una ruta relativa, o "" si no existe. Lo pasa el backend que
+ // resuelve nombres sin distinguir mayúsculas (SDL en Linux); sin él se usa la
+ // ruta tal cual.
+ using Resolver = std::function<std::string(const std::string&)>;
+-// Archivos de la carpeta `dir` (sin subcarpetas), ordenados por nombre. Para
+-// "Data/<carpeta>" junta todas las capas: si dos traen el mismo nombre (sin
+-// distinguir mayúsculas) queda el de la capa que más gana, igual que al
+-// abrirlo. Cuenta también lo que el registro y los alias de archivo mandan a
+-// otra carpeta. Cualquier otra ruta se lista tal cual.
+-std::vector<Entry> List(const char* dir, const Resolver& resolve = {});
+ // Recorre todos los archivos bajo `root`, con subcarpetas; `visit` recibe la
+ // ruta real y devuelve false para cortar. "Data" recorre además el interior
+ // de cada capa (un archivo tapado por otra capa se visita igual).
 diff --git a/client/src/platform/FontFrontend.cpp b/client/src/platform/FontFrontend.cpp
 index 7358ce4ab1956951a93ade90b599be49a02e5bb3..dc1d0d13cbc686d9b3fa783c7757a71ac1938eba 100644
 --- a/client/src/platform/FontFrontend.cpp
@@ -659,6 +835,29 @@ index c84ee3393eac38b9b7b17dec4fe1b5329d615352..5b54c4c126f2606623d14518295ad582
  };
  class IClientSettings {
  public:
+diff --git a/client/src/platform/IFileSystem.h b/client/src/platform/IFileSystem.h
+index de7adebb75a6ac6f33ffdeae114f1ec25b4a48d9..2de11a04870f2a7d2fdbf82c59cf47beaaee10a8 100644
+--- a/client/src/platform/IFileSystem.h
++++ b/client/src/platform/IFileSystem.h
+@@ -3,8 +3,6 @@
+ #include <cstdint>
+ #include <functional>
+ #include <string>
+-#include <vector>
+-#include "platform/ContentLayers.h"
+ 
+ namespace Platform {
+ // Aperturas CRT: el llamador conserva fread/fseek/fclose y sus modos originales.
+@@ -21,9 +19,6 @@ public:
+     // Capa donde está `path` (Platform/ContentLayers.h: 0 = la que más gana),
+     // mirando sólo hasta `maxLayer`; -1 si no está. Sin capas, Data es la 0.
+     virtual int FindLayer(const char* path, int maxLayer) = 0;
+-    // Archivos de una carpeta (sin subcarpetas), por nombre. "Data/<carpeta>"
+-    // se ve a través de las capas, igual que Open (ContentLayers::List).
+-    virtual std::vector<ContentLayers::Entry> ListFiles(const char* dir) = 0;
+     // Todos los archivos bajo `root`, con subcarpetas; `visit` devuelve false
+     // para cortar. "Data" incluye las capas (ContentLayers::Walk).
+     virtual void WalkFiles(const char* root, const std::function<bool(const std::string&)>& visit) = 0;
 diff --git a/client/src/platform/SDL3/CMakeLists.txt b/client/src/platform/SDL3/CMakeLists.txt
 index 01a8164cad0654f3ffd16c3d6ce797970a16f284..0e953d80a52d8657407bcfcf5dff9da3f77cb31d 100644
 --- a/client/src/platform/SDL3/CMakeLists.txt
@@ -836,7 +1035,7 @@ index ff0c1e26f90fdbe1dc9a62be8ca76e9c24de3d73..d8fe11aac279574bd8a1a4701dc00d1f
      void Shutdown() override {
          if (!initialized) return;
 diff --git a/client/src/platform/SDL3/SDLFileSystem.cpp b/client/src/platform/SDL3/SDLFileSystem.cpp
-index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..abee504d5d4a1c5c984af43ba13e0a44fb9b7b4d 100644
+index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..6b5ee47ae0f733e5fd6101281831a4bf212d82c5 100644
 --- a/client/src/platform/SDL3/SDLFileSystem.cpp
 +++ b/client/src/platform/SDL3/SDLFileSystem.cpp
 @@ -1,6 +1,5 @@
@@ -870,6 +1069,16 @@ index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..abee504d5d4a1c5c984af43ba13e0a44
          return Platform::OpenFile(resolved.string().c_str(), mode);
      }
      bool EnsureDirectory(const char* path) override {
+@@ -161,9 +156,6 @@ public:
+             if (candidate.layer <= maxLayer && !Resolve(candidate.path.c_str()).empty()) return candidate.layer;
+         return -1;
+     }
+-    std::vector<ContentLayers::Entry> ListFiles(const char* dir) override {
+-        return ContentLayers::List(dir, ResolveText);
+-    }
+     void WalkFiles(const char* root, const std::function<bool(const std::string&)>& visit) override {
+         ContentLayers::Walk(root, visit, ResolveText);
+     }
 diff --git a/client/src/platform/SDL3/SDLFont.cpp b/client/src/platform/SDL3/SDLFont.cpp
 index a9f686ec16854fa57f0cdec35c4f2be0d920f578..edc3f33f335484ebbf7cdd64f003f2696a7c553d 100644
 --- a/client/src/platform/SDL3/SDLFont.cpp
@@ -1690,6 +1899,33 @@ index 0000000000000000000000000000000000000000..8b976dd51209e30024b1658a99bea53f
 +    return true;
 +}
 +}
+diff --git a/client/src/platform/UserPath.h b/client/src/platform/UserPath.h
+index bec89f748ec9e0a8fd2561f9296e9eaa3c5ca262..54e525038b95c1169c5015d54a37561d3301f368 100644
+--- a/client/src/platform/UserPath.h
++++ b/client/src/platform/UserPath.h
+@@ -6,11 +6,8 @@
+ // de Data/.  En Linux el lanzador ya corre el cliente desde la carpeta del
+ // usuario (MU_CLIENT_ROOT, ~/.local/share/mu97k): ahí no cambia nada.
+ //
+-// El Config.ini y el System/Macro.txt que traen los paquetes quedan como
+-// plantillas: en el primer arranque se COPIAN a User/, y desde entonces el
+-// cliente sólo lee y escribe en User/.  Extraer una versión nueva encima pisa
+-// la plantilla y no las preferencias.  Cache/ y Screenshots/ son del usuario:
+-// se MUEVEN a User/ si todavía están en la raíz.
++// Only Config.ini ships a template. Preserve user macros from old installs.
++// Cache/ and Screenshots/ move to User/ when upgrading.
+ 
+ #include <cstdio>
+ #include <cstdlib>
+@@ -75,7 +72,7 @@ inline void PrepareUserDir()
+     if (done) return;
+     done = true;
+     if (!*UserDir()) {
+-        // Linux: plantilla del paquete (o del Data/ de una instalación vieja).
++        // Existing installations may have user macros in either location.
+         UserPathDetail::CopyIfMissing("System/Macro.txt", "Macro.txt");
+         UserPathDetail::CopyIfMissing("Data/Macro.txt", "Macro.txt");
+         return;
 diff --git a/client/src/platform/Web/BrowserFont.cpp b/client/src/platform/Web/BrowserFont.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..5885da970fe34bfd5667fbb63270ac6ae223e8b5
@@ -1984,13 +2220,16 @@ index 0000000000000000000000000000000000000000..b2dc0973d70d2c4b7c8480b14176b3a1
 +</body>
 +</html>
 diff --git a/client/src/platform/input/Cursor_Render.cpp b/client/src/platform/input/Cursor_Render.cpp
-index 8500e00f751737b4f6eb5415b73b014292d6adda..58cef0fc02b5ea415ed2a5c8e0192c6ee55f614c 100644
+index 8500e00f751737b4f6eb5415b73b014292d6adda..b1e97e909140496eca35e1bda57f3e2c0da77a2f 100644
 --- a/client/src/platform/input/Cursor_Render.cpp
 +++ b/client/src/platform/input/Cursor_Render.cpp
-@@ -2,35 +2,15 @@
+@@ -1,36 +1,18 @@
+ #include <cstdint>
++#include "platform/IInput.h"
  // Cursor_Render.cpp
  
  #include "stdafx.h"
++#include "app/config/UserSettings.h"
 +#include "ui/arena/ArenaPanel.h"
  #include "render/Gfx.h"
  #include "globals.h"
@@ -2026,7 +2265,7 @@ index 8500e00f751737b4f6eb5415b73b014292d6adda..58cef0fc02b5ea415ed2a5c8e0192c6e
      if (TouchControls_CursorHidden()) return;
      GL_SetBlendSrcOver('\x01');  // EnableAlphaTest(1)
      Gfx::Color3f(1.0f, 1.0f, 1.0f);
-@@ -53,7 +33,7 @@ void __cdecl Cursor_Render(void) {
+@@ -53,7 +35,7 @@ void __cdecl Cursor_Render(void) {
      };
  
      // Error message o diálogo bloqueante → arrow
@@ -2035,7 +2274,7 @@ index 8500e00f751737b4f6eb5415b73b014292d6adda..58cef0fc02b5ea415ed2a5c8e0192c6e
  
      // SelectedItem (hover sobre ítem en el piso)
      if (SelectedItem != -1) {
-@@ -66,32 +46,6 @@ void __cdecl Cursor_Render(void) {
+@@ -66,32 +48,6 @@ void __cdecl Cursor_Render(void) {
                       *(float*)&u_bits, *(float*)&v_bits, 0.5f, 0.5f, '\x01', '\x01');
          return;
      }
@@ -2068,7 +2307,7 @@ index 8500e00f751737b4f6eb5415b73b014292d6adda..58cef0fc02b5ea415ed2a5c8e0192c6e
      // Hover sobre char vivo + SelectedCharacter → attack crosshair o arrow
      // NULL-guard: en login Hero=NULL y SelectedCharacter=-1, así que el branch
      // se saltea; el guard sólo protege contra misconfig.
-@@ -106,25 +60,6 @@ void __cdecl Cursor_Render(void) {
+@@ -106,25 +62,6 @@ void __cdecl Cursor_Render(void) {
          }
          return;
      }
@@ -2094,6 +2333,30 @@ index 8500e00f751737b4f6eb5415b73b014292d6adda..58cef0fc02b5ea415ed2a5c8e0192c6e
      // Sin LMB → arrow. Con LMB → move (3) / DontMove (10).
      if (MouseLButton == 0) { draw_arrow(); return; }
      if (DontMove != 0)
+@@ -132,3 +69,23 @@ void __cdecl Cursor_Render(void) {
+     else
+         GL_DrawTexture(3,  cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f, '\x01', '\x01');
+ }
++
++unsigned int __cdecl CheckAttack(void) {
++    if (SelectedCharacter == -1) {
++        return 0;
++    }
++
++    BYTE* target = (BYTE*)(uintptr_t)CharactersClient + CHARACTER_STRIDE * SelectedCharacter;
++    const BYTE kind = AsCharacter(target)->Object.Kind;
++    if (kind == 2) {
++        return 1;
++    }
++    if (kind != 1) {
++        return 0;
++    }
++
++    const BYTE targetPkLevel = AsCharacter(target)->PK;
++    return target != (BYTE*)(uintptr_t)Hero && (targetPkLevel >= 6 ||
++           gUserSettings.GetPvPWithoutControl() ||
++           ((unsigned short)Platform::GetInput().KeyState(VK_CONTROL) >> 8) == 0x80);
++}
 diff --git a/client/src/platform/input/Input.cpp b/client/src/platform/input/Input.cpp
 index 2f319544e5ca15f40722e54b39070a8279b64606..b2e3885a8b2d6027fd638cc20ad82cd591d8f23e 100644
 --- a/client/src/platform/input/Input.cpp

@@ -267,10 +267,10 @@ index 0000000000000000000000000000000000000000..64b99b5a981e7f50838b64538bfd5762
 +}
 +
 diff --git a/client/src/ui/UI_LegacyExterns.cpp b/client/src/ui/UI_LegacyExterns.cpp
-index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..8ee66ca7bddde6c96726a302f8150c8d1380a1dc 100644
+index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..4b9e9dfdc3acbc3f55115535fa2180ce938190e1 100644
 --- a/client/src/ui/UI_LegacyExterns.cpp
 +++ b/client/src/ui/UI_LegacyExterns.cpp
-@@ -6,8 +6,8 @@
+@@ -6,30 +6,20 @@
  #include "render/text/TextCore.h"
  #include "render/Gfx.h"
  #include "render/BufferedDraw.h"
@@ -281,16 +281,30 @@ index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..8ee66ca7bddde6c96726a302f8150c8d
  #include "platform/Text.h"
  #include "platform/GuardedOperation.h"
  #include "platform/ITimer.h"
-@@ -29,7 +29,7 @@ extern "C" BYTE OffsetInventoryItems[];
- extern void __cdecl operator_delete(void* ptr);
- extern void MapFileDecrypt(BYTE* buf, int size);
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"
+ #include "functions.h"
  
+-// -- Declaraciones de funciones definidas en otros modulos ------------------
+ // Cloth_Integrate esta en Physics/Cloth_Simulation.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+ 
+ #include "net/Net.h"
+ #include "assets/data/ContentCatalog.h"
+ 
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
 -// RenderItemInfo and RenderRepairInfo — implemented in src/ui/RenderItemInfo.cpp
 +// RenderItemInfo and RenderRepairInfo — implemented in src/ui/inventory/RenderItemInfo.cpp
  
  // RenderSkillTooltip @ 0x004C9730 — UI_CommandPanel_BuildEntry(chardata, slot)
  // Real logic: calls CHARACTER_MACHINE_GetMagicSkillDamage (GetMagicSkillDamage) and GetSkillInformation for the
-@@ -60,7 +60,6 @@ extern void MapFileDecrypt(BYTE* buf, int size);
+@@ -60,7 +50,6 @@ extern void MapFileDecrypt(BYTE* buf, int size);
  //   5. Distance / Mana / SkillMana lines
  //   6. CharMenu_RenderTextList with computed Y / count
  extern "C++" {
@@ -298,20 +312,84 @@ index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..8ee66ca7bddde6c96726a302f8150c8d
  extern char    TextList[];
  extern int     TextListColor[30];
  extern int     TextBold[30];
+@@ -112,37 +101,6 @@ static void SkillTooltip_RenderLines(int sx, int sy, char lines[][100], int coun
+     }
+ }
+ 
+-static void FUN_004c9730_old(float a1, int a2, int a3)
+-{
+-    // Version simplificada y SIN USO (no tiene callers; la activa es
+-    // RenderSkillTooltip, mas abajo): solo muestra el nombre de la skill y
+-    // distancia/mana.
+-    //
+-    // Bounds check: a3 (slot index hovered) debe ser 0..63 para evitar OOB
+-    // read en CharacterAttribute[87 + a3].
+-    if (a3 < 0 || a3 >= 60 || !CharacterAttribute) return;
+-
+-    unsigned char skillType = *(unsigned char*)((char*)CharacterAttribute + a3 + 87);
+-    if (skillType == 0 || skillType >= 64) return;  // empty slot or OOB type
+-
+-    char szName[256];
+-    szName[0] = 0;
+-    int piMana = 0, piDistance = 0, piSkillMana = 0;
+-    GetSkillInformation((int)skillType, 1, szName, &piMana, &piDistance, &piSkillMana);
+-    if (szName[0] == 0) return;  // no name → don't render
+-
+-    char lines[5][100] = {};
+-    int count = 0;
+-    Platform::TextFormatSecure(lines[count++], 100, "%s", szName);
+-    if (piDistance > 0) Platform::TextFormatSecure(lines[count++], 100, "Distance: %d", piDistance);
+-    Platform::TextFormatSecure(lines[count++], 100, "Mana: %d", piMana);
+-    if (piSkillMana > 0) Platform::TextFormatSecure(lines[count++], 100, "Skill Mana: %d", piSkillMana);
+-    SkillTooltip_RenderLines((int)a1, a2, lines, count);
+-    return;
+-
+-    // Original full impl preserved below for reference but disabled.
+-}
+-
+ void __cdecl GetMagicSkillDamage(const BYTE* This, int iType, int* piMinDamage, int* piMaxDamage);
+ 
+ // IDA: sub_4C9730 (0x004C9730)
+@@ -391,7 +349,7 @@ void __cdecl CutText(void *param_1_v, char* param_2, void *param_3_v, int param_
+ // CUIRenderText->pSubclass->vtable[1]. El subclass se instancia en OpenFont
+ // (0x0050f690) vía sub_40F570 y puede ser tipo-0 (simple, TGA font) o tipo-1
+ // (compleja, bitmap font procesada). El subclass tipo-0 usa `Bitmaps[0/1]`
+-// (Interface/FontInput.tga) para renderizar cada glyph como un quad.
++// (text scratch and HUD digits) para renderizar cada glyph como un quad.
+ //
+ // Port: implementación autónoma con los glifos de la HFONT GDI ya
+ // seleccionada en m_hFontDC: 256 bitmaps en un atlas (GlyphAtlas), dibujados
 diff --git a/client/src/ui/UI_LegacyGameHelpers.cpp b/client/src/ui/UI_LegacyGameHelpers.cpp
-index 1cbf6b33554dc201bb394e92dcb6b1dfea351203..f6c07cf6649e095e10af273254c9ac94bc33a417 100644
+index 1cbf6b33554dc201bb394e92dcb6b1dfea351203..e65aa58df79b9a04fa10e403dad4e2b0a2361c67 100644
 --- a/client/src/ui/UI_LegacyGameHelpers.cpp
 +++ b/client/src/ui/UI_LegacyGameHelpers.cpp
-@@ -2,6 +2,8 @@
+@@ -2,23 +2,15 @@
  // UI_LegacyGameHelpers.cpp
  
  #include "stdafx.h"
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
 +#include "game/terrain/TowerConfig.h"
 +#include "game/combat/SkillSlots.h"
- void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
- void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
  #include "globals.h"
-@@ -26,7 +28,6 @@ extern void MapFileDecrypt(BYTE* buf, int size);
+ #include "functions.h"
+ 
+-// -- Declaraciones de funciones definidas en otros modulos ------------------
+ // Cloth_Integrate esta en Physics/Cloth_Simulation.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+ 
+ #include "net/Net.h"
+ 
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
+ // UI/game helpers
+ // Item_ReturnPickedItem @ 0x004CD3B0 — UI_ItemGrid_Fill
+ // Fills 2D grid buffers with current item slot data (pPickedItem) for equipment display.
+@@ -26,7 +18,6 @@ extern void MapFileDecrypt(BYTE* buf, int size);
  //
  // IDA sub_4CD3B0:
  //   pos = Inventory[32].Type (= DAT_07ea5b18, slot de origen)
@@ -319,7 +397,7 @@ index 1cbf6b33554dc201bb394e92dcb6b1dfea351203..f6c07cf6649e095e10af273254c9ac94
  //                                   inventario        -> celda = pos - 12
  //                                   pos < 12          -> slot de equipo
  //   cada celda del footprint = pPickedItem, Key = 1 solo en la primaria
-@@ -44,7 +45,6 @@ void __cdecl Item_ReturnPickedItem(void)
+@@ -44,7 +35,6 @@ void __cdecl Item_ReturnPickedItem(void)
      const int selCol = (int)(BYTE)DAT_07e9138e;
      const int selRow = (int)(BYTE)DAT_07e9138f;
      const int pos    = (int)DAT_07ea5b18;
@@ -327,7 +405,7 @@ index 1cbf6b33554dc201bb394e92dcb6b1dfea351203..f6c07cf6649e095e10af273254c9ac94
  
      auto fill = [&](BYTE* pool, int cell0) {
          const int col0 = cell0 % 8, row0 = cell0 / 8;
-@@ -56,10 +56,7 @@ void __cdecl Item_ReturnPickedItem(void)
+@@ -56,10 +46,7 @@ void __cdecl Item_ReturnPickedItem(void)
              }
      };
  
@@ -339,7 +417,7 @@ index 1cbf6b33554dc201bb394e92dcb6b1dfea351203..f6c07cf6649e095e10af273254c9ac94
      else if (pos >= 0 && CharacterMachine) {
          if (pos == 8 && Hero) {
              int bug = (type == 416) ? 816 : (type == 418) ? 195 : (type == 419) ? 267 : 0;
-@@ -78,10 +75,10 @@ void __cdecl Item_ReturnPickedItem(void)
+@@ -78,10 +65,10 @@ void __cdecl Item_ReturnPickedItem(void)
  // SelectSkillByHotkey @ 0x004B0E80 — SelectSkillByHotkey(int number)
  //
  // Elige la skill activa a partir del numero de hotkey que el jugador acaba de
@@ -352,7 +430,7 @@ index 1cbf6b33554dc201bb394e92dcb6b1dfea351203..f6c07cf6649e095e10af273254c9ac94
  //       if (CharacterAttribute[i + 87] &&
  //           CharacterAttribute[(SelectedHero << 6) + i + 215] == a1) {
  //           Hero[913] = i;  found = 1;
-@@ -106,13 +103,13 @@ char __cdecl SelectSkillByHotkey(int a1)
+@@ -106,13 +93,13 @@ char __cdecl SelectSkillByHotkey(int a1)
      if (!CA || !playerEnt) return 0;
  
      const int hero = (int)SelectedHero;   // SelectedHero
@@ -368,30 +446,130 @@ index 1cbf6b33554dc201bb394e92dcb6b1dfea351203..f6c07cf6649e095e10af273254c9ac94
              const char skillType = CA[AsCharacter(playerEnt)->CurrentSkill + 87];
              if (skillType == 6 || skillType == 15) {
                  SelectedCharacter = 0xffffffff;
-@@ -122,4 +119,3 @@ char __cdecl SelectSkillByHotkey(int a1)
+@@ -122,4 +109,3 @@ char __cdecl SelectSkillByHotkey(int a1)
      }
      return found;
  }
 -
 diff --git a/client/src/ui/UI_LegacyText.cpp b/client/src/ui/UI_LegacyText.cpp
-index a3194a523d22b6507c069fcad62e3a2f4c4f3769..55c42a71e236a76d904a1902a22e41600da9ba84 100644
+index a3194a523d22b6507c069fcad62e3a2f4c4f3769..b72eb0ef8d4b144f7b4591620f89cb904f795caa 100644
 --- a/client/src/ui/UI_LegacyText.cpp
 +++ b/client/src/ui/UI_LegacyText.cpp
-@@ -7,9 +7,7 @@
+@@ -7,17 +7,6 @@
  #include "functions.h"
  #include "structs.h"
  
 -extern "C" DWORD GoldenArcherOpenType;   // Golden Archer panel flag (globals.cpp)
- extern void __cdecl operator_delete(void* ptr);
+-extern void __cdecl operator_delete(void* ptr);
 -extern void ClearActionObject(void);
+-
+-#define ITEM_SPECIAL_SKILL_OPTION             0
+-#define ITEM_SPECIAL_LUCK_OPTION              1
+-#define ITEM_OPTION_ADD_PHYSI_DAMAGE_CODE     60
+-#define ITEM_OPTION_ADD_MAGIC_DAMAGE_CODE     61
+-#define ITEM_OPTION_ADD_DEFENSE_RATE_CODE     62
+-#define ITEM_OPTION_ADD_DEFENSE_CODE          63
+-#define ITEM_OPTION_ADD_EXCELLENT_DAMAGE_CODE 72
+ // SeparateTextIntoLines @ 0x0051D600 -- corta un texto en lineas de ancho fijo.
+ //
+ // IDA: avanza por caracteres MBCS y, al llenar la linea (iLineSize - 1 bytes),
+@@ -58,29 +47,6 @@ int __cdecl SeparateTextIntoLines(const char *lpszText, char *lpszSeparated, int
+     return iLine + 1;
+ }
  
- #define ITEM_SPECIAL_SKILL_OPTION             0
- #define ITEM_SPECIAL_LUCK_OPTION              1
+-// RenderCenterText @ 0x00514270 (18 lines) — Draw horizontally centered text
+-// Measures text width via GDI, converts to 640-based virtual coords, centers.
+-void __cdecl RenderCenterText(int x, int y, char *text) {
+-    int len = Platform::TextLength(text);
+-    SIZE sz;
+-    gFont.MeasureText(gFont.GetTextDC(), text, len, &sz);
+-    // Convert pixel width to virtual 640-wide coords, halve for centering
+-    int halfWidth = (int)((unsigned int)(sz.cx * 0x280) / (unsigned int)gWindow.GetWidth()) >> 1;
+-    RenderText(x - halfWidth, y, text, 0, 0, NULL);
+-}
+-
+-// FUN_0051d740 — NOT a real function entry (falls mid-CreateOkMessageBox @ 0x0051D6F0)
+-// Kept as no-op stub; real init logic is in CreateOkMessageBox/InitGame.
+-void __cdecl FUN_0051d740(void) {}
+-
+-// FUN_00482350 — NOT a real function entry (falls mid-FUN_004824c0 item slot lookup)
+-// Kept as no-op stub; address was incorrectly identified as function start.
+-void __cdecl FUN_00482350(void) {}
+-
+-// FUN_004827a0 — NOT a real function entry (also mid-FUN_004824c0)
+-// Kept as no-op stub.
+-void __cdecl FUN_004827a0(void) {}
+-
+ // FUN_00433830 — NOT a real function entry (falls mid-ReceiveTradeExit @ 0x004337F0)
+ // Kept as no-op stub.
+ void __cdecl FUN_00433830(void) {}
+diff --git a/client/src/ui/UI_LegacyWidgetSystem.cpp b/client/src/ui/UI_LegacyWidgetSystem.cpp
+index bd17bfc239fb7cf7d0257a08bf4a60f84510ec33..4a4b4e8727a87f5a6943f28353b3ba6011e3c120 100644
+--- a/client/src/ui/UI_LegacyWidgetSystem.cpp
++++ b/client/src/ui/UI_LegacyWidgetSystem.cpp
+@@ -3,23 +3,14 @@
+ #include "stdafx.h"
+ #include "game/physics/ClothTypes.h"
+ #include "game/entity/ClothPresentation.h"
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+ void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"
+ #include "functions.h"
+ 
+-// -- Declaraciones de funciones definidas en otros modulos ------------------
+ // Cloth_Integrate esta en Physics/Cloth_Simulation.cpp y Cloth_Solve en
+-// Net/Crypto.cpp.
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+ 
+ #include "net/Net.h"
+ 
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
+ // Widget / skill-beam system
+ // Widget_Release @ 0x004086E0 — Widget_Release(widget_ptr) [__fastcall]
+ // Releases a widget/beam linked-list container.  Clean decompile, 35 lines, __fastcall(int).
+@@ -118,15 +109,6 @@ void* __fastcall Widget_CtorBase(void *param_1)
+     Widget_NodeInit(param_1);
+     return param_1;
+ }
+-
+-// L_YGXPAXIHP6EX0_Z1_Z @ 0x00541EC1 — Array_Construct(arr, elem_size, count, ctor): calls __fastcall ctor(elem) for each element.
+-void __cdecl L_YGXPAXIHP6EX0_Z1_Z(void *arr, int elem_size, int count, void *ctor) {
+-    typedef void* (__fastcall *CtorFn)(void*);
+-    CtorFn fn = (CtorFn)ctor;
+-    char *p = (char*)arr;
+-    for (int i = 0; i < count; i++, p += elem_size)
+-        fn(p);
+-}
+ // Forward declarations — physics helpers defined in VerletNode section below
+ void  __fastcall SpringNode_Ctor(void *node);   // ctor (thiscall en el original: arg en ECX)  // IDA-port: void return
+ void  __fastcall SpringNode_SetPos(void *node, float x, float y, float z, int pinned);
+@@ -163,7 +145,7 @@ int __cdecl Widget_CheckState(void *widget, unsigned int hash, int flags) {
+ // Params: widget=system, entity=owner, p3=source bone index, p4/uRange,
+ //         p5/vRange, p6=grid columns, p7=grid rows, p8/uRange2,
+ //         p9/vOrigin, ta/type, tb=bone-data index, flags=flag_mask.
+-// Layout mirrors SpringMesh_Create: +4..+44 store params, +30=node_count, +34=node_array*, +38=spring_count, +3c=spring_array*.
++// Cloth widget layout: +4..+44 store params, +30=node_count, +34=node_array*, +38=spring_count, +3c=spring_array*.
+ // Nodes initialized from bone transform if entity+0x114 != 0, else from grid coords.
+ // Springs: vertical edges (col-to-col+W), horizontal (col-to-col+1), and diagonal shear springs.
+ void __cdecl GridSpring_Create(void *widget, OBJECT* entity, int p3, float p4, float p5,
+@@ -196,7 +178,7 @@ void __cdecl GridSpring_Create(void *widget, OBJECT* entity, int p3, float p4, f
+ 
+     ClothSystem(thiz).NodeCount = node_count;
+ 
+-    // allocate node array (same pattern as SpringMesh_Create)
++    // allocate node array
+     int *raw = (int*)operator_new(node_count * sizeof(ClothNode) + 4);
+     ClothNode *nodes;
+     if (raw == NULL) {
 diff --git a/client/src/ui/UI_LegacyWidgets.cpp b/client/src/ui/UI_LegacyWidgets.cpp
-index dc9af5d8ccac7275036919d3ba03547e946d243e..618ff102f06e0e473412e8eb4dc14ee40396a0b7 100644
+index dc9af5d8ccac7275036919d3ba03547e946d243e..869a106c133ba875ac8abc223c84865cdece3b45 100644
 --- a/client/src/ui/UI_LegacyWidgets.cpp
 +++ b/client/src/ui/UI_LegacyWidgets.cpp
-@@ -1,30 +1,10 @@
+@@ -1,174 +1,24 @@
  // UI_LegacyWidgets.cpp
  
  #include "stdafx.h"
@@ -423,27 +601,106 @@ index dc9af5d8ccac7275036919d3ba03547e946d243e..618ff102f06e0e473412e8eb4dc14ee4
  
  
  // FUN_0040dba0 @ 0x0040DBA0 (~62 lines) — UI widget destructor (type A, vtable 0x552668)
-@@ -32,7 +12,7 @@ void __fastcall FUN_0040dba0(void* param_1) { (void)param_1; }
+ void __fastcall FUN_0040dba0(void* param_1) { (void)param_1; }
  
- // STUBS FANTASMA — NO SON LA IMPLEMENTACIÓN VIVA.
- // FUN_0040dce0 / FUN_0040def0 son el render de los 3 botones popup del
+-// STUBS FANTASMA — NO SON LA IMPLEMENTACIÓN VIVA.
+-// FUN_0040dce0 / FUN_0040def0 son el render de los 3 botones popup del
 -// ChatListBox.  Están PORTADOS en src/ui/ChatListBox.cpp como
-+// ChatListBox.  Están PORTADOS en src/ui/chat/ChatListBox.cpp como
- // ChatLB_DrawButton / ChatLB_renderFooter (slot 24 de la vtable, al que IDA
- // llega por el thunk sub_40D600); el slot 22 (sub_40CE20, ChatLB_renderBg)
- // también usa ChatLB_DrawButton.  Estos dos cuerpos quedan vacíos porque no
-@@ -103,7 +83,6 @@ void __cdecl Font_SetColorCode(void* self, int param_1, unsigned char param_2) {
-     (void)self; (void)param_1; (void)param_2;
- }
+-// ChatLB_DrawButton / ChatLB_renderFooter (slot 24 de la vtable, al que IDA
+-// llega por el thunk sub_40D600); el slot 22 (sub_40CE20, ChatLB_renderBg)
+-// también usa ChatLB_DrawButton.  Estos dos cuerpos quedan vacíos porque no
+-// los llama nadie.
+-void __stdcall FUN_0040dce0(int p1, int p2, float p3, float p4, float p5, float p6, DWORD p7, int p8) {
+-    (void)p1; (void)p2; (void)p3; (void)p4; (void)p5; (void)p6; (void)p7; (void)p8;
+-}
+-void __fastcall FUN_0040def0(int param_1) { (void)param_1; }
+-
+-// FUN_0040e230 @ 0x0040E230 (~57 lines) — UI widget: check mouse in scroll/title area
+-int __fastcall FUN_0040e230(int param_1) { (void)param_1; return 0; }
+-
+-// FUN_0040e400 @ 0x0040E400 (~69 lines) — UI widget: scrollbar + option button input
+-int __fastcall FUN_0040e400(int* param_1) { (void)param_1; return 1; }
+-
+-// FUN_0040e5b0 @ 0x0040E5B0 (~129 lines) — Chat: parse message into path components
+-void __fastcall FUN_0040e5b0(void* ecx, void* /*edx*/, char* param_1) {
+-    (void)ecx; (void)param_1;
+-}
+-
+-// FUN_0040e780 @ 0x0040E780 (~96 lines) — Chat: reassemble path components into string
+-void __fastcall FUN_0040e780(void* ecx, void* /*edx*/, char* param_1) {
+-    (void)ecx; (void)param_1;
+-}
+-
+ // FUN_0040eae0 @ 0x0040EAE0 (~62 lines) — UI widget destructor (type B, vtable 0x552760)
+ void __fastcall FUN_0040eae0(void* param_1) { (void)param_1; }
  
--
- // Font_BuildColorBitmap @ 0x004105F0 (~55 lines) — Font_BuildColorBitmap: reads ppvBits pixel buffer
- // (DAT_005590bc stride * 0x100 * 3 bpp), maps white(0xFF) pixels to m_dwTextColor and
- // non-white to m_dwBackColor, applying per-segment color overrides from the segment table.
-@@ -129,17 +108,6 @@ void __stdcall Font_RenderCachedBitmap(int param_1, int param_2, int param_3, in
-     (void)param_1; (void)param_2; (void)param_3; (void)param_4;
- }
+ // FUN_0040f730 @ 0x0040F730 (~58 lines) — UI list/tree widget constructor
+ void* __fastcall FUN_0040f730(void* param_1) { return param_1; }
  
+-// FUN_0040f860 @ 0x0040F860 (~55 lines) — UI list widget: clear items
+-void __fastcall FUN_0040f860(void* param_1) { (void)param_1; }
+-
+ // FUN_0040f950 @ 0x0040F950 (~97 lines) — UI list widget destructor
+ void __fastcall FUN_0040f950(void* param_1) { (void)param_1; }
+ 
+-// Font_RenderLineAligned @ 0x0040FB70 (~65 lines) — Text render: single line with alignment
+-// IDA: sub_40FB70 (0x0040FB70); Ghidra: FUN_0040fb70
+-float __fastcall Font_RenderLineAligned(void* ecx, void* /*edx*/, int p2, int p3, char* p4,
+-                              int p5, LONG p6, int p7, DWORD p8, int p9) {
+-    (void)ecx; (void)p2; (void)p3; (void)p4; (void)p5; (void)p6; (void)p7; (void)p8; (void)p9;
+-    return 0.0f;
+-}
+-
+-// ═══════════════════════════════════════════════════════════════════════════════
+-// END BATCH 14
+-// ═══════════════════════════════════════════════════════════════════════════════
+-
+-// ═══════════════════════════════════════════════════════════════════════════════
+-// BATCH 15 — Font/Text rendering, BST (red-black tree) cache, KillGLWindow,
+-//            GenerateCheckSum, DestroyWindow, WinMain (0x0041E8A0 variant)
+-// ═══════════════════════════════════════════════════════════════════════════════
+-
+-// Font_RenderTextToTexture @ 0x0040FCD0 (~305 lines) — Font_RenderText: render string to GL texture,
+-// measures text extent, clears pixel buffer, calls TextOutA, builds GL tex via glTexImage2D,
+-// inserts into BST cache (red-black tree) keyed by first-4-byte checksum.
+-// IDA: sub_40FCD0 (0x0040FCD0); Ghidra: FUN_0040fcd0
+-void __cdecl Font_RenderTextToTexture(void* self, byte* param_1, int param_2, LONG param_3, int param_4) {
+-    (void)self; (void)param_1; (void)param_2; (void)param_3; (void)param_4;
+-}
+-
+-// Font_SetColorCode @ 0x004102E0 (~58 lines) — Font_SetColorCode: interprets color-code byte
+-// (0xF0..0xF8, 1, 0xF4) and writes foreground/background DWORD colors into per-segment
+-// slot at this+0x2C + param_1*0x10.  Used by chat color markup (\x02 escape).
+-// IDA: sub_4102E0 (0x004102E0); Ghidra: FUN_004102e0
+-void __cdecl Font_SetColorCode(void* self, int param_1, unsigned char param_2) {
+-    (void)self; (void)param_1; (void)param_2;
+-}
+-
+-
+-// Font_BuildColorBitmap @ 0x004105F0 (~55 lines) — Font_BuildColorBitmap: reads ppvBits pixel buffer
+-// (DAT_005590bc stride * 0x100 * 3 bpp), maps white(0xFF) pixels to m_dwTextColor and
+-// non-white to m_dwBackColor, applying per-segment color overrides from the segment table.
+-// Output goes to param_1 as DWORD array 0x100 wide per row.
+-// IDA: sub_4105F0 (0x004105F0); Ghidra: FUN_004105f0
+-void __cdecl Font_BuildColorBitmap(void* self, DWORD* param_1, int param_2, int param_3, int param_4) {
+-    (void)self; (void)param_1; (void)param_2; (void)param_3; (void)param_4;
+-}
+-
+-// Font_CacheLookupAndRender @ 0x004106D0 (~110 lines) — Font_CacheLookupAndRender: looks up cached text
+-// entry by first-4-byte checksum + string match + color match. If found, decrements age
+-// counter and calls Font_RenderCachedBitmap (RenderBitmap) per texture page. Returns 1 on hit, 0 miss.
+-// IDA: sub_4106D0 (0x004106D0); Ghidra: FUN_004106d0
+-int __cdecl Font_CacheLookupAndRender(void* self, byte* param_1, int param_2, int param_3, float param_4) {
+-    (void)self; (void)param_1; (void)param_2; (void)param_3; (void)param_4;
+-    return 0;
+-}
+-
+-// Font_RenderCachedBitmap @ 0x004108B0 (~19 lines) — Font_RenderCachedBitmap: clamps X to [0,WindowWidth-w],
+-// calls RenderBitmap with DAT_055c9b90 texture handle, screen coords, and UV from Bitmaps[8..9].
+-// IDA: sub_4108B0 (0x004108B0); Ghidra: FUN_004108b0
+-void __stdcall Font_RenderCachedBitmap(int param_1, int param_2, int param_3, int param_4) {
+-    (void)param_1; (void)param_2; (void)param_3; (void)param_4;
+-}
 -
 -
 -
@@ -455,10 +712,40 @@ index dc9af5d8ccac7275036919d3ba03547e946d243e..618ff102f06e0e473412e8eb4dc14ee4
 -
 -
 -
- // KillGLWindow @ 0x00412AF0 (~35 lines) — Releases OpenGL context (wglMakeCurrent(NULL),
- // wglDeleteContext), deletes font DC, releases g_hDC via ReleaseDC, restores display
- // settings via ChangeDisplaySettingsA(NULL), shows cursor.
-@@ -204,7 +172,7 @@ void Game_DestroyWindow(void) {
+-
+-// KillGLWindow @ 0x00412AF0 (~35 lines) — Releases OpenGL context (wglMakeCurrent(NULL),
+-// wglDeleteContext), deletes font DC, releases g_hDC via ReleaseDC, restores display
+-// settings via ChangeDisplaySettingsA(NULL), shows cursor.
+-void KillGLWindow(void) {
+-    // Already implemented in WinMain.cpp as OpenGL_Release
+-}
+-
+-// GenerateCheckSum @ 0x00412D50 (~36 lines) — Computes a DWORD checksum over a byte buffer:
+-// iterates 4 bytes at a time, applies XOR/ADD/shift based on (wKey + i/4) % 3, then
+-// scrambles with right-shift by ((i/4) & 0xF) + 3. Used for packet integrity.
+-DWORD __cdecl GenerateCheckSum(BYTE* pbyBuffer, DWORD dwSize, WORD wKey) {
+-    DWORD uVar5 = (DWORD)wKey << 9;
+-    DWORD uVar4 = 0;
+-    DWORD uVar2 = (DWORD)wKey;
+-    while (uVar4 <= dwSize - 4) {
+-        DWORD uVar1 = *(DWORD*)(pbyBuffer + uVar4);
+-        DWORD uVar3 = (uVar2 + (uVar4 >> 2)) % 3;
+-        if (uVar3 == 0) {
+-            uVar5 = uVar5 ^ uVar1;
+-        } else if (uVar3 == 1) {
+-            uVar5 = uVar5 + uVar1;
+-        } else if (uVar3 == 2) {
+-            uVar5 = (uVar5 << ((unsigned char)(uVar1 % 0xB))) ^ uVar1;
+-        }
+-        uVar5 = uVar5 ^ ((uVar5 + uVar2) >> (((BYTE)(uVar4 >> 2) & 0xF) + 3));
+-        uVar4 += 4;
+-    }
+-    return uVar5;
+-}
+ 
+ // Game_DestroyWindow @ 0x004145C0 (IDA `DestroyWindow`, 1039 bytes) — la limpieza
+ // de salida.  Su unico llamador es el final de WinMain (0x42207B), despues del
+@@ -204,7 +54,7 @@ void Game_DestroyWindow(void) {
      // Fuentes GDI (IDA L1-12).
      gFont.Release();
  
@@ -467,7 +754,7 @@ index dc9af5d8ccac7275036919d3ba03547e946d243e..618ff102f06e0e473412e8eb4dc14ee4
      // ("scalar deleting destructor": ademas libera la memoria).  IDA L~200.
      typedef void (__fastcall *FnDtor)(DWORD*, int /*edx*/, char);
      if (DAT_055c9ff0) {
-@@ -213,16 +181,7 @@ void Game_DestroyWindow(void) {
+@@ -213,16 +63,7 @@ void Game_DestroyWindow(void) {
          if (vt && vt[0]) ((FnDtor)vt[0])(obj, 0, 1);
          DAT_055c9ff0 = 0;
      }
@@ -485,7 +772,7 @@ index dc9af5d8ccac7275036919d3ba03547e946d243e..618ff102f06e0e473412e8eb4dc14ee4
  
  // WinMain @ 0x0041E8A0 (~1493 lines) — This is the ACTUAL WinMain entry point.
 diff --git a/client/src/ui/UI_PanelInput.cpp b/client/src/ui/UI_PanelInput.cpp
-index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b57675b8a9da4 100644
+index 03762454b304852f2670baee410e9097f653dc7c..dd22d736db171e39c2db667e257803406608a19d 100644
 --- a/client/src/ui/UI_PanelInput.cpp
 +++ b/client/src/ui/UI_PanelInput.cpp
 @@ -1,19 +1,15 @@
@@ -511,7 +798,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
  #include "game/entity/ObjectBounds.h"
  #include "platform/Text.h"
  #include "platform/ISocket.h"
-@@ -23,258 +19,16 @@ void Terrain_BeginBufferedPass();
+@@ -23,258 +19,15 @@ void Terrain_BeginBufferedPass();
  #include "game/item/ItemDefines.h"
  #include "game/item/RightClickMove.h"
  #include "app/config/UserSettings.h"
@@ -529,7 +816,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
 -// Inventory pool bases — defined in src/render/HUD_Pass3.cpp.
 +// Inventory pool bases — defined in src/ui/hud/HUD_Pass3.cpp.
  // Lo usan los llamadores de InventoryGrid_Tick de abajo para recorrer los arrays de grilla correctos.
- extern "C" BYTE OffsetInventoryItems[];
+-extern "C" BYTE OffsetInventoryItems[];
 -extern "C" BOOL ChaosBoxRequestClose(void);
 -extern "C" BYTE Inventory[];
 -extern "C" BYTE ShopItems[];   // pool dedicado de la tienda
@@ -575,7 +862,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
 -        (int)MouseY <  originY + 0x1b1) {
 -        MouseOnWindow = 1;
 -    }
--
+ 
 -    if (g_iKeyPadEnable == 1) {
 -        // IDA: GuildCreator_HitTest. La grilla de edición tiene 8 filas de 8 celdas;
 -        // cada celda conserva un índice de color completo en DAT_07ea51f5.
@@ -741,7 +1028,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
 -            MouseUpdateTimeMax = 6;
 -        }
 -    }
- 
+-
 -LAB_FUN_004e4760_end:
 -    // GuildOpened NPC-window close button
 -    if (GuildOpened != '\0') {
@@ -772,7 +1059,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
  // The Party row action is gated by leader/self name matching and emits the
  // server-owned delete request.  The close button only closes the panel.
  void __cdecl Party_MemberClickHandler(void) {
-@@ -402,7 +156,6 @@ void __cdecl CharacterInfo_HitTest(void) {
+@@ -402,7 +155,6 @@ void __cdecl CharacterInfo_HitTest(void) {
      }
  }
  // IDA: sub_4E6550 (0x004E6550) — hit-test de la ventana de inventario y de
@@ -780,7 +1067,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
  // grilla de items, casilleros de equipo y botones del pie.
  //   - Contiene una llamada a __ftol() (FPU ST0 → long) para el límite Y del botón, con origen float desconocido.
  //     Casi toda la lógica (ruido de ref-count de HashTable + zonas de hover) está limpia, pero el origen del FPU
-@@ -424,45 +177,6 @@ void __cdecl Inventory_HitTest(void) {
+@@ -424,45 +176,6 @@ void __cdecl Inventory_HitTest(void) {
          MouseOnWindow = 1;
      }
  
@@ -826,7 +1113,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
      // Refresh char-list visibility arrays for all CharData slots (stride 0x44, 12 slots)
      for (int i = 0; i < 0x330; i += 0x44) {
          void* puVar8 = CharacterMachine;
-@@ -479,28 +193,10 @@ void __cdecl Inventory_HitTest(void) {
+@@ -479,28 +192,10 @@ void __cdecl Inventory_HitTest(void) {
              *(static_cast<BYTE*>(CharacterMachine) + 0x258 + i) = 1;
      }
  
@@ -859,7 +1146,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
      }
  
      // IDA sub_4E6550 L232-240: por debajo de InventoryStartY + 200 esta la
-@@ -518,23 +214,15 @@ void __cdecl Inventory_HitTest(void) {
+@@ -518,23 +213,15 @@ void __cdecl Inventory_HitTest(void) {
                       (short*)OffsetInventoryItems, 8, 8, '\0');
      }
  
@@ -891,7 +1178,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
              }
              // Back button
              if ((int)(InventoryStartX + 0x19) <= (int)MouseX &&
-@@ -549,557 +237,13 @@ void __cdecl Inventory_HitTest(void) {
+@@ -549,664 +236,5 @@ void __cdecl Inventory_HitTest(void) {
                  MouseUpdateTimeMax = 6;
              }
          }
@@ -1035,16 +1322,15 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
 -    // slot, no 12 como Blood Castle (IDA: `buf[size+2] = v20 + 24`).
 -    const BYTE pkt[5] = { 0xC1, 0x05, 0x90, (BYTE)row, (BYTE)(itemSlot + 24) };
 -    gNetwork.SendC1(pkt, 5);
-+    // El render de shop/chaos (RenderShopInterface, HUD_Pass6.cpp) usa
- }
+-}
 -
 -// CheckGoldenArcherWindow vive en UI/GoldenArcher.cpp.
 -extern "C" int g_GoldenArcherCustom;
 -extern "C" bool __cdecl GoldenArcher_CustomNpcIdle(intptr_t c, int action);
- // ServerTransfer_HitTest @ 0x004E8B70 -- IDA: sub_4E8B70, clicks de la ventana de
- // transferencia de server (la etiqueta vieja "SecondPassword_Screen7" era falsa).
- // Los dos `__ftol()` que el port no habia resuelto son `InventoryStartX + 35.0`:
- // el hit-test de Aceptar y Cancelar estaba 35 px a la izquierda del boton.
+-// ServerTransfer_HitTest @ 0x004E8B70 -- IDA: sub_4E8B70, clicks de la ventana de
+-// transferencia de server (la etiqueta vieja "SecondPassword_Screen7" era falsa).
+-// Los dos `__ftol()` que el port no habia resuelto son `InventoryStartX + 35.0`:
+-// el hit-test de Aceptar y Cancelar estaba 35 px a la izquierda del boton.
 -void __cdecl ServerTransfer_HitTest(void) {
 -    if (!g_bServerDivisionEnable) return;
 -
@@ -1103,7 +1389,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
 -        MouseUpdateTimeMax = 6;
 -    }
 -}
- // IDA: sub_4E9050 (0x004E9050) — botón de combinar del Chaos Mix: valida el
+-// IDA: sub_4E9050 (0x004E9050) — botón de combinar del Chaos Mix: valida el
 -// tipo de mezcla (MixType) y el espacio libre en el inventario y pide confirmar.
 -// Guard: ChaosMixOpened must be non-zero (button active flag).
 -// Hit-test: mouse within [DAT_07eaa0c8+0x4b, DAT_07eaa0c8+0x77) x [DAT_07eaa0cc+300, DAT_07eaa0cc+0x14c).
@@ -1447,13 +1733,90 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
 -// IDA: sub_4E3DB0 (0x004E3DB0)
 -// Escanea una grilla 2D (param_3×param_2 filas/columnas) en el array de inventario en param_1,
 -// con stride 0x44 por celda; devuelve 1 si alguna celda de la ventana está libre (slot==-1), si no 0.
- uint __cdecl Inventory_HasFreeSpace(uintptr_t a1, int a2, int a3, int a4, int a5)
- {
-   int v5; // ebp
-@@ -1184,14 +328,6 @@ LABEL_16:
- }
- 
- 
+-uint __cdecl Inventory_HasFreeSpace(uintptr_t a1, int a2, int a3, int a4, int a5)
+-{
+-  int v5; // ebp
+-  int v6; // eax
+-  int v8; // esi
+-  char v10; // bl
+-  uintptr_t v11;
+-  WORD *v12; // ecx
+-  bool v13; // cc
+-  int v15; // [esp+10h] [ebp-Ch]
+-  int v16; // [esp+14h] [ebp-8h]
+-  int v17; // [esp+18h] [ebp-4h]
+-  int v18; // [esp+24h] [ebp+8h]
+-  int v19; // [esp+28h] [ebp+Ch]
+-
+-  v5 = a5;
+-  v6 = a3 - a5 + 1;
+-  v16 = 0;
+-  v17 = v6;
+-  if ( v6 <= 0 )
+-  {
+-    return 0;
+-  }
+-  v8 = a4;
+-  v18 = 0;
+-  v15 = a2 - a4 + 1;
+-  while ( 1 )
+-  {
+-    v19 = 0;
+-    if ( v15 > 0 )
+-    {
+-      break;
+-    }
+-LABEL_16:
+-    v13 = ++v16 < v6;
+-    v18 += a2;
+-    if ( !v13 )
+-    {
+-      return 0;
+-    }
+-  }
+-  while ( 1 )
+-  {
+-    v10 = 1;
+-    if ( v5 <= 0 )
+-    {
+-      return 1;
+-    }
+-    v11 = a1 + 68 * (v19 + v18);
+-    do
+-    {
+-      if ( v8 > 0 )
+-      {
+-        v12 = (WORD *)v11;
+-        do
+-        {
+-          if ( *v12 != 0xFFFF )
+-          {
+-            v10 = 0;
+-          }
+-          v12 += 34;
+-          --v8;
+-        }
+-        while ( v8 );
+-        v8 = a4;
+-      }
+-      v11 += 68 * a2;
+-      --v5;
+-    }
+-    while ( v5 );
+-    if ( v10 )
+-    {
+-      return 1;
+-    }
+-    v5 = a5;
+-    if ( ++v19 >= v15 )
+-    {
+-      v6 = v17;
+-      goto LABEL_16;
+-    }
+-  }
+-}
+-
+-
 -// IDA: sub_4F6850 (0x004F6850) — cierra el Chaos Mix: si quedaron items en la
 -// mesa avisa; si no, manda C1 03 87.
 -undefined4 __cdecl ChaosMix_Close(void)
@@ -1462,20 +1825,28 @@ index 03762454b304852f2670baee410e9097f653dc7c..302a81e78d21d3827483f318588b5767
 -    return ChaosBoxRequestClose() ? 1 : 0;
 -}
 -
- // Net_Disconnect_Clean @ 0x004F6A70 — Net_Disconnect_Clean
- // Limpia el estado de la UI y después manda un paquete de desconexión (C1 03 82) por el socket.
- uint __cdecl Net_Disconnect_Clean(void)
-@@ -1205,7 +341,6 @@ uint __cdecl Net_Disconnect_Clean(void)
-     return 1;
- }
- 
+-// Net_Disconnect_Clean @ 0x004F6A70 — Net_Disconnect_Clean
+-// Limpia el estado de la UI y después manda un paquete de desconexión (C1 03 82) por el socket.
+-uint __cdecl Net_Disconnect_Clean(void)
+-{
+-    if (EquipmentItem != '\0') return 0;
+-    InventoryOpened = 0;
+-    CloseInventoryRelatedWindows();
+-    if (0 < (int)pPickedItemKey) Item_ReturnPickedItem();
+-    const char pkt[3] = { (char)0xC1, 3, (char)0x82 };
+-    gNetwork.SendRaw(pkt, 3);
+-    return 1;
+-}
 -
- // UI_OpenWindow alias (UI_AddNotice)
- void __cdecl UI_OpenWindow(char* title, int mode) {
-     UI_AddNotice(title, (unsigned char)mode);
+-
+-// UI_OpenWindow alias (UI_AddNotice)
+-void __cdecl UI_OpenWindow(char* title, int mode) {
+-    UI_AddNotice(title, (unsigned char)mode);
++    // El render de shop/chaos (RenderShopInterface, HUD_Pass6.cpp) usa
+ }
 diff --git a/client/src/ui/arena/ArenaPanel.cpp b/client/src/ui/arena/ArenaPanel.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..7d8be22c1233993c57dc4577ef937419fe188d79
+index 0000000000000000000000000000000000000000..7f8a4bfdb956c6754191e33a681ac70e9289fcba
 --- /dev/null
 +++ b/client/src/ui/arena/ArenaPanel.cpp
 @@ -0,0 +1,748 @@
@@ -2138,8 +2509,8 @@ index 0000000000000000000000000000000000000000..7d8be22c1233993c57dc4577ef937419
 +{
 +    if (!menu.reply.npc || !visible()) return;
 +    TextGuard restore;
-+    RenderInventoryInterface(left(),0,0);
-+    RenderInventoryInterface(right(),0,0);
++    RenderInventoryInterface(left(),0);
++    RenderInventoryInterface(right(),0);
 +    label(line(11,24),roles() ? tr("塞弗特 · 角色卡","Severt  /  Cards") :
 +          tr("汉斯 · 铁匠铺","Hans  /  Smith"),Gold,true);
 +    label({right()+15,11,160,24},tr("装备与背包","Inventory"),Gold,true);
@@ -2338,7 +2709,7 @@ index 0000000000000000000000000000000000000000..8f39db3cf41cfc26ecb98adc2c15da7d
 +}
 +}
 diff --git a/client/src/ui/chat/Chat.cpp b/client/src/ui/chat/Chat.cpp
-index 6cd52de76607a8c4ae71c128c59facb0cdd5b43d..0ddb3baa0d0e3e9d9d83120dec1032bbeed87e64 100644
+index 6cd52de76607a8c4ae71c128c59facb0cdd5b43d..0151ea67bdcbbdfff09802e041c5d051001938ad 100644
 --- a/client/src/ui/chat/Chat.cpp
 +++ b/client/src/ui/chat/Chat.cpp
 @@ -18,7 +18,8 @@
@@ -2419,15 +2790,35 @@ index 6cd52de76607a8c4ae71c128c59facb0cdd5b43d..0ddb3baa0d0e3e9d9d83120dec1032bb
  // FUN_004821A0 @ 0x004821A0 (IDA)
  // UI_TickHoverBubbles — UI_TickTooltips
  // Ticks floating tooltip/bubble widgets stored in the DAT_07e01720 ring.
-@@ -474,7 +473,6 @@ void UI_TickHoverBubbles(void)
+@@ -474,37 +473,10 @@ void UI_TickHoverBubbles(void)
    }
  }
  
 -
- // FUN_00513570 @ 0x00513570 (IDA)
- // Chat_ValidateInputCommand — valida el nombre de InputText (personaje nuevo,
- // guild).  Devuelve 1 si no se acepta: lleva un espacio, un punto o un espacio
-@@ -502,9 +500,7 @@ char Chat_ValidateInputCommand(void)
+-// FUN_00513570 @ 0x00513570 (IDA)
+-// Chat_ValidateInputCommand — valida el nombre de InputText (personaje nuevo,
+-// guild).  Devuelve 1 si no se acepta: lleva un espacio, un punto o un espacio
+-// de doble byte, dice «Webzen», o contiene GlobalText[457]/[458].
+-//
+-// DESVIACION 0.97.50: el original además rechazaba cualquier nombre que
+-// contuviera una palabra de FilterName.bmd o de Filter.bmd.  Las listas de
+-// palabras se quitaron: cortaban palabras inocentes («computadora» por «puta»)
+-// y se esquivaban cambiando una letra.
+-// IDA: FUN_00513570
+-char Chat_ValidateInputCommand(void)
+-{
+-  char* const patterns[] = {
+-    (char *)&DAT_00561740, (char *)&DAT_00561744, (char *)&DAT_00561748,
+-    (char *)&DAT_0056174c, (char *)&DAT_00561750,
+-    (char *)"Webzen", (char *)"WebZen", (char *)"webzen", (char *)"WEBZEN",
+-    &DAT_07d4b4b0, &DAT_07d4b5dc
+-  };
+-  for (char* pattern : patterns) {
+-    if ((char)FindTextA((char *)InputText, pattern, '\0') != '\0') return 1;
+-  }
+-  return 0;
+-}
+-
  void ChatListBox_TickPresentation();
  // DESVIACION: parpadeos y alpha avanzan con los pasos SIM, no con los draws.
  void Chat_TickPresentation() {
@@ -2438,7 +2829,7 @@ index 6cd52de76607a8c4ae71c128c59facb0cdd5b43d..0ddb3baa0d0e3e9d9d83120dec1032bb
      if (!ready) return;
      if (!gUserSettings.GetAntilag(ANTILAG_INTERFACE)) ++NoticeInverse;
      if (g_bUseChatListBox == 1 || SceneFlag != 5) ++DAT_07e11da8;
-@@ -512,16 +508,10 @@ void Chat_TickPresentation() {
+@@ -512,16 +484,10 @@ void Chat_TickPresentation() {
      // legacy del mismo renderer y pueden coincidir chat, diálogo y panel.
      const int index=InputIndex;
      int cursors=0;
@@ -2468,7 +2859,7 @@ index 803e601e06d7ff3057a58791c9f007b7d20f96d8..cf565537d65b7bfd55213b1452f65592
  #include <string>
  
 diff --git a/client/src/ui/chat/ChatListBox.cpp b/client/src/ui/chat/ChatListBox.cpp
-index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54909a376d 100644
+index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..c42ecc5a4c0999486d6d1efd6e048728d80e04fc 100644
 --- a/client/src/ui/chat/ChatListBox.cpp
 +++ b/client/src/ui/chat/ChatListBox.cpp
 @@ -75,7 +75,6 @@
@@ -2479,7 +2870,19 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
  #include "net/Recv/NetRecv.h"
  #include "render/text/TextCore.h"
  #include "net/NetText.h"
-@@ -122,9 +121,7 @@ static int Chat_BBoxHit(int x, int y, int w, int h, int mode)
+@@ -96,10 +95,9 @@ static void ChatLB_DrawButton(int Texture, int hover, float x, float y,
+ 
+ // Helpers definidos más abajo en este mismo archivo.  Linkage C++ (no
+ // extern "C").
+-int  __cdecl    ChatListBox_GetFocusState(DWORD* self);                // IDA: FUN_0040c680
++int __cdecl ChatListBox_GetFocusState(DWORD* self);
+ void __fastcall ChatListBox_DequeueFront(DWORD* self); // IDA: ChatListBox_DequeueFront (0x0040C580)
+ int  __cdecl    ListBox_HandleInput(DWORD* self);                            // key-handler (slot 9)
+-int  __cdecl    ListBox_ScrollBy(DWORD* self, int v);                     // scroll-up helper
+ int  __cdecl    FUN_0040c930(BYTE* slot);                               // ++[slot+0x114]
+ 
+ // FUN_0040c490 — hit-test de bbox, port de sub_40C490 de IDA (lo referencian
+@@ -122,9 +120,7 @@ static int Chat_BBoxHit(int x, int y, int w, int h, int mode)
  // del popup (415..444) y el original los ocultaba. Ahora suben 20 px, quedan siempre
  // visibles y siguen respondiendo.
  static bool ChatTyping() { return InputEnable != 0 || TabInputEnable != 0; }
@@ -2490,7 +2893,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
  static float ChatButtonsY()
  {
      return ChatTyping() ? ChatListBox_TabButtonsY - 20.0f : ChatListBox_TabButtonsY;
-@@ -147,8 +144,6 @@ constexpr int kChatNodeKind    = 300;   // canal DWORD            (0x10C)
+@@ -147,8 +143,6 @@ constexpr int kChatNodeKind    = 300;   // canal DWORD            (0x10C)
  constexpr int kChatNodeExtra   = 304;   // DWORD extra            (0x110)
  constexpr int kChatNodeLines   = 308;   // líneas / desvanecido   (0x114)
  constexpr int kChatPayloadSize = 312;   // 0x118 en el binario
@@ -2499,7 +2902,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
  
  // Nodo de las listas del widget. En el binario `next` y `prev` son los dos
  // DWORD de +0x00 y +0x04; el payload arranca justo después.
-@@ -205,7 +200,7 @@ static void ChatWidget_Free(void* widget)
+@@ -205,7 +199,7 @@ static void ChatWidget_Free(void* widget)
  
  extern "C" void** ChatWidget_GetVTable(void* widget) { return ChatWidget_Pointers(widget).vtable; }
  
@@ -2508,7 +2911,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
  
  // Alias para que los nombres estilo IDA sub_XXXX sigan siendo legibles en el cuerpo.
  #define dword_55C9B78  g_ChatListBox_NextID
-@@ -264,9 +259,6 @@ struct ChatLB_VTable {
+@@ -264,9 +258,6 @@ struct ChatLB_VTable {
      void* slot[30];
  };
  
@@ -2518,7 +2921,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
  static ChatLB_VTable s_ChatLB_VTable = { {
      /*0x00*/ (void*)ChatLB_dtor,
      /*0x04*/ (void*)ChatLB_setState,
-@@ -373,8 +365,10 @@ extern "C" void* ChatListBox_Construct(void)
+@@ -373,8 +364,10 @@ extern "C" void* ChatListBox_Construct(void)
      obj[49] = 0;
      memset(p + 200, 0, 0x500);
  
@@ -2531,7 +2934,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
      // sub_40C6B0(this, 268, 250)
      obj[13] = 268; obj[14] = 250;
  
-@@ -387,73 +381,6 @@ extern "C" void* ChatListBox_Construct(void)
+@@ -387,73 +380,6 @@ extern "C" void* ChatListBox_Construct(void)
      return obj;
  }
  
@@ -2605,7 +3008,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
  // ===========================================================================
  // MÉTODOS DE LA VTABLE — ports 1:1 de IDA, en orden de vtable.
  // ===========================================================================
-@@ -546,8 +473,6 @@ static int __fastcall ChatLB_tick(DWORD* self, int, int v)
+@@ -546,8 +472,6 @@ static int __fastcall ChatLB_tick(DWORD* self, int, int v)
          self[11] = (DWORD)Ui::ClassicChatX(gWindow.GetRightShift());
          self[12] = (DWORD)Ui::ClassicChatY;
      }
@@ -2614,7 +3017,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
      typedef int  (__fastcall *FnInt)(DWORD*);
      typedef void (__fastcall *FnVoid)(DWORD*);
      typedef void (__fastcall *FnInt2)(DWORD*, int, int);
-@@ -1076,7 +1001,7 @@ static int __fastcall ChatLB_hitTestInput(DWORD* self)
+@@ -1076,7 +1000,7 @@ static int __fastcall ChatLB_hitTestInput(DWORD* self)
      ptrs.selected = ptrs.list2;
  
      // Toggle "input dialog active" flag based on mouse Y band.
@@ -2623,7 +3026,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
          self[48] = 1;
      } else if ((int)MouseY < 416) {
          self[48] = 0;
-@@ -1084,7 +1009,7 @@ static int __fastcall ChatLB_hitTestInput(DWORD* self)
+@@ -1084,7 +1008,7 @@ static int __fastcall ChatLB_hitTestInput(DWORD* self)
  
      // Condición de retorno #1: mouse adentro de la tira del botón de cerrar, en el borde
      // derecho (this[13]+this[11]-30, this[12]-6, 33, this[14]-2 con modo 2).
@@ -2632,7 +3035,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
                       33, (int)self[14] - 2, 2)) {
          return 1;
      }
-@@ -1093,7 +1018,7 @@ static int __fastcall ChatLB_hitTestInput(DWORD* self)
+@@ -1093,7 +1017,7 @@ static int __fastcall ChatLB_hitTestInput(DWORD* self)
      //                               (std::int64_t)(flt_5590B8 * 3.0), 16, 1)
      // = la franja COMPLETA de los 3 botones: x∈[295, 349), y∈[417, 433).
      if (self[48] == 1 && FUN_0040c490((int)ChatButtonsX(), (int)ChatButtonsY(),
@@ -2641,7 +3044,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
          return 1;
      }
      return 0;
-@@ -1461,8 +1386,7 @@ static void __fastcall ChatLB_renderFooter(DWORD* self)
+@@ -1461,8 +1385,7 @@ static void __fastcall ChatLB_renderFooter(DWORD* self)
  {
      float* pAlpha = (float*)&self[49];             // *(float*)(this + 196)
  
@@ -2651,7 +3054,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
      if (!(*pAlpha > 0.0f)) return;
  
      // ── 2) Setup + hover ────────────────────────────────────────────────────
-@@ -1474,15 +1398,12 @@ static void __fastcall ChatLB_renderFooter(DWORD* self)
+@@ -1474,15 +1397,12 @@ static void __fastcall ChatLB_renderFooter(DWORD* self)
      const float bx  = ChatButtonsX();
      const float by  = ChatButtonsY();
      const float gap = ChatListBox_TabButtonSpacing;
@@ -2669,7 +3072,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
  
      // Botón 1 — ver chat on/off (textura 1285 = Interface/nis_btnchat).
      if (DAT_00559bf1) {
-@@ -1498,15 +1419,11 @@ static void __fastcall ChatLB_renderFooter(DWORD* self)
+@@ -1498,15 +1418,11 @@ static void __fastcall ChatLB_renderFooter(DWORD* self)
      ChatLB_DrawButton(1286, hovered == 2, sizeX, by, 16.0f, 16.0f, *pAlpha, 0);
      // Botón 3 — transparencia (1287 = nis_btnalpha).
      ChatLB_DrawButton(1287, hovered == 3, alphaX, by, 16.0f, 16.0f, *pAlpha, 0);
@@ -2688,7 +3091,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
          int   tipY = (int)(by - 10.0f);
          RenderTipText((int)(tipX - 16.0f), tipY, tip);
      }
-@@ -1563,7 +1480,7 @@ static int __fastcall ChatLB_perFrameInput(DWORD* self)
+@@ -1563,7 +1479,7 @@ static int __fastcall ChatLB_perFrameInput(DWORD* self)
      typedef int (__fastcall *FnInt2)(DWORD*, int, int);
      void** vt = ChatWidget_GetVTable(self);
  
@@ -2697,7 +3100,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
                       (int)self[13], 8, 1)
          && !ChatListBox_GetFocusState(self)
          && !dword_55C9B7C)
-@@ -1591,7 +1508,7 @@ static int __fastcall ChatLB_perFrameInput(DWORD* self)
+@@ -1591,7 +1507,7 @@ static int __fastcall ChatLB_perFrameInput(DWORD* self)
          const int gap = (int)ChatListBox_TabButtonSpacing;
  
          // Botón 1 — "ver chat on/off" (mismo flag que la tecla F2).
@@ -2706,7 +3109,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
              DAT_00559bf1 = (DAT_00559bf1 == 0);
              PlayBuffer(25, 0, 0);
              // IDA: `(*(...)(*(_DWORD *)this + 48))(this, 0)` → *this = vptr,
-@@ -1604,29 +1521,15 @@ static int __fastcall ChatLB_perFrameInput(DWORD* self)
+@@ -1604,29 +1520,15 @@ static int __fastcall ChatLB_perFrameInput(DWORD* self)
          }
  
          // Botón 2 — cicla el tamaño del historial (mismo que la tecla F4).
@@ -2738,7 +3141,7 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
              float* alpha = (float*)&self[47];
              *alpha += 0.2f;
              if (*alpha > 0.89999998f) *alpha = 0.2f;
-@@ -1762,515 +1665,8 @@ static int __stdcall ChatLB_isRowVisible(const BYTE* rowData)
+@@ -1762,532 +1664,8 @@ static int __stdcall ChatLB_isRowVisible(const BYTE* rowData)
  // resetea a 0 al principio de su propio tick (MouseOnWindow_Update), que corre
  // DESPUÉS del tick del ChatListBox.  Así que MouseOnWindow_Update consulta el
  // latch, que se reescribe entero en cada tick del widget (no se queda pegado).
@@ -3251,11 +3654,198 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..d19e679443f958f7597c36a49d507e54
 -    typedef void (__fastcall *FnAdd)(DWORD*, int, const char*, char, char);
 -    ((FnAdd)(ChatWidget_GetVTable(obj))[28])(obj, 0, name, connected, partyNumber);
 -}
+-
+-// ── 29-byte ─────────────────────────────────────────────────────────────────
+-
+-// TextureScript_setScript @ 0x0040C170 (29 bytes) — thiscall: copia 4 bytes del parámetro a this
+-void __fastcall TextureScript_setScript(intptr_t ecx, int /*edx*/, BYTE *param_1) {
+-    *(BYTE *)ecx       = param_1[0];
+-    *(BYTE *)(ecx + 1) = param_1[1];
+-    *(BYTE *)(ecx + 2) = param_1[2];
+-    *(BYTE *)(ecx + 3) = param_1[3];
+-}
+-
+-// TextureScriptParsing_parsingTScript @ 0x0040C190 (~77 lines) — Parse mesh flags from material name suffix
+-char __fastcall TextureScriptParsing_parsingTScript(void* ecx, void* /*edx*/, DWORD* param_1) {
+-    (void)ecx; (void)param_1;
+-    // After '_': R->flag[0], H->flag[1], S->flag[2], N->flag[3]; flag[4]=valid
+-    return 0;
+-}
 +extern "C" { int ChatLB_MouseOnWindowLocal = 0; }
 +extern "C" { int g_ChatLB_MouseOnWindow = 0; }
  
- // ── 29-byte ─────────────────────────────────────────────────────────────────
+ // IDA: sub_40C2A0 (0x0040C2A0) — parte un texto en hasta `maxLines` lineas de
+ // `width` px (espacio 640).  Cada linea va a `dst + n*lineSize` (con
+@@ -2357,18 +1735,6 @@ int __cdecl ChatText_SplitLines(LPCSTR text, char* dst, int width, int maxLines,
+     return lines + 1;
+ }
  
+-// FUN_0040c480 @ 0x0040C480 (12 bytes) — increment ref counter
+-// FUN_0040c480 (IDA-activated)
+-int FUN_0040c480()
+-{
+-  return ++DAT_055c9b78;
+-}
+-
+-// FUN_0040c500 @ 0x0040C500 (~36 lines) — UI widget: insert child node into linked list
+-void __fastcall FUN_0040c500(void* ecx, void* /*edx*/, int param_1, int param_2, int param_3) {
+-    (void)ecx; (void)param_1; (void)param_2; (void)param_3;
+-}
+-
+ // IDA: ChatListBox_DequeueFront (0x0040C580)
+ // ChatListBox_DequeueFront @ 0x0040C580 (71 bytes) — dequeue front from linked list + copy 3 fields
+ // IDA: ChatListBox_DequeueFront
+@@ -2384,16 +1750,6 @@ void __fastcall ChatListBox_DequeueFront(DWORD* self) {
+     }
+ }
+ 
+-// FUN_0040c5d0 @ 0x0040C5D0 (~38 lines) — UI widget constructor (base class)
+-void* __fastcall FUN_0040c5d0(void* param_1) {
+-    return param_1;
+-}
+-
+-// FUN_0040c670 @ 0x0040C670 (10 bytes) — thiscall setter field_0x24
+-void __fastcall FUN_0040c670(intptr_t ecx, int /*edx*/, int param_1) {
+-    *(int *)(ecx + 0x24) = param_1;
+-}
+-
+ // ── 4-5 byte: trivial field access ──────────────────────────────────────────
+ 
+ // FUN_0040c680 @ 0x0040C680 (4 bytes) — getter thiscall: devuelve this->field_0x24
+@@ -2404,42 +1760,6 @@ int __cdecl ChatListBox_GetFocusState(DWORD *_this)
+   return _this[9];
+ }
+ 
+-// Alias con el nombre de IDA.  Sin callers en el código compilado (lo usaban
+-// los ports gated que quedaron en docs/codigo-muerto/ida-ports/ del tag 0.97.21).
+-// IDA: FUN_0040c680
+-int __cdecl FUN_0040c680(DWORD *_this)
+-{
+-  return ChatListBox_GetFocusState(_this);
+-}
+-
+-// FUN_0040c6b0 @ 0x0040C6B0 (17 bytes) — thiscall: setea dos campos en +0x34 y +0x38
+-void __fastcall FUN_0040c6b0(intptr_t ecx, int /*edx*/, int param_1, int param_2) {
+-    *(int *)(ecx + 0x34) = param_1;
+-    *(int *)(ecx + 0x38) = param_2;
+-}
+-
+-// ── 24-byte ─────────────────────────────────────────────────────────────────
+-
+-// FUN_0040c6d0 @ 0x0040C6D0 (24 bytes) — thiscall: setea 3 campos en +0x3c, +0x44 y +0x48
+-void __fastcall FUN_0040c6d0(intptr_t ecx, int /*edx*/, int p1, int p2, int p3) {
+-    *(int *)(ecx + 0x3c) = p1;
+-    *(int *)(ecx + 0x44) = p2;
+-    *(int *)(ecx + 0x48) = p3;
+-}
+-
+-// FUN_0040c6f0 @ 0x0040C6F0 (24 bytes) — thiscall: setea 3 campos en +0x40, +0x4c y +0x50
+-void __fastcall FUN_0040c6f0(intptr_t ecx, int /*edx*/, int p1, int p2, int p3) {
+-    *(int *)(ecx + 0x40) = p1;
+-    *(int *)(ecx + 0x4c) = p2;
+-    *(int *)(ecx + 0x50) = p3;
+-}
+-
+-// FUN_0040c710 @ 0x0040C710 (~41 lines) — UI widget: recursive input processing
+-int __fastcall FUN_0040c710(void* ecx, void* /*edx*/, int param_1) {
+-    (void)ecx; (void)param_1;
+-    return 0;
+-}
+-
+ // FUN_0040c930 @ 0x0040C930 (11 bytes) — refcount increment at +0x114
+ // FUN_0040c930 (IDA-activated)
+ int __cdecl FUN_0040c930(BYTE* a1)
+@@ -2457,90 +1777,6 @@ void __fastcall FUN_00410a90(int *param_1) {
+     *param_1 = (int)(intptr_t)&PTR_LAB_00552810;
+ }
+ 
+-// FUN_00410ad0 @ 0x00410AD0 (11 bytes)
+-void __fastcall FUN_00410ad0(void *This) {
+-    *(int *)This = (int)(intptr_t)&PTR_LAB_00552810;
+-    FUN_0040f690(This);
+-}
+-
+-// ── 14-byte ─────────────────────────────────────────────────────────────────
+-
+-// RbTree_EraseNode @ 0x00410E50 (~295 lines) — BST_EraseNode: red-black tree node removal with
+-// full rebalancing (left/right rotations, color fixup). Frees node via delete, decrements
+-// el tamaño del árbol en this+0xC. Internals estándar estilo map::erase de la STL.
+-// IDA: sub_410E50 (0x00410E50); Ghidra: FUN_00410e50
+-void __cdecl RbTree_EraseNode(void* self, DWORD* param_1, int* param_2) {
+-    (void)self; (void)param_1; (void)param_2;
+-}
+-
+-// DList_EraseNode @ 0x00411360 (~16 lines) — BST_UnlinkNode: unlinks doubly-linked node
+-// (punteros prev/next en [0]/[1]), llama a delete sobre el nodo, decrementa el contador en this+8.
+-// IDA: sub_411360 (0x00411360); Ghidra: FUN_00411360
+-void __cdecl DList_EraseNode(void* self, int* param_1, int* param_2) {
+-    (void)self; (void)param_1; (void)param_2;
+-}
+-
+-// ── BST / STL map operations ────────────────────────────────────────────────
+-
+-// RbTree_InsertNode @ 0x00411460 (~164 lines) — BST_InsertNode: allocates 0x138-byte node,
+-// copia la clave vía FUN_004124d0, inserta en el árbol rojo-negro con rebalanceo completo
+-// (rotaciones vía FUN_00411700/FUN_00411760). Incrementa el contador en this+0xC.
+-// IDA: sub_411460 (0x00411460); Ghidra: FUN_00411460
+-void __cdecl RbTree_InsertNode(void* self, DWORD* param_1, int param_2, int* param_3, int* param_4) {
+-    (void)self; (void)param_1; (void)param_2; (void)param_3; (void)param_4;
+-}
+-
+-// ListBox_RenderItems @ 0x00411920 (~31 líneas) — ListBox_RenderItems: llama a métodos de la vtable para
+-// empezar el render, después itera los ítems llamando a vtable[0x5C](índice) por cada fila visible,
+-// ajustando el índice según el retorno negativo/cero. Llama a vtable[0x60] para terminar el render.
+-// IDA: sub_411920 (0x00411920); Ghidra: FUN_00411920
+-void __fastcall ListBox_RenderItems(int* param_1) {
+-    (void)param_1;
+-}
+-
+-// ListBox_ScrollBy @ 0x004119A0 (~29 lines) — ListBox_ScrollUp: decrements scroll offset
+-// (this+0x88) en param_1, clampeado a [0, itemCount - visibleCount]. Chequea la capacidad
+-// en this+0x80 o this+0x60 según el flag de modo en this+0x74.
+-// ListBox_ScrollBy (IDA-activated)
+-// IDA: sub_4119A0 (0x004119A0); Ghidra: FUN_004119a0
+-int __cdecl ListBox_ScrollBy(DWORD *_this, int a2)
+-{
+-  int result; // eax
+-
+-  if ( _this[29] == 1 )
+-  {
+-    result = _this[32];
+-    if ( (unsigned int)result < _this[35] )
+-    {
+-      return result;
+-    }
+-  }
+-  else
+-  {
+-    result = _this[35];
+-    if ( _this[24] < (unsigned int)result )
+-    {
+-      return result;
+-    }
+-  }
+-  result = _this[34] - a2;
+-  _this[34] = result;
+-  if ( result >= 0 )
+-  {
+-    result = (*(int (__cdecl **)(DWORD *))((char*)ChatWidget_GetVTable(_this) + 76/4*sizeof(void*)))(_this) - _this[35];
+-    if ( _this[34] > (DWORD)result )
+-    {
+-      result = (*(int (__cdecl **)(DWORD *))((char*)ChatWidget_GetVTable(_this) + 76/4*sizeof(void*)))(_this) - _this[35];
+-      _this[34] = result;
+-    }
+-  }
+-  else
+-  {
+-    _this[34] = 0;
+-  }
+-  return result;
+-}
+-
+ // ListBox_HandleInput @ 0x00411A20 (~66 lines) — ListBox_HandleInput: processes key events
+ // (7=click, 0xC=page-scroll, 0xD/0xE=selection up/down) on a doubly-linked item list.
+ // Ajusta la posición del scroll vía vtable[0x30] y actualiza el puntero al ítem seleccionado en this[0x1C].
 diff --git a/client/src/ui/chat/ChatTypes.h b/client/src/ui/chat/ChatTypes.h
 index c346a4907612460443bcbed03a7227798f4dff1d..3dad6b78c917b21062f455d6eeb734ad8d8491d1 100644
 --- a/client/src/ui/chat/ChatTypes.h
@@ -3547,9 +4137,18 @@ index d9763869d859e0cb2ffca3622bb20caabe1fdfdb..b91e9f96a0852b109340d257cb667a7f
 -    if (AnyOf(text, { w_dance }))                         { Gesture(73, 136); return; }
  }
 diff --git a/client/src/ui/chat/Chat_InputTick.cpp b/client/src/ui/chat/Chat_InputTick.cpp
-index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f076403531502a0f 100644
+index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0901619f1 100644
 --- a/client/src/ui/chat/Chat_InputTick.cpp
 +++ b/client/src/ui/chat/Chat_InputTick.cpp
+@@ -9,7 +9,7 @@
+ //   3. Class-tab buttons (4 tabs) — char preview select + 3-byte packet send
+ //   4. Hotkey assignment grid (chardata+0xd7, 20 slots, keys 1-9)
+ //   5. Hotkey trigger via numpad/number 1-9 keys → SelectSkillByHotkey()
+-//   6. Chat input for 9 channels (FUN_00494520 IME → validate → XOR-encode → send)
++//   6. Chat input for 9 channels (validate and send)
+ //   7. Whisper-target channel (DAT_07e108c8) — same pipeline as above
+ //   8. 'B' key toggle (DAT_07eaa134 / DAT_07eaa150 byte 2)
+ //   9. 'R' key toggle (chardata XOR-encode/decode cycle)
 @@ -24,9 +24,9 @@
  // All chat packets XOR-encrypted with same 32-byte key as login.
  
@@ -3650,7 +4249,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
  static bool Chat_TrySendPartyRequest(const char* text)
  {
      if (!text || Platform::TextCompareIgnoreCase(text, "/party") != 0)
-@@ -186,19 +117,6 @@ static bool Chat_TrySendPartyRequest(const char* text)
+@@ -186,44 +117,19 @@ static bool Chat_TrySendPartyRequest(const char* text)
      return true;
  }
  
@@ -3670,7 +4269,11 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
  // Public helper: send a chat line typed into InputText[0]
  // (DAT_07db8710 slot 0) by the WM_CHAR handler. Mirrors the inline
  // build/send logic of the IDA Chat_InputTick (channel-0 path)
-@@ -209,21 +127,9 @@ static bool Chat_TrySendGuildRequest(const char* text)
+-// without depending on the per-frame FUN_00494520 polling. Packet:
++// independent of stored macros. Packet:
+ //   [0xC1][len][..XOR-encoded text..]
+ // `text` must be NUL-terminated, length capped at 0x3c chars (matching
+ // the IDA original's truncation).
  extern "C" void Chat_SendChatLine(const char* text)
  {
      if (!text || !*text) return;
@@ -3692,7 +4295,25 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
      // General chat is exactly SendChat @ 0x004C1B90.  Keep the whisper
      // builder below as a separate branch: IDA places it inline in this UI
      // tick and it uses the recipient name in the C1:02 header.
-@@ -394,20 +300,14 @@ void __cdecl Chat_InputTick(void)
+@@ -320,17 +226,6 @@ extern "C" void Chat_SendChatLine(const char* text)
+     ChatTime = 0x46;
+ }
+ 
+-// Sequence called on every class-tab click.
+-// After the first 3-byte packet, does the hash-table check then optionally
+-// calls CloseInventoryRelatedWindows or Connection_Check + sends a second 3-byte packet.
+-// pkt0/pkt1/pkt2 = first 3-byte packet bytes.
+-// pkt_b0/b1/b2 = second 3-byte packet (Connection_Check branch).
+-// pkt_c0/c1/c2 = second 3-byte packet (EquipmentItem branch).
+-
+-// ---------------------------------------------------------------------------
+-// Chat_InputTick — Chat_InputTick
+-// ---------------------------------------------------------------------------
+-// IDA: Chat_InputTick (0x004B14F0)
+ void __cdecl Chat_InputTick(void)
+ {
+     int mouseX = (int)MouseX;
+@@ -394,20 +289,14 @@ void __cdecl Chat_InputTick(void)
          if ((char)((unsigned short)sv >> 8) == (char)(-0x80)) {
              if (DAT_07e11970 == 0) {
                  DAT_07e11970 = 1;
@@ -3721,7 +4342,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
                  }
              }
          } else {
-@@ -418,18 +318,13 @@ void __cdecl Chat_InputTick(void)
+@@ -418,18 +307,13 @@ void __cdecl Chat_InputTick(void)
          if ((char)((unsigned short)sv >> 8) == (char)(-0x80)) {
              if (DAT_07e11974 == 0) {
                  DAT_07e11974 = 1;
@@ -3747,7 +4368,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
                  }
              }
          } else {
-@@ -473,23 +368,12 @@ void __cdecl Chat_InputTick(void)
+@@ -473,23 +357,12 @@ void __cdecl Chat_InputTick(void)
  
      // ── 4. Class-tab buttons + hot gate ─────────────────────────────────────
      // Guard condition: all of these must be true to process tab/hotkey/chat input:
@@ -3774,7 +4395,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
              // L1455 (party, 348..372 x 452..476), L1775 (personaje,
              // 379..403 x 452..476) y L2078 (inventario, 410..434 x 452..476).
              //
-@@ -502,9 +386,9 @@ void __cdecl Chat_InputTick(void)
+@@ -502,9 +375,9 @@ void __cdecl Chat_InputTick(void)
  
              // ── 5. Hotkey assignment grid ────────────────────────────────────
              // chardata+0x56 != 0: item grid is visible.
@@ -3786,7 +4407,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
              // Keys 1-9: write to chardata+0xd7+slot (value 1..9); clear old.
              if (*(char *)((char *)CharacterAttribute + 0x56) != '\0' && !gWindow.IsTouchHud())
              {
-@@ -528,18 +412,16 @@ void __cdecl Chat_InputTick(void)
+@@ -528,18 +401,16 @@ void __cdecl Chat_InputTick(void)
                  if (DAT_07db870c != '\0')
                  {
                      DWORD numSlots = (DWORD)*(BYTE *)((char *)CharacterAttribute + 0x56);
@@ -3811,7 +4432,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
                                  MouseOnWindow = 1;
                                  DAT_0055a3e4 = uVar14;
                                  if (IsClickPushed()) {
-@@ -568,7 +450,7 @@ void __cdecl Chat_InputTick(void)
+@@ -568,7 +439,7 @@ void __cdecl Chat_InputTick(void)
                                          if (((unsigned short)Platform::GetInput().KeyState(0x30 + key) >> 8) == 0)
                                              continue;
                                          int charRow = (int)SelectedHero;
@@ -3820,7 +4441,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
                                              char *slot_ptr = (char *)CharacterAttribute + charRow * 0x40 + 0xd7 + j;
                                              if (*slot_ptr == (char)key) {
                                                  *slot_ptr = (char)0xff;
-@@ -580,7 +462,7 @@ void __cdecl Chat_InputTick(void)
+@@ -580,7 +451,7 @@ void __cdecl Chat_InputTick(void)
                                  }
                                  break;
                              }
@@ -3829,7 +4450,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
                          }
                      }
                  }
-@@ -594,8 +476,7 @@ void __cdecl Chat_InputTick(void)
+@@ -594,8 +465,7 @@ void __cdecl Chat_InputTick(void)
              //           if (GetAsyncKeyState(n + 48) >> 8) sub_4B0E80(n);
              //       if (GetAsyncKeyState(48) >> 8)         sub_4B0E80(0);
              //   }
@@ -3839,7 +4460,49 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..d1df1a837bf362933b0ed410f0764035
              {
                  if (((unsigned short)Platform::GetInput().KeyState(VK_MENU) >> 8) != 0x80)
                  {
-@@ -773,159 +654,23 @@ void __cdecl Chat_InputTick(void)
+@@ -608,19 +478,7 @@ void __cdecl Chat_InputTick(void)
+                 }
+             }
+ 
+-            // ── 7. Chat input — 9 channels ───────────────────────────────────
+-            // Channels 0-8 each have a 0x100-byte input buffer at MacroText+ch*0x100.
+-            // FUN_00494520 reads a key press into the buffer, returns ch != '\0' if Enter.
+-            // Rate-limit: ChatTime starts at 0x46, counts down each frame.
+-            //             If > 0x32, reject (too fast). Resets to 0x46 on send.
+-            // Duplicate check: compare buffer vs DAT_05826adc (last sent).
+-            // Command parsing (prefix '/'):
+-            //   /whisper → m_bBlockWhisper_1=1, UIChatLogWindow_AddText with DAT_07d3d608
+-            //   /pvp     → m_bBlockWhisper_1=0, UIChatLogWindow_AddText with DAT_07d3d734
+-            //   GM cmd   → if +0x2fd!=0 and strncmp to DAT_07d3cdd4 → discard
+-            // Normal send:
+-            //   Build C1 packet: [0xC1][len][opcode][sub][player_name][chat_text][0x00]
+-            //   XOR-encrypt payload from byte offset 3 onward, CSimpleModulus_Encode + send.
++            // Alt+1 through Alt+0 send stored macros, independently of typed chat.
+             // El disparo es ALT + el numero, NO Enter: el texto que se tipea
+             // en el chat vive en InputText (DAT_07db8710) y lo envia el WndProc.
+             if (MacroTime == 0 &&
+@@ -634,8 +492,6 @@ void __cdecl Chat_InputTick(void)
+                             continue;
+                         BYTE *chBuf = (BYTE *)&MacroText + ch * 0x100;
+                         if (chBuf[0] == '\0') { MacroTime = 100; continue; }
+-                        if ((char)FUN_00494520(chBuf, '\x01') != '\0')
+-                            continue;
+ 
+                         // Validate input
+                         if (((*(short *)&((CHARACTER*)(uintptr_t)(Hero))->Helper.Type != 0x332) &&
+@@ -720,10 +576,7 @@ void __cdecl Chat_InputTick(void)
+                 // Uses DAT_07e108c8 buffer (offset 0x900 from MacroText).
+                 {
+                     // Alt+0 -> macro 10 (IDA: GetAsyncKeyState(48), o sea '0')
+-                    DWORD uVar9 = (((unsigned short)Platform::GetInput().KeyState('0') >> 8) == 0)
+-                                ? 1u
+-                                : (DWORD)(unsigned char)FUN_00494520((BYTE *)&DAT_07e108c8, '\x01');
+-                    if ((char)uVar9 == '\0') {
++                    if (((unsigned short)Platform::GetInput().KeyState('0') >> 8) != 0) {
+                         // SendChat@004C1B90 never emits a C1:00 chat shorter
+                         // than 14 bytes (the text terminator is part of it).
+                         // This polling branch can be reached with its whisper
+@@ -773,159 +626,23 @@ void __cdecl Chat_InputTick(void)
          } // end main guard
      }
  
@@ -4112,10 +4775,10 @@ index c6a6f6f9497004f2a096883834d2c3d816e84833..63476875d9a6db042902a3da6ef03e93
  
  void CBuffBar::RenderTooltip(const Buff& buff, int x, int y) const
 diff --git a/client/src/ui/hud/DamageNumbers.cpp b/client/src/ui/hud/DamageNumbers.cpp
-index 7d567338932fd19eed9277f5f5a3a9507d3605b1..d6cad19a28c17adbefc9b6bcb110f848d3d59b96 100644
+index 7d567338932fd19eed9277f5f5a3a9507d3605b1..0bee0019130d06b523833a3c82cd3b705bce0788 100644
 --- a/client/src/ui/hud/DamageNumbers.cpp
 +++ b/client/src/ui/hud/DamageNumbers.cpp
-@@ -2,8 +2,8 @@
+@@ -2,15 +2,13 @@
  // Números de daño flotantes: RenderNumber (0x005120C0) y RenderPoints (0x00479330).
  
  #include "stdafx.h"
@@ -4126,6 +4789,13 @@ index 7d567338932fd19eed9277f5f5a3a9507d3605b1..d6cad19a28c17adbefc9b6bcb110f848
  #include "game/core/FrameLimiter.h"
  #include "globals.h"
  #include "functions.h"
+ #include "net/Net.h"
+ 
+-extern void __cdecl operator_delete(void* ptr);
+-
+ // RenderPoints @ 0x00479330 — RenderPoints (damage popup renderer)
+ //
+ // Itera el pool DAT_07c80110[100 × 0x70] de damage popups (poblado por
 diff --git a/client/src/ui/hud/HUD_Pass1.cpp b/client/src/ui/hud/HUD_Pass1.cpp
 index cb841c9980f99d4d32e54ebbc7ba041869525695..9821b71239500ee6e0076e2c39a5d6967e7dc376 100644
 --- a/client/src/ui/hud/HUD_Pass1.cpp
@@ -4340,7 +5010,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..9821b71239500ee6e0076e2c39a5d696
  
      Gfx::LoadIdentity();
 diff --git a/client/src/ui/hud/HUD_Pass2.cpp b/client/src/ui/hud/HUD_Pass2.cpp
-index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773aed6bf779d 100644
+index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6fc41f565 100644
 --- a/client/src/ui/hud/HUD_Pass2.cpp
 +++ b/client/src/ui/hud/HUD_Pass2.cpp
 @@ -3,7 +3,6 @@
@@ -4372,15 +5042,16 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
  #include "platform/Text.h"
  #include "platform/GuardedOperation.h"
  #include "assets/data/ContentCatalog.h"
-@@ -33,7 +30,6 @@ int GuildMark_FindRecordByName(const char* name);
+@@ -33,31 +30,18 @@ int GuildMark_FindRecordByName(const char* name);
  #include "globals.h"
  #include "structs.h"
  #include "functions.h"
 -#include "ui/EventTimer.h"
+-
+-extern "C" BYTE OffsetInventoryItems[];
  
- extern "C" BYTE OffsetInventoryItems[];
- 
-@@ -42,22 +38,12 @@ extern "C" BYTE OffsetInventoryItems[];
+ // ── Globals only used in this TU ────────────────────────────────────────────
+ // Kept local because none of these existed in our globals.h yet and they're
  // only referenced by the HUD passes in this file.
  
  extern "C" {
@@ -4403,7 +5074,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
  // Cosmetico: el nombre correcto es `dword_559CC4` (0x00559CC4 — Player_InputTick
  // y Chat_InputTick).  0x055C9CC4 no existe en el binario; la direccion del alias
  // siempre estuvo bien, solo el nombre estaba mal tipeado.
-@@ -69,44 +55,18 @@ extern "C" std::uintptr_t DAT_07d78068;     // ItemAttribute base (ITEM_ATTRIBUT
+@@ -69,44 +53,17 @@ extern "C" std::uintptr_t DAT_07d78068;     // ItemAttribute base (ITEM_ATTRIBUT
  // aTime_0 — string constant.  In IDA it lives in .rdata; replicate.
  static const char aTime_0[] = "Time";
  
@@ -4419,7 +5090,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
  extern "C" void __cdecl RenderInputText(int x, int y, int slot);
  extern "C" void __cdecl RenderTipText  (int x, int y, const char* text);
 -extern "C" void __cdecl CreateGuildMark(int markIndex, bool blend);
- 
+-
 -static bool HUD_IsQuestPanelOpenRuntime(void)
 -{
 -    return (g_csQuest != 0) &&
@@ -4451,7 +5122,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
  }
  
  // ── Helper PORTS ─────────────────────────────────────────────────────────────
-@@ -202,26 +162,23 @@ void RenderNumberCentered(float centerX, float y, int num)
+@@ -202,26 +159,23 @@ void RenderNumberCentered(float centerX, float y, int num)
  
  // GetScreenWidth — sub_4CB520.  Returns the X coord at which the bottom-
  // HUD's "right edge" sits, depending on which UI panels are open.
@@ -4480,7 +5151,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
          return gWindow.PanelOrigin(Ui::RightPanel);
      }
      if (HUD_IsAnyRightPanelOpen()) return gWindow.PanelOrigin(Ui::RightPanel);
-@@ -240,16 +197,15 @@ void Render_ChatBox_(void)
+@@ -240,16 +194,15 @@ void Render_ChatBox_(void)
      Gfx::Color3f(1.0f, 1.0f, 1.0f);
      gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL) ? gFont.GetFont(FONT_NORMAL) : gFont.GetFont(FONT_BOLD));
  
@@ -4500,7 +5171,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
      RenderInputText(191, 422, 0);
  
      InputTextWidth = 50 * (int)gWindow.GetWidth() / 0x280;
-@@ -280,125 +236,14 @@ void Render_ChatBox_(void)
+@@ -280,125 +233,14 @@ void Render_ChatBox_(void)
      if (m_bBlockWhisper != 0) {
          GL_DrawTexture(239, 432.0f, 420.0f, 15.0f, 16.0f, 0.0f, 0.0f, 0.9375f, 1.0f, 1, 1);
      }
@@ -4627,7 +5298,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
  //
  // Reads CharacterMachine[+1106] (helper HP percentage) — wrapped in the
  // usual anti-tamper hash table refresh.  In our build CharacterMachine is
-@@ -483,29 +328,6 @@ int RenderEquipedHelperLife_(bool a2)
+@@ -483,50 +325,17 @@ int RenderEquipedHelperLife_(bool a2)
          retY = (int)posY + 23;
      }
  
@@ -4657,10 +5328,16 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
      SetBackgroundTextColor = backupBgTextColor;
      m_dwTextColor = backupTextColor;
      return retY;
-@@ -519,14 +341,12 @@ void Render_CharPartyInfo(void)
-     RenderEquipedHelperLife_(false);
  }
  
+-void Render_CharPartyInfo(void)
+-{
+-    // sub_4BEC00 = RenderEquipedHelperLife.  Original signature has a bool
+-    // arg (`a2`) that selects the Y offset (4 vs 24).  Our call site in
+-    // Render_GameFrame doesn't propagate the bool — pass false.
+-    RenderEquipedHelperLife_(false);
+-}
+-
 -
  // =============================================================================
  // RenderBrokenItem — sub_4BE710.
@@ -4672,7 +5349,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
  //
  // In our build CharacterMachine=NULL; the entire walk is gated.  When
  // CharacterMachine is later populated by the engine, this function will
-@@ -535,8 +355,6 @@ void Render_CharPartyInfo(void)
+@@ -535,8 +344,6 @@ void Render_CharPartyInfo(void)
  extern "C" void __cdecl RenderBrokenItem_(int a1);
  void RenderBrokenItem_(int a1)
  {
@@ -4681,16 +5358,24 @@ index a13cb6c67722739d33db835802c18dad894ae315..fc22cb7d3ae7cf9ae02301a6f32773ae
      if (!CharacterMachine) return;
  
      float v32 = (PartyNumber > 0 && !PartyOpened) ? 50.0f : 0.0f;
-@@ -638,7 +456,6 @@ void Render_CharNameTags(void)
-     RenderBrokenItem_(0);
+@@ -630,15 +437,6 @@ void RenderBrokenItem_(int a1)
+     m_dwBackColor = 0x80000000u;
  }
  
+-// Old name kept for the call from Render_GameFrame.  IDA shows it takes
+-// `int a1` (the y-coordinate baseline) but our caller passed nothing —
+-// default to 0.
+-void Render_CharNameTags(void)
+-{
+-    RenderBrokenItem_(0);
+-}
+-
 -
  // =============================================================================
  // RenderExperience — sub_4BF990.
  // Bottom-HUD XP bar.  Computes progress as
 diff --git a/client/src/ui/hud/HUD_Pass3.cpp b/client/src/ui/hud/HUD_Pass3.cpp
-index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad4014eb1dd7 100644
+index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..24d8c66ad2e97e245953fd7b91bf266f9d10e59c 100644
 --- a/client/src/ui/hud/HUD_Pass3.cpp
 +++ b/client/src/ui/hud/HUD_Pass3.cpp
 @@ -4,20 +4,19 @@
@@ -4799,7 +5484,7 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad40
      // del lado IDA que ya leen RenderEquipment3D / RenderItem3D.
      int   dword_7EAA0CC          = 0;
      int   dword_7EAA0C8          = 0;
-@@ -148,9 +106,7 @@ extern "C" std::uintptr_t DAT_07d78068;
+@@ -148,12 +106,9 @@ extern "C" std::uintptr_t DAT_07d78068;
  #define ItemAttribute            ((ITEM_ATTRIBUTE*)DAT_07d78068)
  
  #define byte_7E11D6E             DAT_07e11d6e
@@ -4808,8 +5493,11 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad40
 -#define dword_7EAA14C_alias      dword_7EAA14C
  #define m_Resolution_alias       m_Resolution
  
- // PACKET_ENCRYPT se implementa en Net/Crypto.cpp (0x00404040).
-@@ -170,77 +126,8 @@ SIZE* __cdecl RenderCenteredText(int iPos_x, int iPos_y, const char* pszText)
+-// PACKET_ENCRYPT se implementa en Net/Crypto.cpp (0x00404040).
+ 
+ // =============================================================================
+ // RenderCenteredText — sub_514270.  Centre `pszText` at iPos_x.
+@@ -170,77 +125,8 @@ SIZE* __cdecl RenderCenteredText(int iPos_x, int iPos_y, const char* pszText)
      return &TextSize;
  }
  
@@ -4888,7 +5576,7 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad40
  static int RenderNumArrow_TextX(float partyMargin, const SIZE& sz)
  {
      const float rate = gWindow.GetScreenRateX() > 0.0f ? gWindow.GetScreenRateX() : 1.0f;
-@@ -251,55 +138,27 @@ static int RenderNumArrow_TextX(float partyMargin, const SIZE& sz)
+@@ -251,55 +137,24 @@ static int RenderNumArrow_TextX(float partyMargin, const SIZE& sz)
  extern "C" bool __cdecl RenderNumArrow_(void);
  bool __cdecl RenderNumArrow_(void)
  {
@@ -4952,14 +5640,14 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad40
 +    return false;
  }
  
- // AntiTamper_HashMaintain_A → RenderNumArrow.
- void AntiTamper_HashMaintain_A(void) { RenderNumArrow_(); }
- 
+-// AntiTamper_HashMaintain_A → RenderNumArrow.
+-void AntiTamper_HashMaintain_A(void) { RenderNumArrow_(); }
+-
 -
  // =============================================================================
  // sub_4BCD20 — right-side stat gauge (vertical bar 15×N at x=551 + 2-digit
  // counter at (571, 467)) showing some stat from CharacterAttribute+36 over
-@@ -361,35 +220,10 @@ void Render_HudPass_4BCD20_(void)
+@@ -361,35 +216,10 @@ void Render_HudPass_4BCD20_(void)
  // AntiTamper_HashMaintain_D → sub_4BCD20.
  void AntiTamper_HashMaintain_D(void) { Render_HudPass_4BCD20_(); }
  
@@ -4996,7 +5684,7 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad40
  
      EnableAlphaTest(true);
      if (InventoryOpened) {
-@@ -397,186 +231,14 @@ void Render_HudPass_4F6050_(void)
+@@ -397,186 +227,14 @@ void Render_HudPass_4F6050_(void)
                     (float)((double)InventoryStartY + 200.0),
                     OffsetInventoryItems, 8, 8.0f, 1);
      }
@@ -5183,7 +5871,7 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad40
  void __cdecl RenderBoolean(int x, int y, intptr_t c)
  {
      if (!c) return;
-@@ -628,17 +290,8 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
+@@ -628,17 +286,8 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
      };
      ClearFontRows(fontHeight);
  
@@ -5203,7 +5891,7 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad40
      m_dwBackColor = bg;
  
      int rectX = AsChat(c)->x;
-@@ -655,16 +308,10 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
+@@ -655,16 +304,10 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
          m_dwTextColor = bg;
      }
  
@@ -5222,7 +5910,7 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad40
  
      // IDA: m_dwTextColor = -3613466 (0xFFC8DCE6), y -2134319898 (0x80C8DCE6)
      // cuando al mensaje le quedan menos de 10 ticks de vida (fade-out).
-@@ -690,26 +337,4 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
+@@ -690,26 +333,4 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
          }
      }
  
@@ -5250,7 +5938,7 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..a5e388b56360249cef3d4eb8caf2ad40
 -    }
  }
 diff --git a/client/src/ui/hud/HUD_Pass4.cpp b/client/src/ui/hud/HUD_Pass4.cpp
-index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47cbd42df4a 100644
+index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9540a9c6985c7c2dfdec11e5c3d6f8307bf27322 100644
 --- a/client/src/ui/hud/HUD_Pass4.cpp
 +++ b/client/src/ui/hud/HUD_Pass4.cpp
 @@ -2,14 +2,10 @@
@@ -5371,7 +6059,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
  static bool HUD_IsCharacterInfoRuntime(void)
  {
      return CharacterOpened != 0;
-@@ -136,19 +84,12 @@ void GL_EnableLightMap(void);
+@@ -136,42 +84,22 @@ void GL_EnableLightMap(void);
  void GL_SetBlendSrcAlpha(void);
  void __stdcall GL_SetBlendInvSrcColor(void);
  
@@ -5389,10 +6077,19 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
 -    void __cdecl RenderEventWindow(void);
 -    void __cdecl RenderGoldenArcherWindow(void);
 -    void __cdecl RenderServerDivision(void);
-     // Modos de blend que usa la cola de RenderTipText (sub_47F7F0) para dejar
-     // el estado GL como estaba.  Los tres eran cuerpos VACIOS con el comentario
-     // "the real pipeline doesn't drive these modes yet" -- falso: las tres
-@@ -164,14 +105,9 @@ extern "C" {
+-    // Modos de blend que usa la cola de RenderTipText (sub_47F7F0) para dejar
+-    // el estado GL como estaba.  Los tres eran cuerpos VACIOS con el comentario
+-    // "the real pipeline doesn't drive these modes yet" -- falso: las tres
+-    // implementaciones existen y el port duplicado de UI_Tooltip.cpp ya las
+-    // usaba.  Con los cuerpos vacios, un tooltip dibujado sobre blend 1, 4 o 5
+-    // dejaba el estado GL sin restaurar.
+-    //   EnableLightMap        0x00511890 -> GL_EnableLightMap    (GL_State.cpp)
+-    //   EnableAlphaBlendMinus 0x00511790 -> GL_SetBlendSrcAlpha  (GL_State.cpp)
+-    //   EnableAlphaBlend2     0x00511810 -> GL_SetBlendInvSrcColor (Render_SpriteHelpers.cpp)
++    // RenderTipText restores the previous blend mode after drawing a tooltip.
+     void __cdecl EnableLightMap(void)        { GL_EnableLightMap(); }
+     void __cdecl EnableAlphaBlendMinus(void) { GL_SetBlendSrcAlpha(); }
+     void __cdecl EnableAlphaBlend2(void)     { GL_SetBlendInvSrcColor(); }
  }
  
  // =============================================================================
@@ -5409,7 +6106,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
  {
      if (MacroTime > 0) {
          float x = (float)(((double)GetScreenWidth() - 50.0) * 0.5);
-@@ -186,114 +122,11 @@ int Render_MacroTimer_(void)
+@@ -186,114 +114,11 @@ int Render_MacroTimer_(void)
          RenderBar(x, 404.0f, 50.0f, 2.0f, Bar, false, true);
      }
      Gfx::Color3f(1.0f, 1.0f, 1.0f);
@@ -5526,7 +6223,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
  // =============================================================================
  extern "C" void __cdecl Render_QuickButtons_(void);
  void Render_QuickButtons_(void)
-@@ -302,80 +135,6 @@ void Render_QuickButtons_(void)
+@@ -302,80 +127,6 @@ void Render_QuickButtons_(void)
      GL_ResetState();
      m_dwTextColor = 0xFFFF8080u;
      // Los 3 paneles del lado derecho van en x CONSTANTE 0x1C2 (=450), no en
@@ -5607,7 +6304,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
      RenderParty(gWindow.PanelOrigin(Ui::Party), 0);
  
      if (HUD_IsCharacterInfoRuntime())  RenderCharacterInfoWindow(gWindow.PanelOrigin(Ui::Character), 0);
-@@ -400,84 +159,21 @@ void Render_QuickButtons_(void)
+@@ -400,84 +151,21 @@ void Render_QuickButtons_(void)
              RenderTipText((int)iconX, (int)iconY - 13, GlobalText[222]);
          }
      }
@@ -5692,7 +6389,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
  // icon overlay (bitmap 9) bobbing with WorldTime, plus GlobalText[370]
  // label rendered in white.
  // =============================================================================
-@@ -492,11 +188,7 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
+@@ -492,11 +180,7 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
      intptr_t x_addr;
      x_addr = (decltype(x_addr))(intptr_t)items;
      int v23 = 0;
@@ -5705,7 +6402,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
  
      {
          intptr_t v6_addr = x_addr;
-@@ -541,26 +233,6 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
+@@ -541,26 +225,6 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
                              ++v23;
                          }
  
@@ -5732,7 +6429,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
                      }
                      v6_addr += 68;
                      v24 = v6_addr;
-@@ -575,35 +247,10 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
+@@ -575,35 +239,10 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
          } while (v27);
      }
  
@@ -5769,7 +6466,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
  // =============================================================================
  // RenderInputText — sub_47F0B0.  Renders an input field at (x, y) using
  // InputText[Index], with optional masking via InputTextHide[Index]
-@@ -680,7 +327,6 @@ extern "C" void __cdecl RenderInputText(int x, int y, int Index)
+@@ -680,7 +319,6 @@ extern "C" void __cdecl RenderInputText(int x, int y, int Index)
      }
  }
  
@@ -5777,7 +6474,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9cc9c03635fd8013c940425d6a8cc47c
  // =============================================================================
  // RenderTipText — sub_47F7F0.  Tooltip with an inset border (4 thin
  // RenderColor strips) + black drop shadow + black main panel + foreground
-@@ -736,42 +382,3 @@ extern "C" void __cdecl RenderTipText(int sx, int sy, const char* Text)
+@@ -736,42 +374,3 @@ extern "C" void __cdecl RenderTipText(int sx, int sy, const char* Text)
          default: GL_ResetState();         break;
      }
  }
@@ -6099,7 +6796,7 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
      GL_End2D();   // EndBitmap
  }
 diff --git a/client/src/ui/hud/HUD_Pass6.cpp b/client/src/ui/hud/HUD_Pass6.cpp
-index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e939d98009e 100644
+index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..0942ecf40a593d58e75c70bef7090913329dc305 100644
 --- a/client/src/ui/hud/HUD_Pass6.cpp
 +++ b/client/src/ui/hud/HUD_Pass6.cpp
 @@ -2,12 +2,9 @@
@@ -6249,7 +6946,27 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
  // =============================================================================
  // sub_4F6420 — render the picked-item icon following the cursor.
  // =============================================================================
-@@ -266,42 +200,13 @@ extern "C" void __cdecl RenderItemsBoxes(float fPosX, float fPosY,
+@@ -205,17 +139,14 @@ extern "C" void __cdecl sub_5126E0(int tex, float a2, float a3,
+ 
+ // =============================================================================
+ // RenderInventoryInterface — sub_4ECBA0.  Renders the panel skeleton
+-// (260 = top half, 261 = bottom half, 279 = optional separator strip).
++// (260 = top half, 261 = bottom half).
+ // =============================================================================
+-extern "C" void __cdecl RenderInventoryInterface(int StartX, int StartY, int Flag)
++extern "C" void __cdecl RenderInventoryInterface(int StartX, int StartY)
+ {
+     float fX = (float)StartX;
+     float fY = (float)StartY;
+     GL_DrawTexture(260, fX, fY, 190.0f, 256.0f, 0.0f, 0.0f, 0.7421875f, 1.0f, 1, 1);
+     GL_DrawTexture(261, fX, fY + 256.0f, 190.0f, 177.0f, 0.0f, 0.0f, 0.7421875f, 0.69140625f, 1, 1);
+-    if (Flag) {
+-        GL_DrawTexture(279, fX, fY + 225.0f, 190.0f, 10.0f, 0.0f, 0.0f, 0.7421875f, 0.625f, 1, 1);
+-    }
+ }
+ 
+ // =============================================================================
+@@ -266,99 +197,19 @@ extern "C" void __cdecl RenderItemsBoxes(float fPosX, float fPosY,
  extern "C" char __cdecl sub_4F5CE0_(void);
  char __cdecl sub_4F5CE0_(void)
  {
@@ -6292,8 +7009,11 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
 +    return 0;
  }
  
- // FUN_004f5ce0_realbody no tiene callers: el wrapper FUN_004f5ce0(int,int,int,int)
-@@ -312,53 +217,6 @@ extern "C" void FUN_004f5ce0_realbody(void) { sub_4F5CE0_(); }
+-// FUN_004f5ce0_realbody no tiene callers: el wrapper FUN_004f5ce0(int,int,int,int)
+-// que se usa está en HUD_Pass1.cpp.
+-extern "C" void FUN_004f5ce0_realbody(void) { sub_4F5CE0_(); }
+-
+ // =============================================================================
  // RenderServerDivision — sub_4F5570.  Server-division dialog: title text +
  // accept checkbox + 2 buttons (cancel / confirm).
  // =============================================================================
@@ -6347,7 +7067,16 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
  
  // =============================================================================
  // RenderInventoryWindow — sub_4F0A50.
-@@ -395,33 +253,16 @@ extern "C" void __cdecl RenderInventoryWindow(void)
+@@ -373,7 +224,7 @@ extern "C" void __cdecl RenderInventoryWindow(void)
+     // (marco en un lugar y casilleros en otro).
+     InventoryStartX = sx;
+     InventoryStartY = 0;
+-    RenderInventoryInterface(sx, 0, 0);
++    RenderInventoryInterface(sx, 0);
+     RenderEquipmentBox();
+     // Los casilleros de equipo los procesa sub_4CDC70 (Equipment_SlotHitTest) desde
+     // sub_4E6550, en el tick; no aca en el render.
+@@ -395,33 +246,16 @@ extern "C" void __cdecl RenderInventoryWindow(void)
      float y = (float)((double)InventoryStartY + 367.7);
      GL_DrawTexture(271, x, y, 113.0f, 18.0f, 0.0f, 0.0f, 0.8828125f, 0.5625f, 1, 1);
  
@@ -6383,7 +7112,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
          GL_DrawTexture(280, xa, ya, 24.0f, 24.0f, 0.0f, 0.0f, 0.75f, 0.75f, 1, 1);
          if ((double)MouseX >= xa && (double)MouseX < xa + 24.0 &&
              (double)MouseY >= ya && (double)MouseY < ya + 24.0)
-@@ -431,16 +272,27 @@ extern "C" void __cdecl RenderInventoryWindow(void)
+@@ -431,16 +265,27 @@ extern "C" void __cdecl RenderInventoryWindow(void)
              m_dwBackColor = 0xFF000000u;
              RenderTipText((int)xa, (int)ya - 13, GlobalText[225]);
          }
@@ -6414,7 +7143,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
                       0.0f, 0.0f, 0.75f, 0.75f, 1, 1);
          if ((double)MouseX >= xb && (double)MouseX < xb + 24.0 &&
              (double)MouseY >= yb && (double)MouseY < yb + 24.0)
-@@ -564,8 +416,8 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+@@ -564,8 +409,8 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
          for (int row = 0; row < PartyNumber; ++row) {
              BYTE* v4 = (BYTE*)(slot + row * 9);
              // +12 NO es la clase: es el MAPA. IDA (0x004EF44F) copia inline el
@@ -6425,7 +7154,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
  
              int level = *(int*)(v4 + 16);
              int maxLevel = *(int*)(v4 + 20);
-@@ -644,89 +496,6 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+@@ -644,89 +489,6 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
      }
  }
  
@@ -6515,7 +7244,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
  extern void SetPlayerColor(BYTE PK);
  
  // =============================================================================
-@@ -780,28 +549,8 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -780,28 +542,8 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      SetPlayerColor(AsCharacter((char*)Hero)->PK);
      RenderText(iPosX + 35, iPosY + 12, Buffer, 120 * (int)gWindow.GetWidth() / 0x280, 1, (SIZE*)3);
  
@@ -6546,7 +7275,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
  
      // Class banner — cross-fade IDA-faithful entre clase y server-name.
      // Fórmula original (IDA + 4 DLL sources): pulse=sin(t)+1, α_class=2-pulse,
-@@ -828,32 +577,14 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -828,32 +570,14 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
  
      // ── Level (label) ───────────────────────────────────────────────────────
@@ -6582,7 +7311,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
  
      // ── Experience (cur / max) ──────────────────────────────────────────────
      gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
-@@ -1082,7 +813,7 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -1082,7 +806,7 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
          // dorado y antes de los buffs, en la misma línea.
          int x = iPosX + 24;
          int setRate = 0, setDefense = 0;
@@ -6591,7 +7320,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
              char set[96];
              Platform::TextFormatSecure(set, gClientText.Get(ClientTextId::ArmorSetBonusRate), setRate);
              if (setDefense) {
-@@ -1193,909 +924,3 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -1193,909 +917,3 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      // this function (the C panel close is handled via the bottom-HUD
      // "C" button toggle in Player_InputTick, NOT via an X overlay).
  }
@@ -7501,41 +8230,6 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..15571c31f5b7b37ca996dde373472e93
 -}
 -
 -// RenderGoldenArcherWindow (0x4F46A0) vive en UI/GoldenArcher.cpp.
-diff --git a/client/src/ui/hud/HUD_Render.cpp b/client/src/ui/hud/HUD_Render.cpp
-index 60f6f56922d8352e0b4f80e53f3a97d993b6202a..de951dd59f251254caf65f8966d213aed4cee4e1 100644
---- a/client/src/ui/hud/HUD_Render.cpp
-+++ b/client/src/ui/hud/HUD_Render.cpp
-@@ -541,7 +541,6 @@
- //   _DAT_00552664         — Y base de la barra HP
- //   _DAT_0055297c         — margen X barra secundaria
- //   DAT_07d43d28          — nombre para modo guild (subMode 0x332)
--//   DAT_07d43bfc          — nombre para modo trade (subMode 0x333)
- //   DAT_07d43e54          — label "Party"
- //   GetScreenWidth          → Screen_GetWidth()
- //   FUN_004bbdd0          → DrawHPBar(x, y, w, h, fill_pct, mirror, color)
-@@ -556,8 +555,6 @@
- //
- //   void __cdecl Render_CharNameTags(int param_1)
- //   {
--//     // [Anti-tamper HashTable sobre TradeOpened — ~25 líneas, omitido]
--//     char antiFlag = TradeOpened;
- //
- //     if (antiFlag != '\x01') {   // '\x01' = bloqueado por anti-tamper
- //
-@@ -614,7 +611,6 @@
- //   }
- //
- //   Globals:
--//   TradeOpened          — anti-tamper flag ('\x01' → skip toda la función)
- //   DAT_07eaa0e0          — count HP bars (>0 → offset 50px desde derecha)
- //   DAT_07cf1ffc + 0x218  — lista entidades on-screen (stride 0x44, 12 slots)
- //   entity[+0xd]          — HP byte actual (0 = muerto)
-@@ -709,4 +705,4 @@
- 
- #include "stdafx.h"
- #include "platform/Text.h"
--#include "render/HUD_Render.h"
-+#include "ui/hud/HUD_Render.h"
 diff --git a/client/src/ui/hud/HealthBar.cpp b/client/src/ui/hud/HealthBar.cpp
 index 0d574e7ed6e0f49e3117cf55408d82b9c3a83bde..d672fabbcd70561599654679ca297d587617c572 100644
 --- a/client/src/ui/hud/HealthBar.cpp
@@ -7791,7 +8485,7 @@ index 450f5ae272c24dfeadc8fc416b1cfdf833bb0185..56c1077ea7e4473ba4123e8abbfbed2c
      void WalkOnDoubleClick();
      void RenderButton(bool left) const;
 diff --git a/client/src/ui/hud/UI_SkillHotkeys.cpp b/client/src/ui/hud/UI_SkillHotkeys.cpp
-index 0af48f91339550e1b8c1205792343b74f8fa6276..1209c1da494f41281dfe2673effac1b830167ce4 100644
+index 0af48f91339550e1b8c1205792343b74f8fa6276..042c7cb4e9ab941fc5a3207bd94edc636ed93750 100644
 --- a/client/src/ui/hud/UI_SkillHotkeys.cpp
 +++ b/client/src/ui/hud/UI_SkillHotkeys.cpp
 @@ -2,13 +2,14 @@
@@ -7819,7 +8513,7 @@ index 0af48f91339550e1b8c1205792343b74f8fa6276..1209c1da494f41281dfe2673effac1b8
  // `CreateJoint(1249, ...)` (la espiral de Penetration) en cada flecha.
  // Ningun caller del arbol compara el retorno contra -1 ni contra < 0.
  // IDA: FindHotKey (0x004B1170)
-@@ -38,7 +39,7 @@ int __stdcall FindHotKey(int Skill) {
+@@ -38,88 +39,10 @@ int __stdcall FindHotKey(int Skill) {
  
      int slot = 0;                          // IDA: v4
      while ((unsigned char)charAttr[0x57 + slot] != (unsigned int)Skill) {
@@ -7828,6 +8522,87 @@ index 0af48f91339550e1b8c1205792343b74f8fa6276..1209c1da494f41281dfe2673effac1b8
              return 0;                      // IDA: goto LABEL_22 con v17 = 0
      }
  
+     // anti-tamper hash table — skipped (decrypt CharacterMachine after read)
+     return slot;                           // IDA: v17 = v4
+ }
+-
+-// RenderSkillIcon @ 0x004BB940 (~250 lines) — SUMMARY STUB
+-// Renders a skill icon bitmap at (x,y) with given dimensions.
+-// Reads CharacterAttribute->Skill[iIndex] via encrypted hash table access.
+-// If skill ID is 0, renders empty slot. Otherwise renders skill texture.
+-// IDA: sub_4BB940 (0x004BB940)
+-void __cdecl RenderSkillIcon(int iIndex, float x, float y, float width, float height) {
+-    // 0x004BB940 — Renders a skill icon bitmap at (x,y) with given dimensions.
+-    // ~80% of Ghidra output is anti-tamper hash table operations wrapping reads to
+-    // CharacterAttribute->Skill and ->HotKey arrays. Only real logic implemented.
+-
+-    // anti-tamper hash table — skipped (encrypt CharacterMachine before read)
+-
+-    // Skill ID = CharacterAttribute->Skill[iIndex] (CharacterAttribute,
+-    // el array Skill arranca en +0x57; Ghidra lo muestra como Skill[unaff_retaddr + 4]).
+-    // Se acota iIndex (puede venir de Hero[913] con basura): sin eso
+-    // CA[0x57+iIndex] se sale del buffer y el skillId basura indexa
+-    // SkillAttribute fuera de rango.
+-    if (iIndex < 0 || iIndex >= 60) return;
+-    char* charAttr = (char*)CharacterAttribute;
+-    if (!charAttr) return;
+-    unsigned int skillId = (unsigned char)*(charAttr + 0x57 + iIndex);
+-
+-    // Skip if skillId is invalid (0 = empty, >= 64 = OOB on SkillAttribute table).
+-    if (skillId == 0 || skillId >= 64) {
+-        return;
+-    }
+-
+-    // Skill 0x2f (47, se usa montado): IDA sub_4BB940 L91-97 tiñe el icono
+-    // rojizo si el heroe no tiene Uniria (818) ni Dinorant (819) en el slot de
+-    // helper (Hero + 696 = c+0x2B8).
+-    if (skillId == 0x2f) {
+-        const BYTE* hero = (const BYTE*)(uintptr_t)Hero;
+-        const short helperType = hero ? *(const short*)&AsCharacter(hero)->Helper.Type : -1;
+-        if (helperType != 818 && helperType != 819)
+-            Gfx::Color3f(1.0f, 0.5f, 0.5f);
+-    }
+-
+-    float fWidth = (float)(int)width;
+-    float fHeight = (float)(int)height;
+-    float fX = (float)(int)x;
+-    float fY = (float)(int)y;
+-
+-    // 004BB940: skill icons are eight columns wide.  The original advances U
+-    // with the icon width and V with the icon height, then trims one pixel from
+-    // the V extent to avoid sampling the next atlas row.
+-    const int atlasIndex = (int)skillId - 1;
+-    const float atlasU = (float)((atlasIndex % 8) * (int)width);
+-    const float atlasV = (float)((atlasIndex / 8) * (int)height);
+-
+-    // RenderBitmap(298, x, y, width, height, u, v, uWidth, vHeight, 1, 1)
+-    GL_DrawTexture(0x12a, fX, fY, fWidth, fHeight,
+-                 atlasU * 0.00390625f,
+-                 atlasV * 0.00390625f,
+-                 fWidth * 0.00390625f,
+-                 (fHeight - 1.0f) * 0.00390625f,
+-                 1, 1);
+-
+-    // anti-tamper hash table — skipped (encrypt CharacterMachine before read)
+-
+-    // Read hotkey assignment from CharacterAttribute->HotKey[SelectedHero][iIndex + 4]
+-    // Confirmed via Ghidra CHARACTER_ATTRIBUTE layout:
+-    //   0x53 Skill[64]      (iIndex+4 indexed here earlier)
+-    //   0x93 SkillLevel[64]
+-    //   0xD3 HotKey[4][64]  — 4 characters × 64 slots, stride 64 bytes
+-    // HotKey[SelectedHero][iIndex+4] = charAttr + 0xD3 + SelectedHero*64 + (iIndex + 4)
+-    unsigned int selectedHero = (unsigned int)SelectedHero;  // SelectedHero index (0..3)
+-    if (selectedHero > 3) selectedHero = 0;  // safety clamp
+-    int hotkey = (unsigned char)*(charAttr + 0xD3 + selectedHero * 64 + iIndex + 4);
+-    if (hotkey == 0) hotkey = 0xFF;  // empty slot → no-hotkey sentinel
+-
+-    // anti-tamper hash table — skipped (decrypt CharacterMachine after read)
+-
+-    if (hotkey != 0xFF) {
+-        RenderNumber2D(x + 4.0f, y + 26.0f, hotkey, 9.0f, 10.0f);
+-    }
+-    DAT_00559c6c = (char)hotkey;
+-}
 diff --git a/client/src/ui/inventory/InventoryPoseTable.cpp b/client/src/ui/inventory/InventoryPoseTable.cpp
 index 003c4227d042b55d2f0fcd8f68f3ef8734d4ccec..fa675d02a12a0d155ad48a31313f57eb7750a858 100644
 --- a/client/src/ui/inventory/InventoryPoseTable.cpp
@@ -7897,7 +8672,7 @@ index 0000000000000000000000000000000000000000..088198973672b61f488549d3beace1f6
 +}
 +
 diff --git a/client/src/ui/inventory/Item_ClickHandler.cpp b/client/src/ui/inventory/Item_ClickHandler.cpp
-index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3bf1e867c 100644
+index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..00bddfbd3eb147818a89df99e31407d7a1c9f0f3 100644
 --- a/client/src/ui/inventory/Item_ClickHandler.cpp
 +++ b/client/src/ui/inventory/Item_ClickHandler.cpp
 @@ -9,8 +9,6 @@
@@ -8078,25 +8853,70 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
  
  // ── ShowCheckBox (ShowCheckBox, 506 bytes) — port FIEL desde IDA ────────────
  // Opens a 2-button (Yes/No) confirmation dialog. The dialog uses the same
-@@ -377,7 +278,6 @@ static bool GetHeroDropTile(BYTE* outX, BYTE* outY)
+@@ -308,29 +209,6 @@ void __cdecl ShowCheckBox(int num, int index, int message)
+ // PressKey helper (Input.cpp)
+ extern int __cdecl PressKey(int vk);
+ 
+-// Build & send a C1-header packet [C1][size][header...payload].
+-//
+-// No incrementar acá `DAT_05826ceb` (g_byPacketSerialSend): el serial sólo
+-// viaja en los frames C3/C4 y el server sólo avanza su contador con esos
+-// (CSerialCheck::CheckSerial). El bump lo hace gNetwork.Send, que es
+-// quien escribe el serial en el frame.
+-
+-// SendC1Packet — envuelve un payload en frame C1 y lo manda.
+-//
+-// Delega en gNetwork.SendC1, que aplica el chain-XOR (el server aplica
+-// `XorData` a TODO frame C1) y resuelve el frame contra la tabla de
+-// HackPacketCheck.
+-static void SendC1Packet(BYTE* payload, int payloadSize)
+-{
+-    if (payloadSize <= 0 || payloadSize > 250) return;
+-
+-    BYTE pkt[256];
+-    pkt[0] = 0xC1;
+-    pkt[1] = (BYTE)(payloadSize + 2);   // total size = header(2) + payload
+-    memcpy(pkt + 2, payload, payloadSize);
+-    gNetwork.SendC1(pkt, payloadSize + 2);
+-}
+-
+ // Envío C3 (CSimpleModulus + serial) para los opcodes de tienda
+ // que el server exige con Encrypt=1 (HackPacketCheck.txt): 0x32 buy, 0x33 sell,
+ // 0x23 drop; como C1 el server los rechaza y cierra la conexión.
+@@ -377,32 +255,6 @@ static bool GetHeroDropTile(BYTE* outX, BYTE* outY)
      return true;
  }
  
 -
- // Devuelve el item agarrado a su slot de origen y suelta el cursor.
- // Se usa al cancelar los diálogos de confirmación (venta / drop al suelo).
- // No es `static`: la usa tambien el handler del 0x33 (venta rechazada por el
-@@ -392,8 +292,7 @@ void RestorePickedItemToSource(void)
-         // re-insertarlo en su celda original.
-         BYTE wire[ITEM_INFO_SIZE];
-         ItemWire_FromItem((const BYTE*)pPickedItem, wire);
+-// Devuelve el item agarrado a su slot de origen y suelta el cursor.
+-// Se usa al cancelar los diálogos de confirmación (venta / drop al suelo).
+-// No es `static`: la usa tambien el handler del 0x33 (venta rechazada por el
+-// server) en Net/Net_Process.cpp.
+-void RestorePickedItemToSource(void)
+-{
+-    if (dword_7E91388 == 0) return;
+-    BYTE* srcPool = dword_7EA9800;
+-    int   srcSlot = (int)DAT_07ea5b18;
+-    if (srcPool && srcSlot >= 0) {
+-        // Reconstruir los bytes "wire" desde el ITEM struct guardado y
+-        // re-insertarlo en su celda original.
+-        BYTE wire[ITEM_INFO_SIZE];
+-        ItemWire_FromItem((const BYTE*)pPickedItem, wire);
 -        int gridH = (srcPool == &OffsetWarehouseItems[0]) ? 15
 -                  : ((srcPool == &OffsetInventoryItems[0]) ? 8 : 4);
-+        int gridH = srcPool == &OffsetInventoryItems[0] ? 8 : 4;
-         InsertInventoryItem(srcPool, 8, gridH, srcSlot, wire, 1);
-     }
-     dword_7E91388 = 0;
-@@ -414,75 +313,9 @@ void RestorePickedItemToSource(void)
+-        InsertInventoryItem(srcPool, 8, gridH, srcSlot, wire, 1);
+-    }
+-    dword_7E91388 = 0;
+-    memset(pPickedItem, 0, 0x44);
+-    dword_7EA9800 = 0;
+-    DAT_07ea5b18  = 0xFFFFFFFFu;
+-    EquipmentItem  = 0;
+-}
+-
+ // ─────────────────────────────────────────────────────────────────────────────
+ // UI_Main — port FIEL desde IDA decompile `004CCE00_UI_Main.c` (1455 bytes).
+ //
+@@ -414,75 +266,9 @@ void RestorePickedItemToSource(void)
  // Anti-tamper hash-table noise around CharacterMachine ref-count omitted
  // per project policy.
  // ─────────────────────────────────────────────────────────────────────────────
@@ -8172,7 +8992,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
  
      auto clear_footprint = [&](ITEM* slot) {
          if (!slot) return;
-@@ -506,7 +339,6 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int grid
+@@ -506,7 +292,6 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int grid
          }
      };
  
@@ -8180,7 +9000,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
      // Just clear the footprint at slot[a1] — no equip-slot bookkeeping.
      if ((BYTE*)inv_base != (BYTE*)&OffsetInventoryItems[0]) {
          ITEM* slot = &((ITEM*)inv_base)[slot_idx];
-@@ -565,9 +397,6 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int grid
+@@ -565,9 +350,6 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int grid
          }
      }
  
@@ -8190,7 +9010,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
  }
  
  // ─────────────────────────────────────────────────────────────────────────────
-@@ -582,7 +411,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -582,7 +364,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
      // ── Guards (IDA lines 307-318) ──────────────────────────────────────────
      bool wasClick = (MouseLButtonPush != 0);
  
@@ -8198,7 +9018,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
      if (grid_h <= 0)                { return; }
  
      // No poner Color = 0 en todo el pool acá: el reset lo hace sub_4E6550 una vez
-@@ -593,7 +421,7 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -593,7 +374,7 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
      // EquipmentItem es el guard "item-move en vuelo": se setea al mandar el 0x24 y
      // sólo lo limpia la RESPUESTA del server (ItemMove_ClearPickedState).
      // Desviación: timeout de seguridad, si lleva >2 s seteado se libera (si no, un
@@ -8207,7 +9027,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
      if (EquipmentItem != 0) {
          static DWORD s_guardSince = 0;
          DWORD now = Platform::GetTimer().Ticks();
-@@ -628,7 +456,7 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -628,7 +409,7 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                  (int)MouseY < cellY || (int)MouseY >= cellY + 20 ||
                  rowSlot[0] == -1)
              {
@@ -8216,7 +9036,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
                  // activo — líneas 1010-1023 de IDA. Se queda con el
                  // hovered slot via CheckInventory.
                  continue;
-@@ -712,73 +540,8 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -712,73 +493,8 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
  
              int gridSlotIdx    = grid_w * slotY + slotX;
  
@@ -8290,7 +9110,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
              // ── BRANCH D: Left-click → PICKUP ──────────────────────────────
              // Táctil: el primer toque sólo muestra la descripción.
              if (MouseLButtonPush != 0 && TouchControls_ConfirmPickup(rowSlot)) {     // MouseLButtonPush
-@@ -797,27 +560,12 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -797,27 +513,12 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      sourceSlot += 12;
                  }
                  DAT_07ea5b18 = (DWORD)sourceSlot;
@@ -8318,7 +9138,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
                  PlayBuffer(29, 0, 0);       // pickup sound
                  return;
              }
-@@ -837,10 +585,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -837,10 +538,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      // IDA sub_4D23B0 L1440: `if ( Teleport ) return;`
                      // Teleport = 0x05826D14 (Teleport).
                      if (Teleport != 0) return;
@@ -8329,7 +9149,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
                      if ((int)EnableUse > 0) continue;
                      EnableUse = 10;
  
-@@ -859,46 +603,11 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -859,46 +556,11 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      continue;
                  }
  
@@ -8376,7 +9196,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
                      if ((int)EnableUse > 0) continue;
                      EnableUse = 10;
  
-@@ -929,10 +638,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -929,10 +591,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      {
                          continue;
                      }
@@ -8387,7 +9207,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
                      if ((int)EnableUse > 0) continue;
                      EnableUse = 10;
  
-@@ -968,38 +673,11 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -968,38 +626,11 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      return;
                  }
  
@@ -8427,7 +9247,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
                          // DESVIACION (DLL RightClickMove.cpp CheckEquipItem):
                          // sin ventana abierta, el item va a su casillero.
                          const int target = RightClickMove_FindEquipSlot((const ITEM*)pPickedItem);
-@@ -1019,59 +697,12 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -1019,59 +650,12 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      }
                      // DESVIACION (DLL ItemStack.cpp CheckItemStackClicked): si no
                      // se movió ni se equipó, un apilable separa una unidad (C1:2B:00).
@@ -8487,7 +9307,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
                  }
                  memset(pPickedItem, 0, 0x44);
                  return;
-@@ -1083,19 +714,13 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -1083,36 +667,19 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
              SHORT ctrl = Platform::GetInput().KeyState(0x11);   // VK_CONTROL
  #ifdef __EMSCRIPTEN__
              // DESVIACION (versión web): fuera de pantalla completa Ctrl+W cierra
@@ -8511,7 +9331,24 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
                  }
              }
          } // end column loop
-@@ -1120,10 +745,8 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
+     } // end row loop
+ }
+ 
+-// Alias del nombre de IDA (algunos headers pueden referirse a ella como RenderItemsBoxes — el
+-// nombre canónico de IDA `RenderItemsBoxes` en realidad vive en 0x004E37B0, pero el
+-// Companion-DLL Offsets.h documentation marks 0x004D23B0 as a related
+-// "RenderItems" entry — provide a friendlier alias for clarity).
+-extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
+-                                                  short* inv_base, int grid_w,
+-                                                  int grid_h, char mode_flag)
+-{
+-    InventoryGrid_Tick(origin_x, origin_y, inv_base, grid_w, grid_h, mode_flag);
+-}
+-
+ // ─────────────────────────────────────────────────────────────────────────────
+ // Inventory_DropDispatch — port FIEL desde IDA `004DF410_sub_4DF410.c` (8067 bytes).
+ //
+@@ -1120,10 +687,8 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
  // PacketUpdate de la escena (Net_PacketSession.cpp). Cuando el jugador tiene
  // un item levantado (dword_7E91388 > 0), esta función llama a
  // `Inventory_DropItem` (FUN_004D6470 = sub_4D6470) up to four times — once
@@ -8522,7 +9359,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
  // guards antes de mandar el paquete de venta al NPC. Si no: soltar al piso
  // (item-drop packet 0x23).
  //
-@@ -1142,7 +765,6 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
+@@ -1142,7 +707,6 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
  extern unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
                                                      BYTE* invBase, int gridW,
                                                      int gridH, int slotType);
@@ -8530,7 +9367,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
  
  static unsigned int CallDropItem(int origin_x, int origin_y,
                                    void* invBase, int gridW, int gridH,
-@@ -1156,83 +778,9 @@ static unsigned int CallDropItem(int origin_x, int origin_y,
+@@ -1156,83 +720,9 @@ static unsigned int CallDropItem(int origin_x, int origin_y,
  // los mostraba como `extraout_ECX/EDX`, valores sin inicializar): se sacaron.
  void __cdecl Inventory_DropDispatch(void)
  {
@@ -8614,7 +9451,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
  
      // ── Dispatcher principal de drop: sólo cuando se está cargando un item ──────
      if (dword_7E91388 == 0) return;
-@@ -1242,64 +790,13 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1242,64 +732,13 @@ void __cdecl Inventory_DropDispatch(void)
          (int)(InventoryStartX + 15),
          (int)(InventoryStartY + 200),
          &OffsetInventoryItems[0], 8, 8, 0);
@@ -8627,7 +9464,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
 -            (int)(TradeInventoryStartY + 270),
 -            &OffsetTradeItems[0], 8, 4, 1);
 -    }
--
+ 
 -    // Warehouse grid (8x15) if warehouse open
 -    unsigned int dropWH = 0;
 -    if (WarehouseOpened != 0) {
@@ -8636,7 +9473,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
 -            (int)(DAT_07eaa0cc + 50),
 -            &OffsetWarehouseItems[0], 8, 15, 2);
 -    }
- 
+-
 -    // Grilla de mezcla del caos (8x4) si está abierta y la mezcla no se está procesando
 -    unsigned int dropMix = 0;
 -    if (ChaosMixOpened != 0 && MixState != 1) {
@@ -8680,7 +9517,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
  
          // Soltar sobre una casilla de equipo no es tirar al suelo: `sub_4D6470` no
          // maneja las casillas de equipo (cubre las 4 grillas) y devuelve 0 apenas la
-@@ -1307,7 +804,7 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1307,7 +746,7 @@ void __cdecl Inventory_DropDispatch(void)
          // (mouseY < InventoryStartY+200). Esa región la maneja sub_4CDC70
          // (Equipment_SlotHitTest, desde sub_4E6550), así que acá se sale SIN consumir el click
          // para que le llegue.
@@ -8689,7 +9526,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
              InventoryOpened != 0 &&
              (int)MouseX >= (int)InventoryStartX &&
              (int)MouseY <  (int)(InventoryStartY + 200))
-@@ -1321,117 +818,14 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1321,117 +760,14 @@ void __cdecl Inventory_DropDispatch(void)
          MouseUpdateTime = 0;
          MouseUpdateTimeMax = 6;
  
@@ -8808,7 +9645,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
              // del inventario que tuviera ese número.  El item vuelve a su
              // casilla, como cuando se suelta sobre un panel.
              if (dword_7EA9800 != &OffsetInventoryItems[0]) {
-@@ -1442,6 +836,10 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1442,6 +778,10 @@ void __cdecl Inventory_DropDispatch(void)
              // Plain ground drop — [C1][05][23][tileX][tileY][slot], C3.
              BYTE dx, dy;
              if (!GetHeroDropTile(&dx, &dy)) return;   // sin terreno: sigue en la mano
@@ -8820,7 +9657,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..f645cd73fcd3d97652df5503ef113aa3
              pkt[0] = 0x23;
              pkt[1] = dx;   // celda bajo el cursor
 diff --git a/client/src/ui/inventory/Item_Display.cpp b/client/src/ui/inventory/Item_Display.cpp
-index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c62cc4919 100644
+index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..37d73ce1ebed145fec1ce62060298a1e9024da18 100644
 --- a/client/src/ui/inventory/Item_Display.cpp
 +++ b/client/src/ui/inventory/Item_Display.cpp
 @@ -5,23 +5,17 @@
@@ -8919,51 +9756,24 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
  renderLabel:
      {
          int  textLen = Platform::TextLength(String);
-@@ -274,6 +237,32 @@ renderLabel:
+@@ -274,41 +237,36 @@ renderLabel:
      }
  }
  
-+void ArenaJewels::Apply(int target, const ITEM& gear)
-+{
-+    MouseLButtonPush = 0;
-+    if (!pPickedItemKey || EquipmentItem || EnableUse || pending.slot >= 0 ||
-+        DAT_07ea9800 != OffsetInventoryItems || DAT_07ea5b18 < 12 || DAT_07ea5b18 >= 76) return;
-+    const int jewel = reinterpret_cast<const ITEM*>(pPickedItem)->Type;
-+    const auto check = Validate(jewel, gear);
-+    if (check != Check::Valid) {
-+        const bool zh = gUserSettings.GetLanguage() == USER_LANG_CHINESE;
-+        const char* text = check == Check::LevelCap ? (zh ? "灵魂宝石最多强化至 +9" : "Soul can only upgrade to +9") :
-+                           check == Check::OptionCap ? (zh ? "追加属性已满" : "Additional option is at maximum") :
-+                           (zh ? "此处无法使用宝石" : "Cannot use a jewel here");
-+        UIChatLogWindow_AddText("",text,2);
-+        Item_ReturnPickedItem();
-+        return;
-+    }
-+
-+    Packet packet;
-+    if (!pending.Begin(int(DAT_07ea5b18), jewel, target, gear, packet)) return;
-+    // Picking up removed the jewel from the local grid. Put it back while
-+    // locked. Only the server's 0x28 / 0x2A may actually consume it.
-+    Item_ReturnPickedItem();
-+    EnableUse = 10;
-+    gNetwork.Send(packet.data(), int(packet.size()));
-+}
-+
- unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
-                                             BYTE* invBase, int gridW,
-                                             int gridH, int slotType);
-@@ -281,29 +270,13 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
- unsigned int __stdcall Inventory_DropItem(void) {
-     BYTE* invBase = DAT_07ea9800;
-     int gridW = 8;
+-unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+-                                            BYTE* invBase, int gridW,
+-                                            int gridH, int slotType);
+-
+-unsigned int __stdcall Inventory_DropItem(void) {
+-    BYTE* invBase = DAT_07ea9800;
+-    int gridW = 8;
 -    int gridH = (invBase == &OffsetMixItems[0]) ? 4 : 8;
-+    int gridH = 8;
-     int originX = 0;
-     int originY = 0;
- 
-     if (invBase == &OffsetInventoryItems[0]) {
-         originX = InventoryStartX + 15;
-         originY = InventoryStartY + 200;
+-    int originX = 0;
+-    int originY = 0;
+-
+-    if (invBase == &OffsetInventoryItems[0]) {
+-        originX = InventoryStartX + 15;
+-        originY = InventoryStartY + 200;
 -    } else if (invBase == &OffsetTradeItems[0]) {
 -        originX = TradeInventoryStartX + 15;
 -        originY = TradeInventoryStartY + 270;
@@ -8980,10 +9790,41 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
 -        originX = dword_7EAA0C8 + 15;
 -        originY = dword_7EAA0CC + 110;
 -        gridH = 4;
++void ArenaJewels::Apply(int target, const ITEM& gear)
++{
++    MouseLButtonPush = 0;
++    if (!pPickedItemKey || EquipmentItem || EnableUse || pending.slot >= 0 ||
++        DAT_07ea9800 != OffsetInventoryItems || DAT_07ea5b18 < 12 || DAT_07ea5b18 >= 76) return;
++    const int jewel = reinterpret_cast<const ITEM*>(pPickedItem)->Type;
++    const auto check = Validate(jewel, gear);
++    if (check != Check::Valid) {
++        const bool zh = gUserSettings.GetLanguage() == USER_LANG_CHINESE;
++        const char* text = check == Check::LevelCap ? (zh ? "灵魂宝石最多强化至 +9" : "Soul can only upgrade to +9") :
++                           check == Check::OptionCap ? (zh ? "追加属性已满" : "Additional option is at maximum") :
++                           (zh ? "此处无法使用宝石" : "Cannot use a jewel here");
++        UIChatLogWindow_AddText("",text,2);
++        Item_ReturnPickedItem();
++        return;
      }
  
-     return Inventory_DropItemEx(originX, originY, invBase, gridW, gridH, 0);
-@@ -331,9 +304,7 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+-    return Inventory_DropItemEx(originX, originY, invBase, gridW, gridH, 0);
++    Packet packet;
++    if (!pending.Begin(int(DAT_07ea5b18), jewel, target, gear, packet)) return;
++    // Picking up removed the jewel from the local grid. Put it back while
++    // locked. Only the server's 0x28 / 0x2A may actually consume it.
++    Item_ReturnPickedItem();
++    EnableUse = 10;
++    gNetwork.Send(packet.data(), int(packet.size()));
+ }
+ 
++unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
++                                            BYTE* invBase, int gridW,
++                                            int gridH, int slotType);
++
+ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+                                             BYTE* invBase, int gridW,
+                                             int gridH, int slotType) {
+@@ -331,9 +289,7 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // The caller (Inventory_DropDispatch @ 0x004DF410) calls this up to 4 times per frame,
      // once for each open inventory context:
      //   1. Main inventory (OffsetInventoryItems, grid 8x8, slotType=0)
@@ -8993,7 +9834,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
      //
      // In the original binary, context params (inventoryBase, gridWidth, gridHeight, slotType,
      // gridOffsetX, gridOffsetY) are passed via stack-frame overlap. In this reimplementation
-@@ -346,16 +317,12 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -346,16 +302,12 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // ItemAttribute     = DAT_07d78068 (ITEM_ATTRIBUTE*, stride 0x40)
      // OffsetInventoryItems = DAT_07ea8410 (inventory item array base)
      // OffsetWarehouseItems = DAT_07ea5b30 (warehouse item array base, char type in globals)
@@ -9010,7 +9851,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
      // DAT_07e11e78      = target inventory slot index
      // DAT_07ea5b18      = source inventory slot index (picked-from)
      // DAT_07e91354      = picked item level (Level)
-@@ -365,7 +332,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -365,7 +317,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // DAT_07ea8414      = inventory item level array (offset +4 from base)
      // EnableUse         = DAT_05826d1c (extern EnableUse)
  
@@ -9018,7 +9859,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
      short pickedType = *(short*)pPickedItem;
      ITEM_ATTRIBUTE* pAttr = (ITEM_ATTRIBUTE*)DAT_07d78068;
      if (!pAttr || pickedType < 0) return 0;
-@@ -383,7 +349,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -383,7 +334,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // No escribir DAT_07ea9800 acá: IDA sub_4D6470 SOLO LEE dword_7EA9800 (los
      // unicos writers son sub_4D23B0 L798/L1401 y Player_InputTick L711, todos en
      // el PICKUP). Es el pool de ORIGEN del item agarrado, y el dispatcher
@@ -9026,7 +9867,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
      // baul, mix): pisarlo cambiaría el SourceFlag que se manda al server.
  
      // ── Mouse-to-grid conversion (per IDA L595-597) ─────────────────────────
-@@ -403,20 +368,10 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -403,20 +353,10 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      }
  
      bool cursorInsideGrid = (mouseGridX < gridWidth && mouseGridY < gridHeight);
@@ -9048,7 +9889,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
          // Call CheckInventorySpace to validate placement.
          // Recibe SCREEN OFFSETS (origin_x, origin_y), no grid coords: hace la
          // conversión mouseX-p1 → pixel relativo → grid internamente.
-@@ -428,139 +383,33 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -428,139 +368,33 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
          spaceFree = (char)result != 0;
      }
  
@@ -9211,7 +10052,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
  
      // === Hay lugar: IDA sub_4D6470 L663-2673 + L2675-5345 ===
      // La funcion devuelve v487 (= hay lugar) en LABEL_808 aunque no se mande
-@@ -597,35 +446,7 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -597,35 +431,7 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
                  Item_ReturnPickedItem();
                  goto drop_done;
              }
@@ -9247,7 +10088,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
          if (EquipmentItem != '\0') goto drop_done;
          EquipmentItem = '\x01';
          InventoryMove_SetPendingPools(sourceInvBase, invBase);
-@@ -638,17 +459,9 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -638,17 +444,9 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // IDA L2671: los tipos 471..474 no se sueltan fuera del inventario.
      if (pickedType >= 471 && pickedType <= 474) goto drop_done;
  
@@ -9266,7 +10107,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
  
      if (EquipmentItem != '\0') goto drop_done;
      EquipmentItem = '\x01';
-@@ -658,16 +471,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -658,16 +456,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      actionTaken = true;
  
  drop_done:
@@ -9284,7 +10125,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c
      return retVal ? 1u : 0u;
  }
 diff --git a/client/src/ui/inventory/Item_InventoryRender.cpp b/client/src/ui/inventory/Item_InventoryRender.cpp
-index 823095171ea8b9392114955f5ec91fe2c958d42c..f0062e6bcb3462e7a2dab69aff39d443edd32cb7 100644
+index 823095171ea8b9392114955f5ec91fe2c958d42c..555b0d33e0e1e4ce2c52d37da7e73bad9e826be7 100644
 --- a/client/src/ui/inventory/Item_InventoryRender.cpp
 +++ b/client/src/ui/inventory/Item_InventoryRender.cpp
 @@ -4,9 +4,11 @@
@@ -9300,7 +10141,42 @@ index 823095171ea8b9392114955f5ec91fe2c958d42c..f0062e6bcb3462e7a2dab69aff39d443
  #include "globals.h"
  #include "functions.h"
  // InventoryColor @ 0x004E2420 (~38 lines) — sets GL color by item Color field
-@@ -228,7 +230,19 @@ void __cdecl RenderEquipmentPart3D(int Index, float sx, float sy, float Width, f
+@@ -29,13 +31,6 @@ void __cdecl InventoryColor(ITEM* p) {
+     // `break`): por eso la silueta roja de "no entra" no se veia nunca.
+ }
+ 
+-static int GetEquipmentSlotOffsetBytes(int index)
+-{
+-    if (index < EQUIPMENT_WEAPON_RIGHT || index > EQUIPMENT_RING_LEFT)
+-        return -1;
+-    return 536 + 68 * index;
+-}
+-
+ // Los 12 slots de equipo viven sólo en `CharacterMachine + 536 + 68*slot`;
+ // `OffsetInventoryItems` es el pool del grid 8×8 (índice de celda = slot - 12),
+ // no sirve como fallback para los wear slots.
+@@ -44,20 +39,6 @@ static ITEM* GetEquippedInventoryItem(int /*index*/)
+     return nullptr;
+ }
+ 
+-static ITEM* GetCharacterMachineEquipItem(int index)
+-{
+-    if (!CharacterMachine) return nullptr;
+-    if (index < EQUIPMENT_WEAPON_RIGHT || index > EQUIPMENT_RING_LEFT)
+-        return nullptr;
+-    return (ITEM*)((BYTE*)CharacterMachine + 536 + 68 * index);
+-}
+-
+-static ITEM* GetCharacterMachineSlotAtOffset(int byteOffset)
+-{
+-    if (!CharacterMachine) return nullptr;
+-    return (ITEM*)((BYTE*)CharacterMachine + byteOffset);
+-}
+-
+ static ITEM* GetCharacterMachineEquipSlotByIndex(int slotIdx)
+ {
+     if (!CharacterMachine) return nullptr;
+@@ -228,7 +209,19 @@ void __cdecl RenderEquipmentPart3D(int Index, float sx, float sy, float Width, f
      if (Index < EQUIPMENT_WEAPON_RIGHT || Index > EQUIPMENT_RING_LEFT) return;
  
      ITEM* src = GetPanelEquipmentSourceItem(Index);
@@ -9321,28 +10197,64 @@ index 823095171ea8b9392114955f5ec91fe2c958d42c..f0062e6bcb3462e7a2dab69aff39d443
      ItemGlow::Scope glowScope(src->Glow);
  
      if (IsCharacterMachineEquipPointer(src)) {
-@@ -322,7 +336,6 @@ void __stdcall RenderEquipment3D(void) {
+@@ -318,125 +311,6 @@ void __stdcall RenderEquipment3D(void) {
+     Gfx::Color3f(1.0f, 1.0f, 1.0f);
+ }
  
- // RenderItems3D @ 0x004E38B0 (~130 lines) — render 3D item models in inventory grid
- // For each non-empty cell: call RenderItem3D with item dimensions from ItemAttribute.
+-// RenderItemsBoxes vive en Render/HUD_Pass6.cpp.
+-
+-// RenderItems3D @ 0x004E38B0 (~130 lines) — render 3D item models in inventory grid
+-// For each non-empty cell: call RenderItem3D with item dimensions from ItemAttribute.
 -// If MixItems + _MixState active (1..0x32): render sparkle effects (textures 0x4ce/0x4cf/0x47e).
- // Also renders "new item" cyan glow for items marked Color=='c'.
- void __cdecl RenderItems3D(float p1, float p2, short* p3, int p4, int p5, char p6) {
-     // 0x004E38B0 — Render 3D item models in inventory grid
-@@ -330,9 +343,6 @@ void __cdecl RenderItems3D(float p1, float p2, short* p3, int p4, int p5, char p
-     // p4=gridWidth, p5=gridHeight, p6=mode (0=normal 3D render, 1=show arrow count + mix sparkles)
-     // ItemAttribute = (ITEM_ATTRIBUTE*)DAT_07d78068, stride 0x40
-     // _DAT_005524fc = cell size (20.0f), _DAT_005527dc = arrow count X offset
+-// Also renders "new item" cyan glow for items marked Color=='c'.
+-void __cdecl RenderItems3D(float p1, float p2, short* p3, int p4, int p5, char p6) {
+-    // 0x004E38B0 — Render 3D item models in inventory grid
+-    // p1=posX, p2=posY, p3=inventory array (short*, stride 0x22 words=0x44 bytes)
+-    // p4=gridWidth, p5=gridHeight, p6=mode (0=normal 3D render, 1=show arrow count + mix sparkles)
+-    // ItemAttribute = (ITEM_ATTRIBUTE*)DAT_07d78068, stride 0x40
+-    // _DAT_005524fc = cell size (20.0f), _DAT_005527dc = arrow count X offset
 -    // OffsetMixItems = DAT_07ea9848, MixState
 -    // Inventory = DAT_07ea5298, WorldTime = WorldTime
 -    // TradeInventoryStartX, TradeInventoryStartY
- 
-     ITEM_ATTRIBUTE* itemAttr = (ITEM_ATTRIBUTE*)DAT_07d78068;
- 
-@@ -372,32 +382,6 @@ void __cdecl RenderItems3D(float p1, float p2, short* p3, int p4, int p5, char p
-                             }
-                         }
-                         // Mix sparkle effects when mixing
+-
+-    ITEM_ATTRIBUTE* itemAttr = (ITEM_ATTRIBUTE*)DAT_07d78068;
+-
+-    if (p5 > 0) {
+-        int yOff = 0;
+-        short* rowPtr = p3;
+-        for (int row = 0; row < p5; row++) {
+-            if (p4 > 0) {
+-                int xOff = 0;
+-                float y = (float)yOff + p2;
+-                short* cellPtr = rowPtr;
+-                for (int col = 0; col < p4; col++) {
+-                    ITEM* cell = (ITEM*)cellPtr;
+-                    short itemType = cell->Type;
+-                    float x = (float)xOff + p1;
+-                    bool primaryOccupied =
+-                        (itemType != -1 &&
+-                         (int)cell->Key > 0 &&
+-                         (int)cell->x == col &&
+-                         (int)cell->y == row);
+-                    if (primaryOccupied) {
+-                        if (0 < (int)cell->Key) {
+-                            int idx = (int)itemType;
+-                            ItemGlow::Scope glowScope(cell->Glow);
+-                            RenderItem3D(x, y,
+-                                (float)itemAttr[idx].Width * 20.0f,
+-                                (float)itemAttr[idx].Height * 20.0f,
+-                                idx, cell->Level,
+-                                (unsigned int)cell->Option1,
+-                                (int)cell->byColorState, false);
+-
+-                            if (p6 != '\0' && itemType > 0x1bf && itemType < 0x1c9 &&
+-                                cell->Durability > 1) {
+-                                Gfx::Color3f(1.0f, 0.9f, 0.7f);
+-                                RenderNumber2D(x + 13.0f, y,
+-                                    (unsigned int)cell->Durability, 9.0f, 10.0f);
+-                            }
+-                        }
+-                        // Mix sparkle effects when mixing
 -                        if (p6 != '\0' && p3 == (short*)OffsetMixItems &&
 -                            MixState > 0 && MixState < 0x33) {
 -                            EnableAlphaBlend();
@@ -9369,13 +10281,17 @@ index 823095171ea8b9392114955f5ec91fe2c958d42c..f0062e6bcb3462e7a2dab69aff39d443
 -                            GL_DrawRotatedRect(0x47e, fx, fy, sparkSize * 6.0f, sparkSize * 6.0f, 0);
 -                            GL_ResetState();  // DisableAlphaBlend
 -                        }
-                     }
-                     cellPtr += 0x22;  // stride 0x44 bytes
-                     xOff += 0x14;     // 20 pixels per cell
-@@ -409,32 +393,7 @@ void __cdecl RenderItems3D(float p1, float p2, short* p3, int p4, int p5, char p
-     }
- 
-     // "New item" cyan glow: scan Inventory array for items with Color=='c' (0x63)
+-                    }
+-                    cellPtr += 0x22;  // stride 0x44 bytes
+-                    xOff += 0x14;     // 20 pixels per cell
+-                }
+-            }
+-            yOff += 0x14;
+-            rowPtr += 0x22 * p4;
+-        }
+-    }
+-
+-    // "New item" cyan glow: scan Inventory array for items with Color=='c' (0x63)
 -    if (p3 == (short*)&DAT_07ea5298) {
 -        short* scanPtr = (short*)&DAT_07ea5298;
 -        for (int s = 0; s < 64; s++) {
@@ -9397,14 +10313,16 @@ index 823095171ea8b9392114955f5ec91fe2c958d42c..f0062e6bcb3462e7a2dab69aff39d443
 -            scanPtr += 0x22;
 -        }
 -    }
- 
+-
 -    // Advance MixState counter
 -    if (MixState > 1) {
 -        MixState = MixState + 1;
 -    }
- }
- 
+-}
+-
  void ItemMaterials_PrepareEquipmentUi() {
+     if (!CharacterAttribute) return;
+     const int order[]={8,7,2,3,4,0,1,5,6,9,10,11};
 diff --git a/client/src/ui/inventory/RenderItemInfo.cpp b/client/src/ui/inventory/RenderItemInfo.cpp
 index e1b1fa18b8be23f199fcd242a09e69c89f978188..9fe8bce4ef93095e76d8485d15da6c5011fe68d1 100644
 --- a/client/src/ui/inventory/RenderItemInfo.cpp
@@ -9855,6 +10773,21 @@ index e1b1fa18b8be23f199fcd242a09e69c89f978188..9fe8bce4ef93095e76d8485d15da6c50
 -        CharMenu_RenderTextList((int)(uintptr_t)param_1, yBox, TextNum, 0, 2, 1);
 -    }
 -}
+diff --git a/client/src/ui/menu/CharacterMenu.cpp b/client/src/ui/menu/CharacterMenu.cpp
+index 24d2deb228e18e236a558108ce3ab82a84642286..3033e0c5329a8348b4d9646d40c4a80ece314e8b 100644
+--- a/client/src/ui/menu/CharacterMenu.cpp
++++ b/client/src/ui/menu/CharacterMenu.cpp
+@@ -239,10 +239,6 @@ static const DWORD DrawItemInfoBox_TextColor[7] = {
+ // sobre la x, convertido de píxeles a ortho con Text_GetOrthoScaleX().
+ // Todo ancho de TEXTO que pase entre píxeles y layout (la caja y el texto) se
+ // convierte con esa misma escala, para que no queden a escalas distintas.
+-// OJO: UI_LegacyWidgets.cpp ya define un `Font_RenderLineAligned` __fastcall que es un
+-// stub vacio (return 0.0f) y no lo llama nadie.  Para no crear dos simbolos
+-// con el mismo nombre y distinta firma, esta copia lleva otro nombre; el
+-// canonico va en el comentario.
+ extern "C" float Text_GetOrthoScaleX(void);   // UI/UI_LegacyExterns.cpp
+ 
+ static float RenderText_0040fb70(int iPos_x, int iPos_y, const char *pszText,
 diff --git a/client/src/ui/menu/OptionsMenu.cpp b/client/src/ui/menu/OptionsMenu.cpp
 index b493b2ba13217c74ba0a11d7892ef42e7a35ac78..35d0659b6e73102b8c9a5592c365d530f176b6ee 100644
 --- a/client/src/ui/menu/OptionsMenu.cpp

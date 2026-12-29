@@ -580,53 +580,126 @@ index f8ceed51c33e687042d39a12772c3b0bcd4d242d..67fddb9112cbd7a9e76e6741c53c4ee9
      int  m_MiniMapAlpha = 10;   // defaults del DLL
      int  m_MiniMapZoom  = 0;
      char m_IniPath[MAX_PATH] = {};
+diff --git a/client/src/app/core/Font.h b/client/src/app/core/Font.h
+index 9d4fc3463dbcb71d0d2fb6016ec4395ab99a1279..2024b7d2b278a4af5ed837dd42e5a38e7f64e7a3 100644
+--- a/client/src/app/core/Font.h
++++ b/client/src/app/core/Font.h
+@@ -32,7 +32,7 @@ public:
+ 
+     // DESVIACION (DLL Font.cpp ReloadFont): recrea las tres fuentes con la
+     // configuración y la resolución actuales.  La superficie de texto no
+-    // cambia: su tamaño sale de FontInput.tga.
++    // cambia: su tamaño depende de la textura de texto.
+     void Reload(DWORD windowWidth);
+ 
+     // DESVIACION (DLL Font.cpp GetFonts): familias instaladas, ordenadas, para
 diff --git a/client/src/app/core/Legacy_Runtime.cpp b/client/src/app/core/Legacy_Runtime.cpp
-index e52c03652ae6859aacdc31c2eb9d1acc22ff53f7..9a09ee79ac5c828c22665bece99a21ce32261353 100644
+index e52c03652ae6859aacdc31c2eb9d1acc22ff53f7..13fd68d62fec0382ca9fdb180e01ee40fb54c7d3 100644
 --- a/client/src/app/core/Legacy_Runtime.cpp
 +++ b/client/src/app/core/Legacy_Runtime.cpp
-@@ -5,7 +5,7 @@
+@@ -1,29 +1,6 @@
+-// Legacy_Runtime.cpp
+-
+ #include "stdafx.h"
+-#include "globals.h"
  #include "functions.h"
- #include "net/MuEmu.h"
- #include "net/Net.h"
+-#include "net/MuEmu.h"
+-#include "net/Net.h"
 -#include "render/Camera.h"
-+#include "render/camera/Camera.h"
+-
+-// ── Missing globals (extern-declared in various .cpp but never defined) ──────
+-BYTE* g_EntityBase    = nullptr;  // DAT_07abf5d0
+-
+-// Sound.cpp — real DirectSound8 globals live in globals.cpp:
+-//   g_EnableSound, g_Enable3DSound, g_lpDS, g_lpDS3DListener, wavefile,
+-//   g_dwBufferBytes, g_lpDSBuffer[420][4], g_lpDS3DBuffer[420][4],
+-//   MaxBufferChannel[], BufferChannel[], Enable3DSound[], BufferName[][].
+-
+-// Texture.cpp
+-int g_bound_texture_id = 0;   // DAT_00561574
+-int g_screen_height    = 480; // DAT_00561570
+-int g_vram_used        = 0;   // m_dwUsedTextureMemory
+-
+-// Party.cpp
+-BYTE* g_PartyHPTable   = nullptr; // DAT_07e11e98
+-
+-// ── CRT wrappers (these are real implementations) ────────────────────────────
++#include "platform/Text.h"
  
- // ── Missing globals (extern-declared in various .cpp but never defined) ──────
- BYTE* g_EntityBase    = nullptr;  // DAT_07abf5d0
+ // IDA: crt_sprintf (0x005416BC)
+ int __cdecl crt_sprintf(char* buf, const char* fmt, ...) {
+@@ -39,24 +16,6 @@ void __cdecl operator_delete(void* ptr) {
+     free(ptr);
+ }
+ 
+-
+-// ── FUN_ stubs (void returning) ───────────────────────────────────────────────
+-// CWsctlc__LogPrintOn @ 0x00403A30 — NOP (empty function in original binary).
+-void __cdecl CWsctlc__LogPrintOn(void) {}
+-
+-// ── CRT wrappers (forwarded to real CRT) ─────────────────────────────────────
+-// crt_fseek — CRT fseek wrapper
+-void __cdecl crt_fseek(int *fp, int offset, int whence) {
+-    fseek((FILE*)fp, offset, whence);
+-}
+-
+-// crt_ftell — CRT ftell wrapper
+-int __cdecl crt_ftell(char *fp) {
+-    return (int)ftell((FILE*)fp);
++int __cdecl mbclen(const byte *param_1) {
++    return (int)Platform::TextCharacterBytes(param_1);
+ }
+-
+-// crt_fread — CRT fread wrapper
+-int __cdecl crt_fread(void *dst, int size, int count, int *fp) {
+-    return (int)fread(dst, (size_t)size, (size_t)count, (FILE*)fp);
+-}
+-
 diff --git a/client/src/app/core/Runtime_Externs.cpp b/client/src/app/core/Runtime_Externs.cpp
-index c7885101e23a5f2ced303cfa96099ad2be370316..2605d9422ec2468faf039f97136ba27f667687e5 100644
+index c7885101e23a5f2ced303cfa96099ad2be370316..08661641155918cc8eaa611ece26af849716a374 100644
 --- a/client/src/app/core/Runtime_Externs.cpp
 +++ b/client/src/app/core/Runtime_Externs.cpp
-@@ -7,13 +7,11 @@ void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+@@ -1,23 +1,11 @@
+ // Runtime_Externs.cpp
+ 
+ #include "stdafx.h"
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"
  #include "functions.h"
  
- // -- Declaraciones de funciones definidas en otros modulos -------------------
+-// -- Declaraciones de funciones definidas en otros modulos -------------------
 -// Cloth_Integrate vive en Scene/Scene_CharSelect_Nav.cpp y Cloth_Solve en
 -// Net/Crypto.cpp.
- void __fastcall Cloth_Integrate(int*, float);
- int  __cdecl    Cloth_Solve(DWORD *a1);
- 
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+-
  #include "net/Net.h"
 -#include "ui/ChatListBox.h"
+-
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
 +#include "ui/chat/ChatListBox.h"
  
- extern "C" BYTE OffsetInventoryItems[];
- extern void __cdecl operator_delete(void* ptr);
+ // ChatListBox_ScrollByN @ 0x0040E330 — NO es "Timer_Advance": es el ciclador del TAMAÑO
+ // del historial del ChatListBox (tecla F4 y botón 2 del popup del chat).
 diff --git a/client/src/app/core/Runtime_Linker.cpp b/client/src/app/core/Runtime_Linker.cpp
-index 3ef8fceda97e941cd18ca00def64befe7ea7c229..14e1c80032f0921c4ef33f4b3a67bf49d99f9a5c 100644
+index 3ef8fceda97e941cd18ca00def64befe7ea7c229..3350a9bc168374e73c0af10ba63a3c76ffeb7408 100644
 --- a/client/src/app/core/Runtime_Linker.cpp
 +++ b/client/src/app/core/Runtime_Linker.cpp
-@@ -4,9 +4,7 @@
+@@ -4,10 +4,6 @@
  #include "structs.h"
  #include "platform/Text.h"
  
 -extern "C" DWORD GoldenArcherOpenType;   // Golden Archer panel flag (globals.cpp)
- extern void __cdecl operator_delete(void* ptr);
+-extern void __cdecl operator_delete(void* ptr);
 -extern void ClearActionObject(void);
- 
+-
  #define ITEM_SPECIAL_SKILL_OPTION             0
  #define ITEM_SPECIAL_LUCK_OPTION              1
-@@ -48,12 +46,6 @@ void __cdecl Crt_Free(void *ptr) {
+ #define ITEM_OPTION_ADD_PHYSI_DAMAGE_CODE     60
+@@ -48,12 +44,6 @@ void __cdecl Crt_Free(void *ptr) {
  
  // StopBuffer @ 0x00404C60 — implementado en Render/Render_WorldHelpers.cpp (delega a Sound_StopBuffer).
  
@@ -826,7 +899,7 @@ index 7a2a6ec23243ae436d0cca2866406bb6e183ecb4..5b80186414b5545edca8f67a595cf362
  // BATCH 4: JPEG/libjpeg codec (statically linked) + IAT thunks
  // ═══════════════════════════════════════════════════════════════════════════════
 diff --git a/client/src/app/core/Runtime_Small.cpp b/client/src/app/core/Runtime_Small.cpp
-index ad413c34b69f21b403734f1c672ae09a8c966add..9f48bd055cc2b27f7f53024f2989beac63aeddb7 100644
+index ad413c34b69f21b403734f1c672ae09a8c966add..d9fb11027e9d5e1cf3e5c6824caaea138e46eb7b 100644
 --- a/client/src/app/core/Runtime_Small.cpp
 +++ b/client/src/app/core/Runtime_Small.cpp
 @@ -14,7 +14,7 @@
@@ -838,7 +911,20 @@ index ad413c34b69f21b403734f1c672ae09a8c966add..9f48bd055cc2b27f7f53024f2989beac
  #include "globals.h"
  #include "functions.h"
  
-@@ -105,19 +105,8 @@ void __fastcall CErrorReport__AddSeparator(intptr_t This) {
+@@ -75,12 +75,6 @@ void __cdecl ClothAnchor_Destruct(DWORD *_this)
+   ClothBody_SetBaseVTable(_this);
+ }
+ 
+-// FUN_0040a6e0 @ 0x0040A6E0 (11 bytes)
+-void __fastcall FUN_0040a6e0(void *This) {
+-    *(int *)This = (int)(intptr_t)&PTR_LAB_005524e8;
+-    WidgetB_SetVtable(This);
+-}
+-
+ // ── 13-byte: named game functions ───────────────────────────────────────────
+ 
+ // InitPartyList @ 0x004E54F0 (13 bytes) — reinicia el estado de party
+@@ -105,19 +99,8 @@ void __fastcall CErrorReport__AddSeparator(intptr_t This) {
  }
  
  // ClearNotice @ 0x0047FAC0 (17 bytes) — zero-fill notice text array
@@ -858,7 +944,7 @@ index ad413c34b69f21b403734f1c672ae09a8c966add..9f48bd055cc2b27f7f53024f2989beac
  // ── 19-byte ─────────────────────────────────────────────────────────────────
  
  // FUN_00405290 @ 0x00405290 (19 bytes) — CErrorReport field init
-@@ -434,33 +423,10 @@ void __fastcall HashWidget_InitFields(intptr_t param_1) {
+@@ -434,33 +417,10 @@ void __fastcall HashWidget_InitFields(intptr_t param_1) {
      *(int *)(param_1 + 0x18) = 0;
  }
  
@@ -892,7 +978,20 @@ index ad413c34b69f21b403734f1c672ae09a8c966add..9f48bd055cc2b27f7f53024f2989beac
      ClearItems();
      ClearCharacters(-1);
  }
-@@ -523,23 +489,12 @@ void __fastcall FUN_00405240_init(void *This) {
+@@ -481,12 +441,6 @@ void __fastcall ClothAnchor_ScalarDtor(void* ecx, int /*edx*/, BYTE param_1) {
+     if (param_1 & 1) operator_delete(ecx);
+ }
+ 
+-// FUN_0040a6c0 @ 0x0040A6C0 — WidgetC derived ~dtor
+-void __fastcall FUN_0040a6c0(intptr_t ecx, int /*edx*/, BYTE param_1) {
+-    FUN_0040a6e0((void *)ecx);
+-    if (param_1 & 1) operator_delete((void *)ecx);
+-}
+-
+ // FUN_0040db60 @ 0x0040DB60 — DSDevice ~dtor
+ void __fastcall FUN_0040db60(intptr_t ecx, int /*edx*/, BYTE param_1) {
+     FUN_0040d550((void *)ecx);
+@@ -523,23 +477,12 @@ void __fastcall FUN_00405240_init(void *This) {
  
  // ── 32-byte ─────────────────────────────────────────────────────────────────
  
@@ -916,7 +1015,7 @@ index ad413c34b69f21b403734f1c672ae09a8c966add..9f48bd055cc2b27f7f53024f2989beac
  // ── 33-byte ─────────────────────────────────────────────────────────────────
  
  // FUN_00406e60 @ 0x00406E60 (33 bytes) — free two allocations + zero count
-@@ -588,11 +543,6 @@ void __fastcall FUN_0040a830(intptr_t param_1) {
+@@ -588,11 +531,6 @@ void __fastcall FUN_0040a830(intptr_t param_1) {
      if (*(void **)(param_1 + 8) != NULL) operator_delete(*(void **)(param_1 + 8));
  }
  
@@ -928,7 +1027,7 @@ index ad413c34b69f21b403734f1c672ae09a8c966add..9f48bd055cc2b27f7f53024f2989beac
  // ── 42-byte ─────────────────────────────────────────────────────────────────
  
  // FreeDirectSound @ 0x00404B80 (42 bytes) — release DirectSound device.
-@@ -651,55 +601,8 @@ void __cdecl MoveBlurs(void) {
+@@ -651,55 +589,8 @@ void __cdecl MoveBlurs(void) {
      }
  }
  
@@ -984,19 +1083,6 @@ index ad413c34b69f21b403734f1c672ae09a8c966add..9f48bd055cc2b27f7f53024f2989beac
  // ── Xor_ConvertStream (IDA-activated, absent in Ghidra) ──
  // IDA: sub_405240 (0x00405240); Ghidra: FUN_00405240
  int __cdecl Xor_ConvertStream(void *lpBuffer, int iSize, int iKey)
-diff --git a/client/src/app/core/String_ResourceLegacy.cpp b/client/src/app/core/String_ResourceLegacy.cpp
-index 04e7446f14b1875f1cc92e56cf217b7e591b3c7d..febcad5f8a76857f8d31eb849464dde06c116c5d 100644
---- a/client/src/app/core/String_ResourceLegacy.cpp
-+++ b/client/src/app/core/String_ResourceLegacy.cpp
-@@ -8,8 +8,6 @@ void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
- #include "functions.h"
- 
- // -- Declaraciones de funciones definidas en otros modulos -------------------
--// Cloth_Integrate vive en Scene/Scene_CharSelect_Nav.cpp y Cloth_Solve en
--// Net/Crypto.cpp.
- void __fastcall Cloth_Integrate(int*, float);
- int  __cdecl    Cloth_Solve(DWORD *a1);
- 
 diff --git a/client/src/app/core/Window.cpp b/client/src/app/core/Window.cpp
 index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..93246f6f105c85050b4ec6de8101b03acfbc03dc 100644
 --- a/client/src/app/core/Window.cpp
@@ -1112,18 +1198,78 @@ index bde5ee0b3e37f9f1fdfc7a95e17d12f7e2df91ba..d751cfd1141354c51e1d150ed23b745c
          g_active = false;
          return;
 diff --git a/client/src/app/util/Misc.cpp b/client/src/app/util/Misc.cpp
-index d06e06d78ec47c9e1e825247ce495a5599ff3ee0..60880378b5e79d3be39690ad875a3476700c7381 100644
+index d06e06d78ec47c9e1e825247ce495a5599ff3ee0..302b5a4e83e9f67c7b7c88a6af60131f3ca2230b 100644
 --- a/client/src/app/util/Misc.cpp
 +++ b/client/src/app/util/Misc.cpp
-@@ -7,7 +7,6 @@
- // CPhysicsManager::Render @ 0x00409CF0 (IDA: FUN_00409CF0).
+@@ -3,11 +3,8 @@
+ //
+ // Packet_IsValidSockType @ 0x00406b10 — Packet_IsValidSockType
+ // CheckSpecialText @ 0x00406B30 (IDA: FUN_00406B30; name from 5.2).
+-// CPhysicsManager::Move @ 0x00409C40 (IDA: FUN_00409C40).
+-// CPhysicsManager::Render @ 0x00409CF0 (IDA: FUN_00409CF0).
  // Object_SetRectFields @ 0x0040c690 — Object_SetRectFields
  // Object_ClearMembers @ 0x0040e590 — Object_ClearMembers
 -// Packet_ParseReceived @ 0x00402fd0 — Packet_ParseReceived
  // MoveItems @ 0x00503760 — Entity_UpdateGravity
  
  #include "stdafx.h"
-@@ -114,32 +113,6 @@ void __cdecl Object_ClearMembers(void* param_1)
+@@ -38,55 +35,6 @@ bool __cdecl CheckSpecialText(const byte *param_1)
+   return !TextEngine::IsNameText((const char*)param_1, NetText::CharacterNameClusters);
+ }
+ 
+-// CPhysicsManager::Move — advances every registered physics object.
+-// Updates the floating-point random key _DAT_00590af0 with a random delta
+-// in ±0.1 range, clamped to [-0.2, 1.0].
+-// Then iterates a linked list from *(param_1+8)+8, calling Sound_UpdateChannel3D_Tick
+-// on each node until sentinel *(param_1+0xc) is reached.
+-void __cdecl CPhysicsManager_Move(void* physics_manager, float fTime)
+-{
+-  int iVar2;
+-
+-  iVar2 = _rand();
+-  _DAT_00590af0 = _DAT_00590af0 + (float)(iVar2 % 200 + -100) * 0.001f;
+-  if (_DAT_00590af0 < (-0.2f)) {
+-    _DAT_00590af0 = -0.2f;
+-  }
+-  else if (1.0f <= _DAT_00590af0) {
+-    _DAT_00590af0 = 1.0;
+-  }
+-  // Recorre desde cabeza->siguiente hasta la cola (en el 0.97k la lista
+-  // queda siempre vacía).  Campos de tamaño puntero: válido también en x64.
+-  const PhysicsManagerState* manager = static_cast<const PhysicsManagerState*>(physics_manager);
+-  for (PhysicsListNode* node = manager->Head->Next; node != manager->Tail; node = node->Next) {
+-    if (node == nullptr) {
+-      return;
+-    }
+-    Sound_UpdateChannel3D_Tick(static_cast<int *>(node->Object), fTime);
+-  }
+-  return;
+-}
+-
+-
+-// CPhysicsManager::Render — renders every registered physics object.
+-void __cdecl CPhysicsManager_Render(void* physics_manager)
+-{
+-  const PhysicsManagerState* manager = static_cast<const PhysicsManagerState*>(physics_manager);
+-  for (PhysicsListNode* node = manager->Head->Next; node != manager->Tail; node = node->Next) {
+-    if (node == nullptr) {
+-      return;
+-    }
+-    // IDA: vtable[3](*i, 0) -- thiscall; se llama como __fastcall(ecx, edx).
+-    // La vtable es un array de punteros: el slot 3 se indexa, no se suma 0xc.
+-    void* obj = node->Object;
+-    typedef void (__fastcall *RenderFn)(void*, void*, int);
+-    RenderFn render = reinterpret_cast<RenderFn>((*static_cast<void***>(obj))[3]);
+-    render(obj, nullptr, 0);
+-  }
+-  return;
+-}
+-
+-
+ // Object_SetRectFields — Object_SetRectFields
+ // Sets two consecutive fields at this+0x2c and this+0x30.
+ void __cdecl Object_SetRectFields(void *this_,undefined4 param_1,undefined4 param_2)
+@@ -114,32 +62,6 @@ void __cdecl Object_ClearMembers(void* param_1)
  }
  
  

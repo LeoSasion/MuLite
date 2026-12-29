@@ -147,7 +147,7 @@ def generate_floor(game, work):
     exe = work / "mulite-floor"
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-O2", "-ffunction-sections",
                     "-fdata-sections", "-Wl,--gc-sections", "-Isrc", "tools/mulite_floor.cpp",
-                    "src/render/Texture/ImageCodec.cpp", "src/net/Net_Bux.cpp", "-o", str(exe)],
+                    "src/render/Texture/ImageCodec.cpp", "-o", str(exe)],
                    cwd=game / "client", check=True)
     subprocess.run([str(exe), str(game / FLOOR)], cwd=(game / FLOOR).parent, check=True)
     raw = (game / "server/MuServer/Data/Terrain/Terrain5.att").read_bytes()

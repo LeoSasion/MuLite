@@ -1151,10 +1151,10 @@ index c9073e791f7c26f5642895a6e1f4e71aba07233e..944f81e3fc563dd40f215c8fcf301e67
  set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
 diff --git a/client/cmake/sources/Client.cmake b/client/cmake/sources/Client.cmake
 new file mode 100644
-index 0000000000000000000000000000000000000000..b7b459696c0e192bc09f624cb837daffa988d015
+index 0000000000000000000000000000000000000000..8b5c439c83fc46d445f141b16a01be4382489aff
 --- /dev/null
 +++ b/client/cmake/sources/Client.cmake
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,211 @@
 +# Explicit target inventory. Keep platform filters in CMakeLists.txt.
 +
 +# base
@@ -1182,7 +1182,6 @@ index 0000000000000000000000000000000000000000..b7b459696c0e192bc09f624cb837daff
 +    src/app/core/Runtime_Linker.cpp
 +    src/app/core/Runtime_Medium.cpp
 +    src/app/core/Runtime_Small.cpp
-+    src/app/core/String_ResourceLegacy.cpp
 +    src/app/core/System_Legacy.cpp
 +    src/app/core/Window.cpp
 +    src/app/debug/Benchmark.cpp
@@ -1242,13 +1241,11 @@ index 0000000000000000000000000000000000000000..b7b459696c0e192bc09f624cb837daff
 +
 +# net
 +list(APPEND MU_SOURCES
-+    src/net/Crypto.cpp
++    src/net/LegacyValueTable.cpp
 +    src/net/HWID.cpp
 +    src/net/MuEmu.cpp
-+    src/net/Net_Bux.cpp
 +    src/net/Net_Connect.cpp
 +    src/net/Net_Disconnect.cpp
-+    src/net/Net_LegacyAuth.cpp
 +    src/net/Net_LegacyRuntime.cpp
 +    src/net/Net_PacketSession.cpp
 +    src/net/Net_Process.cpp
@@ -1356,10 +1353,10 @@ index 0000000000000000000000000000000000000000..b7b459696c0e192bc09f624cb837daff
 +    src/scenes/Scene_EntityLifecycle.cpp
 +    src/scenes/Scene_LegacyHelpers.cpp
 +    src/scenes/Scene_MapTick.cpp
-+    src/scenes/Scene_ObjectInteraction.cpp
 +    src/scenes/Scene_ObjectTick.cpp
 +    src/scenes/Scene_ObjectUpdate.cpp
 +    src/scenes/Scene_OpenWorld.cpp
++    src/scenes/WorldObjects.cpp
 +    src/scenes/TowerBats.cpp
 +    src/scenes/TowerProps.cpp
 +)
@@ -1371,7 +1368,7 @@ index 0000000000000000000000000000000000000000..b7b459696c0e192bc09f624cb837daff
 +)
 diff --git a/client/cmake/sources/Game.cmake b/client/cmake/sources/Game.cmake
 new file mode 100644
-index 0000000000000000000000000000000000000000..9bb90beeb13e9fdbba7f3e6c8eeaef093d099e4f
+index 0000000000000000000000000000000000000000..d7cc7bd5cd28d6adb459b34964d8e1082b94532c
 --- /dev/null
 +++ b/client/cmake/sources/Game.cmake
 @@ -0,0 +1,136 @@
@@ -1406,7 +1403,6 @@ index 0000000000000000000000000000000000000000..9bb90beeb13e9fdbba7f3e6c8eeaef09
 +    src/game/entity/CreateCharacter.cpp
 +    src/game/entity/Entity_ActionLegacy.cpp
 +    src/game/entity/Entity_HeadMotion.cpp
-+    src/game/entity/Entity_Init.cpp
 +    src/game/entity/Entity_LegacyEffects.cpp
 +    src/game/entity/Entity_LegacyPoolCleanup.cpp
 +    src/game/entity/Entity_LegacyTeleport.cpp
@@ -1451,6 +1447,7 @@ index 0000000000000000000000000000000000000000..9bb90beeb13e9fdbba7f3e6c8eeaef09
 +    src/game/path/Path_LegacyReset.cpp
 +    src/game/path/PathFinder.cpp
 +    src/game/physics/Cloth_Simulation.cpp
++    src/game/physics/ClothConstraints.cpp
 +    src/game/terrain/Terrain.cpp
 +    src/game/terrain/Terrain_Light.cpp
 +    src/game/terrain/Terrain_RayCollision.cpp
@@ -1513,10 +1510,10 @@ index 0000000000000000000000000000000000000000..9bb90beeb13e9fdbba7f3e6c8eeaef09
 +)
 diff --git a/client/cmake/sources/Render.cmake b/client/cmake/sources/Render.cmake
 new file mode 100644
-index 0000000000000000000000000000000000000000..b1792caf67555d35003142ad9400e7cbb9206fc8
+index 0000000000000000000000000000000000000000..e0f1f5f0a7131aace874a75837ea221a5c4c3683
 --- /dev/null
 +++ b/client/cmake/sources/Render.cmake
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,157 @@
 +# Explicit target inventory. Keep platform filters in CMakeLists.txt.
 +
 +# render
@@ -1578,7 +1575,8 @@ index 0000000000000000000000000000000000000000..b1792caf67555d35003142ad9400e7cb
 +    src/render/model/BMD_SetupRender.cpp
 +    src/render/model/MeshTopology.cpp
 +    src/render/model/Skinning.cpp
-+    src/render/model/SMD_Parser.cpp
++    src/render/model/ClothDraw.cpp
++    src/render/effects/EffectMotion.cpp
 +    src/render/sprite/Render_LegacyBillboards.cpp
 +    src/render/sprite/Render_LegacyRotatedRect.cpp
 +    src/render/sprite/Render_SpriteHelpers.cpp
@@ -1675,17 +1673,16 @@ index 0000000000000000000000000000000000000000..b1792caf67555d35003142ad9400e7cb
 +)
 diff --git a/client/cmake/sources/UI.cmake b/client/cmake/sources/UI.cmake
 new file mode 100644
-index 0000000000000000000000000000000000000000..613eb75ba325f7b10ed7d932c3f5506c1bb50f4a
+index 0000000000000000000000000000000000000000..59dbf74060cba77b1b7bfea425371204bac8179c
 --- /dev/null
 +++ b/client/cmake/sources/UI.cmake
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,63 @@
 +# Explicit target inventory. Keep platform filters in CMakeLists.txt.
 +
 +# ui
 +list(APPEND MU_SOURCES
 +    src/ui/Cover.cpp
 +    src/ui/UI_DialogHelpers.cpp
-+    src/ui/UI_IME.cpp
 +    src/ui/UI_LegacyExterns.cpp
 +    src/ui/UI_LegacyGameHelpers.cpp
 +    src/ui/UI_LegacyText.cpp
@@ -1712,7 +1709,6 @@ index 0000000000000000000000000000000000000000..613eb75ba325f7b10ed7d932c3f5506c
 +    src/ui/hud/HUD_Pass4.cpp
 +    src/ui/hud/HUD_Pass5.cpp
 +    src/ui/hud/HUD_Pass6.cpp
-+    src/ui/hud/HUD_Render.cpp
 +    src/ui/hud/MiniMap.cpp
 +    src/ui/hud/UI_SkillHotkeys.cpp
 +    src/ui/inventory/InventoryPoseTable.cpp
@@ -1721,7 +1717,6 @@ index 0000000000000000000000000000000000000000..613eb75ba325f7b10ed7d932c3f5506c
 +    src/ui/inventory/Item_InventoryRender.cpp
 +    src/ui/inventory/ItemDialogPreview.cpp
 +    src/ui/inventory/RenderItemInfo.cpp
-+    src/ui/inventory/UI_Tooltip.cpp
 +    src/ui/menu/CharacterMenu.cpp
 +    src/ui/menu/OptionsMenu.cpp
 +    src/ui/menu/UI_InGameMenu.cpp
@@ -1741,7 +1736,6 @@ index 0000000000000000000000000000000000000000..613eb75ba325f7b10ed7d932c3f5506c
 +    src/ui/hud/BuffBar.h
 +    src/ui/hud/DamagePointTypes.h
 +    src/ui/hud/HealthBar.h
-+    src/ui/hud/HUD_Render.h
 +    src/ui/hud/MiniMap.h
 +    src/ui/inventory/InventoryPoseTable.h
 +    src/ui/menu/OptionsMenu.h
@@ -1799,10 +1793,10 @@ index 0000000000000000000000000000000000000000..3a567e21cbf9facba80be4a12a18d671
 +    main()
 diff --git a/client/tools/mulite_floor.cpp b/client/tools/mulite_floor.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..98d438a139d8de15340110bb2fbeef52a2541a9b
+index 0000000000000000000000000000000000000000..d7f6f29ea68a050e049533fb49104dc37c56e043
 --- /dev/null
 +++ b/client/tools/mulite_floor.cpp
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,116 @@
 +// Offline import only. The client runtime consumes MLT1 directly.
 +#include "game/terrain/TowerFloor.h"
 +#include "render/Texture/ImageCodec.h"
@@ -1810,10 +1804,22 @@ index 0000000000000000000000000000000000000000..98d438a139d8de15340110bb2fbeef52
 +#include <stdexcept>
 +#include <string>
 +
-+// Use the same asset importer as OpenTerrainMapping / OpenObjectsEnc.
-+extern void MapFileDecrypt(unsigned char*, int);
-+
 +namespace {
++// Legacy map and object input is read only by the offline importer.
++void MapFileDecrypt(unsigned char* buf, int size)
++{
++    static const unsigned char MapFileKey[16] = {
++        0xD1, 0x73, 0x52, 0xF6, 0xD2, 0x9A, 0xCB, 0x27,
++        0x3E, 0xAF, 0x59, 0x31, 0x37, 0xB3, 0xE7, 0xA2
++    };
++    unsigned char wKey = 0x5E;
++    for (int i = 0; i < size; i++) {
++        unsigned char enc = buf[i];
++        buf[i]   = (unsigned char)((enc ^ MapFileKey[i & 0x0F]) - wKey);
++        wKey     = (unsigned char)(enc + 0x3D);
++    }
++}
++
 +using namespace TowerFloor;
 +using Bytes = std::vector<Byte>;
 +constexpr int Area = 256 * 256;
@@ -1909,10 +1915,10 @@ index 0000000000000000000000000000000000000000..98d438a139d8de15340110bb2fbeef52
 +}
 diff --git a/client/tools/mulite_maps.py b/client/tools/mulite_maps.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..0adb7599c5fd5f66e725251d3382e2d8fb02c5e6
+index 0000000000000000000000000000000000000000..c03de378281d265822429d71be14380bf6ae21e5
 --- /dev/null
 +++ b/client/tools/mulite_maps.py
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,200 @@
 +#!/usr/bin/env python3
 +"""Check the installed LT1 resource graph without changing client files."""
 +import math
@@ -1923,7 +1929,7 @@ index 0000000000000000000000000000000000000000..0adb7599c5fd5f66e725251d3382e2d8
 +import tomllib
 +
 +sys.dont_write_bytecode = True
-+from skin import bmdfile
++from skin.model_stream import texture_names
 +
 +CLIENT = Path(__file__).resolve().parents[1]
 +ROOT = CLIENT / "bin/Client/Content"
@@ -2029,11 +2035,10 @@ index 0000000000000000000000000000000000000000..0adb7599c5fd5f66e725251d3382e2d8
 +def object_textures(models):
 +    textures = set()
 +    for name in sorted(models):
-+        meshes = bmdfile.read(TOWER / "objects" / name)["meshes"]
-+        if not meshes:
++        images = texture_names(TOWER / "objects" / name)
++        if not images:
 +            raise ValueError(f"Missing meshes in {name}")
-+        for mesh in meshes:
-+            image = mesh["texture"]
++        for image in images:
 +            stem, _, suffix = image.rpartition(".")
 +            ext = {"jpg": "OZJ", "tga": "OZT"}.get(suffix.lower())
 +            if not ext or not stem or "/" in stem or "\\" in stem:
@@ -2066,8 +2071,8 @@ index 0000000000000000000000000000000000000000..0adb7599c5fd5f66e725251d3382e2d8
 +              "wwe.ozj": "item/05-staffs/006/wwe.OZJ"}
 +    needed = set()
 +    for p in bmd.values():
-+        for mesh in bmdfile.read(p)["meshes"]:
-+            name = mesh["texture"].casefold().replace(".jpg", ".ozj").replace(".tga", ".ozt")
++        for image in texture_names(p):
++            name = image.casefold().replace(".jpg", ".ozj").replace(".tga", ".ozt")
 +            if name in common:
 +                if not (ROOT / common[name]).is_file():
 +                    raise ValueError(f"Missing item texture for {p.name}: {name}")
@@ -2115,94 +2120,127 @@ index 0000000000000000000000000000000000000000..0adb7599c5fd5f66e725251d3382e2d8
 +    except (OSError, ValueError, KeyError, TypeError, IndexError, struct.error) as exc:
 +        sys.exit(f"Lost Tower validation failed: {exc}")
 diff --git a/client/tools/skin/bmdfile.py b/client/tools/skin/bmdfile.py
-index 841514cfe8ab4a8a29c406fe62e22cef7361e2a2..4e29e7a7031e071021ec8da0819203a6dbd864dc 100644
+index 841514cfe8ab4a8a29c406fe62e22cef7361e2a2..9d6c2bbae8955ef19f4162ed47bbd424088afdec 100644
 --- a/client/tools/skin/bmdfile.py
 +++ b/client/tools/skin/bmdfile.py
-@@ -1,6 +1,6 @@
- """Lectura y escritura de .bmd de MU 0.97 (formato v10 sin cifrar, v12 cifrado).
- 
+@@ -1,11 +1,4 @@
+-"""Lectura y escritura de .bmd de MU 0.97 (formato v10 sin cifrar, v12 cifrado).
+-
 -Layout (render/BMD_Load.cpp, assets/model/BMDFileTypes.h):
-+Entrada original (MLB1 usa índices de 18 bytes, ver model_stream.py):
-   "BMD" version name[32] meshes bones actions
-   por malla: header(10) + vértices(16) + normales(20) + uv(8) + triángulos(64) + textura[32]
-   por acción: frames, lock (+ posiciones si lock)
-@@ -8,6 +8,11 @@ Layout (render/BMD_Load.cpp, assets/model/BMDFileTypes.h):
- """
+-  "BMD" version name[32] meshes bones actions
+-  por malla: header(10) + vértices(16) + normales(20) + uv(8) + triángulos(64) + textura[32]
+-  por acción: frames, lock (+ posiciones si lock)
+-  por hueso: dummy; si 0: name[32] parent + por acción posiciones[frames] y ángulos[frames]
+-"""
++"""Read the original BMD input used by the MLB1 converter."""
  import struct
  
-+if __package__:
-+    from . import model_stream
-+else:
-+    import model_stream
-+
  _KEY = bytes([0xD1, 0x73, 0x52, 0xF6, 0xD2, 0x9A, 0xCB, 0x27,
-               0x3E, 0xAF, 0x59, 0x31, 0x37, 0xB3, 0xE7, 0xA2])
- 
-@@ -24,8 +29,11 @@ def _cstr(raw):
-     return raw.split(b'\0', 1)[0].decode('latin-1')
+@@ -20,93 +13,14 @@ def _decrypt(data):
+     return bytes(out)
  
  
+-def _cstr(raw):
+-    return raw.split(b'\0', 1)[0].decode('latin-1')
+-
+-
 -def read(path):
 -    data = open(path, 'rb').read()
+-    if data[:3] != b'BMD':
 +def payload(path):
 +    with open(path, 'rb') as source:
 +        data = source.read()
-+    if data.startswith(model_stream.MAGIC):
-+        return data
-     if data[:3] != b'BMD':
++    if len(data) < 4 or data[:3] != b'BMD':
          raise ValueError('%s no es un BMD' % path)
      if data[3] == 0x0C:
-@@ -33,6 +41,14 @@ def read(path):
+         size = struct.unpack_from('<i', data, 4)[0]
          data = data[:4] + _decrypt(data[8:8 + size])
      elif data[3] != 0x0A:
          raise ValueError('versión de BMD no soportada: %d' % data[3])
-+    return data
-+
-+
-+def read(path):
-+    data = payload(path)
-+    compact = data.startswith(model_stream.MAGIC)
-+    if compact:
-+        data = model_stream.unpack(data)
-     name = _cstr(data[4:36])
-     nm, nb, na = struct.unpack_from('<hhh', data, 36)
-     p = 42
-@@ -42,7 +58,14 @@ def read(path):
-         verts = [struct.unpack_from('<h2x3f', data, p + 16 * k) for k in range(nv)]; p += 16 * nv
-         norms = [struct.unpack_from('<h2x3fh2x', data, p + 20 * k) for k in range(nn)]; p += 20 * nn
-         uvs = [struct.unpack_from('<2f', data, p + 8 * k) for k in range(nt)]; p += 8 * nt
+-    name = _cstr(data[4:36])
+-    nm, nb, na = struct.unpack_from('<hhh', data, 36)
+-    p = 42
+-    meshes = []
+-    for _ in range(nm):
+-        nv, nn, nt, ntri, tex = struct.unpack_from('<5h', data, p); p += 10
+-        verts = [struct.unpack_from('<h2x3f', data, p + 16 * k) for k in range(nv)]; p += 16 * nv
+-        norms = [struct.unpack_from('<h2x3fh2x', data, p + 20 * k) for k in range(nn)]; p += 20 * nn
+-        uvs = [struct.unpack_from('<2f', data, p + 8 * k) for k in range(nt)]; p += 8 * nt
 -        tris = [data[p + 64 * k:p + 64 * (k + 1)] for k in range(ntri)]; p += 64 * ntri
-+        if compact:
-+            tris = []
-+            for _ in range(ntri):
-+                indices = struct.unpack_from('<9h', data, p)
-+                tris.append(triangle(3, indices[:3], indices[3:6], indices[6:]))
-+                p += 18
-+        else:
-+            tris = [data[p + 64 * k:p + 64 * (k + 1)] for k in range(ntri)]; p += 64 * ntri
-         texname = _cstr(data[p:p + 32]); p += 32
-         meshes.append(dict(texture_index=tex, vertices=[(v[0], v[1:4]) for v in verts],
-                            normals=[(n[0], n[1:4], n[4]) for n in norms], uvs=uvs,
-@@ -60,7 +83,12 @@ def read(path):
-         if dummy:
-             bones.append(None)
-             continue
+-        texname = _cstr(data[p:p + 32]); p += 32
+-        meshes.append(dict(texture_index=tex, vertices=[(v[0], v[1:4]) for v in verts],
+-                           normals=[(n[0], n[1:4], n[4]) for n in norms], uvs=uvs,
+-                           triangles=tris, texture=texname))
+-    actions = []
+-    for _ in range(na):
+-        frames, lock = struct.unpack_from('<hB', data, p); p += 3
+-        positions = None
+-        if lock:
+-            positions = [struct.unpack_from('<3f', data, p + 12 * k) for k in range(frames)]; p += 12 * frames
+-        actions.append(dict(frames=frames, lock=positions))
+-    bones = []
+-    for _ in range(nb):
+-        dummy = data[p]; p += 1
+-        if dummy:
+-            bones.append(None)
+-            continue
 -        bname = _cstr(data[p:p + 32]); parent = struct.unpack_from('<h', data, p + 32)[0]; p += 34
-+        bname = ''
-+        if not compact:
-+            bname = _cstr(data[p:p + 32])
-+            p += 32
-+        parent = struct.unpack_from('<h', data, p)[0]
-+        p += 2
-         keys = []
-         for a in actions:
-             f = a['frames']
+-        keys = []
+-        for a in actions:
+-            f = a['frames']
+-            pos = [struct.unpack_from('<3f', data, p + 12 * k) for k in range(f)]; p += 12 * f
+-            ang = [struct.unpack_from('<3f', data, p + 12 * k) for k in range(f)]; p += 12 * f
+-            keys.append((pos, ang))
+-        bones.append(dict(name=bname, parent=parent, keys=keys))
+-    return dict(name=name, meshes=meshes, actions=actions, bones=bones)
+-
+-
+-def triangle(polygon, vertex, normal, uv):
+-    """Un triángulo de 64 bytes: Polygon, VertexIndex[4], NormalIndex[4], TexCoordIndex[4]."""
+-    pad = lambda xs: list(xs) + [0] * (4 - len(xs))
+-    raw = struct.pack('<b x 4h 4h 4h', polygon, *pad(vertex), *pad(normal), *pad(uv))
+-    return raw + bytes(64 - len(raw))
+-
+-
+-def write(path, model):
+-    out = bytearray(b'BMD\x0a')
+-    out += model['name'].encode('latin-1')[:31].ljust(32, b'\0')
+-    out += struct.pack('<hhh', len(model['meshes']), len(model['bones']), len(model['actions']))
+-    for m in model['meshes']:
+-        out += struct.pack('<5h', len(m['vertices']), len(m['normals']), len(m['uvs']),
+-                           len(m['triangles']), m['texture_index'])
+-        for node, pos in m['vertices']:
+-            out += struct.pack('<h2x3f', node, *pos)
+-        for node, nrm, bind in m['normals']:
+-            out += struct.pack('<h2x3fh2x', node, *nrm, bind)
+-        for uv in m['uvs']:
+-            out += struct.pack('<2f', *uv)
+-        for tri in m['triangles']:
+-            out += tri
+-        out += m['texture'].encode('latin-1')[:31].ljust(32, b'\0')
+-    for a in model['actions']:
+-        out += struct.pack('<hB', a['frames'], 1 if a['lock'] else 0)
+-        if a['lock']:
+-            for v in a['lock']:
+-                out += struct.pack('<3f', *v)
+-    for b in model['bones']:
+-        if b is None:
+-            out += b'\x01'
+-            continue
+-        out += b'\x00' + b['name'].encode('latin-1')[:31].ljust(32, b'\0') + struct.pack('<h', b['parent'])
+-        for pos, ang in b['keys']:
+-            for v in pos:
+-                out += struct.pack('<3f', *v)
+-            for v in ang:
+-                out += struct.pack('<3f', *v)
+-    open(path, 'wb').write(out)
++    return data
 diff --git a/client/tools/skin/model_stream.py b/client/tools/skin/model_stream.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..0de43df27af60b5d7f1a58028deae42b052483be
+index 0000000000000000000000000000000000000000..59215ac2337843eef58122e23b8edb3a73c62706
 --- /dev/null
 +++ b/client/tools/skin/model_stream.py
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,159 @@
 +"""MLB1 converter for the shipped models. Mirrors assets/model/CompactModel.h."""
 +import struct
 +
@@ -2210,7 +2248,7 @@ index 0000000000000000000000000000000000000000..0de43df27af60b5d7f1a58028deae42b
 +LIMIT = 4 * 1024 * 1024
 +
 +
-+def _convert(data, encode):
++def _convert(data, encode, textures=None):
 +    # References are relative to the logical expanded stream (18-byte faces).
 +    pos = 0
 +    raw = bytearray()
@@ -2318,6 +2356,8 @@ index 0000000000000000000000000000000000000000..0de43df27af60b5d7f1a58028deae42b
 +        suffix = name.partition(b'_')[2][:4].split(b'.', 1)[0]
 +        if suffix and not suffix.strip(b'RHSN') and suffix != b'R':
 +            raise ValueError('unsupported material script')
++        if textures is not None:
++            textures.append(name.decode('latin-1'))
 +    frames = []
 +    for _ in range(actions):
 +        n, lock = struct.unpack('<hB', copy(3))
@@ -2346,7 +2386,7 @@ index 0000000000000000000000000000000000000000..0de43df27af60b5d7f1a58028deae42b
 +        return bytes(packed)
 +    if len(raw) != length or pos != len(data):
 +        raise ValueError('invalid MLB1 length')
-+    return bytes(raw)
++    return bytes(raw) if textures is None else textures
 +
 +
 +def pack(payload):
@@ -2355,3 +2395,8 @@ index 0000000000000000000000000000000000000000..0de43df27af60b5d7f1a58028deae42b
 +
 +def unpack(data):
 +    return _convert(data, False)
++
++
++def texture_names(path):
++    """Validate the entire installed stream and return one texture name per mesh."""
++    return _convert(path.read_bytes(), False, textures=[])

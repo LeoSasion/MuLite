@@ -1998,16 +1998,15 @@ index 0000000000000000000000000000000000000000..6eb6d0bdbe301053b54b197c71477b5b
 +}
 diff --git a/server/Source/MuServer/GameServer/Arena.cpp b/server/Source/MuServer/GameServer/Arena.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..aea8461a0e27a48d643408e337591cd7c89cf5a0
+index 0000000000000000000000000000000000000000..02d5dbbaa0ee11a6a08bd9b1f315da7f834e7547
 --- /dev/null
 +++ b/server/Source/MuServer/GameServer/Arena.cpp
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,406 @@
 +#include "stdafx.h"
 +#include "Arena.h"
 +#include "GuestSession.h"
 +#include "ItemManager.h"
 +#include "Map.h"
-+#include "NpcTalk.h"
 +#include "ObjectManager.h"
 +#include "Party.h"
 +#include "ServerInfo.h"
@@ -8810,10 +8809,10 @@ index 0000000000000000000000000000000000000000..df83ab9b4eef7b1a363f40a5bcbcb847
 +}
 diff --git a/server/Source/MuServer/GameServer/GuestSnapshot.cpp b/server/Source/MuServer/GameServer/GuestSnapshot.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..f83e7c8ec70081dabf6187c9ba122a4601426432
+index 0000000000000000000000000000000000000000..d8f81f42e7b01ff168a96e8fd03b59bbc1303997
 --- /dev/null
 +++ b/server/Source/MuServer/GameServer/GuestSnapshot.cpp
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,226 @@
 +#include "stdafx.h"
 +#include "GuestSession.h"
 +#include "GuestSnapshot.h"
@@ -8829,7 +8828,6 @@ index 0000000000000000000000000000000000000000..f83e7c8ec70081dabf6187c9ba122a46
 +#include "Message.h"
 +#include "Move.h"
 +#include "Notice.h"
-+#include "NpcTalk.h"
 +#include "ObjectManager.h"
 +#include "Party.h"
 +#include "ServerInfo.h"
@@ -9707,7 +9705,7 @@ index 6e4502c8cdfbe4ca22d5a9c01f0b8ba06dc2492c..ae037b92f50093fad5c86155e81fa489
 \ No newline at end of file
 +};
 diff --git a/server/Source/MuServer/GameServer/ItemManager.cpp b/server/Source/MuServer/GameServer/ItemManager.cpp
-index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a72318a3b8 100644
+index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..790ac0e538029e0577a60a1db62c0f48e998f020 100644
 --- a/server/Source/MuServer/GameServer/ItemManager.cpp
 +++ b/server/Source/MuServer/GameServer/ItemManager.cpp
 @@ -1,13 +1,10 @@
@@ -9727,7 +9725,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  #include "ItemMove.h"
  #include "ItemStack.h"
  #include "Log.h"
-@@ -16,18 +13,13 @@
+@@ -16,18 +13,12 @@
  #include "Message.h"
  #include "Notice.h"
  #include "ObjectManager.h"
@@ -9738,8 +9736,8 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  #include "SkillManager.h"
 -#include "Trade.h"
 -#include "MapManager.h"
+-#include "NpcTalk.h"
 +#include "Arena.h"
- #include "NpcTalk.h"
  #include "PacketTrace.h"
  #include "Util.h"
  #include "Viewport.h"
@@ -9747,7 +9745,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  
  CItemManager gItemManager;
  
-@@ -349,7 +341,6 @@ void CItemManager::Load(const char* path)
+@@ -349,7 +340,6 @@ void CItemManager::Load(const char* path)
  
  					info.RequireDexterity = lpReadScript->GetAsNumber();
  
@@ -9755,7 +9753,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  				}
  				else if (section == 13)
  				{
-@@ -366,7 +357,6 @@ void CItemManager::Load(const char* path)
+@@ -366,7 +356,6 @@ void CItemManager::Load(const char* path)
  				}
  				else if (section == 14)
  				{
@@ -9763,7 +9761,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  
  					info.Level = lpReadScript->GetAsNumber();
  
-@@ -380,7 +370,6 @@ void CItemManager::Load(const char* path)
+@@ -380,7 +369,6 @@ void CItemManager::Load(const char* path)
  
  					info.RequireEnergy = lpReadScript->GetAsNumber();
  
@@ -9771,7 +9769,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  
  					info.DamageMin = info.Level;
  
-@@ -517,20 +506,6 @@ int CItemManager::GetItemSkill(int index)
+@@ -517,20 +505,6 @@ int CItemManager::GetItemSkill(int index)
  	}
  }
  
@@ -9792,7 +9790,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  int CItemManager::GetItemDurability(int index, int level, int ExceOption)
  {
  	ITEM_INFO ItemInfo;
-@@ -545,11 +520,6 @@ int CItemManager::GetItemDurability(int index, int level, int ExceOption)
+@@ -545,11 +519,6 @@ int CItemManager::GetItemDurability(int index, int level, int ExceOption)
  		return 1;
  	}
  
@@ -9804,7 +9802,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  	int ItemDurability = ItemInfo.Durability;
  
  	if (this->GetBehavior(index) >= GET_ITEM(5, 0) && this->GetBehavior(index) < GET_ITEM(6, 0)) // Staffs
-@@ -590,62 +560,9 @@ int CItemManager::GetItemDurability(int index, int level, int ExceOption)
+@@ -590,62 +559,9 @@ int CItemManager::GetItemDurability(int index, int level, int ExceOption)
  	return ((dur > 255) ? 255 : dur);
  }
  
@@ -9868,7 +9866,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  // calcula el server para él.
  void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int size, int aIndex)
  {
-@@ -722,13 +639,6 @@ void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int siz
+@@ -722,13 +638,6 @@ void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int siz
  
  		answer.MaxDurability = (WORD)item.m_BaseDurability;
  
@@ -9882,7 +9880,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  	}
  
  	const BYTE length = (BYTE)(offsetof(PMSG_ITEM_INFO_ANSWER_SEND, item) + pMsg.count * sizeof(ITEM_INFO_ANSWER));
-@@ -738,68 +648,6 @@ void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int siz
+@@ -738,68 +647,6 @@ void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int siz
  	DataSend(aIndex, (BYTE*)&pMsg, length);
  }
  
@@ -9951,7 +9949,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  int CItemManager::GetInventoryMaxValue(LPOBJ lpObj)
  {
  	return INVENTORY_SIZE;
-@@ -896,7 +744,7 @@ bool CItemManager::CheckItemRequireClass(LPOBJ lpObj, int index)
+@@ -896,7 +743,7 @@ bool CItemManager::CheckItemRequireClass(LPOBJ lpObj, int index)
  
  bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot)
  {
@@ -9960,7 +9958,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  	{
  		return 0;
  	}
-@@ -959,68 +807,18 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
+@@ -959,68 +806,18 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
  		}
  	}
  
@@ -10041,7 +10039,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  
  	if (lpItem->GetKind() == GET_ITEM(13, 10)) // Rings
  	{
-@@ -1033,62 +831,6 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
+@@ -1033,62 +830,6 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
  	return 1;
  }
  
@@ -10104,7 +10102,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  bool CItemManager::CheckItemInventorySpace(LPOBJ lpObj, int index)
  {
  	ITEM_INFO ItemInfo;
-@@ -1195,6 +937,7 @@ BYTE CItemManager::InventoryRectCheck(int aIndex, int x, int y, int width, int h
+@@ -1195,6 +936,7 @@ BYTE CItemManager::InventoryRectCheck(int aIndex, int x, int y, int width, int h
  
  BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
  {
@@ -10112,7 +10110,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  	ITEM_INFO ItemInfo;
  
  	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
-@@ -1229,6 +972,7 @@ BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
+@@ -1229,6 +971,7 @@ BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
  
  BYTE CItemManager::InventoryAddItem(int aIndex, CItem item, int slot)
  {
@@ -10120,7 +10118,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  	if (INVENTORY_RANGE(slot) == 0)
  	{
  		return 0xFF;
-@@ -1306,6 +1050,7 @@ void CItemManager::InventoryDelItem(int aIndex, int slot)
+@@ -1306,6 +1049,7 @@ void CItemManager::InventoryDelItem(int aIndex, int slot)
  
  bool CItemManager::InventoryInsertItemStack(LPOBJ lpObj, CItem* lpItem)
  {
@@ -10128,7 +10126,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  	int MaxStack, CreateItemIndex;
  
  	if (lpItem->IsItem() == 0)
-@@ -1342,7 +1087,7 @@ bool CItemManager::InventoryInsertItemStack(LPOBJ lpObj, CItem* lpItem)
+@@ -1342,7 +1086,7 @@ bool CItemManager::InventoryInsertItemStack(LPOBJ lpObj, CItem* lpItem)
  
  						this->GCItemDeleteSend(lpObj->Index, n, 1);
  
@@ -10137,7 +10135,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  
  						if (lpItem->m_Durability < 1)
  						{
-@@ -1404,7 +1149,7 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
+@@ -1404,7 +1148,7 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
  
  		this->GCItemDeleteSend(lpObj->Index, TargetSlot, 1);
  
@@ -10146,7 +10144,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  	}
  	else
  	{
-@@ -1423,1771 +1168,171 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
+@@ -1423,1771 +1167,171 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
  	return 1;
  }
  
@@ -12003,7 +12001,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3196,88 +1341,88 @@ void CItemManager::CGItemStackUnstackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aIn
+@@ -3196,88 +1340,88 @@ void CItemManager::CGItemStackUnstackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aIn
  		return;
  	}
  
@@ -12134,7 +12132,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3286,67 +1431,92 @@ void CItemManager::CGItemStackStackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aInde
+@@ -3286,67 +1430,92 @@ void CItemManager::CGItemStackStackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aInde
  		return;
  	}
  
@@ -12253,7 +12251,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3355,90 +1525,178 @@ void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
+@@ -3355,90 +1524,178 @@ void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -12471,7 +12469,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3447,223 +1705,140 @@ void CItemManager::CGItemSellRecv(PMSG_ITEM_SELL_RECV* lpMsg, int aIndex)
+@@ -3447,223 +1704,140 @@ void CItemManager::CGItemSellRecv(PMSG_ITEM_SELL_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -12756,7 +12754,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..169022f70bb5832fa191b04b982341a7
  }
  
  void CItemManager::GCItemChangeSend(int aIndex, BYTE slot)
-@@ -3804,23 +1979,6 @@ void CItemManager::GCItemListSend(int aIndex)
+@@ -3804,23 +1978,6 @@ void CItemManager::GCItemListSend(int aIndex)
  	DataSend(aIndex, send, size);
  }
  
@@ -14316,298 +14314,6 @@ index 51aeb8104516754955b93cefb3ffc8b461b4210b..08b42319d457f2431b1a0e4d18b21188
  	void DropCreateItem(int index, int level, int x, int y, float dur, BYTE SkillOption, BYTE LuckOption, BYTE AddOption, BYTE ExceOption, DWORD serial);
  
  public:
-diff --git a/server/Source/MuServer/GameServer/MemoryAllocator.cpp b/server/Source/MuServer/GameServer/MemoryAllocator.cpp
-index f0827d196f85e83043623152832f83b0dea0fed3..fd7562c775099c1715375691e55e3bb9f08730d6 100644
---- a/server/Source/MuServer/GameServer/MemoryAllocator.cpp
-+++ b/server/Source/MuServer/GameServer/MemoryAllocator.cpp
-@@ -43,7 +43,7 @@ bool CMemoryAllocator::GetMemoryAllocatorInfo(CMemoryAllocatorInfo* lpMemoryAllo
- {
- 	this->m_critical.lock();
- 
--	if (OBJECT_RANGE(index) == 0)
-+	if (!LiveSlotId(index))
- 	{
- 		this->m_critical.unlock();
- 
-@@ -68,7 +68,7 @@ void CMemoryAllocator::InsertMemoryAllocatorInfo(CMemoryAllocatorInfo MemoryAllo
- {
- 	this->m_critical.lock();
- 
--	if (OBJECT_RANGE(MemoryAllocatorInfo.m_Index) == 0)
-+	if (!LiveSlotId(MemoryAllocatorInfo.m_Index))
- 	{
- 		this->m_critical.unlock();
- 
-@@ -80,33 +80,15 @@ void CMemoryAllocator::InsertMemoryAllocatorInfo(CMemoryAllocatorInfo MemoryAllo
- 	this->m_critical.unlock();
- }
- 
--void CMemoryAllocator::RemoveMemoryAllocatorInfo(CMemoryAllocatorInfo MemoryAllocatorInfo)
--{
--	this->m_critical.lock();
--
--	if (OBJECT_RANGE(MemoryAllocatorInfo.m_Index) == 0)
--	{
--		this->m_critical.unlock();
--
--		return;
--	}
--
--	this->m_MemoryAllocatorInfo[MemoryAllocatorInfo.m_Index].Clear();
--
--	this->m_critical.unlock();
--}
--
- void CMemoryAllocator::BindMemoryAllocatorInfo(int index, CMemoryAllocatorInfo MemoryAllocatorInfo)
- {
--	if (OBJECT_RANGE(index) == 0)
-+	if (!LiveSlotId(index))
- 	{
- 		return;
- 	}
- 
- 	LPOBJ lpObj = &gObj[index];
- 
--	lpObj->SkillBackup = MemoryAllocatorInfo.m_SkillBackup;
--
- 	lpObj->Skill = MemoryAllocatorInfo.m_Skill;
- 
- 	lpObj->VpPlayer = MemoryAllocatorInfo.m_VpPlayer;
-@@ -115,33 +97,15 @@ void CMemoryAllocator::BindMemoryAllocatorInfo(int index, CMemoryAllocatorInfo M
- 
- 	lpObj->VpPlayerItem = MemoryAllocatorInfo.m_VpPlayerItem;
- 
--	lpObj->HitDamage = MemoryAllocatorInfo.m_HitDamage;
--
- 	lpObj->Effect = MemoryAllocatorInfo.m_Effect;
- 
- 	if (OBJECT_USER_RANGE(index) != 0)
- 	{
- 		lpObj->PerSocketContext = MemoryAllocatorInfo.m_PerSocketContext;
- 
--		lpObj->Inventory1 = MemoryAllocatorInfo.m_Inventory1;
--
--		lpObj->Inventory2 = MemoryAllocatorInfo.m_Inventory2;
--
--		lpObj->InventoryMap1 = MemoryAllocatorInfo.m_InventoryMap1;
--
--		lpObj->InventoryMap2 = MemoryAllocatorInfo.m_InventoryMap2;
--
--		lpObj->Trade = MemoryAllocatorInfo.m_Trade;
-+		lpObj->Inventory = MemoryAllocatorInfo.m_Inventory;
- 
--		lpObj->TradeMap = MemoryAllocatorInfo.m_TradeMap;
--
--		lpObj->Warehouse = MemoryAllocatorInfo.m_Warehouse;
--
--		lpObj->WarehouseMap = MemoryAllocatorInfo.m_WarehouseMap;
--
--		lpObj->ChaosBox = MemoryAllocatorInfo.m_ChaosBox;
--
--		lpObj->ChaosBoxMap = MemoryAllocatorInfo.m_ChaosBoxMap;
-+		lpObj->InventoryMap = MemoryAllocatorInfo.m_InventoryMap;
- 
- 		lpObj->SkillDelay = MemoryAllocatorInfo.m_SkillDelay;
- 
-@@ -151,12 +115,9 @@ void CMemoryAllocator::BindMemoryAllocatorInfo(int index, CMemoryAllocatorInfo M
- 	}
- 	else
- 	{
--		lpObj->Inventory1 = ((MemoryAllocatorInfo.m_Inventory1 == 0) ? this->m_TempMemoryAllocatorInfo.m_Inventory1 : MemoryAllocatorInfo.m_Inventory1);
--
--		lpObj->Inventory2 = ((MemoryAllocatorInfo.m_Inventory2 == 0) ? this->m_TempMemoryAllocatorInfo.m_Inventory2 : MemoryAllocatorInfo.m_Inventory2);
-+		lpObj->Inventory = ((MemoryAllocatorInfo.m_Inventory == 0) ? this->m_TempMemoryAllocatorInfo.m_Inventory : MemoryAllocatorInfo.m_Inventory);
- 
--		lpObj->InventoryMap1 = ((MemoryAllocatorInfo.m_InventoryMap1 == 0) ? this->m_TempMemoryAllocatorInfo.m_InventoryMap1 : MemoryAllocatorInfo.m_InventoryMap1);
-+		lpObj->InventoryMap = ((MemoryAllocatorInfo.m_InventoryMap == 0) ? this->m_TempMemoryAllocatorInfo.m_InventoryMap : MemoryAllocatorInfo.m_InventoryMap);
- 
--		lpObj->InventoryMap2 = ((MemoryAllocatorInfo.m_InventoryMap2 == 0) ? this->m_TempMemoryAllocatorInfo.m_InventoryMap2 : MemoryAllocatorInfo.m_InventoryMap2);
- 	}
--}
-\ No newline at end of file
-+}
-diff --git a/server/Source/MuServer/GameServer/MemoryAllocator.h b/server/Source/MuServer/GameServer/MemoryAllocator.h
-index efa15a7d949532664a835d1d74f69222d4491aa6..56a6d1e2911ca795686fec1423ed2814dac40051 100644
---- a/server/Source/MuServer/GameServer/MemoryAllocator.h
-+++ b/server/Source/MuServer/GameServer/MemoryAllocator.h
-@@ -17,8 +17,6 @@ public:
- 
- 	void InsertMemoryAllocatorInfo(CMemoryAllocatorInfo MemoryAllocatorInfo);
- 
--	void RemoveMemoryAllocatorInfo(CMemoryAllocatorInfo MemoryAllocatorInfo);
--
- 	void BindMemoryAllocatorInfo(int index, CMemoryAllocatorInfo MemoryAllocatorInfo);
- 
- public:
-@@ -27,7 +25,7 @@ public:
- 
- 	CMemoryAllocatorInfo m_TempMemoryAllocatorInfo;
- 
--	CMemoryAllocatorInfo m_MemoryAllocatorInfo[MAX_OBJECT];
-+	WorldSlots<CMemoryAllocatorInfo> m_MemoryAllocatorInfo;
- };
- 
- extern CMemoryAllocator gMemoryAllocator;
-\ No newline at end of file
-diff --git a/server/Source/MuServer/GameServer/MemoryAllocatorInfo.cpp b/server/Source/MuServer/GameServer/MemoryAllocatorInfo.cpp
-index 9dcf7d3753d12a784b1f0c8c2f937703a1d0d94c..68d18fa8d82f06b10c957fda2edb249686c033a4 100644
---- a/server/Source/MuServer/GameServer/MemoryAllocatorInfo.cpp
-+++ b/server/Source/MuServer/GameServer/MemoryAllocatorInfo.cpp
-@@ -2,7 +2,6 @@
- #include "MemoryAllocatorInfo.h"
- #include "EffectManager.h"
- #include "HackPacketCheck.h"
--#include "Quest.h"
- #include "SkillManager.h"
- #include "SocketManager.h"
- 
-@@ -19,8 +18,6 @@ void CMemoryAllocatorInfo::Clear()
- 
- 	this->m_ActiveTime = 0;
- 
--	this->m_SkillBackup = 0;
--
- 	this->m_Skill = 0;
- 
- 	this->m_VpPlayer = 0;
-@@ -29,29 +26,13 @@ void CMemoryAllocatorInfo::Clear()
- 
- 	this->m_VpPlayerItem = 0;
- 
--	this->m_HitDamage = 0;
--
- 	this->m_Effect = 0;
- 
--	this->m_Inventory1 = 0;
--
--	this->m_Inventory2 = 0;
--
--	this->m_InventoryMap1 = 0;
--
--	this->m_InventoryMap2 = 0;
-+	this->m_PerSocketContext = nullptr;
- 
--	this->m_Trade = 0;
-+	this->m_Inventory = 0;
- 
--	this->m_TradeMap = 0;
--
--	this->m_Warehouse = 0;
--
--	this->m_WarehouseMap = 0;
--
--	this->m_ChaosBox = 0;
--
--	this->m_ChaosBoxMap = 0;
-+	this->m_InventoryMap = 0;
- 
- 	this->m_SkillDelay = 0;
- 
-@@ -62,8 +43,6 @@ void CMemoryAllocatorInfo::Clear()
- 
- void CMemoryAllocatorInfo::Alloc()
- {
--	this->m_SkillBackup = new CSkill[MAX_SKILL_LIST];
--
- 	this->m_Skill = new CSkill[MAX_SKILL_LIST];
- 
- 	this->m_VpPlayer = new VIEWPORT_STRUCT[MAX_VIEWPORT];
-@@ -72,33 +51,15 @@ void CMemoryAllocatorInfo::Alloc()
- 
- 	this->m_VpPlayerItem = new VIEWPORT_STRUCT[MAX_VIEWPORT];
- 
--	this->m_HitDamage = new HIT_DAMAGE_STRUCT[MAX_HIT_DAMAGE];
--
- 	this->m_Effect = new CEffect[MAX_EFFECT_LIST];
- 
- 	if (OBJECT_USER_RANGE(this->m_Index) != 0)
- 	{
- 		this->m_PerSocketContext = new PER_SOCKET_CONTEXT;
- 
--		this->m_Inventory1 = new CItem[INVENTORY_SIZE];
--
--		this->m_Inventory2 = new CItem[INVENTORY_SIZE];
--
--		this->m_InventoryMap1 = new BYTE[INVENTORY_SIZE];
--
--		this->m_InventoryMap2 = new BYTE[INVENTORY_SIZE];
--
--		this->m_Trade = new CItem[TRADE_SIZE];
-+		this->m_Inventory = new CItem[INVENTORY_SIZE];
- 
--		this->m_TradeMap = new BYTE[TRADE_SIZE];
--
--		this->m_Warehouse = new CItem[WAREHOUSE_SIZE];
--
--		this->m_WarehouseMap = new BYTE[WAREHOUSE_SIZE];
--
--		this->m_ChaosBox = new CItem[CHAOS_BOX_SIZE];
--
--		this->m_ChaosBoxMap = new BYTE[CHAOS_BOX_SIZE];
-+		this->m_InventoryMap = new BYTE[INVENTORY_SIZE];
- 
- 		this->m_SkillDelay = new DWORD[MAX_SKILL];
- 
-@@ -106,4 +67,4 @@ void CMemoryAllocatorInfo::Alloc()
- 
- 		this->m_HackPacketCount = new DWORD[MAX_HACK_PACKET_INFO];
- 	}
--}
-\ No newline at end of file
-+}
-diff --git a/server/Source/MuServer/GameServer/MemoryAllocatorInfo.h b/server/Source/MuServer/GameServer/MemoryAllocatorInfo.h
-index 1f86afd48ca15d7a75ea644922e76a084756de69..01c6910831072055b828b72afdf7ddd67c080f5f 100644
---- a/server/Source/MuServer/GameServer/MemoryAllocatorInfo.h
-+++ b/server/Source/MuServer/GameServer/MemoryAllocatorInfo.h
-@@ -20,8 +20,6 @@ public:
- 
- 	DWORD m_ActiveTime;
- 
--	CSkill* m_SkillBackup;
--
- 	CSkill* m_Skill;
- 
- 	VIEWPORT_STRUCT* m_VpPlayer;
-@@ -30,35 +28,17 @@ public:
- 
- 	VIEWPORT_STRUCT* m_VpPlayerItem;
- 
--	HIT_DAMAGE_STRUCT* m_HitDamage;
--
- 	CEffect* m_Effect;
- 
- 	PER_SOCKET_CONTEXT* m_PerSocketContext;
- 
--	CItem* m_Inventory1;
--
--	CItem* m_Inventory2;
--
--	BYTE* m_InventoryMap1;
--
--	BYTE* m_InventoryMap2;
--
--	CItem* m_Trade;
--
--	BYTE* m_TradeMap;
--
--	CItem* m_Warehouse;
--
--	BYTE* m_WarehouseMap;
--
--	CItem* m_ChaosBox;
-+	CItem* m_Inventory;
- 
--	BYTE* m_ChaosBoxMap;
-+	BYTE* m_InventoryMap;
- 
- 	DWORD* m_SkillDelay;
- 
- 	DWORD* m_HackPacketDelay;
- 
- 	DWORD* m_HackPacketCount;
--};
-\ No newline at end of file
-+};
 diff --git a/server/Source/MuServer/GameServer/Message.cpp b/server/Source/MuServer/GameServer/Message.cpp
 index 50436f9db44937ef8925f08f009be14e36525fd2..5ffb37db6a651c3c0c9c6756f5568bb160b05994 100644
 --- a/server/Source/MuServer/GameServer/Message.cpp
@@ -15156,524 +14862,6 @@ index 0000000000000000000000000000000000000000..fb1c684dd36587a0fde0458f760891b9
 +};
 +
 +extern CNpcRegistry gNpcRegistry;
-diff --git a/server/Source/MuServer/GameServer/NpcTalk.cpp b/server/Source/MuServer/GameServer/NpcTalk.cpp
-index b17cb2d74327348e83cdea4e0e0c73245652661c..ebe1cd94be35e3cb934d37d30dbfe01e6a57b054 100644
---- a/server/Source/MuServer/GameServer/NpcTalk.cpp
-+++ b/server/Source/MuServer/GameServer/NpcTalk.cpp
-@@ -1,423 +1,23 @@
- #include "stdafx.h"
-+#include "Protocol.h"
- #include "NpcTalk.h"
--#include "MinotaurEvent.h"
--#include "AccountSecurity.h"
--#include "BloodCastle.h"
--#include "ChaosBox.h"
--#include "CustomNpcMove.h"
--#include "DevilSquare.h"
--#include "DSProtocol.h"
--#include "EffectManager.h"
--#include "GameMain.h"
--#include "GoldenArcher.h"
--#include "ItemBagManager.h"
--#include "Log.h"
--#include "Map.h"
--#include "Message.h"
--#include "Notice.h"
-+#include "Arena.h"
- #include "PacketTrace.h"
--#include "Quest.h"
--#include "ServerInfo.h"
--#include "ShopManager.h"
--#include "Trade.h"
- #include "Util.h"
--#include "Warehouse.h"
- 
- CNpcTalk gNpcTalk;
- 
--CNpcTalk::CNpcTalk()
-+void CNpcTalk::CGNpcTalkRecv(PMSG_NPC_TALK_RECV* packet, int index)
- {
--
--}
--
--CNpcTalk::~CNpcTalk()
--{
--
--}
--
--bool CNpcTalk::NpcTalk(LPOBJ lpNpc, LPOBJ lpObj)
--{
--	if (lpObj->Interface.use != 0)
--	{
--		return 1;
--	}
--
--	if (gQuest.NpcTalk(lpNpc, lpObj) != 0)
--	{
--		return 1;
--	}
--
--	if (gCustomNpcMove.GetNpcMove(lpObj, lpNpc->Class, lpNpc->Map, lpNpc->X, lpNpc->Y) != 0)
--	{
--		return 1;
--	}
--
--	if (gMinotaurEvent.NpcTalk(lpNpc, lpObj) != 0)
--	{
--		return 1;
--	}
--
--	switch (lpNpc->Class)
--	{
--		case 232:
--		{
--			this->NpcAngelKing(lpNpc, lpObj);
--
--			break;
--		}
--
--		case 233:
--		{
--			this->NpcAngelMessenger(lpNpc, lpObj);
--
--			break;
--		}
--
--		case 234:
--		{
--			this->NpcServerTransfer(lpNpc, lpObj);
--
--			break;
--		}
--
--		case 236:
--		{
--			this->NpcGoldenArcher(lpNpc, lpObj);
--
--			break;
--		}
--
--		case 237:
--		{
--			this->NpcCharon(lpNpc, lpObj);
--
--			break;
--		}
--
--		case 238:
--		{
--			this->NpcChaosGoblin(lpNpc, lpObj);
--
--			break;
--		}
--
--		case 240:
--		{
--			this->NpcWarehouse(lpNpc, lpObj);
--
--			break;
--		}
--
--		case 241:
--		{
--			this->NpcGuildMaster(lpNpc, lpObj);
--
--			break;
--		}
--
--		case 247:
--		case 249:
--		{
--			this->NpcGuard(lpNpc, lpObj);
--
--			break;
--		}
--
--		default:
--		{
--			// Un NPC de mezclas de Data/ChaosMix/Npcs.toml.
--			const ChaosStationDef* station = gChaosBox.FindStation(lpNpc->Class);
--
--			if (station == nullptr)
--			{
--				return 0;
--			}
--
--			gChaosBox.GCChaosStationSend(lpObj->Index, *station);
--
--			gChaosBox.GCChaosGuideSend(lpObj->Index, station->Npc);
--
--			this->NpcChaosGoblin(lpNpc, lpObj);
--
--			break;
--		}
--	}
--
--	return 1;
--}
--
--void CNpcTalk::NpcAngelKing(LPOBJ lpNpc, LPOBJ lpObj)
--{
--	gBloodCastle.NpcAngelKing(lpNpc, lpObj);
--}
--
--void CNpcTalk::NpcAngelMessenger(LPOBJ lpNpc, LPOBJ lpObj)
--{
--	gBloodCastle.NpcAngelMessenger(lpNpc, lpObj);
--}
--
--void CNpcTalk::NpcServerTransfer(LPOBJ lpNpc, LPOBJ lpObj)
--{
--	if (lpObj->Guild != 0)
--	{
--		GCServerCommandSend(lpObj->Index, 6, 0, 0);
--
--		return;
--	}
--
--	lpObj->Interface.use = 1;
--	lpObj->Interface.type = INTERFACE_TRANSFER;
--	lpObj->Interface.state = 0;
--
--	PMSG_NPC_TALK_SEND pMsg;
--
--	pMsg.header.setE(0x30, sizeof(pMsg));
--
--	pMsg.result = 5;
--
--	DataSend(lpObj->Index, (BYTE*)&pMsg, pMsg.header.size);
--}
--
--void CNpcTalk::NpcGoldenArcher(LPOBJ lpNpc, LPOBJ lpObj)
--{
--	gGoldenArcher.NpcGoldenArcher(lpNpc->Index, lpObj->Index);
--}
--
--void CNpcTalk::NpcCharon(LPOBJ lpNpc, LPOBJ lpObj)
--{
--	gDevilSquare.NpcCharon(lpNpc, lpObj);
--}
--
--void CNpcTalk::NpcChaosGoblin(LPOBJ lpNpc, LPOBJ lpObj)
--{
--	lpObj->Interface.use = 1;
--	lpObj->Interface.type = INTERFACE_CHAOS_BOX;
--	lpObj->Interface.state = 0;
--
--	PMSG_NPC_TALK_SEND pMsg;
--
--	pMsg.header.setE(0x30, sizeof(pMsg));
--
--	pMsg.result = 3;
--
--	DataSend(lpObj->Index, (BYTE*)&pMsg, pMsg.header.size);
--
--	lpObj->IsChaosMixCompleted = 0;
--
--	gObjInventoryTransaction(lpObj->Index);
--}
--
--void CNpcTalk::NpcWarehouse(LPOBJ lpNpc, LPOBJ lpObj)
--{
--	// El baúl pide la secundaria antes de abrirse.
--	if (gAccountSecurity.Allow(lpObj) == false)
--	{
--		return;
--	}
--
--	lpObj->Interface.use = 1;
--	lpObj->Interface.type = INTERFACE_WAREHOUSE;
--	lpObj->Interface.state = 0;
--
--	gWarehouse.GDWarehouseItemSend(lpObj->Index, lpObj->Account);
-+    if (!gObjIsConnectedGP(index)) return;
-+    Arena::Open(&gObj[index], MAKE_NUMBERW(packet->index[0], packet->index[1]));
- }
- 
--void CNpcTalk::NpcGuildMaster(LPOBJ lpNpc, LPOBJ lpObj)
-+void CNpcTalk::CGNpcTalkCloseRecv(int index)
- {
--	if (lpObj->GuildNumber > 0)
--	{
--		GCChatTargetSend(lpObj, lpNpc->Index, gMessage.GetTextMessage(33, lpObj->Lang));
--
--		return;
--	}
--
--	if (lpObj->Level < gServerInfo.m_GuildCreateMinLevel)
--	{
--		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(34, lpObj->Lang), gServerInfo.m_GuildCreateMinLevel);
--
--		return;
--	}
--
--	if (lpObj->Reset < gServerInfo.m_GuildCreateMinReset)
--	{
--		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(35, lpObj->Lang), gServerInfo.m_GuildCreateMinReset);
--
--		return;
--	}
--
--	GCGuildMasterQuestionSend(lpObj->Index);
--}
--
--void CNpcTalk::NpcGuard(LPOBJ lpNpc, LPOBJ lpObj)
--{
--	GCChatTargetSend(lpObj, lpNpc->Index, gMessage.GetTextMessage(27, lpObj->Lang));
-+    if (!gObjIsConnectedGP(index)) return;
-+    auto player = &gObj[index];
-+    if (player->Interface.type == INTERFACE_TOWER)
-+        Arena::Close(player);
- }
- 
--void CNpcTalk::CGNpcTalkRecv(PMSG_NPC_TALK_RECV* lpMsg, int aIndex)
--{
--	LPOBJ lpObj = &gObj[aIndex];
--
--	if (gObjIsConnectedGP(aIndex) == 0)
--	{
--		return;
--	}
--
--	if (lpObj->Interface.use != 0)
--	{
--		return;
--	}
--
--	if (lpObj->Live == 0)
--	{
--		return;
--	}
--
--	int bIndex = MAKE_NUMBERW(lpMsg->index[0], lpMsg->index[1]);
--
--	if (OBJECT_RANGE(bIndex) == 0)
--	{
--		return;
--	}
--
--	LPOBJ lpNpc = &gObj[bIndex];
--
--	if (lpNpc->Type != OBJECT_NPC || lpObj->Map != lpNpc->Map)
--	{
--		return;
--	}
--
--	if (lpObj->X < (lpNpc->X - 5) || lpObj->X >(lpNpc->X + 5) || lpObj->Y < (lpNpc->Y - 5) || lpObj->Y >(lpNpc->Y + 5))
--	{
--		return;
--	}
--
--	lpObj->InterfaceNpc = bIndex;
--
--	if (this->NpcTalk(lpNpc, lpObj) != 0)
--	{
--		return;
--	}
--
--	if (gShopManager.GetShopNumber(lpNpc->Class) == -1)
--	{
--		return;
--	}
--
--	if (SHOP_RANGE(lpNpc->ShopNumber) != 0 && (gServerInfo.m_PKLimitFree == 0 && lpObj->PKLevel >= PKLVL_OUTLAW))
--	{
--		GCChatTargetSend(lpObj, lpNpc->Index, gMessage.GetTextMessage(25, lpObj->Lang));
--
--		return;
--	}
--
--	if (gShopManager.GetItemCountByIndex(lpNpc->ShopNumber) == 0)
--	{
--		GCChatTargetSend(lpObj, lpNpc->Index, gMessage.GetTextMessage(26, lpObj->Lang));
--
--		return;
--	}
--
--	lpObj->Interface.use = 1;
--	lpObj->Interface.type = INTERFACE_SHOP;
--	lpObj->Interface.state = 0;
--
--	PMSG_NPC_TALK_SEND pMsg;
--
--	pMsg.header.setE(0x30, sizeof(pMsg));
--
--	pMsg.result = 0;
--
--	DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
--
--	lpObj->TargetShopNumber = lpNpc->ShopNumber;
--
--	gShopManager.GCShopItemListSendByIndex(lpNpc->ShopNumber, aIndex);
--}
--
--void CNpcTalk::CGNpcTalkCloseRecv(int aIndex)
--{
--	LPOBJ lpObj = &gObj[aIndex];
--
--	if (gObjIsConnectedGP(aIndex) == 0)
--	{
--		return;
--	}
--
--	if (lpObj->Interface.use == 0 || lpObj->Interface.type == INTERFACE_NONE)
--	{
--		return;
--	}
--
--	switch (lpObj->Interface.type)
--	{
--		case INTERFACE_TRADE:
--		{
--			gTrade.CGTradeCancelButtonRecv(aIndex);
--
--			break;
--		}
--
--		case INTERFACE_SHOP:
--		{
--			lpObj->TargetShopNumber = -1;
--
--			break;
--		}
--
--		case INTERFACE_WAREHOUSE:
--		{
--			gWarehouse.CGWarehouseClose(aIndex);
--
--			break;
--		}
--	}
--
--	lpObj->Interface.use = 0;
--	lpObj->Interface.type = INTERFACE_NONE;
--	lpObj->Interface.state = 0;
--
--	lpObj->InterfaceNpc = -1;
--}
--
--bool CNpcTalk::CheckInterfaceNpc(LPOBJ lpObj, int head)
--{
--	const int range = 8;
--
--	int index = lpObj->InterfaceNpc;
--
--	if (OBJECT_RANGE(index) == 0 || gObj[index].Type != OBJECT_NPC)
--	{
--		TRACE_REJECT(lpObj->Index, head, -1, "interfaz %d abierta sin NPC registrado (%d)", lpObj->Interface.type, index);
--
--		GCRejectSend(lpObj->Index, (BYTE)head, REJECT_NPC_MISSING);
--
--		return false;
--	}
--
--	LPOBJ lpNpc = &gObj[index];
--
--	if (lpNpc->Map != lpObj->Map || abs(lpObj->X - lpNpc->X) > range || abs(lpObj->Y - lpNpc->Y) > range)
--	{
--		TRACE_REJECT(lpObj->Index, head, -1, "NPC %d lejos: yo %d,%d mapa %d / NPC %d,%d mapa %d (máximo %d)", index, lpObj->X, lpObj->Y, lpObj->Map, lpNpc->X, lpNpc->Y, lpNpc->Map, range);
--
--		GCRejectSend(lpObj->Index, (BYTE)head, REJECT_NPC_RANGE);
--
--		return false;
--	}
--
--	return true;
--}
--
--bool CNpcTalk::IsRepairNpc(int index)
--{
--	if (OBJECT_RANGE(index) == 0 || gObj[index].Type != OBJECT_NPC)
--	{
--		return false;
--	}
--
--	// 243 Craftsman, 246 Weapon Merchant, 251 Blacksmith: el 0.97k (Action, case
--	// de hablar con un NPC) sólo habilita el botón de reparar con estos tres.
--	int Class = gObj[index].Class;
--
--	return Class == 243 || Class == 246 || Class == 251;
--}
-diff --git a/server/Source/MuServer/GameServer/NpcTalk.h b/server/Source/MuServer/GameServer/NpcTalk.h
-index f4a5c9d6ed6d95724eb8ef7dc141bac4be290526..dd7dbdfc1ce3cd4a516fcf0b0beb764eed95842a 100644
---- a/server/Source/MuServer/GameServer/NpcTalk.h
-+++ b/server/Source/MuServer/GameServer/NpcTalk.h
-@@ -13,74 +13,14 @@ struct PMSG_NPC_TALK_RECV
- 	BYTE index[2];
- };
- 
--struct PMSG_GOLDEN_ARCHER_REG_LUCKYNUM
--{
--	PBMSG_HEAD header; //C1:9D
--	char serial1[5];
--	char serial2[5];
--	char serial3[5];
--};
--
--//**********************************************//
--//************ GameServer -> Client ************//
--//**********************************************//
--
--struct PMSG_NPC_TALK_SEND
--{
--	PBMSG_HEAD header; // C3:30
--	BYTE result;
--	BYTE level[7];
--};
--
--struct PMSG_ANS_LUCKYNUMBER_SEND
--{
--	PBMSG_HEAD header; // C1:9D
--	BYTE result;
--	char luckyName[64];
--};
--
--//**********************************************//
--//**********************************************//
--//**********************************************//
--
- class CNpcTalk
- {
- public:
- 
--	CNpcTalk();
--
--	~CNpcTalk();
--
--	bool NpcTalk(LPOBJ lpNpc, LPOBJ lpObj);
--
--	void NpcAngelKing(LPOBJ lpNpc, LPOBJ lpObj);
--
--	void NpcAngelMessenger(LPOBJ lpNpc, LPOBJ lpObj);
--
--	void NpcServerTransfer(LPOBJ lpNpc, LPOBJ lpObj);
--
--	void NpcGoldenArcher(LPOBJ lpNpc, LPOBJ lpObj);
--
--	void NpcCharon(LPOBJ lpNpc, LPOBJ lpObj);
--
--	void NpcChaosGoblin(LPOBJ lpNpc, LPOBJ lpObj);
--
--	void NpcWarehouse(LPOBJ lpNpc, LPOBJ lpObj);
--
--	void NpcGuildMaster(LPOBJ lpNpc, LPOBJ lpObj);
--
--	void NpcGuard(LPOBJ lpNpc, LPOBJ lpObj);
--
- 	void CGNpcTalkRecv(PMSG_NPC_TALK_RECV* lpMsg, int aIndex);
- 
- 	void CGNpcTalkCloseRecv(int aIndex);
- 
--	// La interfaz de NPC sigue abierta y el NPC que la abrió está cerca. Al
--	// hablar se exigen 5 tiles; acá se toleran unos más.
--	bool CheckInterfaceNpc(LPOBJ lpObj, int head);
--
--	// Herreros: los únicos NPC con los que el cliente ofrece reparar.
--	bool IsRepairNpc(int index);
- };
- 
- extern CNpcTalk gNpcTalk;
-\ No newline at end of file
 diff --git a/server/Source/MuServer/GameServer/ObjectManager.cpp b/server/Source/MuServer/GameServer/ObjectManager.cpp
 index 8f8b58e36443cf464c46ef72ba4ff0d66d1aaa3a..6e650ee2d7efee29eab2c4154fdcdb9bd3608f3f 100644
 --- a/server/Source/MuServer/GameServer/ObjectManager.cpp
@@ -17911,10 +17099,10 @@ index 817a86eaa0aa9a26284193bcf193ace6409c9c51..e1bc9abe071c399f6e88cbc43815644d
  extern CParty gParty;
 \ No newline at end of file
 diff --git a/server/Source/MuServer/GameServer/Protocol.cpp b/server/Source/MuServer/GameServer/Protocol.cpp
-index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..adb4aa97dcf4dc63ac07a0a8ddd3f805922ccba1 100644
+index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..d7f925eee2814707790e6c9c72aa33743b983d19 100644
 --- a/server/Source/MuServer/GameServer/Protocol.cpp
 +++ b/server/Source/MuServer/GameServer/Protocol.cpp
-@@ -1,25 +1,15 @@
+@@ -1,44 +1,63 @@
  #include "stdafx.h"
  #include "Protocol.h"
 -#include "Duel.h"
@@ -17941,7 +17129,9 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..adb4aa97dcf4dc63ac07a0a8ddd3f805
  #include "Log.h"
  #include "Map.h"
  #include "Message.h"
-@@ -29,16 +19,46 @@
+ #include "Move.h"
+ #include "Notice.h"
+-#include "NpcTalk.h"
  #include "ObjectManager.h"
  #include "PacketTrace.h"
  #include "Party.h"
@@ -17992,7 +17182,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..adb4aa97dcf4dc63ac07a0a8ddd3f805
  
  void ProtocolCore(BYTE head, BYTE* lpMsg, int size, int aIndex, int encrypt, int serial)
  {
-@@ -46,13 +66,15 @@ void ProtocolCore(BYTE head, BYTE* lpMsg, int size, int aIndex, int encrypt, int
+@@ -46,13 +65,15 @@ void ProtocolCore(BYTE head, BYTE* lpMsg, int size, int aIndex, int encrypt, int
  
  	PacketTraceRecv(aIndex, lpMsg, size, encrypt);
  
@@ -18010,19 +17200,24 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..adb4aa97dcf4dc63ac07a0a8ddd3f805
  	switch (head)
  	{
  		case 0x00:
-@@ -198,7 +220,7 @@ void ProtocolCore(BYTE head, BYTE* lpMsg, int size, int aIndex, int encrypt, int
+@@ -198,73 +219,27 @@ void ProtocolCore(BYTE head, BYTE* lpMsg, int size, int aIndex, int encrypt, int
  
  		case 0x30:
  		{
 -			gNpcTalk.CGNpcTalkRecv((PMSG_NPC_TALK_RECV*)lpMsg, aIndex);
-+			if (size == sizeof(PMSG_NPC_TALK_RECV)) gNpcTalk.CGNpcTalkRecv((PMSG_NPC_TALK_RECV*)lpMsg, aIndex);
++			if (size == sizeof(PBMSG_HEAD) + 2 && gObjIsConnectedGP(aIndex))
++                Arena::Open(&gObj[aIndex], MAKE_NUMBERW(lpMsg[sizeof(PBMSG_HEAD)], lpMsg[sizeof(PBMSG_HEAD)+1]));
  
  			break;
  		}
-@@ -210,61 +232,14 @@ void ProtocolCore(BYTE head, BYTE* lpMsg, int size, int aIndex, int encrypt, int
- 			break;
- 		}
  
+ 		case 0x31:
+ 		{
+-			gNpcTalk.CGNpcTalkCloseRecv(aIndex);
+-
+-			break;
+-		}
+-
 -		case 0x32:
 -		{
 -			gItemManager.CGItemBuyRecv((PMSG_ITEM_BUY_RECV*)lpMsg, aIndex);
@@ -18068,10 +17263,11 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..adb4aa97dcf4dc63ac07a0a8ddd3f805
 -		case 0x3C:
 -		{
 -			gTrade.CGTradeOkButtonRecv((PMSG_TRADE_OK_BUTTON_RECV*)lpMsg, aIndex);
--
--			break;
--		}
--
++			if (gObjIsConnectedGP(aIndex)) Arena::Close(&gObj[aIndex]);
+ 
+ 			break;
+ 		}
+ 
 -		case 0x3D:
 -		{
 -			gTrade.CGTradeCancelButtonRecv(aIndex);
@@ -23265,11 +22461,156 @@ index adcae4f2e37c6511a63b5ec6bdefa0f1bdc26993..f16c8526ed86fa1b102a346e79514433
  	void GCDurationSkillAttackSend(LPOBJ lpObj, int skill, BYTE x, BYTE y, BYTE dir);
  
  	void GCSkillAddSend(int aIndex, BYTE slot, int skill, BYTE level);
+diff --git a/server/Source/MuServer/GameServer/SocketManager.cpp b/server/Source/MuServer/GameServer/SocketManager.cpp
+index d09536d96c0420d3921d043f5ba6d53cc86d565d..219524f1ab4c1ead9b337963e979ac4383e274ed 100644
+--- a/server/Source/MuServer/GameServer/SocketManager.cpp
++++ b/server/Source/MuServer/GameServer/SocketManager.cpp
+@@ -624,7 +624,7 @@ bool CSocketManager::SendChunk(int index, const BYTE* data, int size)
+ 
+ 	if (lpIoContext->IoSize > 0)
+ 	{
+-		if ((lpIoContext->IoSideBuffer.size + size) > MAX_SIDE_PACKET_SIZE)
++		if (!lpIoContext->IoSideBuffer.Append(data, size))
+ 		{
+ 			gLog.Output(LOG_CONNECT, "[SocketManager] Max msg size (Type: 2, Index: %d, Size: %d)", index, (lpIoContext->IoSideBuffer.size + size));
+ 
+@@ -633,10 +633,6 @@ bool CSocketManager::SendChunk(int index, const BYTE* data, int size)
+ 			return 0;
+ 		}
+ 
+-		memcpy(&lpIoContext->IoSideBuffer.buff[lpIoContext->IoSideBuffer.size], data, size);
+-
+-		lpIoContext->IoSideBuffer.size += size;
+-
+ 		return 1;
+ 	}
+ 
+@@ -809,40 +805,11 @@ void CSocketManager::OnSend(int index, DWORD IoSize, IO_SEND_CONTEXT* lpIoContex
+ 			return;
+ 		}
+ 
+-		if (lpIoContext->IoSideBuffer.size > MAX_MAIN_PACKET_SIZE)
+-		{
+-			memcpy(lpIoContext->IoMainBuffer.buff, lpIoContext->IoSideBuffer.buff, MAX_MAIN_PACKET_SIZE);
+-
+-			lpIoContext->wsabuf.buf = (char*)lpIoContext->IoMainBuffer.buff;
+-
+-			lpIoContext->wsabuf.len = MAX_MAIN_PACKET_SIZE;
+-
+-			lpIoContext->IoType = IO_SEND;
+-
+-			lpIoContext->IoSize = MAX_MAIN_PACKET_SIZE;
+-
+-			lpIoContext->IoMainBuffer.size = 0;
+-
+-			memmove(lpIoContext->IoSideBuffer.buff, &lpIoContext->IoSideBuffer.buff[MAX_MAIN_PACKET_SIZE], (lpIoContext->IoSideBuffer.size - MAX_MAIN_PACKET_SIZE));
+-
+-			lpIoContext->IoSideBuffer.size = lpIoContext->IoSideBuffer.size - MAX_MAIN_PACKET_SIZE;
+-		}
+-		else
+-		{
+-			memcpy(lpIoContext->IoMainBuffer.buff, lpIoContext->IoSideBuffer.buff, lpIoContext->IoSideBuffer.size);
+-
+-			lpIoContext->wsabuf.buf = (char*)lpIoContext->IoMainBuffer.buff;
+-
+-			lpIoContext->wsabuf.len = lpIoContext->IoSideBuffer.size;
+-
+-			lpIoContext->IoType = IO_SEND;
+-
+-			lpIoContext->IoSize = lpIoContext->IoSideBuffer.size;
+-
+-			lpIoContext->IoMainBuffer.size = 0;
+-
+-			lpIoContext->IoSideBuffer.size = 0;
+-		}
++		lpIoContext->IoSize = lpIoContext->IoSideBuffer.Read(lpIoContext->IoMainBuffer);
++		lpIoContext->wsabuf.buf = (char*)lpIoContext->IoMainBuffer.buff;
++		lpIoContext->wsabuf.len = lpIoContext->IoSize;
++		lpIoContext->IoType = IO_SEND;
++		lpIoContext->IoMainBuffer.size = 0;
+ 	}
+ 	else
+ 	{
+@@ -990,7 +957,7 @@ DWORD WINAPI CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
+ 
+ 		lpObj->PerSocketContext->IoSendContext.IoMainBuffer.size = 0;
+ 
+-		lpObj->PerSocketContext->IoSendContext.IoSideBuffer.size = 0;
++		lpObj->PerSocketContext->IoSendContext.IoSideBuffer.Clear();
+ 
+ 		DWORD RecvSize = 0, Flags = 0;
+ 
 diff --git a/server/Source/MuServer/GameServer/SocketManager.h b/server/Source/MuServer/GameServer/SocketManager.h
-index bcb8ed146979834dbd1e65aabbc0366c9f2c7524..cf79ebd04a11057f7c48fa9407c0d4c362bd2b29 100644
+index bcb8ed146979834dbd1e65aabbc0366c9f2c7524..876e75583059d99b435d593c6751c55f048ec81b 100644
 --- a/server/Source/MuServer/GameServer/SocketManager.h
 +++ b/server/Source/MuServer/GameServer/SocketManager.h
-@@ -137,8 +137,6 @@ private:
+@@ -5,6 +5,8 @@
+ #include <atomic>
+ #include <condition_variable>
+ #include <mutex>
++#include <cstring>
++#include <memory>
+ #include <thread>
+ #include <vector>
+ 
+@@ -24,10 +26,54 @@ struct IO_MAIN_BUFFER
+ 	int size;
+ };
+ 
++// The in-flight I/O buffer stays fixed for IOCP. Allocate backlog storage only
++// under backpressure; reclaim it on drain or disconnect. Socket lock required.
+ struct IO_SIDE_BUFFER
+ {
+-	BYTE buff[MAX_SIDE_PACKET_SIZE];
+-	int size;
++    int size = 0;
++
++    void Clear()
++    {
++        bytes.reset();
++        size = head = capacity = 0;
++    }
++
++    bool Append(const BYTE* data, int count)
++    {
++        if (count < 0 || count > MAX_SIDE_PACKET_SIZE - size) return false;
++        if (count == 0) return true;
++        if (head + size + count > capacity)
++        {
++            if (size + count > capacity)
++            {
++                int next = capacity ? capacity : MAX_MAIN_PACKET_SIZE;
++                while (next < size + count) next *= 2;
++                std::unique_ptr<BYTE[]> grown(new BYTE[next]);
++                if (size) std::memcpy(grown.get(), bytes.get() + head, size);
++                bytes.swap(grown);
++                capacity = next;
++            }
++            else
++                std::memmove(bytes.get(), bytes.get() + head, size);
++            head = 0;
++        }
++        std::memcpy(bytes.get() + head + size, data, count);
++        size += count;
++        return true;
++    }
++
++    int Read(IO_MAIN_BUFFER& target)
++    {
++        const int count = size < MAX_MAIN_PACKET_SIZE ? size : MAX_MAIN_PACKET_SIZE;
++        if (count) std::memcpy(target.buff, bytes.get() + head, count);
++        head += count;
++        size -= count;
++        if (!size) Clear();
++        return count;
++    }
++
++    int head = 0, capacity = 0;
++    std::unique_ptr<BYTE[]> bytes;
+ };
+ 
+ struct IO_CONTEXT
+@@ -137,8 +183,6 @@ private:
  	CCriticalSection m_critical;
  
  #ifndef _WIN32
@@ -23279,7 +22620,7 @@ index bcb8ed146979834dbd1e65aabbc0366c9f2c7524..cf79ebd04a11057f7c48fa9407c0d4c3
  	std::atomic<bool> m_running;
  	std::thread m_acceptThread;
 diff --git a/server/Source/MuServer/GameServer/SocketManagerLinux.cpp b/server/Source/MuServer/GameServer/SocketManagerLinux.cpp
-index ecaf26d1ca38bf763e318515b4ea349016e0996a..a7183925a72bd665e25fef15a553ab9223b3fff4 100644
+index ecaf26d1ca38bf763e318515b4ea349016e0996a..2227a09b34f1407677b2295cd2b4ebc36c041491 100644
 --- a/server/Source/MuServer/GameServer/SocketManagerLinux.cpp
 +++ b/server/Source/MuServer/GameServer/SocketManagerLinux.cpp
 @@ -1,6 +1,5 @@
@@ -23326,7 +22667,37 @@ index ecaf26d1ca38bf763e318515b4ea349016e0996a..a7183925a72bd665e25fef15a553ab92
  
  	if (this->m_epollFd != -1)
  	{
-@@ -748,19 +731,13 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
+@@ -431,11 +414,7 @@ static bool FlushSendBuffer(int epollFd, int index, LPOBJ lpObj, IO_SEND_CONTEXT
+ 			return true;
+ 		}
+ 
+-		int chunk = (lpIoContext->IoSideBuffer.size > MAX_MAIN_PACKET_SIZE) ? MAX_MAIN_PACKET_SIZE : lpIoContext->IoSideBuffer.size;
+-		memcpy(lpIoContext->IoMainBuffer.buff, lpIoContext->IoSideBuffer.buff, chunk);
+-		memmove(lpIoContext->IoSideBuffer.buff, &lpIoContext->IoSideBuffer.buff[chunk], lpIoContext->IoSideBuffer.size - chunk);
+-		lpIoContext->IoSideBuffer.size -= chunk;
+-		lpIoContext->IoSize = chunk;
++		lpIoContext->IoSize = lpIoContext->IoSideBuffer.Read(lpIoContext->IoMainBuffer);
+ 		lpIoContext->IoMainBuffer.size = 0;
+ 	}
+ 
+@@ -593,15 +572,13 @@ bool CSocketManager::SendChunk(int index, const BYTE* data, int size)
+ 
+ 	if (lpIoContext->IoSize > 0)
+ 	{
+-		if ((lpIoContext->IoSideBuffer.size + size) > MAX_SIDE_PACKET_SIZE)
++		if (!lpIoContext->IoSideBuffer.Append(data, size))
+ 		{
+ 			gLog.Output(LOG_CONNECT, "[SocketManager] Max msg size (Type: 2, Index: %d, Size: %d)", index, (lpIoContext->IoSideBuffer.size + size));
+ 			this->Disconnect(index);
+ 			return 0;
+ 		}
+ 
+-		memcpy(&lpIoContext->IoSideBuffer.buff[lpIoContext->IoSideBuffer.size], data, size);
+-		lpIoContext->IoSideBuffer.size += size;
+ 		return 1;
+ 	}
+ 
+@@ -748,19 +725,13 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
  		socklen_t SocketAddrSize = sizeof(SocketAddr);
  		SOCKET socket = accept(lpSocketManager->m_listen, (sockaddr*)&SocketAddr, &SocketAddrSize);
  		char IPAddress[INET_ADDRSTRLEN];
@@ -23348,7 +22719,7 @@ index ecaf26d1ca38bf763e318515b4ea349016e0996a..a7183925a72bd665e25fef15a553ab92
  			}
  			else
  			{
-@@ -771,13 +748,13 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
+@@ -771,13 +742,13 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
  			}
  		}
  
@@ -23364,7 +22735,7 @@ index ecaf26d1ca38bf763e318515b4ea349016e0996a..a7183925a72bd665e25fef15a553ab92
  		{
  			closesocket(socket);
  			continue;
-@@ -807,7 +784,6 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
+@@ -807,7 +778,6 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
  		}
  
  		LPOBJ lpObj = &gObj[index];
@@ -23372,11 +22743,20 @@ index ecaf26d1ca38bf763e318515b4ea349016e0996a..a7183925a72bd665e25fef15a553ab92
  		lpObj->PerSocketContext->Socket = socket;
  		lpObj->PerSocketContext->Index = index;
  
+@@ -818,7 +788,7 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
+ 		lpObj->PerSocketContext->IoSendContext.IoType = IO_SEND;
+ 		lpObj->PerSocketContext->IoSendContext.IoSize = 0;
+ 		lpObj->PerSocketContext->IoSendContext.IoMainBuffer.size = 0;
+-		lpObj->PerSocketContext->IoSendContext.IoSideBuffer.size = 0;
++		lpObj->PerSocketContext->IoSendContext.IoSideBuffer.Clear();
+ 
+ 		epoll_event ev {};
+ 		ev.events = EPOLLIN | EPOLLRDHUP;
 diff --git a/server/Source/MuServer/GameServer/User.cpp b/server/Source/MuServer/GameServer/User.cpp
-index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc539490a3159e8 100644
+index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..bba8edb20ff36519bfb678a2d9127dd28b96fe70 100644
 --- a/server/Source/MuServer/GameServer/User.cpp
 +++ b/server/Source/MuServer/GameServer/User.cpp
-@@ -1,61 +1,35 @@
+@@ -1,61 +1,80 @@
  #include "stdafx.h"
 -#include "CustomPet.h"
 +#include "GuestSession.h"
@@ -23412,7 +22792,9 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  #include "Log.h"
  #include "Map.h"
 -#include "MapManager.h"
- #include "MemoryAllocator.h"
+-#include "MemoryAllocator.h"
++#include "SocketManager.h"
++#include <memory>
  #include "Message.h"
 -#include "Monster.h"
  #include "Move.h"
@@ -23429,12 +22811,57 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  #include "Viewport.h"
 -#include "Warehouse.h"
  
- int gObjCount;
- 
+-int gObjCount;
+-
 -int gObjMonCount;
 -
 -int gObjCallMonCount;
--
++namespace {
++// A slot keeps its address across reconnects, including Windows overlapped I/O.
++// NPCs own their own inventory, but never allocate sockets or packet counters.
++struct ActorStorage
++{
++    OBJECTSTRUCT object{};
++    CSkill skills[MAX_SKILL_LIST];
++    VIEWPORT_STRUCT visible[MAX_VIEWPORT], viewers[MAX_VIEWPORT], items[MAX_VIEWPORT];
++    CEffect effects[MAX_EFFECT_LIST];
++    CItem inventory[INVENTORY_SIZE];
++    BYTE inventoryMap[INVENTORY_SIZE];
++
++    ActorStorage()
++    {
++        object.Skill = skills;
++        object.VpPlayer = visible;
++        object.VpPlayer2 = viewers;
++        object.VpPlayerItem = items;
++        object.Effect = effects;
++        object.Inventory = inventory;
++        object.InventoryMap = inventoryMap;
++    }
++};
++
++struct PlayerStorage : ActorStorage
++{
++    PER_SOCKET_CONTEXT socket{};
++    DWORD skillDelay[MAX_SKILL]{};
++    DWORD packetDelay[MAX_HACK_PACKET_INFO]{};
++    DWORD packetCount[MAX_HACK_PACKET_INFO]{};
++    DWORD released = 0;
++
++    PlayerStorage()
++    {
++        object.PerSocketContext = &socket;
++        object.SkillDelay = skillDelay;
++        object.HackPacketDelay = packetDelay;
++        object.HackPacketCount = packetCount;
++    }
++};
++
++std::unique_ptr<ActorStorage> npcs[MAX_OBJECT_NPC];
++std::unique_ptr<PlayerStorage> players[MAX_OBJECT_USER];
++int nextUser = OBJECT_START_USER;
++} // namespace
+ 
  int gObjTotalUser;
  
 -int gObjTotalMonster;
@@ -23442,7 +22869,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  int gCloseMsg;
  
-@@ -67,10 +41,6 @@ int gGameServerDisconnect;
+@@ -67,10 +86,6 @@ int gGameServerDisconnect;
  
  OBJECTSTRUCT_HEADER gObj;
  
@@ -23453,7 +22880,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  DWORD gCheckSum[MAX_CHECKSUM_KEY];
  
  DWORD gLevelExperience[MAX_CHARACTER_LEVEL + 1];
-@@ -114,43 +84,24 @@ bool gObjMoveBudgetCharge(LPOBJ lpObj, int cost)
+@@ -114,43 +129,24 @@ bool gObjMoveBudgetCharge(LPOBJ lpObj, int cost)
  	return true;
  }
  
@@ -23501,7 +22928,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	{
  		gObjViewportListProtocol(n);
  	}
-@@ -160,11 +111,6 @@ void gObjViewportProc()
+@@ -160,11 +156,6 @@ void gObjViewportProc()
  
  void gObjFirstProc()
  {
@@ -23513,7 +22940,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	gObjSecondProc();
  
  	gCommandManager.MainProc();
-@@ -173,7 +119,6 @@ void gObjFirstProc()
+@@ -173,7 +164,6 @@ void gObjFirstProc()
  
  	gNotice.MainProc();
  
@@ -23521,7 +22948,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  }
  
  void gObjCloseProc()
-@@ -210,35 +155,16 @@ void gObjCloseProc()
+@@ -210,40 +200,15 @@ void gObjCloseProc()
  	}
  }
  
@@ -23549,16 +22976,22 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	gServerDisplayer.SetWindowName();
  
- 	gObjCount = OBJECT_START_USER;
- 
+-	gObjCount = OBJECT_START_USER;
+-
 -	gObjMonCount = OBJECT_START_MONSTER;
 -
 -	gObjCallMonCount = MAX_OBJECT_MONSTER;
 -
- 	memset(gObj.CommonStruct, 0, sizeof(OBJECTSTRUCT));
+-	memset(gObj.CommonStruct, 0, sizeof(OBJECTSTRUCT));
+-
+-	gMemoryAllocator.m_TempMemoryAllocatorInfo.Alloc();
+-
+-	gMemoryAllocator.BindMemoryAllocatorInfo(OBJECT_START_USER, gMemoryAllocator.m_TempMemoryAllocatorInfo);
++	nextUser = OBJECT_START_USER;
+ }
  
- 	gMemoryAllocator.m_TempMemoryAllocatorInfo.Alloc();
-@@ -294,14 +220,8 @@ void gObjCharZeroSet(int aIndex)
+ void gObjAllLogOut()
+@@ -294,14 +259,8 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->CloseCount = -1;
  
@@ -23573,7 +23006,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->CheckSumTableNum = -1;
  
  	lpObj->CheckSumTime = 0;
-@@ -318,7 +238,6 @@ void gObjCharZeroSet(int aIndex)
+@@ -318,7 +277,6 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->FruitSubPoint = 0;
  
@@ -23581,7 +23014,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	lpObj->Strength = 0;
  
-@@ -334,8 +253,6 @@ void gObjCharZeroSet(int aIndex)
+@@ -334,8 +292,6 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->AddLife = 0;
  
@@ -23590,7 +23023,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->Mana = 0;
  
  	lpObj->MaxMana = 0;
-@@ -366,10 +283,6 @@ void gObjCharZeroSet(int aIndex)
+@@ -366,10 +322,6 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->TY = 0;
  
@@ -23601,7 +23034,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->OldX = 0;
  
  	lpObj->OldY = 0;
-@@ -380,7 +293,7 @@ void gObjCharZeroSet(int aIndex)
+@@ -380,7 +332,7 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->Dir = 0;
  
@@ -23610,7 +23043,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	lpObj->PathCount = 0;
  
-@@ -395,10 +308,6 @@ void gObjCharZeroSet(int aIndex)
+@@ -395,10 +347,6 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->MoveBudgetTime = 0;
  
@@ -23621,7 +23054,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->Penalty = 0;
  
  	lpObj->State = OBJECT_EMPTY;
-@@ -413,7 +322,7 @@ void gObjCharZeroSet(int aIndex)
+@@ -413,7 +361,7 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->RegenOk = 0;
  
@@ -23630,7 +23063,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	lpObj->RegenMapX = 0;
  
-@@ -431,12 +340,8 @@ void gObjCharZeroSet(int aIndex)
+@@ -431,12 +379,8 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->SentMagicSpeed = -1;
  
@@ -23643,7 +23076,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->AttackObj = 0;
  
  	lpObj->AttackerKilled = 0;
-@@ -448,36 +353,19 @@ void gObjCharZeroSet(int aIndex)
+@@ -448,36 +392,19 @@ void gObjCharZeroSet(int aIndex)
  
  	memset(lpObj->SelfDefenseTime, 0, sizeof(lpObj->SelfDefenseTime));
  
@@ -23680,7 +23113,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->MultiSkillIndex = 0;
  
  	lpObj->MultiSkillCount = 0;
-@@ -497,8 +385,6 @@ void gObjCharZeroSet(int aIndex)
+@@ -497,8 +424,6 @@ void gObjCharZeroSet(int aIndex)
  
  	gObjClearViewport(lpObj);
  
@@ -23689,7 +23122,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->Interface.use = 0;
  
  	lpObj->Interface.type = INTERFACE_NONE;
-@@ -507,75 +393,26 @@ void gObjCharZeroSet(int aIndex)
+@@ -507,75 +432,26 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->InterfaceTime = 0;
  
@@ -23765,7 +23198,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->HPAutoRecuperationTime = 0;
  
  	lpObj->MPAutoRecuperationTime = 0;
-@@ -596,33 +433,11 @@ void gObjCharZeroSet(int aIndex)
+@@ -596,33 +472,11 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->BPRecoveryCount = 0;
  
@@ -23778,7 +23211,8 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -	lpObj->RegenType = 0;
 -
 -	lpObj->LastAutomataRuntime = 0;
--
++	gObjectManager.ClearDelayedCombat(aIndex);
+ 
 -	lpObj->LastAutomataDelay = 0;
 -
 -	lpObj->LastCheckTick = 0;
@@ -23792,8 +23226,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -	{
 -		gSMAttackProcMsg[aIndex][n].Clear();
 -	}
-+	gObjectManager.ClearDelayedCombat(aIndex);
- 
+-
 -	for (int n = 0; n < 100; n++)
 +	for (auto& tick : lpObj->CommandLastTick)
  	{
@@ -23802,7 +23235,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	}
  }
  
-@@ -633,35 +448,9 @@ void gObjClearPlayerOption(LPOBJ lpObj)
+@@ -633,35 +487,9 @@ void gObjClearPlayerOption(LPOBJ lpObj)
  		return;
  	}
  
@@ -23841,7 +23274,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	for (int n = 0; n < MAX_SKILL; n++)
  	{
-@@ -709,13 +498,6 @@ void gObjClearSpecialOption(LPOBJ lpObj)
+@@ -709,13 +537,6 @@ void gObjClearSpecialOption(LPOBJ lpObj)
  
  	lpObj->ResistExcellentDamageRate = 0;
  
@@ -23855,7 +23288,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	lpObj->HPRecovery = 0;
  
-@@ -745,8 +527,6 @@ void gObjClearSpecialOption(LPOBJ lpObj)
+@@ -745,8 +566,6 @@ void gObjClearSpecialOption(LPOBJ lpObj)
  
  	lpObj->HuntMP = 0;
  
@@ -23864,7 +23297,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->WeaponDurabilityRate = 100;
  
  	lpObj->ArmorDurabilityRate = 100;
-@@ -779,33 +559,9 @@ void gObjCalcExperience(LPOBJ lpObj)
+@@ -779,119 +598,33 @@ void gObjCalcExperience(LPOBJ lpObj)
  	lpObj->NextExperience = gLevelExperience[((lpObj->Level >= MAX_CHARACTER_LEVEL) ? MAX_CHARACTER_LEVEL : lpObj->Level)];
  }
  
@@ -23893,16 +23326,28 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -	return 0;
 -}
 -
- bool gObjAllocData(int aIndex)
- {
-+	if (!LiveSlotId(aIndex)) return false;
- 	CMemoryAllocatorInfo MemoryAllocatorInfo;
- 
- 	if (gMemoryAllocator.GetMemoryAllocatorInfo(&MemoryAllocatorInfo, aIndex) == 0)
-@@ -826,16 +582,6 @@ bool gObjAllocData(int aIndex)
- 
- 		gMemoryAllocator.BindMemoryAllocatorInfo(aIndex, MemoryAllocatorInfo);
- 
+-bool gObjAllocData(int aIndex)
+-{
+-	CMemoryAllocatorInfo MemoryAllocatorInfo;
+-
+-	if (gMemoryAllocator.GetMemoryAllocatorInfo(&MemoryAllocatorInfo, aIndex) == 0)
+-	{
+-		gObj.ObjectStruct[aIndex] = new OBJECTSTRUCT;
+-
+-		memset(gObj.ObjectStruct[aIndex], 0, sizeof(OBJECTSTRUCT));
+-
+-		MemoryAllocatorInfo.m_Index = aIndex;
+-
+-		MemoryAllocatorInfo.m_Active = 1;
+-
+-		MemoryAllocatorInfo.m_ActiveTime = GetTickCount();
+-
+-		MemoryAllocatorInfo.Alloc();
+-
+-		gMemoryAllocator.InsertMemoryAllocatorInfo(MemoryAllocatorInfo);
+-
+-		gMemoryAllocator.BindMemoryAllocatorInfo(aIndex, MemoryAllocatorInfo);
+-
 -		if (OBJECT_MONSTER_RANGE(aIndex) != 0)
 -		{
 -			gObjMonCount = (((++gObjMonCount) >= MAX_OBJECT_MONSTER) ? OBJECT_START_MONSTER : gObjMonCount);
@@ -23913,10 +23358,134 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -			gObjCallMonCount = (((++gObjCallMonCount) >= OBJECT_START_USER) ? MAX_OBJECT_MONSTER : gObjCallMonCount);
 -		}
 -
- 		if (OBJECT_USER_RANGE(aIndex) != 0)
- 		{
- 			gObjCount = (((++gObjCount) >= MAX_OBJECT) ? OBJECT_START_USER : gObjCount);
-@@ -922,7 +668,7 @@ short gObjAddSearch(SOCKET socket, char* IpAddress)
+-		if (OBJECT_USER_RANGE(aIndex) != 0)
+-		{
+-			gObjCount = (((++gObjCount) >= MAX_OBJECT) ? OBJECT_START_USER : gObjCount);
+-		}
+-	}
+-	else
+-	{
+-		MemoryAllocatorInfo.m_Index = aIndex;
+-
+-		MemoryAllocatorInfo.m_Active = 1;
+-
+-		MemoryAllocatorInfo.m_ActiveTime = GetTickCount();
+-
+-		gMemoryAllocator.InsertMemoryAllocatorInfo(MemoryAllocatorInfo);
+-
+-		gMemoryAllocator.BindMemoryAllocatorInfo(aIndex, MemoryAllocatorInfo);
+-	}
+-
+-	return 1;
+-}
+-
+-void gObjFreeData(int aIndex)
++bool gObjAllocData(int index)
+ {
+-	CMemoryAllocatorInfo MemoryAllocatorInfo;
+-
+-	if (gMemoryAllocator.GetMemoryAllocatorInfo(&MemoryAllocatorInfo, aIndex) != 0)
+-	{
+-		MemoryAllocatorInfo.m_Index = aIndex;
+-
+-		MemoryAllocatorInfo.m_Active = 0;
+-
+-		MemoryAllocatorInfo.m_ActiveTime = GetTickCount();
+-
+-		gMemoryAllocator.InsertMemoryAllocatorInfo(MemoryAllocatorInfo);
+-	}
++    if (!LiveSlotId(index)) return false;
++    if (gObj.objects[index]) return true;
++    if (OBJECT_USER_RANGE(index))
++    {
++        auto& slot = players[index - OBJECT_START_USER];
++        slot = std::make_unique<PlayerStorage>();
++        gObj.objects[index] = &slot->object;
++        if (++nextUser >= MAX_OBJECT) nextUser = OBJECT_START_USER;
++    }
++    else
++    {
++        auto& slot = npcs[index - OBJECT_START_NPC];
++        slot = std::make_unique<ActorStorage>();
++        gObj.objects[index] = &slot->object;
++    }
++    return true;
+ }
+ 
+ short gObjAddSearch(SOCKET socket, char* IpAddress)
+ {
+-	int index = -1;
+-
+-	int count = gObjCount;
+-
+-	if (gGameServerLogOut != 0)
+-	{
+-		GCConnectAccountSend(0, 2, socket);
+-
+-		return -1;
+-	}
+-
+-	if (gGameServerDisconnect != 0)
+-	{
+-		GCConnectAccountSend(0, 2, socket);
+-
+-		return -1;
+-	}
++    if (gGameServerLogOut || gGameServerDisconnect)
++    {
++        GCConnectAccountSend(0, 2, socket);
++        return -1;
++    }
+ 
+ 	if (gObjTotalUser >= gServerInfo.m_ServerMaxUserNumber)
+ 	{
+@@ -900,29 +633,35 @@ short gObjAddSearch(SOCKET socket, char* IpAddress)
+ 		return -1;
+ 	}
+ 
+-	if (gMemoryAllocator.GetMemoryAllocatorFree(&index, OBJECT_START_USER, MAX_OBJECT, 10000) != 0)
+-	{
+-		return index;
+-	}
+-
+-	for (int n = OBJECT_START_USER; n < MAX_OBJECT; n++)
+-	{
+-		if (gObj[count].Connected == OBJECT_OFFLINE)
+-		{
+-			return count;
+-		}
+-		else
+-		{
+-			count = (((++count) >= MAX_OBJECT) ? OBJECT_START_USER : count);
+-		}
+-	}
+-
+-	return -1;
++    // Both network backends hold the socket lock across search and activation.
++    // Prefer the longest idle slot after 10 s, then use round-robin order.
++    const DWORD now = GetTickCount();
++    DWORD oldest = 10000;
++    int idle = -1;
++    for (int i = 0; i < MAX_OBJECT_USER; ++i)
++    {
++        const auto& slot = players[i];
++        if (!slot || slot->object.Connected != OBJECT_OFFLINE) continue;
++        const DWORD elapsed = now - slot->released;
++        if (elapsed > oldest)
++        {
++            oldest = elapsed;
++            idle = OBJECT_START_USER + i;
++        }
++    }
++    if (idle >= 0) return idle;
++    int candidate = nextUser;
++    for (int i = 0; i < MAX_OBJECT_USER; ++i)
++    {
++        if (gObj[candidate].Connected == OBJECT_OFFLINE) return candidate;
++        if (++candidate >= MAX_OBJECT) candidate = OBJECT_START_USER;
++    }
++    return -1;
+ }
  
  short gObjAdd(SOCKET socket, char* IpAddress, int aIndex)
  {
@@ -23925,7 +23494,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	{
  		return -1;
  	}
-@@ -947,20 +693,10 @@ short gObjAdd(SOCKET socket, char* IpAddress, int aIndex)
+@@ -947,20 +686,10 @@ short gObjAdd(SOCKET socket, char* IpAddress, int aIndex)
  
  	lpObj->Connected = OBJECT_CONNECTED;
  
@@ -23946,7 +23515,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->ConnectTickCount = GetTickCount();
  
  	lpObj->Type = OBJECT_USER;
-@@ -1000,13 +736,11 @@ short gObjDel(int aIndex)
+@@ -1000,13 +729,11 @@ short gObjDel(int aIndex)
  		return -1;
  	}
  
@@ -23962,7 +23531,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	}
  
  	if (lpObj->Type == OBJECT_USER)
-@@ -1017,13 +751,13 @@ short gObjDel(int aIndex)
+@@ -1017,13 +744,13 @@ short gObjDel(int aIndex)
  
  		gObjectManager.CharacterGameClose(aIndex);
  
@@ -23979,7 +23548,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  		}
  
  		//LogAdd(LOG_USER, "[ObjectManager][%d] DelClient (%s)", aIndex, lpObj->IpAddr);
-@@ -1032,8 +766,6 @@ short gObjDel(int aIndex)
+@@ -1032,8 +759,6 @@ short gObjDel(int aIndex)
  
  		memset(lpObj->Account, 0, sizeof(lpObj->Account));
  
@@ -23988,7 +23557,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  		gIpManager.RemoveIpAddress(lpObj->IpAddr);
  
  		gObjTotalUser--;
-@@ -1041,9 +773,9 @@ short gObjDel(int aIndex)
+@@ -1041,16 +766,21 @@ short gObjDel(int aIndex)
  		gServerDisplayer.SetWindowName();
  	}
  
@@ -24000,7 +23569,20 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  		gServerDisplayer.SetWindowName();
  	}
-@@ -1068,11 +800,6 @@ LPOBJ gObjFind(char* name)
+ 
+ 	lpObj->Connected = OBJECT_OFFLINE;
+ 
+-	gObjFreeData(aIndex);
++    if (OBJECT_USER_RANGE(aIndex) && players[aIndex - OBJECT_START_USER])
++    {
++        auto& slot = *players[aIndex - OBJECT_START_USER];
++        slot.socket.IoSendContext.IoSideBuffer.Clear();
++        slot.released = GetTickCount();
++    }
+ 
+ 	return aIndex;
+ }
+@@ -1068,11 +798,6 @@ LPOBJ gObjFind(char* name)
  	return 0;
  }
  
@@ -24012,67 +23594,149 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  //**************************************************************************//
  // OBJECT CHECK FUNCTIONS **************************************************//
  //**************************************************************************//
-@@ -1138,33 +865,6 @@ bool gObjIsConnectedGS(int aIndex)
+@@ -1138,7 +863,7 @@ bool gObjIsConnectedGS(int aIndex)
  	return 1;
  }
  
 -bool gObjIsNameValid(int aIndex, char* name)
++bool gObjIsAccountValid(int aIndex, char* account)
+ {
+ 	if (OBJECT_RANGE(aIndex) == 0)
+ 	{
+@@ -1152,12 +877,12 @@ bool gObjIsNameValid(int aIndex, char* name)
+ 		return 0;
+ 	}
+ 
+-	if (strcmp(name, "") == 0)
++	if (strcmp(account, "") == 0)
+ 	{
+ 		return 0;
+ 	}
+ 
+-	if (!TextName::Equals(lpObj->Name, name))
++	if (strcmp(lpObj->Account, account) != 0)
+ 	{
+ 		return 0;
+ 	}
+@@ -1165,26 +890,18 @@ bool gObjIsNameValid(int aIndex, char* name)
+ 	return 1;
+ }
+ 
+-bool gObjIsAccountValid(int aIndex, char* account)
 -{
 -	if (OBJECT_RANGE(aIndex) == 0)
 -	{
 -		return 0;
 -	}
--
+ 
 -	LPOBJ lpObj = &gObj[aIndex];
--
++bool gObjCheckResistance(LPOBJ lpObj, int type)
++{
++	BYTE resist = lpObj->Resistance[type];
+ 
 -	if (lpObj->Connected == OBJECT_OFFLINE)
++	if (resist == 0xFF)
+ 	{
+-		return 0;
++		return 1;
+ 	}
+ 
+-	if (strcmp(account, "") == 0)
 -	{
 -		return 0;
 -	}
--
--	if (strcmp(name, "") == 0)
--	{
--		return 0;
--	}
--
--	if (!TextName::Equals(lpObj->Name, name))
--	{
--		return 0;
--	}
--
--	return 1;
--}
--
- bool gObjIsAccountValid(int aIndex, char* account)
- {
- 	if (OBJECT_RANGE(aIndex) == 0)
-@@ -1192,50 +892,6 @@ bool gObjIsAccountValid(int aIndex, char* account)
+ 
+-	if (strcmp(lpObj->Account, account) != 0)
++	if ((GetLargeRand() % (resist + 1)) == 0)
+ 	{
+ 		return 0;
+ 	}
+@@ -1192,29 +909,23 @@ bool gObjIsAccountValid(int aIndex, char* account)
  	return 1;
  }
  
 -bool gObjIsChangeSkin(int aIndex)
--{
++bool gObjCheckTeleportArea(int aIndex, int x, int y)
+ {
 -	if (gObj[aIndex].Change < 0)
 -	{
 -		return 0;
 -	}
--
++	LPOBJ lpObj = &gObj[aIndex];
+ 
 -	if (gObj[aIndex].Change == gServerInfo.m_TransformationRing1 || gObj[aIndex].Change == gServerInfo.m_TransformationRing2 || gObj[aIndex].Change == gServerInfo.m_TransformationRing3 || gObj[aIndex].Change == gServerInfo.m_TransformationRing4 || gObj[aIndex].Change == gServerInfo.m_TransformationRing5 || gObj[aIndex].Change == gServerInfo.m_TransformationRing6)
--	{
++	if (lpObj->Live == 0 || lpObj->Teleport != 0)
+ 	{
 -		return 1;
--	}
--
++		return 0;
+ 	}
+ 
 -	return 1;
 -}
 -
 -bool gObjCheckMaxMoney(int aIndex, DWORD AddMoney)
 -{
 -	if (OBJECT_RANGE(aIndex) == 0)
++	if (x < (lpObj->X - 8) || x >(lpObj->X + 8) || y < (lpObj->Y - 8) || y >(lpObj->Y + 8))
+ 	{
+ 		return 0;
+ 	}
+ 
+-	if (((QWORD)gObj[aIndex].Money + (QWORD)AddMoney) > (QWORD)MAX_MONEY)
++	if (!LiteMaps::Playable(lpObj->Map, x, y) ||
++        gTower.CheckAttr(lpObj->X, lpObj->Y, MAP_ATTR_SAFTYZONE) ||
++        gTower.CheckAttr(x, y, MAP_ATTR_SAFTYZONE | MAP_ATTR_BLOCK | MAP_ATTR_HOLLOW))
+ 	{
+ 		return 0;
+ 	}
+@@ -1222,264 +933,32 @@ bool gObjCheckMaxMoney(int aIndex, DWORD AddMoney)
+ 	return 1;
+ }
+ 
+-bool gObjCheckPersonalCode(int aIndex, char* PersonalCode)
++bool gObjCheckMapTile(LPOBJ lpObj, int type)
+ {
+-	if (gServerInfo.m_PersonalCodeCheck == 0)
++	if (lpObj->Type != OBJECT_USER)
+ 	{
+-		return 1;
++		return 0;
+ 	}
+ 
+-	if (strncmp(PersonalCode, &gObj[aIndex].PersonalCode[6], 7) == 0)
++	for (int x = 0; x < 3; x++)
+ 	{
+-		return 1;
++		for (int y = 0; y < 3; y++)
++		{
++			if (gTower.CheckAttr((lpObj->X + x), (lpObj->Y + y), 4) == 0 && gTower.CheckAttr((lpObj->X + x), (lpObj->Y + y), 8) == 0)
++			{
++				return 0;
++			}
++		}
+ 	}
+ 
+-	return 0;
++	gObjMoveGate(lpObj->Index, LiteMaps::HomeGate);
++
++	return 1;
+ }
+ 
+-bool gObjCheckResistance(LPOBJ lpObj, int type)
+-{
+-	BYTE resist = lpObj->Resistance[type];
+-
+-	if (resist == 0xFF)
 -	{
--		return 0;
+-		return 1;
 -	}
 -
--	if (((QWORD)gObj[aIndex].Money + (QWORD)AddMoney) > (QWORD)MAX_MONEY)
+-	if ((lpObj->Authority & 32) != 0)
+-	{
+-		return 1;
+-	}
+-
+-	if ((GetLargeRand() % (resist + 1)) == 0)
 -	{
 -		return 0;
 -	}
@@ -24080,57 +23744,46 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -	return 1;
 -}
 -
--bool gObjCheckPersonalCode(int aIndex, char* PersonalCode)
+-bool gObjCheckTeleportArea(int aIndex, int x, int y)
 -{
--	if (gServerInfo.m_PersonalCodeCheck == 0)
+-	LPOBJ lpObj = &gObj[aIndex];
+-
+-	if (lpObj->Live == 0 || lpObj->Teleport != 0)
 -	{
--		return 1;
+-		return 0;
 -	}
 -
--	if (strncmp(PersonalCode, &gObj[aIndex].PersonalCode[6], 7) == 0)
+-	if (x < (lpObj->X - 8) || x >(lpObj->X + 8) || y < (lpObj->Y - 8) || y >(lpObj->Y + 8))
 -	{
--		return 1;
+-		return 0;
 -	}
 -
--	return 0;
--}
- 
- bool gObjCheckResistance(LPOBJ lpObj, int type)
- {
-@@ -1246,10 +902,6 @@ bool gObjCheckResistance(LPOBJ lpObj, int type)
- 		return 1;
- 	}
- 
--	if ((lpObj->Authority & 32) != 0)
--	{
--		return 1;
--	}
- 
- 	if ((GetLargeRand() % (resist + 1)) == 0)
- 	{
-@@ -1273,7 +925,9 @@ bool gObjCheckTeleportArea(int aIndex, int x, int y)
- 		return 0;
- 	}
- 
 -	if (gMap[lpObj->Map].CheckAttr(lpObj->X, lpObj->Y, 1) != 0 || gMap[lpObj->Map].CheckAttr(x, y, 1) != 0)
-+	if (!LiteMaps::Playable(lpObj->Map, x, y) ||
-+        gTower.CheckAttr(lpObj->X, lpObj->Y, MAP_ATTR_SAFTYZONE) ||
-+        gTower.CheckAttr(x, y, MAP_ATTR_SAFTYZONE | MAP_ATTR_BLOCK | MAP_ATTR_HOLLOW))
- 	{
- 		return 0;
- 	}
-@@ -1292,215 +946,42 @@ bool gObjCheckMapTile(LPOBJ lpObj, int type)
- 	{
- 		for (int y = 0; y < 3; y++)
- 		{
+-	{
+-		return 0;
+-	}
+-
+-	return 1;
+-}
+-
+-bool gObjCheckMapTile(LPOBJ lpObj, int type)
+-{
+-	if (lpObj->Type != OBJECT_USER)
+-	{
+-		return 0;
+-	}
+-
+-	for (int x = 0; x < 3; x++)
+-	{
+-		for (int y = 0; y < 3; y++)
+-		{
 -			if (gMap[lpObj->Map].CheckAttr((lpObj->X + x), (lpObj->Y + y), 4) == 0 && gMap[lpObj->Map].CheckAttr((lpObj->X + x), (lpObj->Y + y), 8) == 0)
-+			if (gTower.CheckAttr((lpObj->X + x), (lpObj->Y + y), 4) == 0 && gTower.CheckAttr((lpObj->X + x), (lpObj->Y + y), 8) == 0)
- 			{
- 				return 0;
- 			}
- 		}
- 	}
- 
+-			{
+-				return 0;
+-			}
+-		}
+-	}
+-
 -	switch (lpObj->Class)
 -	{
 -		case CLASS_DW:
@@ -24161,56 +23814,45 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -			break;
 -		}
 -	}
-+	gObjMoveGate(lpObj->Index, LiteMaps::HomeGate);
- 
- 	return 1;
- }
- 
- //**************************************************************************//
+-
+-	return 1;
+-}
+-
+-//**************************************************************************//
 -// ITEM TRANSACTION FUNCTIONS **********************************************//
-+// VIEWPORT FUNCTIONS ******************************************************//
- //**************************************************************************//
- 
+-//**************************************************************************//
+-
 -bool gObjFixInventoryPointer(int aIndex)
-+void gObjSetViewport(int aIndex, int state)
- {
+-{
 -	if (OBJECT_RANGE(aIndex) == 0)
 -	{
 -		return 0;
 -	}
 -
- 	LPOBJ lpObj = &gObj[aIndex];
- 
+-	LPOBJ lpObj = &gObj[aIndex];
+-
 -	if (lpObj->Inventory == lpObj->Inventory1)
 -	{
 -		return 1;
 -	}
 -
 -	if (lpObj->Inventory == lpObj->Inventory2)
-+	for (int n = 0; n < MAX_VIEWPORT; n++)
- 	{
+-	{
 -		if (lpObj->Transaction == 1)
 -		{
 -			return 0;
 -		}
 -		else
-+		if (lpObj->VpPlayer[n].state == state)
- 		{
+-		{
 -			for (int n = 0; n < INVENTORY_SIZE; n++)
-+			switch (state)
- 			{
+-			{
 -				lpObj->Inventory2[n].Clear();
 -			}
 -		}
 -	}
-+				case VIEWPORT_SEND:
-+				{
-+					lpObj->VpPlayer[n].state = VIEWPORT_WAIT;
- 
+-
 -	gObjSetInventory1Pointer(lpObj);
-+					break;
-+				}
- 
+-
 -	return 0;
 -}
 -
@@ -24323,34 +23965,13 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -//**************************************************************************//
 -// VIEWPORT FUNCTIONS ******************************************************//
 -//**************************************************************************//
--
--void gObjSetViewport(int aIndex, int state)
--{
--	LPOBJ lpObj = &gObj[aIndex];
--
--	for (int n = 0; n < MAX_VIEWPORT; n++)
--	{
--		if (lpObj->VpPlayer[n].state == state)
--		{
--			switch (state)
--			{
--				case VIEWPORT_SEND:
--				{
--					lpObj->VpPlayer[n].state = VIEWPORT_WAIT;
--
--					break;
--				}
--
--				case VIEWPORT_DESTROY:
--				{
--					lpObj->VpPlayer[n].state = VIEWPORT_NONE;
-+				case VIEWPORT_DESTROY:
-+				{
-+					lpObj->VpPlayer[n].state = VIEWPORT_NONE;
++//**************************************************************************//
++// VIEWPORT FUNCTIONS ******************************************************//
++//**************************************************************************//
  
- 					lpObj->VpPlayer[n].index = -1;
- 
-@@ -1572,17 +1053,11 @@ void gObjViewportListProtocolCreate(LPOBJ lpObj)
+ void gObjSetViewport(int aIndex, int state)
+ {
+@@ -1572,17 +1051,11 @@ void gObjViewportListProtocolCreate(LPOBJ lpObj)
  	{
  		gViewport.GCViewportSimplePlayerSend(lpObj);
  
@@ -24369,7 +23990,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	}
  }
  
-@@ -1608,17 +1083,10 @@ void gObjViewportListProtocol(int aIndex)
+@@ -1608,17 +1081,10 @@ void gObjViewportListProtocol(int aIndex)
  	{
  		gViewport.GCViewportPlayerSend(aIndex);
  
@@ -24388,7 +24009,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	}
  
  	gObjSetViewport(aIndex, VIEWPORT_SEND);
-@@ -1635,9 +1103,9 @@ void gObjViewportListDestroy(int aIndex)
+@@ -1635,9 +1101,9 @@ void gObjViewportListDestroy(int aIndex)
  
  	gViewport.DestroyViewportPlayer2(aIndex);
  
@@ -24400,7 +24021,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	gViewport.DestroyViewportItem(aIndex);
  }
-@@ -1656,7 +1124,7 @@ void gObjViewportListCreate(int aIndex)
+@@ -1656,7 +1122,7 @@ void gObjViewportListCreate(int aIndex)
  
  	gViewport.CreateViewportPlayer(aIndex);
  
@@ -24409,7 +24030,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	gViewport.CreateViewportItem(aIndex);
  }
-@@ -1669,10 +1137,11 @@ void gObjTeleportMagicUse(int aIndex, int x, int y)
+@@ -1669,10 +1135,11 @@ void gObjTeleportMagicUse(int aIndex, int x, int y)
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
@@ -24425,7 +24046,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	lpObj->TeleportTime = GetTickCount();
  
-@@ -1690,9 +1159,9 @@ void gObjTeleportMagicUse(int aIndex, int x, int y)
+@@ -1690,9 +1157,9 @@ void gObjTeleportMagicUse(int aIndex, int x, int y)
  
  	lpObj->TY = y;
  
@@ -24437,7 +24058,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	lpObj->OldX = lpObj->TX;
  
-@@ -1713,35 +1182,6 @@ void gObjInterfaceCheckTime(LPOBJ lpObj)
+@@ -1713,35 +1180,6 @@ void gObjInterfaceCheckTime(LPOBJ lpObj)
  		return;
  	}
  
@@ -24473,7 +24094,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	if (lpObj->Interface.type == INTERFACE_PARTY)
  	{
  		if (lpObj->Interface.state == 0)
-@@ -1832,37 +1272,6 @@ void gObjPKDownCheckTime(LPOBJ lpObj, int TargetLevel)
+@@ -1832,37 +1270,6 @@ void gObjPKDownCheckTime(LPOBJ lpObj, int TargetLevel)
  	}
  }
  
@@ -24511,7 +24132,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  void gObjPlayerKiller(LPOBJ lpObj, LPOBJ lpTarget)
  {
  	if (lpObj->Type != OBJECT_USER || lpTarget->Type != OBJECT_USER)
-@@ -1870,22 +1279,8 @@ void gObjPlayerKiller(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -1870,22 +1277,8 @@ void gObjPlayerKiller(LPOBJ lpObj, LPOBJ lpTarget)
  		return;
  	}
  
@@ -24519,7 +24140,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -	{
 -		return;
 -	}
--
+ 
 -	if (gGuild.GuildWarStateCheck(lpObj, lpTarget) != false)
 -	{
 -		return;
@@ -24529,13 +24150,13 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -	{
 -		return;
 -	}
- 
+-
 -	if (lpTarget->DuelRoom != 0)
 +	if (gTower.Rules().pk == LiteMaps::PkMode::NoOutlaws)
  	{
  		return;
  	}
-@@ -1901,7 +1296,7 @@ void gObjPlayerKiller(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -1901,7 +1294,7 @@ void gObjPlayerKiller(LPOBJ lpObj, LPOBJ lpTarget)
  		}
  	}
  
@@ -24544,7 +24165,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	{
  		return;
  	}
-@@ -1960,50 +1355,9 @@ BOOL gObjMoveGate(int aIndex, int gate)
+@@ -1960,50 +1353,9 @@ BOOL gObjMoveGate(int aIndex, int gate)
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
@@ -24598,7 +24219,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	if (lpObj->Interface.use != 0 || lpObj->DieRegen != 0)
  	{
-@@ -2026,7 +1380,7 @@ BOOL gObjMoveGate(int aIndex, int gate)
+@@ -2026,7 +1378,7 @@ BOOL gObjMoveGate(int aIndex, int gate)
  
  	lpObj->TY = y;
  
@@ -24607,7 +24228,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	lpObj->Dir = dir;
  
-@@ -2044,10 +1398,6 @@ BOOL gObjMoveGate(int aIndex, int gate)
+@@ -2044,10 +1396,6 @@ BOOL gObjMoveGate(int aIndex, int gate)
  
  	gObjClearViewport(lpObj);
  
@@ -24618,7 +24239,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->RegenMapNumber = lpObj->Map;
  
  	lpObj->RegenMapX = (BYTE)lpObj->X;
-@@ -2073,8 +1423,6 @@ ERROR_JUMP:
+@@ -2073,8 +1421,6 @@ ERROR_JUMP:
  
  	gObjClearViewport(lpObj);
  
@@ -24627,10 +24248,13 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	lpObj->RegenMapNumber = lpObj->Map;
  
  	lpObj->RegenMapX = (BYTE)lpObj->X;
-@@ -2086,65 +1434,6 @@ ERROR_JUMP:
- 	return 0;
- }
+@@ -2083,66 +1429,7 @@ ERROR_JUMP:
  
+ 	lpObj->RegenOk = 1;
+ 
+-	return 0;
+-}
+-
 -void gObjTeleport(int aIndex, int map, int x, int y)
 -{
 -	if (OBJECT_RANGE(aIndex) == 0)
@@ -24688,12 +24312,11 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 -	lpObj->RegenMapY = (BYTE)lpObj->Y;
 -
 -	lpObj->RegenOk = 1;
--}
--
++	return 0;
+ }
+ 
  void gObjSkillUseProc(LPOBJ lpObj)
- {
- 	if (lpObj->Type == OBJECT_USER && lpObj->DrinkSpeed > 0)
-@@ -2166,7 +1455,6 @@ void gObjUserKill(int aIndex)
+@@ -2166,7 +1453,6 @@ void gObjUserKill(int aIndex)
  
  	if (lpObj->CloseCount <= 0)
  	{
@@ -24701,7 +24324,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  		lpObj->CloseCount = 1;
  	}
-@@ -2191,123 +1479,20 @@ bool gObjInventorySearchSerialNumber(LPOBJ lpObj, DWORD serial)
+@@ -2191,123 +1477,20 @@ bool gObjInventorySearchSerialNumber(LPOBJ lpObj, DWORD serial)
  	return 1;
  }
  
@@ -24831,7 +24454,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	{
  		lpObj = &gObj[n];
  
-@@ -2315,24 +1500,10 @@ void gObjSecondProc()
+@@ -2315,24 +1498,10 @@ void gObjSecondProc()
  		{
  			gObjSkillUseProc(lpObj);
  
@@ -24857,7 +24480,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  				if (lpObj->ChatLimitTime > 0)
  				{
-@@ -2353,8 +1524,6 @@ void gObjSecondProc()
+@@ -2353,8 +1522,6 @@ void gObjSecondProc()
  
  				gObjectManager.CharacterAutoRecuperation(lpObj);
  
@@ -24866,7 +24489,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  				if (lpObj->Type == OBJECT_USER && lpObj->LastTeleportTime > 0)
  				{
  					lpObj->LastTeleportTime--;
-@@ -2369,57 +1538,6 @@ void gObjSecondProc()
+@@ -2369,57 +1536,6 @@ void gObjSecondProc()
  					gParty.GCPartyLifeSend(lpObj->PartyNumber);
  				}
  
@@ -24924,7 +24547,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  			}
  		}
  
-@@ -2427,27 +1545,9 @@ void gObjSecondProc()
+@@ -2427,27 +1543,9 @@ void gObjSecondProc()
  		{
  			if (lpObj->CloseCount == 1)
  			{
@@ -24955,7 +24578,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  			}
  			else
  			{
-@@ -2459,13 +1559,6 @@ void gObjSecondProc()
+@@ -2459,13 +1557,6 @@ void gObjSecondProc()
  
  		if (lpObj->Connected > OBJECT_LOGGED && lpObj->Type == OBJECT_USER)
  		{
@@ -24969,7 +24592,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  			if (lpObj->CheckSumTime > 0 && GetTickCount() - lpObj->CheckSumTime > 5000)
  			{
  				LogAdd(LOG_BLACK, "[%s][%s] CheckSumTime Error", lpObj->Account, lpObj->Name);
-@@ -2551,10 +1644,7 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -2551,10 +1642,7 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
  		}
  	}
  
@@ -24981,7 +24604,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	if ((GetLargeRand() % 3) == 0)
  	{
-@@ -2588,7 +1678,7 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -2588,7 +1676,7 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
  
  	y += RoadPathTable[1 + tdir];
  
@@ -24990,7 +24613,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	if ((attr & 1) == 1 || (attr & 2) == 2 || (attr & 4) == 4 || (attr & 8) == 8 || (attr & 16) == 16)
  	{
-@@ -2605,9 +1695,9 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -2605,9 +1693,9 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
  
  	lpObj->Rest = 0;
  
@@ -25002,7 +24625,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	lpObj->OldX = x;
  
-@@ -2623,130 +1713,6 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -2623,130 +1711,6 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
  	return TRUE;
  }
  
@@ -25133,7 +24756,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  void gObjCheckSelfDefense(LPOBJ lpObj, int aTargetIndex)
  {
  	if (!OBJECT_RANGE(aTargetIndex))
-@@ -2772,7 +1738,7 @@ void gObjCheckSelfDefense(LPOBJ lpObj, int aTargetIndex)
+@@ -2772,7 +1736,7 @@ void gObjCheckSelfDefense(LPOBJ lpObj, int aTargetIndex)
  				return;
  			}
  
@@ -25142,7 +24765,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  			{
  				if (gObj[gObj[aTargetIndex].SelfDefense[n]].PartyNumber == iPartyNumber)
  				{
-@@ -2816,7 +1782,7 @@ void gObjCheckSelfDefense(LPOBJ lpObj, int aTargetIndex)
+@@ -2816,7 +1780,7 @@ void gObjCheckSelfDefense(LPOBJ lpObj, int aTargetIndex)
  
  	iPartyNumber = gObj[aTargetIndex].PartyNumber;
  
@@ -25151,7 +24774,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  	{
  		int iPartyNumIndex = -1;
  
-@@ -2873,6 +1839,7 @@ void gObjTimeCheckSelfDefense(LPOBJ lpObj)
+@@ -2873,6 +1837,7 @@ void gObjTimeCheckSelfDefense(LPOBJ lpObj)
  void gObjSetPosition(int aIndex, int x, int y)
  {
  	LPOBJ lpObj = &gObj[aIndex];
@@ -25159,7 +24782,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	PMSG_POSITION_RECV pMove;
  
-@@ -2884,9 +1851,9 @@ void gObjSetPosition(int aIndex, int x, int y)
+@@ -2884,9 +1849,9 @@ void gObjSetPosition(int aIndex, int x, int y)
  
  	lpObj->Rest = 0;
  
@@ -25171,7 +24794,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  	lpObj->OldX = x;
  
-@@ -2895,65 +1862,6 @@ void gObjSetPosition(int aIndex, int x, int y)
+@@ -2895,65 +1860,6 @@ void gObjSetPosition(int aIndex, int x, int y)
  	CGPositionRecv(&pMove, lpObj->Index);
  }
  
@@ -25237,7 +24860,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
  
  void gObjUseDrink(LPOBJ lpObj, int level)
  {
-@@ -3007,4 +1915,4 @@ bool gObjCheckAutoParty(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -3007,4 +1913,4 @@ bool gObjCheckAutoParty(LPOBJ lpObj, LPOBJ lpTarget)
  	}
  
  	return 1;
@@ -25245,7 +24868,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..5cf9830f7d2384a9ad0ec641efc53949
 \ No newline at end of file
 +}
 diff --git a/server/Source/MuServer/GameServer/User.h b/server/Source/MuServer/GameServer/User.h
-index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c8c73db7f 100644
+index b611369779602bfaf4e778ecad31a110c3f3e758..b9c30adc18f33b4ef738bcd458283688a394895e 100644
 --- a/server/Source/MuServer/GameServer/User.h
 +++ b/server/Source/MuServer/GameServer/User.h
 @@ -1,23 +1,48 @@
@@ -25756,7 +25379,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
  	int WeaponDurabilityRate;
  	int ArmorDurabilityRate;
  	int WingDurabilityRate;
-@@ -622,13 +388,6 @@ struct OBJECTSTRUCT
+@@ -622,44 +388,24 @@ struct OBJECTSTRUCT
  	int OffensiveFullHPRestoreRate;
  	int OffensiveFullMPRestoreRate;
  	int OffensiveFullBPRestoreRate;
@@ -25770,23 +25393,32 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
  };
  
  struct OBJECTSTRUCT_HEADER
-@@ -637,7 +396,9 @@ struct OBJECTSTRUCT_HEADER
- 	{
- 		this->CommonStruct = new OBJECTSTRUCT;
- 
+ {
+-	OBJECTSTRUCT_HEADER()
+-	{
+-		this->CommonStruct = new OBJECTSTRUCT;
+-
 -		for (int n = 0; n < MAX_OBJECT; n++)
-+		this->ObjectStruct.unused = this->CommonStruct;
-+
-+		for (int n = 0; n < MAX_OBJECT; n = NextWorldObject(n))
- 		{
- 			this->ObjectStruct[n] = this->CommonStruct;
- 		}
-@@ -649,17 +410,13 @@ struct OBJECTSTRUCT_HEADER
- 	}
- 
- 	OBJECTSTRUCT* CommonStruct;
+-		{
+-			this->ObjectStruct[n] = this->CommonStruct;
+-		}
+-	}
+-
+-	OBJECTSTRUCT& operator[](int index)
+-	{
+-		return (*this->ObjectStruct[index]);
+-	}
+-
+-	OBJECTSTRUCT* CommonStruct;
 -	OBJECTSTRUCT* ObjectStruct[MAX_OBJECT];
-+	WorldSlots<OBJECTSTRUCT*> ObjectStruct;
++    OBJECTSTRUCT& operator[](int index)
++    {
++        auto* slot = objects[index];
++        return slot ? *slot : offline;
++    }
++
++    OBJECTSTRUCT offline{};
++    WorldSlots<OBJECTSTRUCT*> objects;
  };
  
  typedef OBJECTSTRUCT* LPOBJ;
@@ -25800,7 +25432,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
  extern DWORD gCheckSum[MAX_CHECKSUM_KEY];
  
  extern DWORD gLevelExperience[MAX_CHARACTER_LEVEL + 1];
-@@ -670,16 +427,12 @@ extern DWORD gLevelExperience[MAX_CHARACTER_LEVEL + 1];
+@@ -670,16 +416,12 @@ extern DWORD gLevelExperience[MAX_CHARACTER_LEVEL + 1];
  
  bool gObjMoveBudgetCharge(LPOBJ lpObj, int cost);
  
@@ -25817,7 +25449,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
  //**************************************************************************//
  // OBJECT BASE FUNCTIONS ***************************************************//
  //**************************************************************************//
-@@ -700,8 +453,6 @@ void gObjClearSpecialOption(LPOBJ lpObj);
+@@ -700,12 +442,8 @@ void gObjClearSpecialOption(LPOBJ lpObj);
  
  void gObjCalcExperience(LPOBJ lpObj);
  
@@ -25825,8 +25457,12 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
 -
  bool gObjAllocData(int aIndex);
  
- void gObjFreeData(int aIndex);
-@@ -714,8 +465,6 @@ short gObjDel(int aIndex);
+-void gObjFreeData(int aIndex);
+-
+ short gObjAddSearch(SOCKET socket, char* IpAddress);
+ 
+ short gObjAdd(SOCKET socket, char* IpAddress, int aIndex);
+@@ -714,8 +452,6 @@ short gObjDel(int aIndex);
  
  LPOBJ gObjFind(char* name);
  
@@ -25835,7 +25471,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
  //**************************************************************************//
  // OBJECT CHECK FUNCTIONS **************************************************//
  //**************************************************************************//
-@@ -726,15 +475,8 @@ bool gObjIsConnectedGP(int aIndex);
+@@ -726,15 +462,8 @@ bool gObjIsConnectedGP(int aIndex);
  
  bool gObjIsConnectedGS(int aIndex);
  
@@ -25851,7 +25487,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
  
  bool gObjCheckResistance(LPOBJ lpObj, int type);
  
-@@ -746,18 +488,6 @@ bool gObjCheckMapTile(LPOBJ lpObj, int type);
+@@ -746,18 +475,6 @@ bool gObjCheckMapTile(LPOBJ lpObj, int type);
  // ITEM TRANSACTION FUNCTIONS **********************************************//
  //**************************************************************************//
  
@@ -25870,7 +25506,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
  //**************************************************************************//
  // VIEWPORT FUNCTIONS ******************************************************//
  //**************************************************************************//
-@@ -786,28 +516,16 @@ void gObjInterfaceCheckTime(LPOBJ lpObj);
+@@ -786,28 +503,16 @@ void gObjInterfaceCheckTime(LPOBJ lpObj);
  
  void gObjPKDownCheckTime(LPOBJ lpObj, int TargetLevel);
  
@@ -25899,7 +25535,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
  //**************************************************************************//
  // RAW FUNCTIONS ***********************************************************//
  //**************************************************************************//
-@@ -815,24 +533,17 @@ void gObjAddAttackProcMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int M
+@@ -815,24 +520,15 @@ void gObjAddAttackProcMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int M
  void gObjSecondProc();
  void gObjDelayLifeCheck(int aIndex);
  BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget);
@@ -25912,8 +25548,8 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..744691846986efcbee06d870b2baac1c
  void gObjUseDrink(LPOBJ lpObj, int level);
  bool gObjCheckAutoParty(LPOBJ lpObj, LPOBJ lpTarget);
  
- extern int gObjCount;
- 
+-extern int gObjCount;
+-
 -extern int gObjMonCount;
 -
 -extern int gObjCallMonCount;

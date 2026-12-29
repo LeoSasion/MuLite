@@ -1,9 +1,126 @@
+diff --git a/client/src/game/physics/ClothConstraints.cpp b/client/src/game/physics/ClothConstraints.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f9bff9730bda8e4efd5f67448d9c1cce42437d9
+--- /dev/null
++++ b/client/src/game/physics/ClothConstraints.cpp
+@@ -0,0 +1,107 @@
++#include "stdafx.h"
++#include "game/physics/ClothTypes.h"
++#include "globals.h"
++#include "functions.h"
++
++char __fastcall VerletSystem_Flush(uintptr_t);
++int   __cdecl    Cloth_SpringRange(uintptr_t a1, uintptr_t a3, const float *range);
++void  __cdecl    Cloth_SpringEqual(uintptr_t a1, uintptr_t a3, float rest);
++DWORD* __cdecl   ClothAnchor_Ctor(DWORD *node);
++void __fastcall ClothAnchor_SetParams(void *node, float p1, float p2, float p3, float radius, int boneIdx);
++
++// VerletNode_AddToSystem @ 0x00409250 — VerletNode_AddToSystem: allocate node, init, insert into doubly-linked list.
++// En this+0x50 está el puntero al centinela de COLA (nodos de 0xc bytes: [0]=datos, [4]=prev, [8]=next). El contador en this+0x48.
++// La entrada nueva se inserta al final, justo antes del centinela de cola.
++void __cdecl VerletNode_AddToSystem(void *widget, float p1, float p2, float p3, float radius, int boneIdx)
++{
++    ClothWidget& w = ClothSystem(widget);
++    void* raw = operator_new(sizeof(ClothAnchor));
++    auto* node = raw ? reinterpret_cast<ClothAnchor*>(ClothAnchor_Ctor(static_cast<DWORD*>(raw))) : nullptr;
++    ClothAnchor_SetParams(node,p1,p2,p3,radius,boneIdx);
++    auto* entry = static_cast<ClothLink*>(operator_new(sizeof(ClothLink)));
++    if (entry) {
++        entry->Value = node;
++        entry->Previous = nullptr;
++        entry->Next = nullptr;
++        entry->Previous = w.Tail->Previous;
++        w.Tail->Previous->Next = entry;
++        entry->Next = w.Tail;
++        w.Tail->Previous = entry;
++        ++w.AnchorCount;
++    }
++}
++
++int   __cdecl    Cloth_CollideAnchors(DWORD *thiz);                       // colisión con anclas
++void  __fastcall VerletNode_SetTarget(void *a, float b, int c, int d);
++void  __fastcall VerletNode_GetPos(void *a, float *b);
++void  __fastcall SpringNode_GetPos(void *node, float *out);
++
++// Cloth_Solve @ 0x00408E30 — Cloth_Solve: una iteración del solver.
++// Port FIEL de IDA `sub_408E30`.
++//   1. Recorre la lista de anclas y refresca su posición de MUNDO desde el
++//      hueso al que están atadas (`TransformPosition`). Ese es el bucle que
++//      hace que la tela siga al personaje.
++//   2. `sub_409310` — colisión de cada nodo contra cada ancla.
++//   3. Springs de igualdad (flags & 1).
++//   4. Flush de correcciones acumuladas (`sub_407D10`) sobre toda la grilla.
++//   5. Springs de rango (flags & 4): si alguno no converge, devuelve 0 para
++//      que `sub_408900` vuelva a iterar.
++int __cdecl Cloth_Solve(DWORD *a1)
++{
++  float Position[3];
++  float WorldPosition[3];
++
++  // El original no chequea BoneTransform: la tela sólo se crea para entidades
++  // con el modelo ya cargado. Guard defensivo — sin él, `Matrix` sería
++  // `48*boneIdx` (una dirección de dos dígitos) y el frame moriría en un AV.
++  if (!a1 || !ClothSystem(a1).Owner || !ClothSystem(a1).Owner->BoneMatrices)
++    return 1;
++
++  // ── 1. anclas → posición de mundo desde el hueso ──────────────────────
++  for (ClothLink* entry=ClothSystem(a1).Head->Next;entry!=ClothSystem(a1).Tail && entry;entry=entry->Next) {
++    ClothAnchor* anchor=entry->Value;
++    VerletNode_GetPos(anchor,Position);
++    float v6=Position[0];Position[1]=-Position[1];Position[0]=Position[2];Position[2]=v6;
++    OBJECT* owner=ClothSystem(a1).Owner;
++    BMD_TransformPosition(static_cast<void*>(AsModel(Models)+owner->Type),
++      reinterpret_cast<float*>(owner->BoneMatrices+anchor->Bone),Position,WorldPosition,1);
++    VerletNode_SetTarget(anchor,WorldPosition[0],*(int*)&WorldPosition[1],*(int*)&WorldPosition[2]);
++  }
++
++  Cloth_CollideAnchors(a1);
++
++  // ── 2. springs de igualdad ────────────────────────────────────────────
++  for (int v7 = 0; v7 < ClothSystem(a1).SpringCount; ++v7)
++  {
++    const ClothSpring& spring = ClothSystem(a1).Springs[v7];
++    if ((spring.Flags & 1) != 0)
++      Cloth_SpringEqual(reinterpret_cast<uintptr_t>(ClothSystem(a1).Nodes + spring.A), reinterpret_cast<uintptr_t>(ClothSystem(a1).Nodes + spring.B), spring.Rest);
++  }
++
++  // ── 3. flush de correcciones ──────────────────────────────────────────
++  for (int j = 0; j < (int)ClothSystem(a1).Rows; ++j)
++  {
++    int v11 = ClothSystem(a1).Columns;
++    for (int k = 0; k < v11; ++k)
++    {
++      VerletSystem_Flush(reinterpret_cast<uintptr_t>(ClothSystem(a1).Nodes + (k + j * v11)));
++      v11 = ClothSystem(a1).Columns;
++    }
++  }
++
++  // ── 4. springs de rango ───────────────────────────────────────────────
++  for (int v16 = 0; v16 < ClothSystem(a1).SpringCount; ++v16)
++  {
++    const ClothSpring& spring = ClothSystem(a1).Springs[v16];
++    float range[2];
++    memcpy(range, &spring.Minimum, sizeof(range));
++    int v14 = spring.B;
++    if (v14 >= (int)ClothSystem(a1).Columns
++        && (spring.Flags & 4) != 0
++        && !Cloth_SpringRange(reinterpret_cast<uintptr_t>(ClothSystem(a1).Nodes + v14), reinterpret_cast<uintptr_t>(ClothSystem(a1).Nodes + spring.A), range))
++    {
++      return 0;
++    }
++  }
++  return 1;
++}
 diff --git a/client/src/game/physics/ClothTypes.h b/client/src/game/physics/ClothTypes.h
-index 646c87c535452c9ac13524b846101311042b8a58..4b2521a892b30d0249667f2c84a091daf966f912 100644
+index 646c87c535452c9ac13524b846101311042b8a58..4ffeea75ef1423bf9f3ecfff720c23a0a7adeb61 100644
 --- a/client/src/game/physics/ClothTypes.h
 +++ b/client/src/game/physics/ClothTypes.h
-@@ -69,7 +69,8 @@ struct ClothMeshWidget {
- // Vista de ejecución que consume SpringMesh_Create (IDA 0x4093E0).
+@@ -66,10 +66,11 @@ struct ClothMeshWidget {
+     std::uint8_t Unknown[4];
+     std::int32_t ModelType;
+ };
+-// Vista de ejecución que consume SpringMesh_Create (IDA 0x4093E0).
++// Mesh data shared by cloth simulation and model rendering.
  // No se usa para leer bytes de .bmd; el lector de assets tiene contrato propio.
  struct ClothModelMesh {
 -    std::uint8_t Unknown0[2];
@@ -31,7 +148,7 @@ index 646c87c535452c9ac13524b846101311042b8a58..4b2521a892b30d0249667f2c84a091da
  static_assert(offsetof(ClothModelMesh, Vertices) == 16);
  static_assert(offsetof(ClothModelMesh, Triangles) == 16 + 3 * sizeof(void*));
 diff --git a/client/src/game/physics/Cloth_Simulation.cpp b/client/src/game/physics/Cloth_Simulation.cpp
-index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..4b2da9de4b018b13b9b9f627094e52d6684ea2c2 100644
+index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..957580e0bbe6b94e0ecba0eef3b826b98a8d27db 100644
 --- a/client/src/game/physics/Cloth_Simulation.cpp
 +++ b/client/src/game/physics/Cloth_Simulation.cpp
 @@ -3,8 +3,8 @@
@@ -45,7 +162,65 @@ index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..4b2da9de4b018b13b9b9f627094e52d6
  #include "globals.h"
  #include "functions.h"
  
-@@ -713,7 +713,7 @@ const int kSlots = 16;
+@@ -208,7 +208,6 @@ float __cdecl Vec3_Length(float *a1)
+   return (float)sqrt(v1);
+ }
+ 
+-
+ // VerletNode_AddAccel @ 0x00407ac0 — VerletNode_AddAccel: accumulates acceleration at +4/+8/+C
+ void __fastcall VerletNode_AddAccel(void *a, float x, float y, float z) {
+     char *p = (char*)a;
+@@ -265,7 +264,7 @@ void __cdecl ClothNode_ApplyForces(uintptr_t _this, int a2, short a3)
+   }
+ 
+   if ((a3 & 0x300) == 256)
+-    ClothPoint(_this).Acceleration[2] = (float)((_DAT_00590af0 + 0.1) * v4 + ClothPoint(_this).Acceleration[2]);
++    ClothPoint(_this).Acceleration[2] = (float)((ClothWindStrength + 0.1) * v4 + ClothPoint(_this).Acceleration[2]);
+ 
+   double v9 = _DAT_0055906c * _DAT_00559068;
+   if ((a3 & 0xC00) == 1024)
+@@ -379,7 +378,6 @@ char __fastcall VerletSystem_Flush(uintptr_t a1)
+   return static_cast<char>(result);
+ }
+ 
+-
+ // VerletNode_SetTarget @ 0x00407e10 — VerletNode_SetTarget: stores vec3 at +0x14..+0x1c
+ void __fastcall VerletNode_SetTarget(void *a, float b, int c, int d) {
+     char *p = (char*)a;
+@@ -420,7 +418,6 @@ void __fastcall SpringNode_Ctor(void *_this)
+   SpringNode_ZeroFields(_this);
+ }
+ 
+-
+ // SpringNode_SetPos @ 0x004079B0 — SpringNode_SetPos: write position and pinned flag.
+ void __fastcall SpringNode_SetPos(void *node, float x, float y, float z, int pinned) {
+     char *p = (char*)node;
+@@ -484,7 +481,6 @@ intptr_t __cdecl VerletNode_CtorExt(DWORD *_this)
+   return result;
+ }
+ 
+-
+ // ── vtable del ANCLA de tela (off_552514) ─────────────────────────────────
+ // Leída del binario original (`Cliente armado/main.exe`, MD5 eb95ac…; su
+ // contenido es data y no aparece en los decompiles):
+@@ -507,7 +503,7 @@ void *g_ClothAnchorVTable[3] = {
+ };
+ 
+ // vtable del NODO de tela (DAT_005524e8 del binario) = { 0x00408680 }.
+-void __cdecl ClothNode_ScalarDtor(void *_this, char flags);
++void __cdecl ClothNode_ScalarDtor(void*, char);
+ void *g_ClothNodeVTable[1] = { (void *)ClothNode_ScalarDtor };
+ 
+ // ClothAnchor_Ctor @ 0x00407E50 — ClothAnchor_Ctor: full constructor (base + ext).
+@@ -592,7 +588,6 @@ int __cdecl Cloth_CollideAnchors(DWORD* widget)
+   return result;
+ }
+ 
+-
+ // ClothAnchor_SetParams @ 0x00407EF0 — ClothAnchor_SetParams.
+ // Fields: +4/+8/+0xc = posición LOCAL, +0x20 = radio, +0x10 = índice de HUESO.
+ //
+@@ -713,7 +708,7 @@ const int kSlots = 16;
  MeshCloth g_Slots[kSlots];
  
  inline float* VT(int mesh, int v) {
@@ -54,7 +229,7 @@ index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..4b2da9de4b018b13b9b9f627094e52d6
  }
  
  inline float Length(const Vec3 &a) { return sqrtf(a.x * a.x + a.y * a.y + a.z * a.z); }
-@@ -729,15 +729,13 @@ void Destroy(MeshCloth &c) {
+@@ -729,15 +724,13 @@ void Destroy(MeshCloth &c) {
      memset(&c, 0, sizeof(c));
  }
  
@@ -73,7 +248,7 @@ index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..4b2da9de4b018b13b9b9f627094e52d6
  }
  
  int FindMatchVertex(char *mesh, int v1, int v2, int v3) {
-@@ -783,7 +781,7 @@ bool Create(MeshCloth &c, void *model, const float *bones) {
+@@ -783,7 +776,7 @@ bool Create(MeshCloth &c, void *model, const float *bones) {
      char *mesh = MeshPtr(model, kSkirtMesh);
      const int nV   = *(short *)(mesh + 4);
      const int nTri = *(short *)(mesh + 10);
@@ -82,3 +257,12 @@ index 7dc2c04c9d725e70d19c0aacbf33403cf7b45d22..4b2da9de4b018b13b9b9f627094e52d6
  
      c.type        = PCT_OPT_CORRECTEDFORCE | PCT_HEAVY;
      c.numVertices = nV;
+@@ -1041,7 +1034,7 @@ void DivineSkirt_Tick(const OBJECT* entity, int modelType, const PART_t* part, v
+     CapturePose(*c, model, bones);
+     const float angleZ = entity->Angle[2];
+     for (int i = 0; i < 5; ++i) {
+-        if (!Step(*c, _DAT_00590af0, frame, angleZ, 0.005f)) {
++        if (!Step(*c, ClothWindStrength, frame, angleZ, 0.005f)) {
+             Destroy(*c);
+             return;
+         }

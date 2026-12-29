@@ -5,6 +5,34 @@ import re
 import tomllib
 
 
+def verify_routes(content):
+    """Check all three base-content lookup tables without optional user packs."""
+    routes = tomllib.loads((content / "alias.toml").read_text("utf-8-sig"))
+    if set(routes) != {"alias", "folders", "shared"}:
+        raise ValueError("资源路径表分组异常")
+    for section, entries in routes.items():
+        if not entries or len(set(map(str.casefold, entries))) != len(entries):
+            raise ValueError(f"资源路径表 {section} 为空或存在同名条目")
+        for path in (*entries, *entries.values()):
+            if (not isinstance(path, str) or ":" in path or "\\" in path
+                    or any(p in ("", ".", "..") for p in path.split("/"))):
+                raise ValueError(f"资源路径异常 {path!r}")
+    for key, target in routes["alias"].items():
+        if not (content / target).exists():
+            raise ValueError(f"资源别名 {key} 缺少目标 {target}")
+    virtual = set()
+    for key, target in routes["shared"].items():
+        parent = key.rpartition("/")[0]
+        if parent not in routes["folders"] or not (content / target).is_file() or (content / key).exists():
+            raise ValueError(f"共享资源未注册、缺少目标或存在重复文件 {key} → {target}")
+        virtual.add(parent)
+    # A shared-only directory need not exist in the exported tree.
+    for folder in routes["folders"]:
+        if folder not in virtual and not any(p.is_file() and p.suffix.lower() != ".toml"
+                                             for p in (content / folder).glob("*")):
+            raise ValueError(f"资源目录没有实体或共享文件 {folder}")
+
+
 def verify_items(root, data):
     items, weapons = set(), {}
     section = None
@@ -39,10 +67,7 @@ def verify_items(root, data):
             if (int(cfg.name[:2]), int(idx)) not in items:
                 raise ValueError(f"额外配置未找到物品 {cfg} [{idx}]")
     content = root / "Content"
-    aliases = tomllib.loads((content / "alias.toml").read_text("utf-8-sig"))["alias"]
-    for key, target in aliases.items():
-        if not (content / target).exists():
-            raise ValueError(f"资源别名 {key} 缺少目标 {target}")
+    verify_routes(content)
     for name in ("item/14-potions/031/RoleCard.bmd", "item/14-potions/031/Ktext.OZJ",
                  "item/13-helpers/003/Reddragont.ozj", "item/14-potions/021/EventBloodCastle03.bmd",
                  "item/14-potions/021/stone02.OZJ", "set/18-GrandSoul/lower_14m.OZT"):

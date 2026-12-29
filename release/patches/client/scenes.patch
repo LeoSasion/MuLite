@@ -431,22 +431,6 @@ index 2ec5184690e972d1fd075de8fc95b06c69d3e9c1..e27d4c1dac5bd68cc7d9cb1e0caea950
  LAB_004f6824:
    // Clamp de DAT_0055a3e4 al rango de slots de skill (0..19) antes de llamar al
    // tooltip: un valor basura haría lecturas fuera de rango.
-diff --git a/client/src/scenes/Scene_ObjectInteraction.cpp b/client/src/scenes/Scene_ObjectInteraction.cpp
-index 959b029cea4c812e79b549739e9657d64f9e66b0..5b9c1c429405d7a7ded8924eb30475e3f11d4aad 100644
---- a/client/src/scenes/Scene_ObjectInteraction.cpp
-+++ b/client/src/scenes/Scene_ObjectInteraction.cpp
-@@ -10,11 +10,6 @@
- #include "globals.h"
- #include "functions.h"
- 
--extern void ClearActionObject(void);
--// MoveObject_Special @ 0x004FA5F0 (~93 lines) — castle gate destruction animation
--// Gate objects in castle siege world. Decrements counter, plays sound 0x6c,
--// spawns 10 dust particles at height 80, clears terrain on completion.
--// MoveObject_Special (0x004FA5F0) vive en Render/Render_LegacyLinker.cpp.
- 
- // PickObject_Mouse @ 0x004FA7C0 (~90 lines) — mouse-picking scene objects
- // Iterates 0x10 * 0x10 object lists. Per visible object:
 diff --git a/client/src/scenes/Scene_ObjectTick.cpp b/client/src/scenes/Scene_ObjectTick.cpp
 index 10c6b622cedab687a9c7643f90dc4e9f566c9a31..b984189aa311ca18c044276c72d7cf2a67e761c1 100644
 --- a/client/src/scenes/Scene_ObjectTick.cpp
@@ -983,10 +967,10 @@ index 7e7fe0d37ea439606314b9f9df36c8940c62f4dd..f0f25f86ecb41777534271b16b03e9ab
  }
  #undef Models
 diff --git a/client/src/scenes/Scene_OpenWorld.cpp b/client/src/scenes/Scene_OpenWorld.cpp
-index 86f5570572769ce4f0d1d46913dac516986b14c4..f1505a8245f46abea09ba1c3c3636ae5e8d5d40c 100644
+index 86f5570572769ce4f0d1d46913dac516986b14c4..7ccc5395c637792abe51b6200795d609fd0cb699 100644
 --- a/client/src/scenes/Scene_OpenWorld.cpp
 +++ b/client/src/scenes/Scene_OpenWorld.cpp
-@@ -1,109 +1,68 @@
+@@ -1,119 +1,75 @@
  // Scene_OpenWorld.cpp
  
  #include "stdafx.h"
@@ -1132,6 +1116,17 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..f1505a8245f46abea09ba1c3c3636ae5
  
      if (DAT_083a410c != '\0') DAT_0055a7c4 = uVar1;
  }
+ 
+-// IDA: OpenFont (0x0050F690)
+-// Resets font state, loads FontInput.tga (slot 0) and FontTest.tga (slot 1) as TGA,
+-// then builds the font DIB (FUN_0050f5f0) and renderer (FUN_0040f570).
+ void __cdecl OpenFont(void) {
+     PathFinder_ResetContext();
+-    OpenTGA("Interface/FontInput.tga", 0, 0x2600, 0x2900, 0, '\x01');
++    CreateFontInputTexture();
+     OpenTGA("Interface/FontTest.tga",  1, 0x2600, 0x2900, 0, '\x01');
+     Font_CreateTextDib(((DWORD)(uintptr_t)gWindow.GetHdc()));
+     Font_CreateRenderer(g_pRenderText, static_cast<int>(g_iRenderTextType), ((DWORD)(uintptr_t)gWindow.GetHdc()));
 diff --git a/client/src/scenes/TowerBats.cpp b/client/src/scenes/TowerBats.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..65ff8a871f0117f420f28ca577b1e30fd5df57d4
@@ -1452,3 +1447,99 @@ index 0000000000000000000000000000000000000000..3ee88097a41c4723a84db773cf30b9ff
 +inline constexpr int TowerBatCount = 5;
 +
 +void UpdateTowerProp(std::uintptr_t object);
+diff --git a/client/src/scenes/WorldObjects.cpp b/client/src/scenes/WorldObjects.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..375b8f8d346f4b8ce3e01231cdb08b49ca304e72
+--- /dev/null
++++ b/client/src/scenes/WorldObjects.cpp
+@@ -0,0 +1,90 @@
++#include "stdafx.h"
++#include "render/effects/JointTypes.h"
++#include "game/entity/EntityName.h"
++#include "render/ResourceTables.h"
++#include "ui/hud/HealthBar.h"
++#include "game/item/ItemDefines.h"
++#include "globals.h"
++#include "functions.h"
++#include "net/Net.h"
++#include "game/party/Party.h"
++
++void __cdecl SetCharacterScale(CHARACTER* param_1) {
++    if (*(char *)&AsCharacter(param_1)->Change == '\0') {
++        short sVar1 = AsCharacter(param_1)->BodyPart[1].Type;
++        if (((sVar1 == 0x270) || (sVar1 == 0x272)) || ((0x279 < sVar1 && (sVar1 < 0x27e)))) {
++            *(unsigned short *)&AsCharacter(param_1)->BodyPart[0].Type =
++                (AsCharacter(param_1)->Class & 7) + 0x390 +
++                (unsigned short)(AsCharacter(param_1)->Class >> 3) * 4;
++        } else {
++            *(unsigned short *)&AsCharacter(param_1)->BodyPart[0].Type = 0xffff;
++        }
++        if (*(char *)&AsCharacter(param_1)->Skin != '\0') {
++            switch (AsCharacter(param_1)->Class & 7) {
++            case 0: case 1: AsCharacter(param_1)->Object.Scale = 0.93f; return; // 0.93f
++            case 2:         AsCharacter(param_1)->Object.Scale = 0.86f; return; // 0.86f
++            case 3:         goto case3;
++            default:        return;
++            }
++        }
++        switch (AsCharacter(param_1)->Class & 7) {
++        case 0: case 1: AsCharacter(param_1)->Object.Scale = 0.9f; return; // 0.9f
++        case 2:         AsCharacter(param_1)->Object.Scale = 0.88f; return; // 0.88f
++        case 3:
++        case3:          AsCharacter(param_1)->Object.Scale = 0.95f; return; // 0.95f
++        }
++    }
++}
++
++void __cdecl DeleteObjects(void) {
++    // Slots below 0xa0 belong to the scene. Keep the player and equipment catalog.
++    for (int slot = 0; slot < 0xa0; ++slot)
++        BMD__Release(AsModel(Models) + slot);
++
++    for (auto& cell : g_ObjectBucketGrid) {
++        for (auto* current = static_cast<char*>(cell.Tail); current; ) {
++            auto* previous = reinterpret_cast<char*>(AsObject(current)->ScenePrevious);
++            Entity_GridUnlink(current, &cell);
++            current = previous;
++        }
++        cell.Head = nullptr;
++        cell.Tail = nullptr;
++    }
++    for (int ti = 0x23; ti < 0x68; ++ti) UnloadImage(ti);
++    ClearWorldSprites();
++    for (OBJECT& o : Boids) o.Live = 0;
++    memset(DAT_07c80110, 0, sizeof(DAT_07c80110));
++}
++
++void __cdecl ClearCharacters(int param_1) {
++    gHealthBar.Clear();
++    // DESVIACION: cerrar las extensiones al reconstruir el mapa, sin borrar catálogos.
++    char* butterflesEnd = (char*)&Butterfles[10];
++    for (int i = 0; i < 400 * CHARACTER_STRIDE; i += CHARACTER_STRIDE) {
++        char* puVar1 = (char*)(i + CharactersClient);
++        // El slot puede reutilizarse antes de que MoveJoint observe Live=0.
++        // Cancela el Mana Shield del ocupante anterior, incluso si ya fue borrado.
++        if (param_1 == -1 || *(short*)&AsCharacter(puVar1)->Key != (short)param_1) {
++            JOINT* joints = Joints;
++            for (size_t jointIndex = 0; jointIndex < kJointPoolSize; ++jointIndex) {
++                JOINT& joint = joints[jointIndex];
++                if (joint.Live && joint.Type == 266 && joint.SubType == 0 &&
++                    joint.Target == reinterpret_cast<OBJECT*>(puVar1))
++                    joint.Live = 0;
++            }
++        }
++        if (*puVar1 != '\0' && *(short*)&AsCharacter(puVar1)->Key != (short)param_1) {
++            *puVar1 = 0;
++            char* pcVar2 = reinterpret_cast<char*>(Butterfles);
++            do {
++                if (*pcVar2 != '\0' && *(void**)(pcVar2 + 0xfc) == puVar1)
++                    *pcVar2 = '\0';
++                pcVar2 += OBJECT_STRIDE;
++            } while (pcVar2 < butterflesEnd);
++        }
++        DeleteCloth(AsCharacter(puVar1), AsObject(puVar1), nullptr);
++    }
++
++    // Gate/map transition removes the viewport but not Party membership.
++    Party_RefreshViewportLinks();
++}

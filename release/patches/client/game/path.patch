@@ -144,10 +144,10 @@ index 608fd2230968738a9051b3cf5871312555baff73..a0782efac0233e261a6a217cfd2ee7f6
  
  // 8-directional movement table: pairs of (dx, dy) for grid traversal.
 diff --git a/client/src/game/path/Path_Legacy.cpp b/client/src/game/path/Path_Legacy.cpp
-index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252d75121cc 100644
+index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..70d892d81986c47536fd65091319a79677724a55 100644
 --- a/client/src/game/path/Path_Legacy.cpp
 +++ b/client/src/game/path/Path_Legacy.cpp
-@@ -1,7 +1,8 @@
+@@ -1,23 +1,15 @@
  // Path_Legacy.cpp
  
  #include "stdafx.h"
@@ -155,9 +155,25 @@ index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252
 +#include "game/path/PathContext.h"
 +#include "game/terrain/TowerGrid.h"
  #include "platform/Text.h"
- void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
- void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
-@@ -60,13 +61,14 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
+ #include "globals.h"
+ #include "functions.h"
+ 
+-// Definidas en Physics/Cloth_Simulation.cpp (Cloth_Integrate) y Net/Crypto.cpp (Cloth_Solve).
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+-
+ #include "net/Net.h"
+ 
+ extern "C" void DbgLogPublic(const char* msg);
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+ 
+ // ── PF_AStar — sustituto del PATH::FindPath original (0x0043F500) ────────────
+ //
+@@ -60,13 +52,14 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
  {
      const unsigned char* attr = TerrainWall;
  
@@ -174,7 +190,7 @@ index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252
          unsigned int a = attr[y * 256 + x];
          if ((a & 0x20) == 0x20) a -= 0x20;
          return (int)a < iWall;
-@@ -106,8 +108,8 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+@@ -106,8 +99,8 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
          if ((int)aDst >= iWall && (aDst & 0x20) != 0x20) return 0;
      }
  
@@ -185,7 +201,7 @@ index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252
      struct AstarNode { unsigned short f; unsigned short idx; };
      const int HEAP_CAP = 8192;
      static AstarNode s_heap[HEAP_CAP];
-@@ -117,7 +119,7 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+@@ -117,7 +110,7 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
      const int MAX_NODES = bErrorCheck ? 500 : 50;
  
      memset(s_cameDir, 0xFF, sizeof(s_cameDir));
@@ -194,7 +210,7 @@ index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252
      int heapSize = 0;
  
      auto heapPush = [&](AstarNode n) {
-@@ -155,8 +157,8 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+@@ -155,8 +148,8 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
  
      int sIdx = sy * 256 + sx;
      int tIdx = ty * 256 + tx;
@@ -205,7 +221,7 @@ index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252
      heapPush(AstarNode{ (unsigned short)heuristic(sx, sy), (unsigned short)sIdx });
  
      const int DX[8] = { 1, 1, 1, 0, -1, -1, -1,  0 };
-@@ -174,7 +176,7 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+@@ -174,7 +167,7 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
          if (isGoal(cx0, cy0)) { found = true; goalIdx = cur.idx; break; }
          int cx = cur.idx & 0xFF;
          int cy = cur.idx >> 8;
@@ -214,7 +230,7 @@ index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252
          ++explored;
          if (!bErrorCheck) {                // mejor esfuerzo, como el original
              int c = origCost(cx, cy);
-@@ -188,13 +190,13 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+@@ -188,13 +181,13 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
                  if (!walkable(cx + DX[d], cy) && !walkable(cx, cy + DY[d])) continue;
              }
              int newG = curG + COST[d];
@@ -230,7 +246,7 @@ index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252
              }
          }
      }
-@@ -232,11 +234,11 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+@@ -232,11 +225,11 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
          wpX[wpCount] = (unsigned char)(curIdx & 0xFF);
          wpY[wpCount] = (unsigned char)(curIdx >> 8);
          ++wpCount;
@@ -244,7 +260,7 @@ index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252
          curIdx = prevY * 256 + prevX;
      }
  
-@@ -286,7 +288,7 @@ unsigned int __cdecl Path_FindRoute(int sx, int sy, int tx, int ty,
+@@ -286,7 +279,7 @@ unsigned int __cdecl Path_FindRoute(int sx, int sy, int tx, int ty,
      //   PATH_FindPath(DAT_05826df4, id, t, x, y, 1, 2, t)
      PathContext* pfCtx = DAT_05826df4;
  
@@ -254,15 +270,30 @@ index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..e45dc300bbde69d14727a4b38835b252
      // reserva de 0x424 bytes y vtable de la cola de prioridad en +0x414.  InitPath
      // (PathFinder_ResetContext, en Path/Path_LegacyReset.cpp) la llama OpenFont
 diff --git a/client/src/game/path/Path_LegacyReset.cpp b/client/src/game/path/Path_LegacyReset.cpp
-index bed9917cac29050249199e36645e426e284c30b1..08d7fda19c7ea1c9c8f123fb821ae64f5d1622c6 100644
+index bed9917cac29050249199e36645e426e284c30b1..6d21249342751444b83a7de74425202fd3772aa9 100644
 --- a/client/src/game/path/Path_LegacyReset.cpp
 +++ b/client/src/game/path/Path_LegacyReset.cpp
-@@ -1,7 +1,7 @@
+@@ -1,22 +1,12 @@
  // Path_LegacyReset.cpp
  
  #include "stdafx.h"
 -#include "game/core/PathContext.h"
+-void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
+-void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
 +#include "game/path/PathContext.h"
- void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
- void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
  #include "globals.h"
+ #include "functions.h"
+ 
+-// Definidas en Physics/Cloth_Simulation.cpp (Cloth_Integrate) y Net/Crypto.cpp (Cloth_Solve).
+-void __fastcall Cloth_Integrate(int*, float);
+-int  __cdecl    Cloth_Solve(DWORD *a1);
+-
+ #include "net/Net.h"
+ 
+-extern "C" BYTE OffsetInventoryItems[];
+-extern void __cdecl operator_delete(void* ptr);
+-extern void MapFileDecrypt(BYTE* buf, int size);
+-
+ // IDA: FUN_0043f2d0 @ 0x0043F2D0 — Pathfinder_Reset: frees + re-initialises A* context at DAT_05826df4.
+ // Despite the "Font_Reset" comment in functions.h, this is clearly the A* grid init.
+ void __cdecl PathFinder_ResetContext(void) {

@@ -1,227 +1,3 @@
-diff --git a/client/src/net/Crypto.cpp b/client/src/net/Crypto.cpp
-index 33cac2126b6102bcee63fea25ab5b5121116b52b..c24568891fb61946d287e87be5bd236cbe1f2825 100644
---- a/client/src/net/Crypto.cpp
-+++ b/client/src/net/Crypto.cpp
-@@ -16,6 +16,7 @@
- //   DAT_00559050 — 16-byte XOR key table (indices 0..15)
- 
- #include "stdafx.h"
-+#include "assets/model/ModelTypes.h"
- #include "game/physics/ClothTypes.h"
- #include "render/BufferedDraw.h"
- #include "game/entity/ClothPresentation.h"
-@@ -24,7 +25,6 @@
- #include "platform/ISocket.h"
- #include "net/Ping.h"
- 
--void __fastcall Quest_AnswerHitTest(void*);
- void  __fastcall SpringNode_Ctor(void *node);
- int   __cdecl    Cloth_SpringRange(uintptr_t a1, uintptr_t a3, const float *range);
- void  __cdecl    Cloth_SpringEqual(uintptr_t a1, uintptr_t a3, float rest);
-@@ -33,7 +33,6 @@ DWORD* __cdecl   ClothAnchor_Ctor(DWORD *node);
- void  __fastcall Spring_StoreEdge(void *sys, int idx, short na, short nb, float rest_scaled, float dist, BYTE flags);
- extern void __cdecl operator_delete(void* ptr);
- // -- Declaraciones de funciones que viven en otros modulos --------------
--void __fastcall CSQuest_clearQuest(void* param_1);
- void __fastcall SpringNode_SetPos(void *node, float x, float y, float z, int pinned);
- void __fastcall SpringNode_GetPos(void *node, float *out);
- float __fastcall SpringNode_Delta(void *a, uintptr_t b, float *c);
-@@ -399,44 +398,6 @@ int __fastcall CWsctlc_GetSocket(uintptr_t param_1)
- // los C3/C4 viajan en claro dentro del canal cifrado.  El port de IDA queda en
- // el historial de git (`git log -S CSimpleModulus_Encode`).
- 
--// Quest_FullInit @ 0x00403EA0 (73 bytes) — Quest class full init
--void __fastcall Quest_FullInit(void *param_1_raw) {
--    BYTE* param_1 = static_cast<BYTE*>(param_1_raw);
--    // El slot de vtable conserva cuatro bytes hasta migrar el layout en B2.
--    *reinterpret_cast<std::uint32_t*>(param_1) = static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(&PTR_LAB_005524b8));
--    if (g_csQuest == 0) g_csQuest = reinterpret_cast<uintptr_t>(param_1);
--    *(param_1 + 4) = 0xff;
--    *(param_1 + 0x1c87a) = 0;
--    *(param_1 + 0x1c87b) = 0;
--    *(param_1 + 0x1c87d) = 0;
--    *(param_1 + 0x1c87e) = 0;
--    *(param_1 + 0x1c87f) = 0;
--    *reinterpret_cast<short*>(param_1 + 0x1c880) = 0;
--    // IDA cierra con `unk_567500 = off_5524B4`, el segundo tramo del swap de
--    // vtable del ctor (0x5524B4 = {0x403F10 ~dtor, 0x403F50, ...}; el primer
--    // store usa &0x5524B8, o sea la entrada siguiente).  Queda SIN portar a
--    // proposito: en todo el binario no hay un solo despacho virtual sobre el
--    // objeto de quest -- los nueve consumidores llaman directo
--    // (CSQuest__setQuestLists, __ShowQuestNpcWindow, __clearQuest...), asi que
--    // el puntero de +0 nunca se deferencia.  Si algun dia aparece una llamada
--    // por vtable, esto hay que restaurarlo.
--}
--
--// Quest_SetVTable @ 0x00403EF0 (17 bytes) — quest vtable init
--// IDA: sub_403EF0 (0x00403EF0); Ghidra: FUN_00403ef0
--void __fastcall Quest_SetVTable(void* param_1) {
--    // El slot de vtable conserva cuatro bytes hasta migrar el layout en B2.
--    *reinterpret_cast<std::uint32_t*>(param_1) = static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(&PTR_LAB_005524b8));
--    g_csQuest = 0;
--}
--
--// Quest_ScalarDtor @ 0x00403F10 — Quest ~dtor
--// IDA: sub_403F10 (0x00403F10); Ghidra: FUN_00403f10
--void __fastcall Quest_ScalarDtor(void* ecx, int /*edx*/, BYTE param_1) {
--    Quest_SetVTable(ecx);
--    if (param_1 & 1) operator_delete(ecx);
--}
--
- // Packet_DecryptBuffer @ 0x00404370 — HashTable_CopyEncrypt(param_1, param_2)
- // Copia 0x584 bytes de param_2 a un buffer nuevo, lo codifica con XOR (resta 0x23,
- // XOR con la tabla DAT_00559050, suma 0xb9) y copia el resultado de vuelta a param_1.
-@@ -468,69 +429,8 @@ void __cdecl Packet_DecryptBuffer(void *vparam_1, void *vparam_2) {
- 
- int  __cdecl    Cloth_Solve(DWORD *a1);
- 
--// sub_402850 @ 0x00402850 (1774 bytes) — input de la ventana de quest del NPC.
--// IDA, sacando el ruido anti-tamper del armado del paquete:
--//
--//   if (MouseX in [450,640) && MouseY in [0,433))  MouseOnWindow = 1;
--//   sub_401AF0(This);
--//   if (MouseX in [485,605) && MouseY in [355,379) && MouseLButtonPush) {
--//       send([C1][05][A2][questIndex][01]);
--//       MouseLButtonPush = 0; MouseLButton = 0; PlayBuffer(28, 0, 0);
--//   }
--//   if (MouseX in [475,499) && MouseY in [395,419) && MouseLButtonPush) {
--//       MouseLButtonPush = 0; MouseUpdateTime = 0; MouseUpdateTimeMax = 6;
--//       CSQuest::clearQuest(This);
--//   }
--//   result = MouseLButtonPop;  if (MouseLButtonPop) MouseLButtonPop = 0;
--int __cdecl CSQuest_ProceedButton(void *param_1) {
--    BYTE* quest = static_cast<BYTE*>(param_1);
--    if (Ui::QuestBounds(gWindow.GetRightShift()).Contains((int)MouseX, (int)MouseY))
--        MouseOnWindow = 1;                       // MouseOnWindow
--
--    Quest_AnswerHitTest(param_1);
--
--    // Botón de aceptar / continuar la quest.
--    if (Ui::QuestProceed(gWindow.GetRightShift()).Contains((int)MouseX, (int)MouseY) &&
--        (MouseLButtonPush != 0)) {
--        // IDA: sub_402850 (0x00402850).
--        // DESVIACION (fix del DLL, Patchs.cpp 0x004028EA): consumir el clic en QUEST_CANCEL sin enviar A2.
--        if (*(quest + 0x1c882) == 3) {
--            MouseLButtonPush = 0;
--            MouseUpdateTime = 0;
--            MouseUpdateTimeMax = 6;
--            goto closeButton;
--        }
--        // Mismo paquete que las respuestas del diálogo (ver Quest_SendState en
--        // Scene_CharSelect_Nav.cpp): el server sólo lee QuestIndex y avanza el
--        // estado él mismo.
--        BYTE pkt[5];
--        pkt[0] = 0xC1;
--        pkt[1] = 0x05;
--        pkt[2] = 0xA2;
--        pkt[3] = *(quest + 0x1c87a);   // índice de quest actual
--        pkt[4] = 0x01;
--        gNetwork.Send(pkt, 5);
--
--        MouseLButtonPush = 0;                       // MouseLButtonPush
--        MouseLButton = 0;                       // MouseLButton
--        PlayBuffer(28, 0, 0);
--    }
--
--closeButton:
--    // Botón de cerrar.
--    if (Ui::QuestClose(gWindow.GetRightShift()).Contains((int)MouseX, (int)MouseY) &&
--        (IsClickPushed())) {
--        MouseLButtonPush = 0;
--        MouseUpdateTime = 0;
--        MouseUpdateTimeMax = 6;
--        CSQuest_clearQuest(param_1);
--    }
--    if (MouseLButtonPop != 0) MouseLButtonPop = 0;
--    return 1;
--}
--
- // ═══════════════════════════════════════════════════════════════════════════════
--// BATCH 11 — BMD/SMD model loading + mesh rendering + linked list + quest init
-+// BATCH 11 — BMD/SMD model loading + mesh rendering + linked list
- // ═══════════════════════════════════════════════════════════════════════════════
- 
- // ClothWidget_Render @ 0x00408FF0 (~43 lines) — BMD mesh render: prepare vertices + draw front/back faces
-@@ -795,9 +695,9 @@ void __cdecl SpringMesh_Create(void *widget, OBJECT* entity, int slot, int type,
-     ClothSystem(thiz).Springs = static_cast<ClothSpring*>(springs);
- 
-     // init node positions from bone vertex buffer
--    // buffer de vértices: (float*)&DAT_0584621c, stride de 3 floats por entrada * 15000 por slot
-+    // buffer de vértices: (float*)&DAT_0584621c, stride de 3 floats por entrada * MeshBudget::Elements por slot
-     float *verts = (float*)&DAT_0584621c;
--    int vert_base = (int)slot * 15000;
-+    int vert_base = (int)slot * MeshBudget::Elements;
-     int *vert_indices = reinterpret_cast<int*>(face_entry->Vertices);  // vertex index list
- 
-     for (int i = 0; i < node_count; i++) {
-@@ -810,13 +710,13 @@ void __cdecl SpringMesh_Create(void *widget, OBJECT* entity, int slot, int type,
-     }
- 
-     // build springs from face triangle edges
--    int *face_ptr  = reinterpret_cast<int*>(face_entry->Triangles);
-+    const auto* faces = reinterpret_cast<const ModelRuntimeTriangle*>(face_entry->Triangles);
-     unsigned int sp = 0;
--    for (int fi = 0; fi < spring_count; fi++, face_ptr = (int*)((char*)face_ptr + 0x24)) {
--        short *tri = (short*)face_ptr;
-+    for (int fi = 0; fi < spring_count; fi++) {
-+        const auto& tri = faces[fi];
-         for (int ei = 0; ei < 3; ei++) {
--            short na = tri[ei + 1];
--            short nb = tri[(ei + 1) % 3 + 1];
-+            short na = tri.VertexIndex[ei];
-+            short nb = tri.VertexIndex[(ei + 1) % 3];
-             uintptr_t pA = reinterpret_cast<uintptr_t>(nodes) + na * sizeof(ClothNode);
-             uintptr_t pB = reinterpret_cast<uintptr_t>(nodes) + nb * sizeof(ClothNode);
-             float delta[3];
-@@ -1003,7 +903,7 @@ void __fastcall ShadowVolume_AddEdge(void* ecx, void* /*edx*/, short param_1, sh
- void __fastcall ShadowVolume_CullAndExtractEdges(void* ecx, void* /*edx*/, short param_1, int param_2, short param_3, int param_4) {
-     (void)ecx; (void)param_1; (void)param_2; (void)param_3; (void)param_4;
-     // Por cada triángulo (param_3 iteraciones):
--    //   Carga 3 vértices del vertBuf en (vtxIdx + param_1*15000) * 0xC
-+    //   Carga 3 vértices del vertBuf en (vtxIdx + param_1*MeshBudget::Elements) * 0xC
-     //   FaceNormalize(v0, v1, v2, normal)
-     //   dot = normal . lightDir (this+0xC,+0x10,+0x14)
-     //   face_flag[tri] = (dot < threshold) ? 0 : 1
-@@ -1021,8 +921,8 @@ void __fastcall ShadowVolume_BuildGeometry(void* ecx, void* /*edx*/, intptr_t pa
-     // this->quadCount = 0
-     // this->quadBuf = new byte[this->edgeCount * 0x48]
-     // Por cada arista de silueta:
--    //   v0 = vertBuf[(edge.vtx0 + edge.meshPart*15000) * 0xC]
--    //   v1 = vertBuf[(edge.vtx1 + edge.meshPart*15000) * 0xC]
-+    //   v0 = vertBuf[(edge.vtx0 + edge.meshPart*MeshBudget::Elements) * 0xC]
-+    //   v1 = vertBuf[(edge.vtx1 + edge.meshPart*MeshBudget::Elements) * 0xC]
-     //   Clamp v0.z, v1.z to minimum height (_DAT_00552584)
-     //   extrude0 = v0 + (-height/this->extrudeScale) * lightDir vía VectorMA
-     //   extrude1 = v1 + (-height/this->extrudeScale) * lightDir vía VectorMA
-@@ -1054,28 +954,6 @@ void __fastcall FUN_004236c0(void *This, int /*edx*/, int *param_1) {
- // FUN_00423c30 @ 0x00423C30 (10 bytes) — disconnect socket context
- void FUN_00423c30(void) { CWsctlc_Close(reinterpret_cast<uintptr_t>(SocketClient)); }
- 
--// InitGuildWar @ 0x00423DB0 — termina la guerra de guild y recalcula GuildTeam de cada entidad.
--// IDA: FUN_00423DB0 (0x00423DB0)
--void __cdecl InitGuildWar(void) {
--    EnableGuildWar = 0;
--    GuildWarIndex = -1;
--    GuildWarName[0] = '\0';
--    // Re-enable party target markers for all live entities
--    unsigned char *puVar3 = (unsigned char*)&AsCharacter(CharactersClient)->GuildTeam;
--    char *pPlayer = Hero;
--    int iVar4 = 400;
--    do {
--        if (*(puVar3 - offsetof(CHARACTER, GuildTeam)) != '\0') {
--            short sVar1 = AsCharacter(pPlayer)->GuildMarkIndex;
--            *puVar3 = 0;
--            if ((sVar1 != -1) && (AsCharacter((char*)puVar3 - offsetof(CHARACTER, GuildTeam))->GuildMarkIndex == sVar1))
--                *puVar3 = 1;
--        }
--        puVar3 += CHARACTER_STRIDE;
--        iVar4--;
--    } while (iVar4 != 0);
--}
--
- // CWsctlc_Close @ 0x0043DC90 (11 lines) — NetContext_Disconnect
- // Clears connected flag, closes socket, invalidates handle.
- // IDA: CWsctlc::Close (0x0043DC90)
 diff --git a/client/src/net/GuestKey.h b/client/src/net/GuestKey.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..25866653551700bbfc66f1efbf8b02853796b26b
@@ -348,6 +124,309 @@ index 9244f179f691d0709f84c8f5eaf8035bff9bf21a..f6dcfcd0661eb5ec9e6bf597d19eaeaa
      return ok ? true : false;
  }
  
+diff --git a/client/src/net/LegacyValueTable.cpp b/client/src/net/LegacyValueTable.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..92975655025c2826287be2d59a1467c29130593a
+--- /dev/null
++++ b/client/src/net/LegacyValueTable.cpp
+@@ -0,0 +1,297 @@
++#include "stdafx.h"
++#include "globals.h"
++#include "functions.h"
++
++// Packet_DecryptByte — Packet_DecryptByte
++// Decrypts a single byte: *param_2 → *param_1
++// Decrypt steps: b -= 0x23; b ^= key[b]; b += 0xb9
++// IDA: Packet_DecryptByte (0x00404330)
++void __cdecl Packet_DecryptByte(void *param_1_v,void *param_2_v)
++{
++  byte *param_1 = (byte*)param_1_v;
++  byte *param_2 = (byte*)param_2_v;
++  byte *pbVar1;
++  byte bVar2;
++
++  pbVar1 = (byte*)operator_new(1);
++  bVar2 = *param_2;
++  *pbVar1 = bVar2;
++  bVar2 = bVar2 - 0x23;
++  *pbVar1 = bVar2;
++  bVar2 = (bVar2 ^ PacketXorKey16[0]) + 0xb9;
++  *pbVar1 = bVar2;
++  *param_1 = bVar2;
++  operator_delete(pbVar1);
++  return;
++}
++
++// Packet_EncryptByte — Packet_EncryptByte
++// Encrypts a single byte (param_2) into param_1.
++// Encrypt steps: b += 0x47; b ^= key[b]; randomize *param_2
++// IDA: Packet_EncryptByte (0x00423710)
++void __cdecl Packet_EncryptByte(void *param_1_v,void *param_2_v)
++{
++  byte *param_1 = (byte*)param_1_v;
++  char *param_2 = (char*)param_2_v;
++  char cVar1;
++  byte *pbVar2;
++  int iVar3;
++
++  pbVar2 = (byte*)operator_new(1);
++  cVar1 = *param_2;
++  *pbVar2 = cVar1 + 0x47U;
++  *pbVar2 = (cVar1 + 0x47U ^ PacketXorKey16[0]) + 0x23;
++  iVar3 = _rand();
++  *param_2 = (char)iVar3;
++  *param_1 = *pbVar2;
++  operator_delete(pbVar2);
++  return;
++}
++
++// Packet_EncryptDword — Packet_EncryptDword
++// Encrypts a 4-byte block (param_2) into param_1.
++// Cada byte: b += 0x47; b ^= key[i%16]; chain-XOR con el byte siguiente;
++// randomize source bytes with _rand().
++// IDA: Packet_EncryptDword (0x00423760)
++void __cdecl Packet_EncryptDword(void *param_1_v,void *param_2_v)
++{
++  undefined4 *param_1 = (undefined4*)param_1_v;
++  undefined4 *param_2 = (undefined4*)param_2_v;
++  byte bVar1;
++  byte *pbVar2;
++  int iVar3;
++  uint uVar4;
++  byte *pbVar5;
++  uint uVar6;
++
++  pbVar2 = (byte*)operator_new(4);
++  uVar6 = 0;
++  *(undefined4 *)pbVar2 = *param_2;
++  pbVar5 = pbVar2;
++  do {
++    bVar1 = *pbVar5;
++    uVar4 = uVar6 & 0x8000000f;
++    *pbVar5 = bVar1 + 0x47;
++    if ((int)uVar4 < 0) {
++      uVar4 = (uVar4 - 1 | 0xfffffff0) + 1;
++    }
++    bVar1 = (PacketXorKey16[uVar4] ^ bVar1 + 0x47) + 0x23;
++    *pbVar5 = bVar1;
++    if (uVar6 < 3) {
++      *pbVar5 = pbVar2[uVar6 + 1] ^ bVar1;
++    }
++    iVar3 = _rand();
++    reinterpret_cast<byte*>(param_2)[uVar6] = (byte)iVar3;
++    uVar6 = uVar6 + 1;
++    pbVar5 = pbVar5 + 1;
++  } while (uVar6 < 4);
++  *param_1 = *(undefined4 *)pbVar2;
++  operator_delete(pbVar2);
++  return;
++}
++
++// Packet_DecryptDword — Packet_DecryptDword
++// Decrypts a 4-byte block param_2 into param_1.
++// Reverse chain-XOR then: b = (key[i%16] ^ (b-0x23)) + 0xb9
++// IDA: FUN_00409E20 (0x00409E20)
++void __cdecl Packet_DecryptDword(void *param_1_v,void *param_2_v)
++{
++  undefined4 *param_1 = (undefined4*)param_1_v;
++  undefined4 *param_2 = (undefined4*)param_2_v;
++  byte bVar1;
++  undefined4 *puVar2;
++  uint uVar3;
++  uint uVar4;
++  int iVar5;
++
++  puVar2 = (undefined4*)operator_new(4);
++  iVar5 = 4;
++  *puVar2 = *param_2;
++  uVar3 = 3;
++  do {
++    if (uVar3 < 3) {
++      reinterpret_cast<byte*>(puVar2)[uVar3] =
++           reinterpret_cast<byte*>(puVar2)[uVar3] ^ reinterpret_cast<byte*>(puVar2)[uVar3 + 1];
++    }
++    bVar1 = reinterpret_cast<char*>(puVar2)[uVar3] - 0x23;
++    uVar4 = uVar3 & 0x8000000f;
++    reinterpret_cast<byte*>(puVar2)[uVar3] = bVar1;
++    if ((int)uVar4 < 0) {
++      uVar4 = (uVar4 - 1 | 0xfffffff0) + 1;
++    }
++    reinterpret_cast<byte*>(puVar2)[uVar3] = (PacketXorKey16[uVar4] ^ bVar1) + 0xb9;
++    uVar3 = uVar3 - 1;
++    iVar5 = iVar5 + -1;
++  } while (iVar5 != 0);
++  *param_1 = *puVar2;
++  operator_delete((undefined *)puVar2);
++  return;
++}
++
++// IDA: HashTable_Insert (0x00403F80)
++// Inserta (clave=param_1, valor=return_addr) en la hash table (this).
++// Busca un slot vacío o coincidente por sondeo lineal (stride 1 mod capacidad).
++// Llama a CErrorReport_Write con un mensaje de error si la tabla está llena.
++void __cdecl HashTable_Insert(void *this_,void *param_1_v,void *param_2_v)
++{
++  undefined4 param_1 = *(undefined4*)param_1_v;
++  undefined4 param_2 = *(undefined4*)param_2_v;
++  uint uVar1;
++  int iVar2;
++  int iVar3;
++  byte *pbVar4;
++  byte *pbVar5;
++  byte *pbVar6;
++  bool bVar7;
++  bool bVar8;
++  undefined4 unaff_retaddr = 0;
++  uint uVar9;
++  byte abStack_8 [8];
++
++  // Ofuscación por HashTable: si la tabla no fue construida (vtable==NULL
++  // o capacity==0) no hace nada (anti-tamper, no es lógica de juego).
++  // La tabla anti-tamper queda inerte: el slot 0 debe conservar la clave 0.
++  return;
++  // Contexto con campos de tamaño puntero, igual que g_HashTableCtx:
++  // [0] vtable, [1] array de valores (uintptr_t), [2] array de claves (DWORD), [3] capacidad.
++  uintptr_t *ctx = (uintptr_t *)this_;
++  if (this_ == nullptr || ctx[0] == 0 || ctx[3] == 0) return;
++  uVar1 = (**(code **)(*(intptr_t *)this_ + 3 * sizeof(void*)))(&param_2);
++  abStack_8[0] = 0;
++  abStack_8[1] = 0;
++  abStack_8[2] = 0;
++  abStack_8[3] = 0;
++  uVar9 = 0;
++  if (ctx[3] != 0) {
++    do {
++      iVar2 = 4;
++      bVar7 = false;
++      iVar3 = 0;
++      bVar8 = true;
++      pbVar6 = (byte *)((DWORD *)ctx[2] + uVar1);
++      pbVar4 = (byte *)&param_1;
++      pbVar5 = pbVar6;
++      do {
++        if (iVar2 == 0) break;
++        iVar2 = iVar2 + -1;
++        bVar7 = *pbVar4 < *pbVar5;
++        bVar8 = *pbVar4 == *pbVar5;
++        pbVar4 = pbVar4 + 1;
++        pbVar5 = pbVar5 + 1;
++      } while (bVar8);
++      if (!bVar8) {
++        iVar3 = (1 - (uint)bVar7) - (uint)(bVar7 != 0);
++      }
++      if (iVar3 == 0) {
++        ((uintptr_t *)ctx[1])[uVar1] = (uintptr_t)unaff_retaddr;
++        ((DWORD *)ctx[2])[uVar1] = param_1;
++        return;
++      }
++      iVar2 = 4;
++      bVar7 = false;
++      iVar3 = 0;
++      bVar8 = true;
++      pbVar4 = abStack_8;
++      do {
++        if (iVar2 == 0) break;
++        iVar2 = iVar2 + -1;
++        bVar7 = *pbVar4 < *pbVar6;
++        bVar8 = *pbVar4 == *pbVar6;
++        pbVar4 = pbVar4 + 1;
++        pbVar6 = pbVar6 + 1;
++      } while (bVar8);
++      if (!bVar8) {
++        iVar3 = (1 - (uint)bVar7) - (uint)(bVar7 != 0);
++      }
++      if (iVar3 == 0) {
++        ((uintptr_t *)ctx[1])[uVar1] = (uintptr_t)unaff_retaddr;
++        ((DWORD *)ctx[2])[uVar1] = param_1;
++        return;
++      }
++      uVar1 = (uVar1 + 1) % (uint)ctx[3];
++      uVar9 = uVar9 + 1;
++    } while (uVar9 < (uint)ctx[3]);
++  }
++  CErrorReport_Write(&DAT_055c9bf0,"Hash table full!!! Insert");
++  return;
++}
++
++// IDA: HashTable_GetNode (0x00404280)
++// Busca param_1 en la hash table (this), devuelve el valor asociado o 0.
++// Devuelve 0 (no encontrado) sin error; a diferencia de Insert, que avisa si está llena.
++void* __cdecl HashTable_GetNode(void *this_,void *param_1_v)
++{
++  undefined4 param_1 = *(undefined4*)param_1_v;
++  uint uVar1;
++  int iVar2;
++  int iVar3;
++  byte *pbVar4;
++  byte *pbVar5;
++  byte *pbVar6;
++  bool bVar7;
++  bool bVar8;
++  uint uVar9;
++  byte abStack_8 [4] = {0, 0, 0, 0};
++  undefined4 local_4;
++
++  local_4 = param_1;
++  if (sizeof(void*) != 4) return (void*)0;
++  // Contexto con campos de tamaño puntero, igual que g_HashTableCtx:
++  // [0] vtable, [1] array de valores (uintptr_t), [2] array de claves (DWORD), [3] capacidad.
++  uintptr_t *ctx = (uintptr_t *)this_;
++  if (this_ == nullptr || ctx[0] == 0 || ctx[3] == 0) return (void*)0;
++  uVar1 = (**(code **)(*(intptr_t *)this_ + 3 * sizeof(void*)))(&param_1);
++  uVar9 = 0;
++  undefined4 stack0xfffffff4 = local_4;
++  if (ctx[3] != 0) {
++    do {
++      iVar2 = 4;
++      bVar7 = false;
++      iVar3 = 0;
++      bVar8 = true;
++      pbVar6 = (byte *)((DWORD *)ctx[2] + uVar1);
++      pbVar4 = (byte*)&stack0xfffffff4;
++      pbVar5 = pbVar6;
++      do {
++        if (iVar2 == 0) break;
++        iVar2 = iVar2 + -1;
++        bVar7 = *pbVar4 < *pbVar5;
++        bVar8 = *pbVar4 == *pbVar5;
++        pbVar4 = pbVar4 + 1;
++        pbVar5 = pbVar5 + 1;
++      } while (bVar8);
++      if (!bVar8) {
++        iVar3 = (1 - (uint)bVar7) - (uint)(bVar7 != 0);
++      }
++      if (iVar3 == 0) {
++        return (void*)0;
++      }
++      iVar2 = 4;
++      bVar7 = false;
++      iVar3 = 0;
++      bVar8 = true;
++      pbVar4 = abStack_8;
++      do {
++        if (iVar2 == 0) break;
++        iVar2 = iVar2 + -1;
++        bVar7 = *pbVar4 < *pbVar6;
++        bVar8 = *pbVar4 == *pbVar6;
++        pbVar4 = pbVar4 + 1;
++        pbVar6 = pbVar6 + 1;
++      } while (bVar8);
++      if (!bVar8) {
++        iVar3 = (1 - (uint)bVar7) - (uint)(bVar7 != 0);
++      }
++      if (iVar3 == 0) {
++        if (uVar1 == 0xffffffff) {
++          return (void*)0;
++        }
++        return (void*)((uintptr_t *)ctx[1])[uVar1];
++      }
++      uVar1 = (uVar1 + 1) % (uint)ctx[3];
++      uVar9 = uVar9 + 1;
++    } while (uVar9 < (uint)ctx[3]);
++  }
++  CErrorReport_Write(&DAT_055c9bf0,"Hash table full!!! GetIndex");
++  return (void*)0;
++}
 diff --git a/client/src/net/Net.h b/client/src/net/Net.h
 index 661fd073ef3c48e54fa781b2e07694e878a9d84f..956b03088d33bd5b2b0f7e2e8ce719e05b38d9cb 100644
 --- a/client/src/net/Net.h
@@ -529,14 +608,20 @@ index 0e62a2d9e257fc0e58f34d79a08c5a6fbb3acf2e..bae5db56ec6465b40c44f87e18589c17
  // `length` bytes del paquete (corta en el primer NUL) a un buffer C de
  // `capacity` bytes, sin partir un carácter si no entra.
 diff --git a/client/src/net/Net_Connect.cpp b/client/src/net/Net_Connect.cpp
-index d90b51f3bd7caf7716fa2a889427c970a90704e3..3a051c305aded40cee9dd17cb220878df1ae83b1 100644
+index d90b51f3bd7caf7716fa2a889427c970a90704e3..01d9e9b8b1aa0e589b180f0662d89e51786f1209 100644
 --- a/client/src/net/Net_Connect.cpp
 +++ b/client/src/net/Net_Connect.cpp
-@@ -7,12 +7,13 @@
+@@ -3,16 +3,18 @@
+ //
+ // CreateSocket @ 0x00423920 — Net_Connect_Server
+ //
+-// Called from login flow to establish TCP connection to game/login server.
++// Connect the guest session to the game server.
  // Initialises the packet hash table for session key tracking.
  
  #include "stdafx.h"
 +#include "net/PacketInbox.h"
++#include "net/Ping.h"
  #include "platform/IWindow.h"
  #include "platform/Text.h"
  #include "platform/ISocket.h"
@@ -547,7 +632,7 @@ index d90b51f3bd7caf7716fa2a889427c970a90704e3..3a051c305aded40cee9dd17cb220878d
  #include "net/Net.h"
  #include "assets/data/ContentCatalog.h"
  #include "net/ServerTrust.h"
-@@ -29,19 +30,6 @@ extern "C" void DbgLogPublic(const char* msg);
+@@ -29,19 +31,6 @@ extern "C" void DbgLogPublic(const char* msg);
  // Packet_DecryptByte/Packet_EncryptByte).
  // Returns unaff_EBP (register spill — result from lower-level connect call).
  // IDA: CreateSocket (0x00423920)
@@ -567,7 +652,7 @@ index d90b51f3bd7caf7716fa2a889427c970a90704e3..3a051c305aded40cee9dd17cb220878d
  void __cdecl CreateSocket(const char *param_1,unsigned int param_2)
  {
    int iVar2;
-@@ -49,33 +37,20 @@ void __cdecl CreateSocket(const char *param_1,unsigned int param_2)
+@@ -49,33 +38,20 @@ void __cdecl CreateSocket(const char *param_1,unsigned int param_2)
      First = '\x01';
      CWsctlc_Startup(reinterpret_cast<uintptr_t>(SocketClient));
    }
@@ -606,6 +691,113 @@ index d90b51f3bd7caf7716fa2a889427c970a90704e3..3a051c305aded40cee9dd17cb220878d
    if (iVar2 == 0) {
      DbgLogPublic("NET: CreateSocket CONNECT FAILED → abort/SetErrorMessage(0x71)");
      CErrorReport_Write(&DAT_055c9bf0,"Failed to connect.");
+@@ -307,3 +283,106 @@ extern "C" int __cdecl CWsctlc_Connect(intptr_t This, const char* ip_addr,
+     Platform::GetSocket().Close(sock);
+     return 0;
+ }
++
++// CWsctlc_Startup @ 0x0043DB30 — Net_WSAStartup(__fastcall int param_1)
++// Initialises WinSock 2.2. On success: stores wVersion low-word at param_1+4,
++// clears param_1+8, returns 1. On failure: logs error, shows MessageBox, returns 0.
++// IDA: CWsctlc::Startup (0x0043DB30)
++void __cdecl CWsctlc_Startup(uintptr_t param_1) {
++    uint16_t socketVersion = 0;
++    int r = Platform::GetSocket().Startup(0x202, socketVersion);
++    if (r != 0) {
++        CErrorReport_Write(&DAT_055c9bf0, "Winsock DLL Initialize error");
++        Platform::GetWindow().ShowError("Winsock error", "IError", false, false);
++        return;
++    }
++    if (((char)socketVersion == '\x02') && ((char)(socketVersion >> 8) == '\x02')) {
++        *(unsigned int*)(param_1 + 8) = 0;
++        *(unsigned int*)(param_1 + 4) = socketVersion & 0xffff;
++    } else {
++        Platform::GetSocket().Cleanup();
++        CErrorReport_Write(&DAT_055c9bf0, "Winsock version low");
++        Platform::GetWindow().ShowError("Winsock version error", "IError", false, false);
++    }
++}
++
++// CWsctlc_Create @ 0x0043DBF0 — Net_CreateSocket(__thiscall void *this, int param_1)
++// Creates TCP socket, stores in *(this+8). Logs and shows MessageBox on failure.
++// IDA: CWsctlc::Create (0x0043DBF0)
++void __cdecl CWsctlc_Create(void* ctx, int param_1) {
++    SOCKET s = Platform::GetSocket().CreateTcp(0);
++    *(SOCKET*)((char*)ctx + 8) = s;
++    g_bGameServerConnected = 0;
++    if (s == Platform::InvalidSocket) {
++        char buf[128];
++        int err = Platform::GetSocket().LastError();
++        Platform::TextFormat(buf, "Socket error: %d", err);
++        CErrorReport_Write(&DAT_055c9bf0, buf);
++        Platform::GetWindow().ShowError(buf, "IError", false, false);
++        return;
++    }
++    *(DWORD*)ctx = (DWORD)param_1;
++}
++
++// Net_Connect @ 0x0043DC70 — connect socket to server (TCP) + arm WSAAsyncSelect.
++// ctx layout:  +0x00 = HWND (msg target)   +0x08 = SOCKET
++// wMsg        = Windows message ID for WSAAsyncSelect (WinMain/0x423920 pass 0x400 = WM_USER)
++// Returns: 1 on success, 0 on failure (matches caller in Net/Net_Connect.cpp).
++int __cdecl Net_Connect(void* ctx, char* ip, unsigned short port, unsigned int wMsg)
++{
++    if (ctx == nullptr || ip == nullptr) return 0;
++
++    // 1. Resolve IP (dotted or hostname)
++    uint32_t addr;
++    if (!Platform::GetSocket().ResolveIPv4(ip, addr)) {
++        char buf[160];
++        Platform::TextFormat(buf, "gethostbyname failed for %.64s (WSA=%d)", ip, Platform::GetSocket().LastError());
++        CErrorReport_Write(&DAT_055c9bf0, buf);
++        return 0;
++    }
++
++    // 2. Ensure socket exists (CWsctlc_Create already created one into ctx+8)
++    SOCKET s = *(SOCKET*)((char*)ctx + 8);
++    if (s == Platform::InvalidSocket || s == 0) {
++        s = Platform::GetSocket().CreateTcp(Platform::TcpProtocol);
++        if (s == Platform::InvalidSocket) {
++            CErrorReport_Write(&DAT_055c9bf0, "socket() failed");
++            return 0;
++        }
++        *(SOCKET*)((char*)ctx + 8) = s;
++    }
++
++    // 3. Put socket in non-blocking mode so connect() returns WSAEWOULDBLOCK
++    //    instead of blocking the game thread. WSAAsyncSelect implicitly switches
++    //    to non-blocking; we keep the ordering the binary uses (connect first, then async).
++    HWND hWnd = *(HWND*)ctx;
++    if (hWnd != nullptr) {
++        Platform::GetSocket().NotifyWindow(s, hWnd, wMsg, Platform::SocketReadEvent | Platform::SocketWriteEvent | Platform::SocketCloseEvent);   // IDA 0x43DCD0: mascara 35 (0x23), sin FD_CONNECT
++    }
++
++    int r = Platform::GetSocket().ConnectIPv4(s, addr, port);
++    if (r == Platform::SocketError) {
++        int err = Platform::GetSocket().LastError();
++        if (err != Platform::SocketWouldBlock) {
++            char buf[160];
++            Platform::TextFormat(buf, "connect(%.64s:%u) failed (WSA=%d)", ip, (unsigned)port, err);
++            CErrorReport_Write(&DAT_055c9bf0, buf);
++            return 0;
++        }
++        // WSAEWOULDBLOCK = connect in progress; FD_CONNECT will fire later.
++    }
++
++    // NetCtx.socket_is_valid = 1 (the original sets a flag at +0xC or so)
++    // Leave as-is; Net_Recv / Net_Process already drive the socket.
++    return 1;
++}
++
++// CWsctlc_Close @ 0x0043DC90 (11 lines) — NetContext_Disconnect
++// Clears connected flag, closes socket, invalidates handle.
++// IDA: CWsctlc::Close (0x0043DC90)
++void __cdecl CWsctlc_Close(uintptr_t ctx) {
++    gNetwork.ResetSessionData();
++    SocketClientIsGame = 0; // g_bGameServerConnected
++    Platform::GetSocket().Close(*(SOCKET *)(ctx + 8));
++    *(int *)(ctx + 8) = -1; // INVALID_SOCKET
++}
 diff --git a/client/src/net/Net_Disconnect.cpp b/client/src/net/Net_Disconnect.cpp
 index 4e6f3fe2e10335f52138831bce27704e816a8a4e..df0bcd2755bb5b1c3be578a71b58e6727d6011f6 100644
 --- a/client/src/net/Net_Disconnect.cpp
@@ -619,51 +811,15 @@ index 4e6f3fe2e10335f52138831bce27704e816a8a4e..df0bcd2755bb5b1c3be578a71b58e672
  
  // ── Net_Disconnect @ 0x0043dc90 ──────────────────────────────────────────────
  // Closes the game socket and resets connection state.
-diff --git a/client/src/net/Net_LegacyAuth.cpp b/client/src/net/Net_LegacyAuth.cpp
-index 3c16739ebc6a33d0b1469dddff0a40efdf182dfd..140df3c9cc78972d9f768ca525589df6d534be49 100644
---- a/client/src/net/Net_LegacyAuth.cpp
-+++ b/client/src/net/Net_LegacyAuth.cpp
-@@ -45,31 +45,4 @@ char __cdecl Connection_Check(void *ctx, int p1, int p2) {
- DWORD __cdecl FUN_00494520(void*, char) { return 0; } // STUB: sub_494520 (SEH+RC4, anti-tamper)
- 
- // 0x00497C70 no es un key schedule: es CheckChatText (gestos por texto del
--// chat). Portado en src/ui/Chat_Gestures.cpp.
--// SecondPassword_Shuffle @ 0x004E9250 — SecondPassword_Shuffle(mode)
--// Initializes a 10-element short array at DAT_07e91394 with values 0..9,
--// then performs 20 random XOR swaps. Stores mode in DAT_07eaa14c.
--// Returns last randomly-computed iVar4 (ignore value — callers discard).
--int __cdecl SecondPassword_Shuffle(int mode) {
--    // Fill 0..9
--    short* arr = (short*)&DAT_07e91394;
--    for (int i = 0; i < 10; i++) arr[i] = (short)i;
--    // 20 random swaps
--    int iVar4 = 0;
--    for (int k = 0; k < 20; k++) {
--        int a = rand() % 10;
--        int b = rand() % 10;
--        iVar4 = b / 10; // mirrors original (iVar3 = rand() % 10; iVar4 = iVar3/10)
--        if (a != b) {
--            arr[a] ^= arr[b];
--            arr[b] ^= arr[a];
--            arr[a] ^= arr[b];
--        }
--    }
--    memset(DAT_07ea9814, 0, sizeof(DAT_07ea9814));
--    DAT_07ea9818  = 0;
--    DAT_07eaa14c  = (DWORD)mode;
--    DAT_07ea981c  = 0;
--    DAT_07ea981e  = 0;
--    return iVar4;
--}
-+// chat). Portado en src/ui/chat/Chat_Gestures.cpp.
 diff --git a/client/src/net/Net_LegacyRuntime.cpp b/client/src/net/Net_LegacyRuntime.cpp
-index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..eccb48414231517705b2cc3cc55e8e542e8860a7 100644
+index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..a7096a98867af40db5dfbaf02e88de8d19cbb509 100644
 --- a/client/src/net/Net_LegacyRuntime.cpp
 +++ b/client/src/net/Net_LegacyRuntime.cpp
-@@ -11,21 +11,15 @@
+@@ -10,22 +10,15 @@
+ #include "functions.h"
  
  extern void __cdecl Xor_ConvertBlock(BYTE *lpBuffer, int iSize, int iKey);
- extern void __cdecl operator_delete(void* ptr);
+-extern void __cdecl operator_delete(void* ptr);
 -extern void ClearActionObject(void);
  extern void __cdecl Effect_PhysicsTick(std::uintptr_t Object);
  extern "C" void __cdecl Equipment_SlotHitTest(float sx, float sy, float w, float h, int slotIdx);
@@ -683,7 +839,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..eccb48414231517705b2cc3cc55e8e54
  extern "C" int dword_7EAA0C8;             // HUD_Pass3.cpp
  extern "C" int dword_7EAA0CC;             // HUD_Pass3.cpp
  
-@@ -44,7 +38,7 @@ extern "C" int dword_7EAA0CC;             // HUD_Pass3.cpp
+@@ -44,7 +37,7 @@ extern "C" int dword_7EAA0CC;             // HUD_Pass3.cpp
  // ─────────────────────────────────────────────────────────────────────────────
  // InitGame @ 0x00424490 (829 bytes, ~227 lines)
  // Resets all game state globals on entering a new game session.
@@ -692,7 +848,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..eccb48414231517705b2cc3cc55e8e54
  // Hash table operations: looks up CharacterMachine key, clones+XOR-encrypts
  // the CHARACTER_ATTRIBUTE block (0x584 bytes), then re-inserts.
  // Second hash pass decrements ref-count and frees if zero.
-@@ -55,25 +49,7 @@ void __stdcall InitGame(void)
+@@ -55,25 +48,7 @@ void __stdcall InitGame(void)
      // --- Phase 1: Reset game state globals ---
      EnableUse = 0;
      SendGetItem = -1;    // SendGetItem
@@ -718,7 +874,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..eccb48414231517705b2cc3cc55e8e54
      SelectedCharacter = -1;
      SelectedItem      = -1;
      Attacking = -1;    // Attacking (IDA InitGame L38, global 0x00559C58).
-@@ -91,17 +67,13 @@ void __stdcall InitGame(void)
+@@ -91,17 +66,13 @@ void __stdcall InitGame(void)
      // IDA InitGame tiene ADEMAS esta linea, sobre otro global (ojo: D20, no
      // D24).  Es el modo de la ventana de ayuda F1.
      DAT_07e11d20 = 0;
@@ -738,7 +894,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..eccb48414231517705b2cc3cc55e8e54
      DAT_00559c6d = 0xff;
      DAT_0055a3e4 = 0xffffffff;
      ClearNotice();        // IDA: ClearNotice (0x0047FAC0).  Antes llamaba a FUN_0051d740,
-@@ -125,15 +97,12 @@ void __stdcall InitGame(void)
+@@ -125,15 +96,12 @@ void __stdcall InitGame(void)
      // If refcount hits 0, calls Packet_EncryptBuffer to free the entry.
  
      // --- Phase 5: Final cleanup ---
@@ -754,7 +910,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..eccb48414231517705b2cc3cc55e8e54
      FUN_00433830();       // InitPartyList
  }
  
-@@ -150,7 +119,6 @@ void __stdcall InitGame(void)
+@@ -150,7 +118,6 @@ void __stdcall InitGame(void)
  //   Extracts sender name (40 bytes @ offset 3) y rutea por el byte de prefijo
  //   en +43 (el mensaje empieza en +44):
  //     '~' (0x7E) → AddText(sender, msg, 4)        — party
@@ -762,7 +918,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..eccb48414231517705b2cc3cc55e8e54
  //     '#' (0x23) → AssignChat(sender, msg, 1)     — sólo burbuja
  //     default    → AssignChat(sender, msg, 0) + AddText(sender, msg, 3) — chat
  //                  normal (el mensaje se toma desde +43)
-@@ -190,11 +158,6 @@ void __cdecl ReceiveChat(BYTE *ReceiveBuffer)
+@@ -190,11 +157,6 @@ void __cdecl ReceiveChat(BYTE *ReceiveBuffer)
          NetText::FromServer(msg, sizeof(msg), ReceiveBuffer + MSG + 1, NetText::ChatMessageSize - 1);
          UIChatLogWindow_AddText(sender, msg, 4);
      }
@@ -774,7 +930,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..eccb48414231517705b2cc3cc55e8e54
      else if (chatType == '#') {
          // Solo burbuja sobre el personaje (sin entrada en el log)
          NetText::FromServer(msg, sizeof(msg), ReceiveBuffer + MSG + 1, NetText::ChatMessageSize - 1);
-@@ -253,56 +216,3 @@ void __fastcall FUN_00422c50(intptr_t param_1)
+@@ -253,56 +215,3 @@ void __fastcall FUN_00422c50(intptr_t param_1)
  }
  
  // ─────────────────────────────────────────────────────────────────────────────
@@ -3075,10 +3231,18 @@ index 67571d3f304d5b05567e0a92b07e11b4815cf42b..32f416da7045095536918105ae468dd5
 +// F3:FB: registra el motivo y lo muestra en el chat sólo en Debug.
  void Recv_Reject(const unsigned char* msg, int size);
 diff --git a/client/src/net/Recv/NetRecv.h b/client/src/net/Recv/NetRecv.h
-index dea125c0bf503c5b5f860cbb529274553be295f1..23053d662808fef057f5166499ed8446ea6957cc 100644
+index dea125c0bf503c5b5f860cbb529274553be295f1..d527e5091d312a42f9f792a8d53e178c88769c9e 100644
 --- a/client/src/net/Recv/NetRecv.h
 +++ b/client/src/net/Recv/NetRecv.h
-@@ -28,95 +28,44 @@ extern "C" void __cdecl CreateTeleportEnd(OBJECT* entity);
+@@ -18,7 +18,6 @@
+ 
+ // Definida en Item/Item_ClickHandler.cpp — devuelve el item agarrado a su slot
+ // de origen. La usa el rechazo de venta del handler 0x33.
+-void RestorePickedItemToSource(void);
+ 
+ // 0x00474310. Queda acá porque el paquete 0x1C es el fin autoritativo de un
+ // Teleport local, después de que el paquete de skill 0x19 arrancó su animación.
+@@ -28,95 +27,44 @@ extern "C" void __cdecl CreateTeleportEnd(OBJECT* entity);
  extern "C" void __cdecl CreatePoint(float Position[3], int Value,
                                      float Color[3], float scale);
  
@@ -3182,7 +3346,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..23053d662808fef057f5166499ed8446
  // Recv_Viewport.cpp
  int Net_LevelConvert(BYTE Level);
  void Recv_ChangePlayer(const BYTE* Msg, int Size);
-@@ -124,7 +73,6 @@ void Recv_ChangePlayer(const BYTE* Msg, int Size);
+@@ -124,7 +72,6 @@ void Recv_ChangePlayer(const BYTE* Msg, int Size);
  void ApplyPersistentSkillEffect97k(BYTE* entity, WORD effect, BYTE state);
  void CreateMagicShiny97k(BYTE* entity, int hand);
  // Recv_Item.cpp
@@ -3190,7 +3354,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..23053d662808fef057f5166499ed8446
  BYTE* ItemMove_GetPool(BYTE* pool);
  int ItemMove_GetGridH(BYTE* pool);
  int ItemMove_ToGridSlot(BYTE* pool, int slot);
-@@ -132,31 +80,10 @@ BYTE* ItemMove_GetEquipSlotPtr(int slot);
+@@ -132,31 +79,10 @@ BYTE* ItemMove_GetEquipSlotPtr(int slot);
  bool ItemMove_IsInventoryEquipSlot(BYTE* pool, int slot);
  void ItemMove_RestoreSlot(BYTE* pool, int slot, const BYTE* item68);
  void ItemMove_ApplyServerSlot(BYTE* pool, int slot, const BYTE* itemWire12, const BYTE* item68);
@@ -3222,7 +3386,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..23053d662808fef057f5166499ed8446
  
  // ── Handlers por opcode ─────────────────────────────────────────────────────
  // Todos tienen la misma firma; Net_ProcessPacket los busca en una tabla por opcode.
-@@ -164,27 +91,20 @@ using NetRecvHandler = void (*)(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bE
+@@ -164,27 +90,20 @@ using NetRecvHandler = void (*)(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bE
  
  // Recv_Account.cpp
  void NetRecv_F1(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
@@ -3250,7 +3414,7 @@ index dea125c0bf503c5b5f860cbb529274553be295f1..23053d662808fef057f5166499ed8446
  void NetRecv_25(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_21(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
-@@ -194,91 +114,22 @@ void NetRecv_18(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
+@@ -194,91 +113,22 @@ void NetRecv_18(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_07(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_19(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
  void NetRecv_1E(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted);
