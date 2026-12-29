@@ -1,5 +1,5 @@
 diff --git a/client/src/globals.cpp b/client/src/globals.cpp
-index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae4268f3179f7 100644
+index e17ced853d49be77f366d7bc31ebba4a1deac43b..a977be7580aaeedd8e85ddbbd0874c011e25ea02 100644
 --- a/client/src/globals.cpp
 +++ b/client/src/globals.cpp
 @@ -47,13 +47,9 @@ float    _DAT_00552a00 = 0.1f;
@@ -166,16 +166,25 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  // Joint/Trail/Blur shared render pool — 100 slots × 0x2f0 = 76800 bytes.
  // IDA layout: each slot starts at offset 0; DAT_07c608b4 is the +12 "anchor"
  // field within slot[0]. We back the entire pool here and project the anchor
-@@ -468,8 +419,6 @@ char     g_RenderPool_07c608a8[100 * 0x2f0] = {};
+@@ -467,9 +418,6 @@ unsigned char DAT_07c5ab3c[200 * 0x70] = {};
+ char     g_RenderPool_07c608a8[100 * 0x2f0] = {};
  uintptr_t g_ParticleOwner[kParticlePoolSize] = {};
  uintptr_t g_TrailOwner[100] = {};
- uintptr_t g_OperateObjects[200] = {};
+-uintptr_t g_OperateObjects[200] = {};
 -DWORD    RainTarget  = 0;  // IDA: RainTarget (0x07C74AE0)
 -DWORD    RainCurrent  = 0;  // IDA: RainCurrent (0x07C74AE4) - BGM track 1 enable flag
  // Player render pool: 100 entries × 0x1BC bytes (= 444 bytes/slot).
  // Original spans [0x07c74e68, 0x07c7fcc4). El walker v1 de Player_Render
  // arranca en `&DAT_07c74f54` y lee offsets NEGATIVOS hasta -0xEC, accediendo
-@@ -497,7 +446,7 @@ DWORD    DAT_07e11db8  = 0;
+@@ -486,7 +434,6 @@ DWORD*   DAT_07c74f54 = (DWORD*)(reinterpret_cast<char*>(Planes) + 0xEC);
+ void    *CharacterMachine  = nullptr;  // IDA: CharacterMachine (0x07CF1FFC), buffer de 0x584 bytes
+ 
+ // ── UI / HUD data ─────────────────────────────────────────────────────────────
+-DWORD   _DAT_07e118e4  = 0;    // facing angle (float, movement packet)
+ int      HeroTile      = 0;    // IDA: HeroTile (0x07E118E8), tile de TerrainMappingLayer1 bajo el heroe
+ DWORD    MacroTime  = 0;  // IDA: MacroTime (0x07E11D7C)
+ DWORD    g_dwOldConv  = 0;   // IDA: g_dwOldConv (0x07E11D94)
+@@ -497,7 +444,7 @@ DWORD    DAT_07e11db8  = 0;
  int      DAT_07e11dbc  = 0;
  char     DAT_07e11dc0  = 0;
  DWORD    DAT_07e11dc4  = 0;   // NPC script: dialog-active flag (set 1 when dialog in progress)
@@ -184,7 +193,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  DWORD    DAT_07e11dc8  = 0;   // NPC script: keepalive timer (GetTickCount at last send)
  DWORD    TotalPacketSize  = 0;
  DWORD    DAT_07e11e78  = 0;
-@@ -524,18 +473,8 @@ alignas(4) char pPickedItem[0x44] = {0};   // IDA: pPickedItem (0x07E91350), el
+@@ -524,18 +471,8 @@ alignas(4) char pPickedItem[0x44] = {0};   // IDA: pPickedItem (0x07E91350), el
  DWORD    pPickedItemKey  = 0;   // IDA: pPickedItem.Key (0x07E91388); en el port es una variable aparte
  byte     DAT_07e9138e  = 0;   // UI grid selected column
  byte     DAT_07e9138f  = 0;   // UI grid selected row
@@ -203,7 +212,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  DWORD    DAT_07ea5b18  = 0;
  // Equip grid buffer — see globals.h header for layout rationale.  Each
  // 68-byte row contains 8 ITEM cells at stride 544 bytes (so cells overlap
-@@ -547,7 +486,7 @@ DWORD    DAT_07ea5b18  = 0;
+@@ -547,7 +484,7 @@ DWORD    DAT_07ea5b18  = 0;
  // exacta con slots de 0x44 y el campo Key en +56:
  //     0x7EA9504 - 0x07EA8410 = 4340 = 63 * 0x44 + 56   -> slot 63, Key
  //     0x7EA9328 - 0x07EA8410 = 3864 = 56 * 0x44 + 56   -> slot 56, Key
@@ -212,7 +221,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  // slots 63..56 por afuera (paso -0x44) y por adentro salta de a -8 slots
  // (paso -544), o sea cubre los 64 slots del grid 8x8.  Lo que lee en cada uno:
  //     v7          = slot + 56  -> Key   ( > 0 = celda ocupada )
-@@ -558,47 +497,19 @@ int   *p_DAT_07ea9328_ = (int*)&OffsetInventoryItems[56 * 0x44 + 56];
+@@ -558,47 +495,19 @@ int   *p_DAT_07ea9328_ = (int*)&OffsetInventoryItems[56 * 0x44 + 56];
  BYTE*    DAT_07ea9800  = nullptr;
  BYTE*    g_ItemMoveSourcePool = nullptr;
  BYTE*    g_ItemMoveTargetPool = nullptr;
@@ -260,7 +269,43 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  char     DAT_07eaa190  = 0;   // inventory drop error message ID string
  // Frustum world corners: 5 × 3 floats at 0x07eab1b0
  float    FrustrumVertex  = 0.0f;  // corner 0 X
-@@ -703,7 +614,6 @@ DWORD    FrustrumBoundMinY_2  = 0;
+@@ -646,21 +555,12 @@ float    g_TilePickBuf[12] = {};
+ float    DAT_07feb288[256 * 256 * 3] = {};
+ 
+ // ── Large game data arrays ────────────────────────────────────────────────────
+-// El código (InitTerrainMappingLayer, Terrain_Clear y otros) indexa estos cuatro
+-// hasta [65535]: el IDA decomp expresa los accesos como `(int)&DAT_xxxx + iVar2`,
+-// así que tienen que ser arrays del tamaño real (no DWORD sueltos).
+-//   TerrainMappingLayer2 = TileTex2[256*256] (BYTE)   — segundo índice de textura
+-//   TerrainMappingLayer1 = TileTex1[256*256] (BYTE)   — primer índice de textura
+-//   TerrainMappingAlpha = TerrainHeight[256*256] (float) — altura de tile
+-//   TerrainGrassTexture = TerrainNoise[256*256] (float)  — ruido aleatorio init
++// Tower floor indices use the original protocol grid.
+ unsigned char  TerrainMappingLayer2[0x10000] = {};
+ unsigned char  TerrainMappingLayer1[0x10000] = {};
+ // BackTerrainHeight[256*256] float array.
+ float    BackTerrainHeight[0x10000] = {};  // IDA: BackTerrainHeight (0x080CB2CC)
+-float    TerrainGrassTexture[0x10000] = {};   // IDA: TerrainGrassTexture (0x0810B2CC)
+ float    g_TerrainTexCoord[8] = {};   // TerrainTextureCoord[4][2] (RenderTerrainFace/FaceTexture)
+-DWORD    CurrentLayer  = 0;   // IDA: CurrentLayer (0x0814B2DC)
+-BYTE     g_TerrainObjTable[0x328] = {};   // ambient terrain-object table (sub_4F7060); &DAT_081cb2ed=&[5]
+ // Live per-tile lighting buffer — 256×256 tiles × 3 floats = 786432 bytes.
+ // Terrain_Water escribe vía `(char*)&DAT_081cb608 + iVar2*12` (y análogo con
+ // cb60c, cb610). En el binario cb608/cb60c/cb610 son los tres DWORDs del slot 0;
+@@ -686,12 +586,7 @@ float    DAT_0838b7f0  = 0.0f;  // plane 3 normal Z
+ float    DAT_0838b7f4  = 0.0f;  // plane 4 (near) normal X
+ float    DAT_0838b7f8  = 0.0f;  // plane 4 (near) normal Y
+ float    DAT_0838b7fc  = 0.0f;  // plane 4 (near) normal Z
+-// BMPHeader[1080] (BITMAPFILEHEADER + DIB header + palette); OpenTerrainHeight
+-// escribe 1080 bytes acá.
+-unsigned char DAT_0838b800[1080] = {};
+-DWORD    TerrainFlag  = 0;  // IDA: TerrainFlag (0x0838BC44)
+ unsigned char TerrainWall[0x10000] = {};   // IDA: TerrainWall (0x0838BC70) — atributos por casilla
+-DWORD    DAT_0839bc88  = 0;            // terrain-light double-buffer toggle (RenderTerrain)
+ DWORD    DAT_0839bc86  = 0;
+ DWORD    WaterTextureNumber  = 0;  // IDA: WaterTextureNumber (0x0839BC8C)
+ DWORD    FrustrumBoundMinX_1  = 0;
+@@ -703,7 +598,6 @@ DWORD    FrustrumBoundMinY_2  = 0;
  float    EarthQuake = 0.0f;  // EarthQuake
  // Celdas de escena; el layout x86 permanece idéntico al de IDA 0x083A0218.
  SceneObjectCell g_ObjectBucketGrid[256] = {};
@@ -268,7 +313,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  char     DAT_083a410c  = 0;
  // ── DAT_083a4110 — mouse-ray endpoint world pos (3 floats) ───────────────────
  // En el binario original Camera_MouseRay (Camera_BuildMouseRay) escribe out_ray[0..2]
-@@ -719,8 +629,7 @@ DWORD    MouseLButtonPop  = 0;  // IDA: MouseLButtonPop (0x083A413C)
+@@ -719,8 +613,7 @@ DWORD    MouseLButtonPop  = 0;  // IDA: MouseLButtonPop (0x083A413C)
  // DAT_083a414c / DAT_083a415c / DAT_083a416c son los 4-th elementos de cada
  // fila (offsets 0x0c, 0x1c, 0x2c) — no globales independientes.
  // Si se declaran por separado el linker los reubica y GL_GetModelViewMatrix
@@ -278,7 +323,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  DWORD    CameraMatrix[12] = {0};
  // GrabFileName — "Screen %02d %02d %02d %02d - %04d" screenshot filename buffer.
  // Original declarado como DWORD pero crt_sprintf lo usa como char[]: la escritura
-@@ -765,7 +674,6 @@ DWORD&   DAT_083a42d8 = *(DWORD*)&CameraPosition[1];
+@@ -765,7 +658,6 @@ DWORD&   DAT_083a42d8 = *(DWORD*)&CameraPosition[1];
  float&  _DAT_083a42dc = CameraPosition[2];
  char     CameraTopViewEnabled  = 0;  // DAT_083A42E9
  char     FogEnable  = 0;  // IDA: FogEnable (0x083A42EA)
@@ -286,7 +331,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  DWORD    GrabEnable  = 0;   // IDA: GrabEnable (0x083A42EC)
  DWORD    DAT_083a4320  = 0;
  DWORD    DAT_083a4328  = 0;
-@@ -776,24 +684,7 @@ float    CurrentCameraPosition[3] = {0.0f, 0.0f, 0.0f};
+@@ -776,24 +668,7 @@ float    CurrentCameraPosition[3] = {0.0f, 0.0f, 0.0f};
  DWORD&   DAT_083a432c  = *(DWORD*)&CurrentCameraPosition[0];
  DWORD&   DAT_083a4330  = *(DWORD*)&CurrentCameraPosition[1];
  float&  _DAT_083a4334  = CurrentCameraPosition[2];
@@ -312,7 +357,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  char     DAT_083a7acc  = 0;
  // CurrentCameraAngle[3] @ 0x083a7ad0 — 3 floats (pitch, yaw, roll).
  // Prior definition used `char` which would truncate float writes to 1 byte
-@@ -807,8 +698,6 @@ float&   DAT_083a7ad8 = CurrentCameraAngle[2];
+@@ -807,8 +682,6 @@ float&   DAT_083a7ad8 = CurrentCameraAngle[2];
  DWORD    CameraWalkCut  = 0;  // IDA: CameraWalkCut (0x083A7AF4)
  DWORD    MoveSceneFrame  = 0; // IDA: MoveSceneFrame (0x083A7C00)
  DWORD    EnableMainRender  = 0;  // IDA: EnableMainRender (0x083A7C10)
@@ -321,7 +366,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  DWORD    DAT_083a7c18  = 0;
  DWORD    DAT_083a7c1c  = 0;
  DWORD    DAT_083a7c20  = 0;
-@@ -816,17 +705,9 @@ DWORD    ErrorMessage  = MESSAGE_NONE;  // IDA: ErrorMessage (0x083A7C24)
+@@ -816,17 +689,9 @@ DWORD    ErrorMessage  = MESSAGE_NONE;  // IDA: ErrorMessage (0x083A7C24)
  DWORD    NextErrorMessage  = MESSAGE_NONE;  // IDA: NextErrorMessage (0x083A7C28)
  DWORD    CurrentCameraWalkType  = 0;  // IDA: CurrentCameraWalkType (0x083A7C38)
  DWORD    CurrentCameraNumber  = 0;  // IDA: CurrentCameraNumber (0x083A7C3C)
@@ -339,7 +384,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  char     InitMainScene  = 0;  // IDA: InitMainScene (0x083A7C4C)
  char     m_bAccountBlockItem  = 0;  // IDA: m_bAccountBlockItem (0x083A7C4D)
  DWORD    DAT_083a7c50  = 0;
-@@ -850,14 +731,8 @@ DWORD    m_dwUsedTextureMemory  = 0;
+@@ -850,14 +715,8 @@ DWORD    m_dwUsedTextureMemory  = 0;
  // Input / player name buffers
  
  // ── Additional globals needed by Game/Scene files ─────────────────────────────
@@ -354,10 +399,20 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  char     g_PadAfterChatMode[64]  = { static_cast<char>(0xCC) };
  DWORD    InputIndex  = 0;
  DWORD    EditFlag  = 0;  // IDA: EditFlag (0x07E11D30)
-@@ -894,16 +769,6 @@ int      InputLength[10] = {0};
- char     InputText[10][256] = {{0}};
- DWORD    DAT_07db8708  = 0;
+@@ -881,7 +740,6 @@ DWORD    ItemKey  = 0;
+ // Chat_InputTick (flechas arriba/abajo) hace `memcpy((char*)&DAT_07e113e4 +
+ // idx * 0x100, ...)`: tiene que ser el anillo completo.
+ char     DAT_07e113e4[5 * 256] = {};
+-// _DAT_07e118e4 already defined at line ~470
  
+ int      MouseOnWindow  = 0;   // IDA: MouseOnWindow (0x07D78094)
+ // IDA: InputLength (0x07D780A8).  Era `BYTE[40]`: ClearInput lo indexaba por byte
+@@ -892,17 +750,6 @@ int      InputLength[10] = {0};
+ // Slot 0 = chat / username, slot 1 = whisper-target / password.
+ // DAT_07db8810 is a #define alias for slot 1 in globals.h.
+ char     InputText[10][256] = {{0}};
+-DWORD    DAT_07db8708  = 0;
+-
 -// Server-config globals (poblados por los opcodes 0xDD/DE/DF).
 -// gPrintPlayer.MaxCharacterLevel del DLL source mapea a g_MaxCharacterLevel.
 -// Usado por RenderCharacterInfoWindow "Nivel: %d / %d".  Default 400 = cap
@@ -367,11 +422,10 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
 -    WORD     g_CharDeleteMaxLevel = 10;
 -    BYTE     g_CharCreationEnable = 1;
 -}
--
+ 
  void    *CharacterAttribute  = NULL;  // IDA: CharacterAttribute (0x07CF1FF4)
  
- char     g_szSavedUsername[12] = {0};   // IDA: byte_55C9BA0 (sin nombre) — usuario guardado del login
-@@ -915,14 +780,12 @@ char     g_szSavedUsername[12] = {0};   // IDA: byte_55C9BA0 (sin nombre) — us
+@@ -915,14 +762,12 @@ char     g_szSavedUsername[12] = {0};   // IDA: byte_55C9BA0 (sin nombre) — us
  
  // Model data table base + entity vtable
  // (DAT_05828d58 and WorldTime are defined above in their original sections)
@@ -392,7 +446,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  
  // DAT_07e919bc, DAT_07abf5dc, DAT_07abf5d8, FrustrumY/228 — defined above
  
-@@ -949,9 +812,6 @@ OBJECT   Sprites[kSpritePoolSize] = {};   // IDA: unk_7C85890 (0x07C85890); nomb
+@@ -949,9 +794,6 @@ OBJECT   Sprites[kSpritePoolSize] = {};   // IDA: unk_7C85890 (0x07C85890); nomb
  // _DAT_0055283c — X-scale constant (1/640); definido arriba con valor correcto.
  // Esta definición fue 0.0f por error; reemplazada por la inicialización en la zona de video-scale.
  
@@ -402,7 +456,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  // Char menu UI builder (RenderHelpWindow)
  int      DAT_07e11d20 = 0;
  int      DAT_07e11d24 = 0;
-@@ -983,11 +843,6 @@ char     DAT_0055a640[] = "\n";  // 0x0055A640 — separador de media altura (Re
+@@ -983,11 +825,6 @@ char     DAT_0055a640[] = "\n";  // 0x0055A640 — separador de media altura (Re
  // DAT_07d3b40c (item level line format) es GlobalText[238] (ver el bloque de alias
  // al final de globals.h).
  
@@ -414,17 +468,34 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  float   _DAT_005529c8  = -0.1f;
  
  // Mouse hover tick (Mouse_UpdateHoverTargets)
-@@ -1025,9 +880,6 @@ DWORD    MouseRButtonPush  = 0;
- // `Operates` de IDA (0x083A2378) es el campo [2] de la entrada 0 -- ver el
- // alias en globals.h.
- char     DAT_083a2370[0x960]  = {};   // 200 x 0xc (0x083A2370..0x083A2CD0)
+@@ -1003,7 +840,6 @@ float    DAT_083a4138  = 0.0f;
+ int      SelectedItem       = -1;  // DAT_00559c48
+ int      SelectedNpc        = -1;  // DAT_00559c4c
+ int      SelectedCharacter  = -1;  // DAT_00559c50
+-int      SelectedOperate    = -1;  // DAT_00559c54
+ int      Attacking  = -1; // IDA: Attacking (0x00559C58)
+ // m_bAutoAttack default = 1 (enabled), como en IDA. Per IDA Mouse_Hover
+ // (sub_4B0310:85), si !m_bAutoAttack el hover-target (DAT_00559c50 /
+@@ -1018,18 +854,6 @@ int      DAT_00559ce8  = 0;
+ DWORD    MouseUpdateTimeMax  = 0;  // IDA: MouseUpdateTimeMax (0x00559BEC)
+ // MouseRButton already defined at line ~652
+ DWORD    MouseRButtonPush  = 0;
+-// Lista `Operates` (0x083A2370): objetos interactuables del mundo -- sillas,
+-// bancos, barandas y los orbes de Noria.  200 entradas de 12 bytes:
+-//   [0] activo (byte)   [2] puntero al objeto (DWORD)
+-// La llena `sub_4FF580` desde CreateObject y la lee el picker `sub_4B0240`.
+-// `Operates` de IDA (0x083A2378) es el campo [2] de la entrada 0 -- ver el
+-// alias en globals.h.
+-char     DAT_083a2370[0x960]  = {};   // 200 x 0xc (0x083A2370..0x083A2CD0)
 -// Pool de boids (fish/butterfly/bird flocking) @ 0x083a2e90.
 -// Particle_PathUpdate itera 10 entries × stride 0x1bc = 0x1180 bytes.
 -OBJECT   Fishs[10] = {};   // IDA: unk_83A2E90 (0x083A2E90); nombre de MU 5.2
- // DAT_083a2378 es ahora un alias dentro de DAT_083a2370 (ver globals.h).
- 
+-// DAT_083a2378 es ahora un alias dentro de DAT_083a2370 (ver globals.h).
+-
  // Server select + char menu new globals
-@@ -1041,24 +893,15 @@ float   _DAT_00552914 = 0.02f;
+ char     DAT_083a7c64[64] = {};
+ DWORD    DAT_083a7c68 = 0;
+@@ -1041,24 +865,15 @@ float   _DAT_00552914 = 0.02f;
  DWORD    DAT_083a7c04  = 0;
  DWORD    DAT_083a7c08  = 0;
  char     DAT_083a7c09  = 0;
@@ -450,7 +521,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  
  // DAT_00559bf1 = byte_559BF1 = toggle "Ver chat on/off" (tecla F2).
  // Default IDA = 1 (verificado: byte en 0x559BF1 = 0x01). Con 0, el chat normal
-@@ -1089,15 +932,10 @@ DWORD    DAT_07ea8408  = 0;
+@@ -1089,15 +904,10 @@ DWORD    DAT_07ea8408  = 0;
  char     MacroText[10 * 0x100] = {};
  char     DAT_005592dc  = 0;
  // DAT_07d3d284 / DAT_07d3d3b0 / DAT_07d3cdd4 son GlobalText[264] / [265] / [260].
@@ -466,7 +537,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  
  // ── Chat / UI countdown timers ────────────────────────────────────────────────
  int      NoticeTime  = 300;  // IDA: NoticeTime (0x00559CDC)
-@@ -1122,11 +960,6 @@ char     DAT_07e11dd0[256] = {0};
+@@ -1122,11 +932,6 @@ char     DAT_07e11dd0[256] = {0};
  // 4 bytes, ddc..de8 = 12.
  char     DAT_07e11dd8[4]  = {0};
  char     DAT_07e11ddc[12] = {0};
@@ -478,7 +549,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  // Chat ring buffers
  // Notice: el loop de IDA en UI_RenderNotices recorre 6 slots × 0x108 stride.
  char     Notice[6 * 0x108]  = {0};  // IDA: Notice (0x07DB80D8) - system chat buffer (6 slots × 0x108)
-@@ -1151,41 +984,9 @@ DWORD    InputFrame  = 0;
+@@ -1151,42 +956,9 @@ DWORD    InputFrame  = 0;
  // Tabla de 10 punteros del buffer de composición del IME: WinMain la escribe con
  // `slot * 4` (slot clampeado a 0..9) y Chat.cpp la lee como `LPCSTR*`.
  char     DAT_07e11cec[10 * 4] = {0};
@@ -517,10 +588,11 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
 -// lee `base + iMod*0x18`.  El hueco real en el binario va de 0x083A7AF8 al
 -// siguiente global conocido (0x083A7C00) = 0x108 bytes = 11 entradas.
 -BYTE     DAT_083a7af8[GUILD_MEMBER_TABLE_BYTES] = {0};
- // DAT_07d59358 es GlobalText[647] (ver el bloque de alias al final de globals.h).
+-// DAT_07d59358 es GlobalText[647] (ver el bloque de alias al final de globals.h).
  char     param_2_07d59484  = 0;
  // DAT_07d5ba04 / DAT_07d5bfe0 son GlobalText[680] / [685] (ver el bloque de alias
-@@ -1226,13 +1027,6 @@ float    ScreenCenterYFlip = 0.0f;  // projection center Y
+ // al final de globals.h).
+@@ -1226,13 +998,6 @@ float    ScreenCenterYFlip = 0.0f;  // projection center Y
  // Instead: one backing array, individual names as references at offsets 0/5/10.
  float    DAT_06989c9c_matrix[12] = {0};
  float&   DAT_06989c9c  = DAT_06989c9c_matrix[0];   // matrix[0][0] @ +0x00
@@ -534,7 +606,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  // CharMenu_Build sub-function globals
  int      DAT_07eaa158  = 0;
  // Tabla de requisitos de stats @ 0x07E91528 — 12 filas x 10 ints (480 bytes).
-@@ -1254,24 +1048,20 @@ char     m_bWhisperSound  = 0;
+@@ -1254,26 +1019,22 @@ char     m_bWhisperSound  = 0;
  // DAT_07d46e60 es GlobalText[397] (ver el bloque de alias al final de globals.h).
  // DAT_07d493e0 es GlobalText[429] (ver el bloque de alias al final de globals.h).
  // DAT_083a4304 — ahora macro dentro de DAT_083a42f8 (dialog button rects)
@@ -558,9 +630,12 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  char     s__s_Off_00561864[32] = "Susurros : Off";
 -char     szServerMigrationError[32] = {};   // IDA: byte_56186C (sin nombre) — "error al migrar de servidor" en coreano; acá vacío
  // In the original binary these are 300-byte slots inside a GlobalText[] pool
- // loaded from Data/Local/Text.bmd by sub_479830 (@0x00479830).
+-// loaded from Data/Local/Text.bmd by sub_479830 (@0x00479830).
++// Loaded from the sparse Text.mltx table.
  // Los placeholders en español son fallback — OpenTextData() los sobrescribe
-@@ -1303,40 +1093,26 @@ float   Math_DegreesToRadians = 0.017453292f;  // π/180
+ // con GlobalText[381..385,388] al arrancar (ver src/assets/text/Text_Data.cpp).
+ // Layout: stride 300 (0x12c).
+@@ -1303,40 +1064,24 @@ float   Math_DegreesToRadians = 0.017453292f;  // π/180
  // Effect pool — Effect_TickAll itera 200 slots × 0x1bc bytes.
  OBJECT  Effects[kEffectPoolSize] = {};   // IDA: unk_7B11670 (0x07B11670), 200 slots hasta 0x07B27150; nombre de MU 5.2
  // ── Monster_Data string literals ─────────────────────────────────────────────
@@ -568,8 +643,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  char    DAT_005580ac[] = "rb";  // binary read mode string at 0x005580ac
  // bBuxCode @ 0x00558090 — la clave XOR de 3 bytes de BuxConvert_1 (0x401120),
 -// la que descifra Quest.bmd.  Leida del binario: FC CF AB — la misma que usa
-+// Leida del binario: FC CF AB — la misma que usa
- // BuxConvert_0 (DAT_00559bb4), pero es otra copia en otra direccion.
+-// BuxConvert_0 (DAT_00559bb4), pero es otra copia en otra direccion.
  // BuxConvert_1 indexa `(&bBuxCode)[i % 3]`, así que tienen que ser 3 bytes
 -// reales: con un escalar el script de quests queda sin descifrar.
 +// reales.
@@ -606,7 +680,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  
  // ── GL_State cache ────────────────────────────────────────────────────────────
  char    CullFaceEnable   = 0;  // IDA: CullFaceEnable (0x083A411C)
-@@ -1368,8 +1144,6 @@ float   DeltaT  = 0.0f;    // delta time per frame
+@@ -1368,8 +1113,6 @@ float   DeltaT  = 0.0f;    // delta time per frame
  DWORD   FrameTimePreviousMs   = 0;
  float   FPS  = 0.0f;    // smoothed FPS value
  
@@ -615,7 +689,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  // ── Sound_DS3D globals ────────────────────────────────────────────────────────
  
  // ── Net_Connect globals ───────────────────────────────────────────────────────
-@@ -1383,17 +1157,7 @@ DWORD   First   = 0;
+@@ -1383,17 +1126,7 @@ DWORD   First   = 0;
  // properly to avoid heap corruption when in-game inventory grids fill.
  // DAT_07ea8448: alias de OffsetInventoryItems.Key (globals.h)
  // DAT_07ea5b68: alias del Key del pool del baul (globals.h)
@@ -633,7 +707,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  DWORD   DAT_055c9b7c   = 0;
  DWORD   DAT_07eaa164   = 0;
  
-@@ -1433,13 +1197,11 @@ DWORD   ActiveTerrain   = 0;   // IDA: ActiveTerrain (0x0839BC84)
+@@ -1433,13 +1166,11 @@ DWORD   ActiveTerrain   = 0;   // IDA: ActiveTerrain (0x0839BC84)
  // Ship/Logo/Face are BMD basenames used by AccessModel;
  // las cuatro entradas SMD (fondos / caras de la escena de login) sólo las consume
  // OpenModel, que en este port no carga SMD: los nombres quedan como referencia.
@@ -647,7 +721,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  char    s_warrior_bmd[]                          = "warrior.bmd";
  char    s_main_bmd[]                             = "main.bmd";
  char    s_fairy_bmd[]                            = "fairy.bmd";
-@@ -1470,8 +1232,6 @@ DWORD   DAT_07e11da8   = 0;
+@@ -1470,8 +1201,6 @@ DWORD   DAT_07e11da8   = 0;
  DWORD   InventoryStartY   = 0;  // IDA: InventoryStartY (0x07EA5284)
  DWORD   InventoryStartX   = 0;  // IDA: InventoryStartX (0x07EA5288)
  DWORD   DAT_07ea9844   = 0;
@@ -656,7 +730,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  float   _DAT_00590af0  = 0.0f;   // IDA: flt_590AF0, magnitud del viento de la tela
  
  // IDA: g_PhysicsManager (0x083A4338) -- CPhysicsManager de 16 bytes
-@@ -1589,7 +1349,6 @@ float   _DAT_00552570   = -0.2f;   // gravity min clamp
+@@ -1589,7 +1318,6 @@ float   _DAT_00552570   = -0.2f;   // gravity min clamp
  // Valores leídos del binario:
  // 0x5527D0 = 40 C0 00 00 → 6.0f  y  0x552A28 = C1 20 00 00 → -10.0f.
  
@@ -664,7 +738,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  // ── Terrain map globals (OpenTerrainMapping, OpenObjectsEnc, CreateTerrain) ────────────
  // La celda original 0x083A0218 pertenece a g_ObjectBucketGrid[0].
  
-@@ -1612,23 +1371,12 @@ DWORD   _DAT_0838b710 = 0;
+@@ -1612,24 +1340,10 @@ DWORD   _DAT_0838b710 = 0;
  
  // ── Model loader format strings ───────────────────────────────────────────────
  
@@ -683,13 +757,14 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
 -// getMonsterName leia de otro → nombres de NPC/mob vacios.  Ahora es UNA tabla
 -// real: N entradas × 0x36 (Type[0], Name[1..32], Level, Attribute).
 -// Definida abajo como MonsterScript[]; DAT_07cf2000/2001 son macros a ella.
- // BuxConvert_0 indexa (&DAT_00559bb4)[i % 3]: tiene que ser un array de 3 bytes,
- // no un escalar (si no, el XOR toma bytes vecinos y rompe el decode de Text.bmd /
+-// BuxConvert_0 indexa (&DAT_00559bb4)[i % 3]: tiene que ser un array de 3 bytes,
+-// no un escalar (si no, el XOR toma bytes vecinos y rompe el decode de Text.bmd /
 -// Filter.bmd / Dialog.bmd).
- char    DAT_00559bb4[3] = { (char)0xFC, (char)0xCF, (char)0xAB };
+-char    DAT_00559bb4[3] = { (char)0xFC, (char)0xCF, (char)0xAB };
  // Error message format strings
  // File open mode strings
-@@ -1640,12 +1388,6 @@ DWORD   DAT_07ea5b24  = 0;   // Screen2 panel origin X
+ char    DAT_005597d4[] = "wb";  // binary write mode at 0x005597d4
+@@ -1640,12 +1354,6 @@ DWORD   DAT_07ea5b24  = 0;   // Screen2 panel origin X
  DWORD   DAT_07ea5b28  = 0;   // Screen2 panel origin Y
  
  // ── SecondPassword UI sub-handler globals ─────────────────────────────────────
@@ -702,7 +777,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  // DAT_07d544d4 (error string – case 0 wrong PIN) es GlobalText[580] (ver el bloque
  // de alias al final de globals.h).
  char    DAT_07eaa1a0  = 0;   // UI message label A
-@@ -1658,39 +1400,10 @@ char    DAT_07eaa19c  = 0;   // UI message label C
+@@ -1658,39 +1366,9 @@ char    DAT_07eaa19c  = 0;   // UI message label C
  int     DAT_0055a3f8  = 0;   // auth mode param A
  int     DAT_0055a3fc  = 0;   // auth mode param B
  
@@ -718,7 +793,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
 -char    DAT_07ea51ec[33] = {0};   // GuildName (0.97.40: 32 bytes + NUL)
 -char    DAT_07ea51f5[64] = {0};   // GuildMark (grilla 8x8)
  // DAT_07d6b724 ("no item in slot") y DAT_07d685ec ("invalid slot") son
- // GlobalText[896] / [854] (ver el bloque de alias al final de globals.h).
+-// GlobalText[896] / [854] (ver el bloque de alias al final de globals.h).
 -// DAT_00559f60 / DAT_00559f64 -> macros sobre m_iDevilSquareLimitLevel (globals.h)
 -// int     DAT_00559f60  = 0;   // level range lower array
 -// int     DAT_00559f64  = 0;   // level range upper array
@@ -742,7 +817,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  float  _DAT_00552544  = 0.99f; // alpha threshold (alpha < this → use alpha channel path)
  float  _DAT_005528c0  = 0.00024f; // chrome U scale factor
  
-@@ -1717,16 +1430,11 @@ float  _DAT_005529d4  = 0.333333343f;
+@@ -1717,16 +1395,11 @@ float  _DAT_005529d4  = 0.333333343f;
  char   DAT_00559b78[8] = { 25, 26, 27, 20, 34, 35, 36, 0 };
  
  // ── Map_LoadObjectModels (0x0050c4d0) ─────────────────────────────────────────
@@ -759,7 +834,29 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  
  // ── RenderObjectScreen (0x004e13a0) ──────────────────────────────────────────
  float  ObjectSelect_Angle      = 0.0f;         // item render: rotation X offset
-@@ -1779,14 +1487,12 @@ char   DAT_0814b2e0[0x80000] = {};    // grass-wind/water-wave double buffer
+@@ -1743,14 +1416,6 @@ DWORD  DAT_007cfa00       = 0x007cfa00;  // word-filter BMD checksum seed (liter
+ DWORD  DAT_00578200       = 0x00578200;  // name-filter BMD checksum seed (literal)
+ 
+ // ── BuxConvert_1 XOR key and misc ───────────────────────────────────────────────
+-BYTE   DAT_0055a76c       = 1;    // unk_55A76C — gate de la 2da pasada del terreno
+-                                  // (TerrainFlag=2, la capa de billboards de
+-                                  // pasto/arena que se mueve con el viento).
+-                                  // En el binario vale 1 (ida_get_bytes
+-                                  // 0x0055A76C -> 01 00 00 00) aunque nadie
+-                                  // lo escribe (un solo xref, la lectura en
+-                                  // RenderTerrain): con 0 el overlay no se
+-                                  // dibuja en ningun mapa.
+ // bBuxCode de BuxConvert_1 (0x004F6EB0) -- la copia que usa OpenTerrainAttribute.
+ //
+ // En el binario esta direccion vale FC CF AB (ida_get_bytes 0x0055A770), igual
+@@ -1772,21 +1437,15 @@ BYTE   DAT_0055a770[3]    = { 0, 0, 0 };
+ _SkillAttrEntry SkillAttribute = {};   // skill attribute table base @ 0x07D29D20
+ LPVOID DAT_07abf164       = nullptr;   // character extra BMD heap buffer
+ // DAT_07c82cd0 es el inicio de g_PointerPool.
+-// Grass-wind / water-wave ping-pong buffer: sub_4F98C0 (setup) y sub_4F9A30
+-// (smoothing) escriben `&DAT_0814b2e0 + 0x40000*toggle` → 2 buffers de 0x40000
+-// (256×256 DWORDs c/u) = 0x80000; RenderTerrain lo usa cada frame.
+-char   DAT_0814b2e0[0x80000] = {};    // grass-wind/water-wave double buffer
  char   DAT_00561ba8[8]    = "OZT";   // OpenTGA extension suffix (Data mode: .tga→.OZT)
  
  // ── Small-function batch globals ─────────────────────────────────────────────
@@ -774,7 +871,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  int    PTR_FUN_005524c0   = 0;
  int    PTR_FUN_005524c4   = 0;
  int    PTR_FUN_005524d8   = 0;
-@@ -1802,13 +1508,6 @@ DWORD  DAT_00552508 = 0;
+@@ -1802,13 +1461,6 @@ DWORD  DAT_00552508 = 0;
  HANDLE hEvent             = NULL;
  LPVOID lpParameter        = NULL;
  char   g_GameGuardGameName[64] = "Mu";  // IDA: aMu (0x0055910C)
@@ -788,7 +885,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  
  BOOL   g_EnableSound      = FALSE;
  bool   g_Enable3DSound    = false;
-@@ -1826,8 +1525,6 @@ LPDIRECTSOUNDBUFFER    g_lpDSBuffer[420][4]   = {};
+@@ -1826,8 +1478,6 @@ LPDIRECTSOUNDBUFFER    g_lpDSBuffer[420][4]   = {};
  LPDIRECTSOUND3DBUFFER  g_lpDS3DBuffer[420][4] = {};
  const OBJECT*          Object3DSound[420][4]  = {};
  
@@ -797,7 +894,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  char   WhisperRegistID[10][41] = {};   // IDA: WhisperRegistID (0x07DB9310); 0.97.40: nombres de 40 bytes
  int    WhisperID_Num = 0;              // IDA: WhisperID_Num (0x07E11DB0)
  
-@@ -1878,7 +1575,6 @@ BYTE   g_byPacketSerialSend       = 0; // IDA: g_byPacketSerialSend (0x07DB8600)
+@@ -1878,7 +1528,6 @@ BYTE   g_byPacketSerialSend       = 0; // IDA: g_byPacketSerialSend (0x07DB8600)
  // Batch 20 — OpenNpc, MoveCamera, RenderEquipment3D, RenderItems3D, Send_ActionRequest, LookAtTarget
  // Only truly new globals:
  float  DAT_083a7adc[6]    = {0};   // CurrentCameraWalkDelta[6]
@@ -805,7 +902,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  
  // Batch 22 — AttackStage, CreateArrow
  // g_iLimitAttackTime @ 0x00559858 — umbral del contador de ataque (c+757) que
-@@ -1939,19 +1635,11 @@ char   DAT_07d78098       = 0;
+@@ -1939,19 +1588,11 @@ char   DAT_07d78098       = 0;
  // `unk_7E01720` NO es otro pool: es base + 40 (el campo timer1), que es donde
  // MoveChat arranca su walk. Por eso ahora es una macro (ver globals.h).
  alignas(8) char DAT_07e016f8[100 * (0x254 + sizeof(void*) - 4)] = {};   // CHAT: Owner es un puntero (x64: 0x258)
@@ -825,7 +922,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
  
  // DAT_07e01924 tampoco es un buffer aparte: 0x7E01924 = 0x7E016F8 + 0x22C (campo
  // disp1 del slot 0 del pool de burbujas). CreateChat escribe en DAT_07e016f8 y
-@@ -1970,9 +1658,6 @@ SIZE   TextSize              = {0, 0};
+@@ -1970,9 +1611,6 @@ SIZE   TextSize              = {0, 0};
  
  // DAT_07e11d6e is already defined at line ~676 as char (matches header).
  
@@ -837,7 +934,7 @@ index e17ced853d49be77f366d7bc31ebba4a1deac43b..66e794b93e10ca70f8fe6466882ae426
 -
 -
 diff --git a/client/src/globals.h b/client/src/globals.h
-index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033eba2c55b 100644
+index cf83f38bd81a46ba13b72bd1865c0860a36d538c..f81cbdeb4331ea0a332bf7a6f928152b3c73d4cf 100644
 --- a/client/src/globals.h
 +++ b/client/src/globals.h
 @@ -1,4 +1,5 @@
@@ -854,7 +951,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  struct OBJECT;
  // globals.h — extern declarations for all Ghidra DAT_ globals.
  // Los tipos se infieren del contexto; el prefijo _DAT_ = alias float de la misma dirección.
-@@ -63,7 +63,6 @@ extern char    DAT_005597a0;    // PathFinder debug string (first char; take &)
+@@ -63,14 +63,12 @@ extern char    DAT_005597a0;    // PathFinder debug string (first char; take &)
  extern DWORD   DAT_005597c4;
  extern float  _DAT_005597c8;   // LOD scale: 1.0/1.2/1.4
  extern DWORD m_bBlockWhisper;   // IDA: m_bBlockWhisper (0x00559BF0)
@@ -862,7 +959,14 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern DWORD   MouseUpdateTimeMax;  // IDA: MouseUpdateTimeMax (0x00559BEC) - movement cooldown threshold
  // Hover/selection state.  Names follow the 5.2 reference only where the
  // 0.97k behaviour and lifetime match; the DAT address is kept for IDA work.
-@@ -78,7 +77,7 @@ extern int     DAT_00559c64;   // WKey: tipo de item de la tecla W
+ extern int     SelectedItem;       // DAT_00559c48 — item on ground (-1 = none)
+ extern int     SelectedNpc;        // DAT_00559c4c — NPC/shop entity (-1 = none)
+ extern int     SelectedCharacter;  // DAT_00559c50 — monster/player (-1 = none)
+-extern int     SelectedOperate;    // DAT_00559c54 — special world object (-1 = none)
+ extern int     Attacking; // IDA: Attacking (0x00559C58) -- -1 = no esta atacando. NO es un "hover target"
+ extern char    m_bAutoAttack;   // IDA: m_bAutoAttack (0x00559C5C)
+ extern int     DAT_00559c60;   // QKey: tipo de item de la tecla Q (NO arma equipada; F3/30 le suma 448)
+@@ -78,7 +76,7 @@ extern int     DAT_00559c64;   // WKey: tipo de item de la tecla W
  extern int     DAT_00559c68;   // EKey: tipo de item de la tecla E
  extern int     DAT_00559c70;   // hover attack target (entity index copy)
  extern DWORD   m_dwTextColor;
@@ -871,7 +975,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // Una sola memoria: el alias existe porque parte del port lo nombra DAT_ y
  // otra parte SetTextColor_0.  Ver el comentario en globals.cpp.
  #ifdef __cplusplus
-@@ -105,15 +104,10 @@ extern int&    _DAT_00559c98;
+@@ -105,20 +103,12 @@ extern int&    _DAT_00559c98;
  extern DWORD   DAT_00559bf1;   // chat/entity flag (allows type 3 show)
  extern DWORD   DAT_00559cc4;   // chat history index (0..4)
  extern DWORD   DAT_00559ce0;   // entity table iteration offset
@@ -886,8 +990,13 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
 -extern int     g_GuildCreatorScratchX, g_GuildCreatorScratchY;   // 1 = talk 0x30 enviado, server puede tener Interface.use=1
  extern "C" { extern int g_bServerDivisionEnable; extern int g_bServerDivisionAccept; }  // ReceiveTalk sub 5
  extern DWORD   DAT_0055a3e4;
- extern BYTE    DAT_0055a76c;    // unk_55A76C — gate de la 2da pasada del terreno
-@@ -126,7 +120,7 @@ extern DWORD   FrustrumBoundMaxX_2;   // IDA: DAT_0055a77c (0x0055A77C)
+-extern BYTE    DAT_0055a76c;    // unk_55A76C — gate de la 2da pasada del terreno
+-                                // (capa de billboards de pasto/arena).  Constante
+-                                // de .data: vale 1 en el binario.
+ extern BYTE    DAT_0055a770[3]; // clave XOR de BuxConvert_1 (0x004F6EB0) -- en CERO a proposito, ver globals.cpp
+ extern DWORD   FrustrumBoundMaxX_1;   // IDA: DAT_0055a774 (0x0055A774)
+ extern DWORD   FrustrumBoundMaxY_1;   // IDA: DAT_0055a778 (0x0055A778)
+@@ -126,7 +116,7 @@ extern DWORD   FrustrumBoundMaxX_2;   // IDA: DAT_0055a77c (0x0055A77C)
  extern DWORD   FrustrumBoundMaxY_2;   // IDA: DAT_0055a780 (0x0055A780)
  extern char    DAT_0055a79c[];  // "Data\\"  path prefix
  extern char    DAT_0055a7a4[];  // "Data2\\" path prefix
@@ -896,7 +1005,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern float  _DAT_0055a7c0;
  
  // ── Game loop / scene state (0x005615xx – 0x005617xx) ─────────────────────────
-@@ -140,12 +134,7 @@ extern DWORD   CachTexture;   // IDA: CachTexture (0x00561574), último slot bin
+@@ -140,12 +130,7 @@ extern DWORD   CachTexture;   // IDA: CachTexture (0x00561574), último slot bin
  extern char   *szServerIpAddress; // IDA: szServerIpAddress (0x005615B8)
  extern WORD    g_ServerPort; // IDA: g_ServerPort (0x005615BC)
  
@@ -909,7 +1018,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern DWORD   DAT_005615e0;
  extern DWORD   CurrentCameraCount;  // IDA: CurrentCameraCount (0x005615E8) - fade timer
  // CameraWalk[7][6] contiguous waypoint table (see globals.cpp for layout).
-@@ -162,13 +151,7 @@ extern DWORD&  DAT_0056166c;   // alias → CameraWalk[32]
+@@ -162,13 +147,7 @@ extern DWORD&  DAT_0056166c;   // alias → CameraWalk[32]
  extern DWORD&  DAT_00561670;   // alias → CameraWalk[33]
  extern DWORD&  DAT_00561674;   // alias → CameraWalk[34]
  extern DWORD&  DAT_00561678;   // alias → CameraWalk[35]
@@ -923,7 +1032,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern DWORD   TimeRemain; // IDA: TimeRemain (0x005616B8)
  extern DWORD   DAT_005617a0;
  extern char    DAT_00561a30[];   // "%s" format string used by Scene_CharSelect labels
-@@ -182,12 +165,6 @@ extern char    szHealthWarning2[64];   // IDA: 0x00561A58 (sin nombre) — aviso
+@@ -182,12 +161,6 @@ extern char    szHealthWarning2[64];   // IDA: 0x00561A58 (sin nombre) — aviso
  extern char    szHealthWarning3[64];   // IDA: 0x00561A68 (sin nombre) — aviso de salud, línea 3
  
  // ── Misc game globals (0x00583dxx – 0x00590xxx) ───────────────────────────────
@@ -936,7 +1045,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // DAT_00590ac8 = g_EnableSound (sound master flag) — see declaration below in Sound section.
  // DAT_00590ac9 = g_Enable3DSound (3D audio flag)    — see declaration below in Sound section.
  // DAT_00590acc = SoundLoadCount                     — see declaration below in Sound section.
-@@ -216,14 +193,7 @@ extern BYTE*   DAT_055c9bec;
+@@ -216,14 +189,7 @@ extern BYTE*   DAT_055c9bec;
  extern DWORD   DAT_055c9bf0;
  extern std::uintptr_t DAT_055c9e44; // Reserva de la tabla primaria de atributos de items.
  extern std::uintptr_t DAT_055c9e48;
@@ -951,7 +1060,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern uintptr_t g_pRenderText;   // IDA: g_pRenderText (0x055C9FF8), objeto CUIRenderText
  // DAT_055ca004 = g_hDC — vive en CWindow (gWindow.GetHdc()).
  extern DWORD   DAT_055ca018;
-@@ -235,7 +205,7 @@ extern DWORD   DAT_055ca040;
+@@ -235,7 +201,7 @@ extern DWORD   DAT_055ca040;
  // Socket context struct (contiguous buffer, ~0x4030 bytes). Callers of
  // CWsctlc_Startup/Net_Connect/Net_Disconnect pass the base address directly
  // (originalmente el literal 0x55ca160). Los campos se superponen al buffer:
@@ -960,7 +1069,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  #define SocketClientIsGame  (*(DWORD*)(SocketClient + 4))    // IDA: SocketClient.m_bGame (0x055CA164)
  #define SocketClientSocket  (*(SOCKET*)(SocketClient + 8))   // IDA: SocketClient.m_socket (0x055CA168)
  #define SocketClientSendBuffer  ((char*)(SocketClient + 0xC))    // IDA: SocketClient.m_SendBuf (0x055CA16C)
-@@ -244,10 +214,8 @@ extern char    SocketClient[0x260000]; // IDA: SocketClient (0x055CA160)
+@@ -244,10 +210,8 @@ extern char    SocketClient[0x260000]; // IDA: SocketClient (0x055CA160)
  extern DWORD   SocketClientLogPrint;         // IDA: SocketClient.m_LogPrint (0x055CE174)
  
  // ── Network / login state (0x05826xxx) ────────────────────────────────────────
@@ -971,7 +1080,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern DWORD   HeroIndex; // IDA: HeroIndex (0x05826CA0)
  extern DWORD   HeroKey; // IDA: HeroKey (0x05826CAC)
  extern DWORD   CurrentProtocolState; // IDA: DAT_05826cb0 (0x05826CB0)
-@@ -257,10 +225,10 @@ extern DWORD   g_bGameServerConnected; // IDA: g_bGameServerConnected (0x05826CF
+@@ -257,10 +221,10 @@ extern DWORD   g_bGameServerConnected; // IDA: g_bGameServerConnected (0x05826CF
  extern DWORD   g_dwLatestMagicTick; // IDA: g_dwLatestMagicTick (0x05826CF4)
  extern DWORD   LogIn; // IDA: DAT_05826CF8 (0x05826CF8)
  extern DWORD   ChatTime; // IDA: ChatTime (0x05826D08)
@@ -984,7 +1093,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern char    DAT_05826adc[0x100]; // last-sent chat message buffer (rate-limit compare); 0.97.40: hasta 200 bytes
  extern char    Teleport; // IDA: Teleport (0x05826D14)
                                 // 1=gate/teleport en curso.  La etiqueta vieja
-@@ -270,20 +238,13 @@ extern DWORD   BuyCost; // IDA: BuyCost (0x05826D18)
+@@ -270,20 +234,13 @@ extern DWORD   BuyCost; // IDA: BuyCost (0x05826D18)
  extern DWORD   EnableUse;      // IDA: EnableUse (0x05826D1C) — cooldown de equipar/usar item;
                                 // lo ponen en 10 los usos y lo resetean las respuestas del server
  extern DWORD   DAT_05826d20;
@@ -1005,7 +1114,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  struct PathContext;
  extern PathContext* DAT_05826df4;
  extern DWORD   FpsWindowStartTimeMs; // IDA: DAT_05826e04
-@@ -346,17 +307,6 @@ extern char   *Hero; // IDA: DAT_07abf5d8 (0x07ABF5D8)
+@@ -346,17 +303,6 @@ extern char   *Hero; // IDA: DAT_07abf5d8 (0x07ABF5D8)
  extern float  _DAT_07abf5e8;   // extra flag (reset 0 each frame)
  extern PARTICLE Particles[kParticlePoolSize];   // IDA: unk_7ABF5F0 (0x07ABF5F0), 3000 slots; nombre de MU 5.2
  
@@ -1023,9 +1132,11 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // RenderCharacter (00456770) captures these bone transforms for action kind
  // 0x4D; AttackEffect (00445230) consume los dos primeros en un tick posterior.
  extern float   g_AttackEffectMatrix_04D[3][4];
-@@ -370,10 +320,6 @@ extern uintptr_t g_ParticleOwner[kParticlePoolSize];
+@@ -368,12 +314,7 @@ extern char    g_RenderPool_07c608a8[100 * 0x2f0];
+ // Dueños de slot: los pools conservan el layout x86, con 4 bytes para el puntero.
+ extern uintptr_t g_ParticleOwner[kParticlePoolSize];
  extern uintptr_t g_TrailOwner[100];
- extern uintptr_t g_OperateObjects[200];
+-extern uintptr_t g_OperateObjects[200];
  #define DAT_07c608b4  (*(DWORD*)(&g_RenderPool_07c608a8[12]))
 -extern DWORD   RainTarget;  // IDA: RainTarget (0x07C74AE0)
 -extern DWORD   RainCurrent;  // IDA: RainCurrent (0x07C74AE4) - weather intensity target (interpolated)
@@ -1034,9 +1145,15 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  
  // ── Player render pool ─────────────────────────────────────────────────────────
  // El walker v1 de Player_Render arranca en DAT_07c74f54 y lee offsets NEGATIVOS
-@@ -400,10 +346,7 @@ extern char    DAT_07e113e4[5 * 256];   // historial de chat: 5 entradas x 256B
+@@ -394,16 +335,11 @@ extern DWORD   TargetY;   // target grid Y  [IDA 0x07E016C4]
+ // `Action` que arman el pickup).  NO es un indice de NPC — esa etiqueta
+ // vieja hizo que el camino de llegada releyera SelectedItem en vivo.
+ extern DWORD   ItemKey;
+-extern DWORD   DAT_07db8708;   // hover target entity type (from entity+2)
+ extern char    DAT_07e113e4[5 * 256];   // historial de chat: 5 entradas x 256B
+ 
  // ── UI / HUD data (0x07e1xxxx – 0x07eaxxxx) ──────────────────────────────────
- extern DWORD  _DAT_07e118e4;   // player facing angle (float, sent in movement packets)
+-extern DWORD  _DAT_07e118e4;   // player facing angle (float, sent in movement packets)
  extern int     HeroTile;         // IDA: HeroTile (0x07E118E8)
 -extern char    GuildInputEnable;   // char-select init flag  [IDA 0x07E11D70]
  extern char TabInputEnable;   // IDA: TabInputEnable (0x07E11D71)
@@ -1045,7 +1162,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern DWORD   InputIndex;   // InputIndex — indice del campo de input activo (lo rota el Tab)
  extern DWORD   MacroTime;  // IDA: MacroTime (0x07E11D7C) - cooldown de las macros de chat
  extern DWORD   LoadingWorld;  // IDA: LoadingWorld (0x07E11D1C) - per-frame cooldown tick counter
-@@ -468,19 +411,10 @@ extern char    pPickedItem[0x44];       // IDA: pPickedItem (0x07E91350), el ITE
+@@ -468,19 +404,10 @@ extern char    pPickedItem[0x44];       // IDA: pPickedItem (0x07E91350), el ITE
  extern "C" DWORD   pPickedItemKey;
  extern byte    DAT_07e9138e;   // UI grid selected column (byte, Item_ReturnPickedItem)
  extern byte    DAT_07e9138f;   // UI grid selected row (byte, Item_ReturnPickedItem)
@@ -1065,7 +1182,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern DWORD   DAT_07ea5b18;
  // unk_7EA9504 / unk_7EA9328 NO son un buffer aparte: son dos posiciones dentro
  // del inventario real (OffsetInventoryItems @ 0x07EA8410).  Ver la derivación
-@@ -492,57 +426,21 @@ extern int    *p_DAT_07ea9328_;   // &OffsetInventoryItems[56*0x44+56] (slot 56,
+@@ -492,57 +419,21 @@ extern int    *p_DAT_07ea9328_;   // &OffsetInventoryItems[56*0x44+56] (slot 56,
  extern BYTE*   DAT_07ea9800;
  extern BYTE*   g_ItemMoveSourcePool;
  extern BYTE*   g_ItemMoveTargetPool;
@@ -1123,15 +1240,48 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern char    DAT_07eaa190;   // inventory drop error message ID string
  // Frustum world corners: 5 corners × 3 floats = 15 DWORDs at 0x07eab1b0
  extern float   FrustrumVertex;   // corner 0 X (apex)  [IDA 0x07EAB1B0]
-@@ -649,7 +547,6 @@ extern DWORD   FrustrumBoundMinY_2;   // IDA: DAT_0839bc9c (0x0839BC9C)
+@@ -599,15 +490,6 @@ extern DWORD   SelectYF;   // IDA: SelectYF (0x080AB28C) — cursor screen Y (fl
+ extern unsigned char  TerrainMappingLayer2[0x10000];   // TileTex2[256*256] tile texture index 2  [IDA 0x080AB2B4]
+ extern unsigned char  TerrainMappingLayer1[0x10000];   // TileTex1[256*256] tile texture index 1  [IDA 0x080BB2B4]
+ extern float   BackTerrainHeight[0x10000];  // IDA: BackTerrainHeight (0x080CB2CC) - [256*256] tile height
+-extern float   TerrainGrassTexture[0x10000];          // IDA: TerrainGrassTexture (0x0810B2CC) — TerrainNoise[256*256] random noise init
+-extern DWORD   CurrentLayer;   // IDA: CurrentLayer (0x0814B2DC)
+-// Ambient terrain-object table — sub_4F7060 (Terrain_SpawnAmbientObjects) walks 100 records de
+-// stride 8 leyendo campos en [-5..+1].  Backing zeroado con prefijo de 5 bytes
+-// para que las lecturas [-5] queden in-bounds; vacío en nuestro build (el loader
+-// de objetos .obj no está wireado) → el loop no spawnea nada.
+-// &DAT_081cb2ed == &g_TerrainObjTable[5].
+-extern BYTE    g_TerrainObjTable[0x328];
+-#define DAT_081cb2ed  (g_TerrainObjTable[5])
+ // Buffer de iluminación por tile, vivo — dimensionado para 256×256 tiles × 3
+ // floats. Las macros de abajo proyectan DAT_081cb60c/610 en el 2do/3er DWORD del
+ // slot, como el layout contiguo del binario original.
+@@ -636,9 +518,6 @@ extern float   DAT_0838b7f0;  // frustum plane 3 normal Z
+ extern float   DAT_0838b7f4;  // frustum plane 4 (near) normal X
+ extern float   DAT_0838b7f8;  // frustum plane 4 (near) normal Y
+ extern float   DAT_0838b7fc;  // frustum plane 4 (near) normal Z
+-extern unsigned char DAT_0838b800[1080];   // BMPHeader (BITMAPFILEHEADER + DIB + palette)
+-extern DWORD   TerrainFlag;  // IDA: TerrainFlag (0x0838BC44) - (RenderTerrain pass selector: 0=base, 2=alpha overlay)
+-extern DWORD   DAT_0839bc88;    // terrain-light double-buffer toggle (RenderTerrain ^=1 cada frame)
+ extern DWORD   DAT_0839bc86;
+ extern DWORD   WaterTextureNumber;  // IDA: WaterTextureNumber (0x0839BC8C)
+ extern DWORD   FrustrumBoundMinX_1;   // IDA: DAT_0839bc90 (0x0839BC90)
+@@ -647,22 +526,10 @@ extern DWORD   FrustrumBoundMinX_2;   // IDA: DAT_0839bc98 (0x0839BC98)
+ extern DWORD   FrustrumBoundMinY_2;   // IDA: DAT_0839bc9c (0x0839BC9C)
+ 
  // ── Scene / state machine vars (0x083a0xxx – 0x083bxxxx) ─────────────────────
- extern char    DAT_083a2370[0x960];   // Entity render-state pool (stride 0xc, 128 slots, 0x960 bytes)
- #define DAT_083a2cd0 DAT_083a2370[0x960-1]  // end-marker alias
+-extern char    DAT_083a2370[0x960];   // Entity render-state pool (stride 0xc, 128 slots, 0x960 bytes)
+-#define DAT_083a2cd0 DAT_083a2370[0x960-1]  // end-marker alias
 -extern OBJECT  Fishs[10];   // IDA: unk_83A2E90 (0x083A2E90); nombre de MU 5.2
- // `Operates` de IDA = 0x083A2378 = DAT_083a2370 + 8, o sea el campo [2] (puntero
- // al objeto) de la ENTRADA 0 de la lista de objetos interactuables.  Los
- // consumidores lo indexan `Operates[3 * SelectedOperate]`, que salta de entrada
-@@ -662,7 +559,6 @@ extern float  EarthQuake;
+-// `Operates` de IDA = 0x083A2378 = DAT_083a2370 + 8, o sea el campo [2] (puntero
+-// al objeto) de la ENTRADA 0 de la lista de objetos interactuables.  Los
+-// consumidores lo indexan `Operates[3 * SelectedOperate]`, que salta de entrada
+-// en entrada (3 DWORDs = los 12 bytes de stride).
+-//
+-// No es un DWORD suelto: `((int*)&DAT_083a2378)[i*3]` tiene que caer dentro de
+-// la lista (con un global aparte, SelectedOperate == 0 da `*(short*)(0 + 2)` →
+-// crash).
+ extern float  EarthQuake;
  // Grilla 16x16. El contrato x86 conserva los 0x1000 bytes del binario.
  // Los consumidores usan celdas y punteros nativos, nunca strides de DWORD.
  extern SceneObjectCell g_ObjectBucketGrid[256];
@@ -1139,7 +1289,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern char    DAT_083a410c;   // Scene_Intro: normal-path flag
  // DAT_083a4110_arr — 3-DWORD storage para mouse-ray endpoint (Camera_MouseRay
  // escribe out_ray[0..2]). DAT_083a4110 es referencia al [0].
-@@ -713,13 +609,12 @@ extern DWORD&  DAT_083a42d8;   // alias → CameraPosition[1] (DWORD view)
+@@ -713,13 +580,12 @@ extern DWORD&  DAT_083a42d8;   // alias → CameraPosition[1] (DWORD view)
  extern float&  _DAT_083a42dc;  // alias → CameraPosition[2]
  extern char    CameraTopViewEnabled;   // DAT_083A42E9: top-view / force-cull-bypass flag
  extern char    FogEnable;  // IDA: FogEnable (0x083A42EA) - reset to 0 each frame in Scene_Loading
@@ -1154,7 +1304,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // `a3 24 43 3a 08` = `mov [0x083A4324], eax` justo despues del
  // SeparateTextIntoLines.  La etiqueta vieja ("shop item list display count")
  // era una misidentificacion.
-@@ -731,12 +626,9 @@ extern DWORD&  DAT_083a432c;   // alias → CurrentCameraPosition[0]
+@@ -731,12 +597,9 @@ extern DWORD&  DAT_083a432c;   // alias → CurrentCameraPosition[0]
  extern DWORD&  DAT_083a4330;   // alias → CurrentCameraPosition[1]
  extern float&  _DAT_083a4334;  // alias → CurrentCameraPosition[2]
  extern char    g_lpszMessageBoxCustom[7][0x26];   // IDA: g_lpszMessageBoxCustom (0x083A44C4) — 7 líneas × 38
@@ -1168,7 +1318,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern char    DAT_083a7acc;
  // CurrentCameraAngle[3] contiguous (see globals.cpp).
  extern float   CurrentCameraAngle[3];
-@@ -748,11 +640,7 @@ extern DWORD   MoveSceneFrame; // IDA: MoveSceneFrame (0x083A7C00)
+@@ -748,11 +611,7 @@ extern DWORD   MoveSceneFrame; // IDA: MoveSceneFrame (0x083A7C00)
  extern DWORD   DAT_083a7c04;   // in-game UI context A
  extern DWORD   DAT_083a7c08;   // in-game UI context B
  extern char    DAT_083a7c09;   // in-game UI flag byte
@@ -1180,7 +1330,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern DWORD   DAT_083a7c18;
  extern DWORD   DAT_083a7c1c;
  extern DWORD   DAT_083a7c20;
-@@ -765,12 +653,9 @@ extern DWORD   NextErrorMessage;  // IDA: NextErrorMessage (0x083A7C28) - queued
+@@ -765,12 +624,9 @@ extern DWORD   NextErrorMessage;  // IDA: NextErrorMessage (0x083A7C28) - queued
  extern DWORD   DAT_083a7c2c;
  extern DWORD   CurrentCameraWalkType;  // IDA: CurrentCameraWalkType (0x083A7C38)
  extern DWORD   CurrentCameraNumber;  // IDA: CurrentCameraNumber (0x083A7C3C)
@@ -1193,7 +1343,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern char    InitMainScene;  // IDA: InitMainScene (0x083A7C4C)
  extern char    m_bAccountBlockItem;  // IDA: m_bAccountBlockItem (0x083A7C4D)
  extern DWORD   DAT_083a7c50;
-@@ -819,7 +704,7 @@ extern void*   ModelsDump;   // IDA: ModelsDump (0x06F42A58) — model memory po
+@@ -819,7 +675,7 @@ extern void*   ModelsDump;   // IDA: ModelsDump (0x06F42A58) — model memory po
  // DAT_0584621c = base del slot 0; &DAT_0584621c es DWORD*, así que el código existente
  // like (float*)(&DAT_0584621c + vertIdx * 3) does k*12-byte stride correctly
  // (DWORD=4 × 3 = 12 B per vertex). (char*)&DAT_0584621c yields a byte pointer.
@@ -1202,7 +1352,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  #define DAT_0584621c  (*(DWORD*)(g_BoneVertexBuf + 0))
  // DAT_05846224 es una etiqueta de Ghidra 8 bytes adentro del mismo buffer (el inicio de pfOut
  // de Skeleton_Transform: pfDst = pfOut - 2 = &DAT_0584621c + local_64). Las escrituras abarcan 12 bytes desde pfDst.
-@@ -839,11 +724,6 @@ extern float   DAT_06f42a5c[200*3];    // bbox min, 3 floats por hueso
+@@ -839,11 +695,6 @@ extern float   DAT_06f42a5c[200*3];    // bbox min, 3 floats por hueso
  
  // ── Entity / animation tick globals ───────────────────────────────────────────
  extern float   WorldTime; // IDA: WorldTime (0x05826E08)
@@ -1214,7 +1364,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // DAT_07abf5dc — player/entity slot count — declared above as DWORD
  // DAT_07abf5d8 — entity_array[0] base pointer — declared above as char*
  // FrustrumY/228 — login camera Y/X screen-pos — declared above as DWORD
-@@ -873,9 +753,6 @@ extern OBJECT  Sprites[kSpritePoolSize];   // IDA: unk_7C85890 (0x07C85890); nom
+@@ -873,9 +724,6 @@ extern OBJECT  Sprites[kSpritePoolSize];   // IDA: unk_7C85890 (0x07C85890); nom
  // ── Sprite entity pool (RenderParticles — decoration/item-drop sprite render) ────
  extern float  _DAT_00552914;       // anim speed scale constant B
  
@@ -1224,7 +1374,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // ── Char menu UI builder (RenderHelpWindow) ───────────────────────────────────────
  extern int     DAT_07e11d20;        // UI mode: 1=class-list-A, 2=class-list-B, 3=stats
  extern int     DAT_07e11d24;        // character class/subtype ID (range 0..0x1FF)
-@@ -888,18 +765,6 @@ extern int     TextBold[30];  // IDA: TextBold (0x07EA7B10) - negrita por linea
+@@ -888,18 +736,6 @@ extern int     TextBold[30];  // IDA: TextBold (0x07EA7B10) - negrita por linea
  // extern char    DAT_07d34260;        // class info list B (stride 300, limit 0x7d358a4)   // -> alias a GlobalText, ver el final del archivo
  // extern char    DAT_07d358a4;        // class name / info buffer C   // -> alias a GlobalText, ver el final del archivo
  extern "C" std::uintptr_t DAT_07d78068; // Base desplazada de atributos de items, filas de 64 bytes.
@@ -1243,7 +1393,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  
  // Base de la tabla ItemAttribute.  Devuelve 0 si todavia no se cargo, para
  // que los callers no computen attrBase = type*0x40 + basura.
-@@ -991,13 +856,6 @@ extern char    DAT_005592dc;           // player name string (char array)
+@@ -991,13 +827,6 @@ extern char    DAT_005592dc;           // player name string (char array)
  // extern char    DAT_07d3d284;           // "/whisper" command string   // -> alias a GlobalText, ver el final del archivo
  // extern char    DAT_07d3d3b0;           // "/pvp" command string   // -> alias a GlobalText, ver el final del archivo
  // extern char    DAT_07d3cdd4;           // GM command string   // -> alias a GlobalText, ver el final del archivo
@@ -1257,7 +1407,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // extern char    DAT_07d3d608;           // whisper target display buffer   // -> alias a GlobalText, ver el final del archivo
  // extern char    DAT_07d3d734;           // pvp-toggle result message buffer   // -> alias a GlobalText, ver el final del archivo
  extern DWORD   m_bBlockWhisper_1;  // IDA: m_bBlockWhisper_1 (0x07E11DAC) - command-result flag (1=whisper, 0=pvp-off)
-@@ -1010,7 +868,6 @@ extern DWORD   m_bBlockWhisper_1;  // IDA: m_bBlockWhisper_1 (0x07E11DAC) - comm
+@@ -1010,7 +839,6 @@ extern DWORD   m_bBlockWhisper_1;  // IDA: m_bBlockWhisper_1 (0x07E11DAC) - comm
  // 0x07EAA131 es g_bServerDivisionAccept, un int aparte en el port.
  #define ServerDivisionOpened   (*(char*)&g_bServerDivisionEnable)
  extern char    DAT_07eaa132;           // guard for B-key toggle enable
@@ -1265,7 +1415,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  
  // Screenshot / error dialog context
  extern DWORD   strID;   // IDA: strID (0x00583D88) — etiqueta vacía de UIChatLogWindow_AddText
-@@ -1035,12 +892,6 @@ extern char    DAT_07e11ddc[12];       // byte_7E11DDC     (arg1 de UIChatLogWin
+@@ -1035,12 +863,6 @@ extern char    DAT_07e11ddc[12];       // byte_7E11DDC     (arg1 de UIChatLogWin
  // System message buffer (UI_AddNotice / Chat_DrawMessages)
  extern char    Notice[6 * 0x108];  // IDA: Notice (0x07DB80D8) - system chat ring buffer (6 slots × 0x108 bytes)
  
@@ -1278,7 +1428,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern int     DAT_07e11d9c;           // system message count (max 5, i.e. 6 entries 0..5)
  // Player chat / notification buffer (UIChatLogWindow_AddText / UI_DrawPlayerList)
  // Entry stride: 0x118 bytes (= 0x46 × sizeof(DWORD), Ghidra type convention)
-@@ -1056,31 +907,6 @@ extern char    DAT_07e11cec[10 * 4];   // 10 slots x 4 bytes; WinMain escribe co
+@@ -1056,31 +878,6 @@ extern char    DAT_07e11cec[10 * 4];   // 10 slots x 4 bytes; WinMain escribe co
  
  // ── Chat string constants (displayed on login/cursor events) ──────────────────
  
@@ -1310,7 +1460,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // ── Dialog button rects (0x083A42F8, 2 entradas × 5 ints = 0x28 bytes) ───────
  // Layout por entrada: [0]=bitmapId-240 (1..4) [1]=x [2]=y [3]=width [4]=height.
  // Escrito por CreateOkMessageBox/CreateDialogInterface/ShowCheckBox/sub_51D9E0/
-@@ -1096,9 +922,6 @@ extern DWORD   DAT_083a42f8[10];       // UI panel descriptor array (set by guil
+@@ -1096,9 +893,6 @@ extern DWORD   DAT_083a42f8[10];       // UI panel descriptor array (set by guil
  #define DAT_083a430c   ((DWORD*)&DAT_083a42f8[5])        // entry1 base
  // ErrorMessage  — declared above as DWORD
  // NextErrorMessage  — declared above as DWORD
@@ -1320,7 +1470,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  
  // ── Más declaraciones de globals definidos en globals.cpp ─────────────────────
  extern char    LockInputStatus; // IDA: DAT_07e11d6f (0x07E11D6F)
-@@ -1106,21 +929,6 @@ extern DWORD   DAT_07e11d84;              // UseSkillWarrior 43: tick de activac
+@@ -1106,21 +900,6 @@ extern DWORD   DAT_07e11d84;              // UseSkillWarrior 43: tick de activac
  extern char    DAT_07e11dec;
  extern char    DAT_07e11df0;
  extern int     g_WorldLoading;            // >0 mientras corre OpenWorld (ver WinMain WM_USER)
@@ -1342,7 +1492,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern char    param_2_07d59484;       // format string for current player name ("%s")
  // extern char    DAT_07d5ba04;           // column headers array (stride 300, ~5 entries, ends at 0x7d5bfe0)   // -> alias a GlobalText, ver el final del archivo
  // extern char    DAT_07d5bfe0;           // last column header entry   // -> alias a GlobalText, ver el final del archivo
-@@ -1174,9 +982,9 @@ extern float   DAT_06989c9c_matrix[12];
+@@ -1174,9 +953,9 @@ extern float   DAT_06989c9c_matrix[12];
  extern float&  DAT_06989c9c;   // alias → DAT_06989c9c_matrix[0]
  
  // Bone normal-intensity pool (see globals.cpp). Backed by g_BoneNormalBuf.
@@ -1354,7 +1504,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  #define DAT_077e298c  (*(DWORD*)(g_BoneNormalBuf + 0))
  
  // DAT_05846224 — declared above as #define aliasing g_BoneVertexBuf + 8.
-@@ -1206,24 +1014,16 @@ extern char    m_bWhisperSound;   // IDA: m_bWhisperSound (0x07E11D80) — aviso
+@@ -1206,24 +985,16 @@ extern char    m_bWhisperSound;   // IDA: m_bWhisperSound (0x07E11D80) — aviso
  // extern char    DAT_07d493e0;   // duel offer sub-text format   // -> alias a GlobalText, ver el final del archivo
  // Vendor/NPC name tables
  // DAT_083a4304  — macro alias dentro de DAT_083a42f8 (ver bloque de dialog button rects)
@@ -1381,7 +1531,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // Error/message string table (in-game dialogs, ~0x07d4xxxx range)
  
  // ── GL_State cached state globals ────────────────────────────────────────────
-@@ -1238,22 +1038,15 @@ extern float   Math_DegreesToRadians;  // degrees-to-radians (π/180 = 0.017453f
+@@ -1238,22 +1009,15 @@ extern float   Math_DegreesToRadians;  // degrees-to-radians (π/180 = 0.017453f
  // ── Effect pool ──────────────────────────────────────────────────────────────
  extern OBJECT  Effects[kEffectPoolSize];   // IDA: unk_7B11670 (0x07B11670), 200 slots hasta 0x07B27150; nombre de MU 5.2
  // ── Monster_Data string literals ─────────────────────────────────────────────
@@ -1405,7 +1555,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // (slot stride) o 0x6f (int stride = 0x1bc/4).
  extern OBJECT  Boids[40];   // IDA: unk_839BCB0 (0x0839BCB0); nombre de MU 5.2
  #define DAT_0839bcb0  (*(char *)&Boids[0].Live)                              // slot[0] active flag (char)
-@@ -1286,20 +1079,15 @@ extern OBJECT  Boids[40];   // IDA: unk_839BCB0 (0x0839BCB0); nombre de MU 5.2
+@@ -1286,20 +1050,15 @@ extern OBJECT  Boids[40];   // IDA: unk_839BCB0 (0x0839BCB0); nombre de MU 5.2
  #define DAT_0839bdbc  (*(char *)&Boids[0].PriorAnimationFrame)                              // slot[0] field at +0x10c
  #define DAT_0839be11  (*(char *)&Boids[0].AlphaEnable)                              // slot[0] byte field
  #define DAT_0839be14  (*(unsigned int *)&Boids[0].AlphaTarget)          // slot[0] alpha fade (int/float)
@@ -1427,7 +1577,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  
  // ── Fog / projection globals ──────────────────────────────────────────────────
  extern float   DAT_00561558;   // fog start distance
-@@ -1325,37 +1113,12 @@ extern float   DeltaT;  // delta time per frame  [IDA 0x0055979C]
+@@ -1325,37 +1084,12 @@ extern float   DeltaT;  // delta time per frame  [IDA 0x0055979C]
  extern DWORD   FrameTimePreviousMs;  // IDA: DAT_05826dfc
  extern float   FPS;  // smoothed FPS value  [IDA 0x05826DF8]
  
@@ -1465,7 +1615,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern DWORD   DAT_055c9b7c;
  extern DWORD   DAT_07eaa164;
  
-@@ -1387,20 +1150,17 @@ extern DWORD   ActiveTerrain;   // IDA: ActiveTerrain (0x0839BC84)
+@@ -1387,20 +1121,17 @@ extern DWORD   ActiveTerrain;   // IDA: ActiveTerrain (0x0839BC84)
  
  // ── Scene_Resources string literals ──────────────────────────────────────────
  // Nombres base de BMD/SMD que consumen AccessModel / OpenModel en Scene_Resources.
@@ -1486,7 +1636,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // ── Additional misc globals ───────────────────────────────────────────────────
  // DAT_07e016f0 — misma dirección que _DAT_07e016f0 (ya declarado arriba)
  // DAT_07e01720 -> macro sobre el pool (ver abajo)   // Tooltip/bubble pool: 26 × 0x254 bytes
-@@ -1414,11 +1174,6 @@ extern DWORD   DAT_07e11da8;
+@@ -1414,11 +1145,6 @@ extern DWORD   DAT_07e11da8;
  extern DWORD   InventoryStartY;  // IDA: InventoryStartY (0x07EA5284)
  extern DWORD   InventoryStartX;  // IDA: InventoryStartX (0x07EA5288)
  extern DWORD   DAT_07ea9844;
@@ -1498,7 +1648,36 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern float   _DAT_00590af0;
  // IDA: CPhysicsManager.  En el binario son 16 bytes (vtable, cantidad, cabeza,
  // cola) con nodos de 0xC bytes (+0 objeto, +4 anterior, +8 siguiente).  Acá
-@@ -1502,40 +1257,10 @@ extern DWORD   _DAT_0838b710;  // terrain LOD scale (float bits)
+@@ -1454,25 +1180,14 @@ extern char    DAT_07db8714;         // input field buffer byte +2
+ extern DWORD   DAT_07db8718;         // input field buffer dword +8 (char-select PIN data base)
+ 
+ // ── GlobalText[] localized string pool ────────────────────────────────────────
+-// 1000 slots × 300 bytes, los carga al arranque OpenTextData() desde
+-// Data/Local/Text.bmd (XOR con la clave de 3 bytes FC CF AB vía BuxConvert_0).
+-// Entries referenced across the codebase as strings like "Saldrás del juego
+-// en %d segundos." (index 380), error messages, UI labels, etc.
+-// GlobalText — el Text.bmd del 0.97k tiene EXACTAMENTE 1000 filas de 300 bytes
+-// (300000 bytes, verificado sobre el archivo).  Pero nuestro port heredo ~217
+-// indices DISTINTOS >= 1000 (hasta el 3305) de versiones posteriores, que con
+-// el array declarado [1000][300] eran LECTURAS FUERA DE RANGO: hasta ~690 KB
+-// pasado el final, entregadas a snprintf como si fueran cadenas.
+-// Se agranda el array a 4000 filas y se dejan las de arriba en cero: esas
+-// entradas devuelven cadena vacia y las rutinas de tooltip las saltean solas
+-// (todas chequean text[0]).  El loader sigue leyendo solo las 1000 reales.
+-#define GLOBALTEXT_ROWS_FILE   1000    // filas que trae el Text.bmd
++// The local table and server retain original IDs. Higher legacy tooltip
++// indices (up to 3305) must still resolve to empty strings.
++#define GLOBALTEXT_ROWS_FILE   1000
+ #define GLOBALTEXT_ROWS        4000    // filas reservadas (el resto queda vacio)
+ extern char    GlobalText[GLOBALTEXT_ROWS][300];
+ void __cdecl OpenTextData(void);
+ // Arma las etiquetas que dependen de GlobalText (On/Off del menú de opciones).
+ void __cdecl ComposeGlobalTextLabels(void);
+-int  __cdecl LoadTextData_Bin(const char *FileName);
+ // DAT_07d4b4b0/5dc son GlobalText[457]/[458] (name-filter blocked words, cargados
+ // de Text.bmd): `&DAT_07d4b4b0` = GlobalText[457].
+ // DAT_07d29d24: base de la tabla de nombres de clase, recorrida con
+@@ -1502,41 +1217,10 @@ extern DWORD   _DAT_0838b710;  // terrain LOD scale (float bits)
  
  // ── Model loader format strings ───────────────────────────────────────────────
  
@@ -1537,10 +1716,11 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
 -// DAT_07cf2000 / DAT_07cf2001: alias a MonsterScript (misma tabla 0x07CF2000).
 -// Ver nota en globals.cpp.  &DAT_07cf2000 = base de la tabla; DAT_07cf2001 =
 -// primer byte del campo Name de la entrada 0.
- extern char    DAT_00559bb4[3];    // XOR cipher key for BuxConvert_0 (0xFC,0xCF,0xAB)
+-extern char    DAT_00559bb4[3];    // XOR cipher key for BuxConvert_0 (0xFC,0xCF,0xAB)
  // Error message format strings
  // File open modes
-@@ -1548,16 +1273,8 @@ extern DWORD   DAT_07ea5b24;   // Screen2 panel origin X
+ extern char    DAT_005597d4[];  // "wb" (binary write mode for crt_fwrite callers)
+@@ -1548,16 +1232,8 @@ extern DWORD   DAT_07ea5b24;   // Screen2 panel origin X
  extern DWORD   DAT_07ea5b28;   // Screen2 panel origin Y
  
  // ── SecondPassword UI sub-handler globals (ServerTransfer_HitTest / 004e9050 / 004eb5d0 / 004e6550) ──
@@ -1557,7 +1737,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // extern char    DAT_07d544d4;   // error string for case 0 (second password wrong)   // -> alias a GlobalText, ver el final del archivo
  extern char    DAT_07eaa1a0;   // UI message label A (UIChatLogWindow_AddText arg1)
  // extern char    DAT_07d54600;   // error string for auth-fail case   // -> alias a GlobalText, ver el final del archivo
-@@ -1568,35 +1285,23 @@ extern char    DAT_07eaa19c;   // UI message label C
+@@ -1568,35 +1244,23 @@ extern char    DAT_07eaa19c;   // UI message label C
  extern int     DAT_0055a3f8;   // auth mode param A
  extern int     DAT_0055a3fc;   // auth mode param B
  
@@ -1596,7 +1776,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  #define DAT_06f433bc  (*(char*)(g_BoneChromeNormalBuf + 0))
  #define DAT_06f433c0  (*(float*)(g_BoneChromeNormalBuf + 4))
  
-@@ -1610,11 +1315,6 @@ extern char    DAT_00559b78[8];
+@@ -1610,11 +1274,6 @@ extern char    DAT_00559b78[8];
  #define DAT_00559b7f (DAT_00559b78 + 7)   // alias: mismo buffer, offset 7
  
  // ── Map_LoadObjectModels (0x0050c4d0) ─────────────────────────────────────────
@@ -1608,7 +1788,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // DAT_0055e714 — format string for custom map object file path (zone index)
  // DAT_005580ac — declared above (file open mode char)
  // DAT_083a410c, DAT_0055a7c4, World, DAT_05828d58 — declared above
-@@ -1647,9 +1347,6 @@ extern DWORD   DAT_00578200;    // name-filter BMD checksum seed
+@@ -1647,9 +1306,6 @@ extern DWORD   DAT_00578200;    // name-filter BMD checksum seed
  // indice de celda es `slot - 12`; los 12 wear slots NO viven aca sino en
  // `CharacterMachine + 536 + 68*slot`.
  extern "C" BYTE  OffsetInventoryItems[];
@@ -1618,9 +1798,13 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // 256x256 flags de tile: bit0 safezone, bit1 ocupado por entidad, bit3 no-caminable.
  extern unsigned char TerrainWall[0x10000];   // IDA: TerrainWall (0x0838BC70) — atributos por casilla (TW_*)
  
-@@ -1676,18 +1373,12 @@ extern LPVOID  DAT_07abf164;   // extra BMD data heap block for character models
- extern char    DAT_0814b2e0[0x80000];   // grass-wind/water-wave double buffer (2×0x40000, sub_4F98C0/4F9A30)
+@@ -1672,22 +1328,13 @@ extern LPVOID  DAT_07abf164;   // extra BMD data heap block for character models
  
+ // ── FloatingLabel pool ────────────────────────────────────────────────────────
+ 
+-// ── Water wave simulation buffers ─────────────────────────────────────────────
+-extern char    DAT_0814b2e0[0x80000];   // grass-wind/water-wave double buffer (2×0x40000, sub_4F98C0/4F9A30)
+-
  // ── Small-function batch globals ─────────────────────────────────────────────
 -// Base de la tabla de quests (el objeto CSQuest al que apunta g_csQuest) — IDA la
 -// trata como un buffer de ~0x1C900 bytes y los accesos llegan hasta cerca del final
@@ -1637,7 +1821,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern int     PTR_FUN_005524c0;   // vtable for CWaveFile
  extern int     PTR_FUN_005524c4;   // vtable for CErrorReport
  extern int     PTR_FUN_005524d8;   // vtable for HashTable
-@@ -1699,7 +1390,6 @@ extern int     PTR_FUN_0055389c;   // vtable for GameGuard class
+@@ -1699,7 +1346,6 @@ extern int     PTR_FUN_0055389c;   // vtable for GameGuard class
  // (en paralelo a los PTR_LAB_/PTR_FUN_ de arriba; port.py usa la forma DAT_)
  extern DWORD   DAT_00552508;
  
@@ -1645,7 +1829,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern HANDLE  hEvent;                  // GameGuard sync event
  extern LPVOID  lpParameter;             // IDA: lpParameter (0x083BBAE8) — contexto de
                                          // GameGuard (0x34C bytes) que aloca el pre-init;
-@@ -1709,15 +1399,6 @@ extern char    g_GameGuardGameName[];   // IDA: aMu (0x0055910C) — el nombre d
+@@ -1709,15 +1355,6 @@ extern char    g_GameGuardGameName[];   // IDA: aMu (0x0055910C) — el nombre d
                                          // ventana: el cliente no crea ninguna ventana de
                                          // GameGuard.
  
@@ -1661,7 +1845,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // Sound system (DirectSound8 pipeline — companion-project layout, 420 slots)
  extern BOOL    g_EnableSound;                         // DAT_00590ac8 — master on/off
  extern bool    g_Enable3DSound;                       // DAT_00590AC9 — 3D audio enabled
-@@ -1737,10 +1418,7 @@ extern LPDIRECTSOUNDBUFFER   g_lpDSBuffer  [420][4];  // 0x0058C780 — secondar
+@@ -1737,10 +1374,7 @@ extern LPDIRECTSOUNDBUFFER   g_lpDSBuffer  [420][4];  // 0x0058C780 — secondar
  extern LPDIRECTSOUND3DBUFFER g_lpDS3DBuffer[420][4];  // 0x0058EEE4 — parallel 3D-buffer array
  extern const OBJECT* Object3DSound[420][4];          // Entidad ligada a cada canal de audio 3D.
  
@@ -1672,7 +1856,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern char    WhisperRegistID[10][41]; // IDA: WhisperRegistID (0x07DB9310) — anillo de 10 nombres (0.97.40: 40 bytes + NUL)
  extern int     WhisperID_Num;           // IDA: WhisperID_Num (0x07E11DB0) — proxima fila del anillo
  
-@@ -1748,7 +1426,6 @@ extern int     WhisperID_Num;           // IDA: WhisperID_Num (0x07E11DB0) — p
+@@ -1748,7 +1382,6 @@ extern int     WhisperID_Num;           // IDA: WhisperID_Num (0x07E11DB0) — p
  // DAT_07c608b8 — campo int en el +16 del slot[0] de g_RenderPool_07c608a8 (ver arriba).
  #define DAT_07c608b8  (*(int*)(&g_RenderPool_07c608a8[16]))
  
@@ -1680,7 +1864,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // ── Batch 3 globals ──────────────────────────────────────────────────────────
  // BST / std::map sentinel
  extern void   *DAT_055c9b98;       // RB-tree sentinel node (NIL)
-@@ -1757,11 +1434,6 @@ extern void   *DAT_055c9b98;       // RB-tree sentinel node (NIL)
+@@ -1757,11 +1390,6 @@ extern void   *DAT_055c9b98;       // RB-tree sentinel node (NIL)
  extern float   CameraAngle[3];     // DAT_083a42e0 (3 floats)
  extern float   CameraPosition[3];  // DAT_083a42d4 (3 floats)
  
@@ -1692,7 +1876,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // Los flags de los paneles de UI aliasan los bytes reales DAT_07eaa11x (per el
  // Offsets.h del proyecto companion de IDA). Los flags reales están en
  // CharacterOpened..11c (de un byte), no en 0x07e5ba84/88 (misidentificación de la
-@@ -1769,7 +1441,6 @@ extern float   CameraPosition[3];  // DAT_083a42d4 (3 floats)
+@@ -1769,7 +1397,6 @@ extern float   CameraPosition[3];  // DAT_083a42d4 (3 floats)
  // IDA (escribe InventoryOpened) como los gates de render del HUD (leen
  // `if (InventoryOpened)`) peguen en el mismo byte de memoria.
  
@@ -1700,7 +1884,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // *Opened de arriba — IDA escribe/lee vía InventoryStartY..5290 y los pases de render
  // del HUD usan los nombres de C++: tienen que ser la misma memoria.
  
-@@ -1787,7 +1458,6 @@ extern FILE   *SMDFile;             // DAT_0055c0a0
+@@ -1787,7 +1414,6 @@ extern FILE   *SMDFile;             // DAT_0055c0a0
  // texto (CUIRenderText_RenderText) lee DAT_00559c78; sin esta unificación los seteos de m_dwTextColor
  // (HUD passes + ChatListBox) se perdían → texto blanco. DAT_00559c78/80 declarados arriba.
  #define m_dwBackColor  SetBackgroundTextColor
@@ -1708,7 +1892,16 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // g_lpszDialogAnswer — declarado arriba.
  // m_hFontDC (IDA 0x055C9FEC) y los bits del DIB del texto (0x055C9E4C) viven en
  // CFont: gFont.GetTextDC() / gFont.GetTextBits().
-@@ -1807,8 +1477,6 @@ extern int     DAT_07e11990;       // SelectedOperate
+@@ -1798,7 +1424,7 @@ extern FILE   *SMDFile;             // DAT_0055c0a0
+ // EnableUse declarado arriba junto a DAT_05826d1c.
+ extern int     SendGetItem; // IDA: DAT_07e11998 (0x07E11998)
+ // MouseUpdateTime already declared above (line ~554) as DWORD
+-extern int     DAT_07e11990;       // SelectedOperate
++extern int     DAT_07e11990;       // SendDropItem
+ // DAT_07e1198c already declared above (line ~1003) as DWORD
+ // DAT_07e11984 already declared above (line ~1002) as DWORD
+ // m_bAutoAttack vive en 0x00559C5C (m_bAutoAttack, IDA InitGame L39).  El port
+@@ -1807,8 +1433,6 @@ extern int     DAT_07e11990;       // SelectedOperate
  extern int     DAT_07e11d24;       // _CheckInventory
  // LoadingWorld already declared above (line ~553) as DWORD
  extern BYTE    DAT_00559c6d;       // UI alpha/state byte
@@ -1717,7 +1910,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  extern short   DAT_07e11e20;       // g_shMutoNumber[0]
  extern short   DAT_07e11e22;       // g_shMutoNumber[1]
  extern short   DAT_07e11e24;       // g_shMutoNumber[2]
-@@ -1819,7 +1487,6 @@ extern BYTE    g_byPacketSerialSend; // IDA: g_byPacketSerialSend (0x07DB8600)
+@@ -1819,7 +1443,6 @@ extern BYTE    g_byPacketSerialSend; // IDA: g_byPacketSerialSend (0x07DB8600)
  // Batch 20 — OpenNpc, MoveCamera, RenderEquipment3D, RenderItems3D, Send_ActionRequest, LookAtTarget
  // Sólo los globals realmente nuevos (los que no estaban declarados arriba):
  extern float   DAT_083a7adc[];     // CurrentCameraWalkDelta[6] (pos delta + angle delta)
@@ -1725,7 +1918,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  
  // Batch 22 — AttackStage, CreateArrow
  extern int     g_iLimitAttackTime;       // g_iLimitAttackTime (attack frame limit counter)  [IDA 0x00559858]
-@@ -1871,9 +1538,7 @@ extern DWORD   SelectedHero;         // IDA: DAT_005616ac (0x005616AC)
+@@ -1871,9 +1494,7 @@ extern DWORD   SelectedHero;         // IDA: DAT_005616ac (0x005616AC)
  // Pool base = 0x07E016F8; stride 0x254 per entry; ~96 slots.
  // Per-slot layout:
  //   +0x000 char[24]  ID (sender name)
@@ -1735,7 +1928,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  //   +0x028 int       timer1 (tick counter for line 1)
  //   +0x02c char[256] text line 1
  //   +0x12c char[256] text line 2
-@@ -1887,20 +1552,11 @@ extern char    DAT_07e016f8[100 * (0x254 + sizeof(void*) - 4)];   // pool de bur
+@@ -1887,20 +1508,11 @@ extern char    DAT_07e016f8[100 * (0x254 + sizeof(void*) - 4)];   // pool de bur
  // Para el port de RenderPartyHP / RenderMainFrameWindow / RenderBooleans /
  // Render_HotbarItems3D from IDA.
  //
@@ -1756,7 +1949,7 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  
  // Float-text floating-numbers entry pool (RenderBooleans iterator).
  // Layout per entry (596 bytes = 149 dwords):
-@@ -1926,7 +1582,6 @@ extern SIZE    TextSize;             // shared scratch SIZE for text extent
+@@ -1926,7 +1538,6 @@ extern SIZE    TextSize;             // shared scratch SIZE for text extent
  
  // DAT_07e11d6e (flag de UI sucia) ya está declarado en la línea 620 como `char`.
  
@@ -1764,6 +1957,12 @@ index cf83f38bd81a46ba13b72bd1865c0860a36d538c..73c296bb3ae9bd483dc7ac74306f1033
  // ─── Filas de GlobalText que el port habia partido en globals sueltos ────────
  // El pool de textos vive en `GlobalText[1000][300]` con base
  // 0x07D29D24 (verificado: 0x07D4B4B0 == GlobalText[457]).  Estos simbolos caen
+@@ -1958,5 +1569,3 @@ extern SIZE    TextSize;             // shared scratch SIZE for text extent
+ #define DAT_07d544d4       (GlobalText[580][0])
+ #define DAT_07d54600       (GlobalText[581][0])
+ #define DAT_07d55c44       (GlobalText[600][0])
+-#define DAT_07d58ea8       (GlobalText[643][0])
+-#define DAT_07d6813c       (GlobalText[850][0])
 diff --git a/client/src/guard/Guardian.cpp b/client/src/guard/Guardian.cpp
 index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac8104b3acb1 100644
 --- a/client/src/guard/Guardian.cpp
@@ -2675,7 +2874,7 @@ index 3c16739ebc6a33d0b1469dddff0a40efdf182dfd..f997ed2ade66bd5497abc31bc3f5ce3a
 -    return iVar4;
 -}
 diff --git a/client/src/net/Net_LegacyRuntime.cpp b/client/src/net/Net_LegacyRuntime.cpp
-index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..e18993704b944a990949864de0f0406065cc2f99 100644
+index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..eccb48414231517705b2cc3cc55e8e542e8860a7 100644
 --- a/client/src/net/Net_LegacyRuntime.cpp
 +++ b/client/src/net/Net_LegacyRuntime.cpp
 @@ -11,21 +11,15 @@
@@ -2710,7 +2909,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..e18993704b944a990949864de0f04060
  // Hash table operations: looks up CharacterMachine key, clones+XOR-encrypts
  // the CHARACTER_ATTRIBUTE block (0x584 bytes), then re-inserts.
  // Second hash pass decrements ref-count and frees if zero.
-@@ -55,23 +49,6 @@ void __stdcall InitGame(void)
+@@ -55,25 +49,7 @@ void __stdcall InitGame(void)
      // --- Phase 1: Reset game state globals ---
      EnableUse = 0;
      SendGetItem = -1;    // SendGetItem
@@ -2732,9 +2931,11 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..e18993704b944a990949864de0f04060
 -    // contorno de seleccion al personaje del barco que cayera en ese indice
 -    // (reportado 2026-10-03: el DK aparecia con el borde de seleccionado).
      SelectedNpc       = -1;
-     SelectedOperate   = -1;
+-    SelectedOperate   = -1;
      SelectedCharacter = -1;
-@@ -91,17 +68,13 @@ void __stdcall InitGame(void)
+     SelectedItem      = -1;
+     Attacking = -1;    // Attacking (IDA InitGame L38, global 0x00559C58).
+@@ -91,17 +67,13 @@ void __stdcall InitGame(void)
      // IDA InitGame tiene ADEMAS esta linea, sobre otro global (ojo: D20, no
      // D24).  Es el modo de la ventana de ayuda F1.
      DAT_07e11d20 = 0;
@@ -2754,7 +2955,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..e18993704b944a990949864de0f04060
      DAT_00559c6d = 0xff;
      DAT_0055a3e4 = 0xffffffff;
      ClearNotice();        // IDA: ClearNotice (0x0047FAC0).  Antes llamaba a FUN_0051d740,
-@@ -125,15 +98,12 @@ void __stdcall InitGame(void)
+@@ -125,15 +97,12 @@ void __stdcall InitGame(void)
      // If refcount hits 0, calls Packet_EncryptBuffer to free the entry.
  
      // --- Phase 5: Final cleanup ---
@@ -2770,7 +2971,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..e18993704b944a990949864de0f04060
      FUN_00433830();       // InitPartyList
  }
  
-@@ -150,7 +120,6 @@ void __stdcall InitGame(void)
+@@ -150,7 +119,6 @@ void __stdcall InitGame(void)
  //   Extracts sender name (40 bytes @ offset 3) y rutea por el byte de prefijo
  //   en +43 (el mensaje empieza en +44):
  //     '~' (0x7E) → AddText(sender, msg, 4)        — party
@@ -2778,7 +2979,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..e18993704b944a990949864de0f04060
  //     '#' (0x23) → AssignChat(sender, msg, 1)     — sólo burbuja
  //     default    → AssignChat(sender, msg, 0) + AddText(sender, msg, 3) — chat
  //                  normal (el mensaje se toma desde +43)
-@@ -190,11 +159,6 @@ void __cdecl ReceiveChat(BYTE *ReceiveBuffer)
+@@ -190,11 +158,6 @@ void __cdecl ReceiveChat(BYTE *ReceiveBuffer)
          NetText::FromServer(msg, sizeof(msg), ReceiveBuffer + MSG + 1, NetText::ChatMessageSize - 1);
          UIChatLogWindow_AddText(sender, msg, 4);
      }
@@ -2790,7 +2991,7 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..e18993704b944a990949864de0f04060
      else if (chatType == '#') {
          // Solo burbuja sobre el personaje (sin entrada en el log)
          NetText::FromServer(msg, sizeof(msg), ReceiveBuffer + MSG + 1, NetText::ChatMessageSize - 1);
-@@ -253,56 +217,3 @@ void __fastcall FUN_00422c50(intptr_t param_1)
+@@ -253,56 +216,3 @@ void __fastcall FUN_00422c50(intptr_t param_1)
  }
  
  // ─────────────────────────────────────────────────────────────────────────────
@@ -4251,7 +4452,7 @@ index 0000000000000000000000000000000000000000..4de13f21fa30e61e9a54e65e22d4db7a
 +    return 0;
 +}
 diff --git a/client/src/net/Protocol/GameServerProtocol.h b/client/src/net/Protocol/GameServerProtocol.h
-index d99e63cf0115ec69314526f3335cb40475998fec..907c2c46fcd772c352a934b1b27b0de83d28f946 100644
+index d99e63cf0115ec69314526f3335cb40475998fec..901932dc776224f674ecfc0716619496ffe7f9ff 100644
 --- a/client/src/net/Protocol/GameServerProtocol.h
 +++ b/client/src/net/Protocol/GameServerProtocol.h
 @@ -45,207 +45,7 @@ static_assert(sizeof(PMSG_ITEM_CHANGE_SEND) == 12, "C1:25");
@@ -4907,6 +5108,15 @@ index d99e63cf0115ec69314526f3335cb40475998fec..907c2c46fcd772c352a934b1b27b0de8
  // F3:FD — opciones de los items (Fase 5, ItemOption.txt del server).  Index:
  // 0 skill, 1 suerte, 2 adicional, 3..8 excelente 1..6.  0xFF / 0xFFFF en las
  // condiciones = "cualquiera" (el "*" del txt).  ItemMin/ItemMax comparan contra
+@@ -1096,7 +592,7 @@ const std::uint8_t CATALOG_TEXT_MONSTER = 2;
+ const std::uint8_t CATALOG_TEXT_SKILL = 3;
+ const std::uint8_t CATALOG_TEXT_CLIENT = 4;   // textos propios del cliente (ClientTextId)
+ const std::uint8_t CATALOG_TEXT_TOOLTIP = 5;  // línea de tooltip de un item: Index = item, Reserved = línea (0 a 5)
+-const std::uint8_t CATALOG_TEXT_GLOBAL = 6;   // fila de GlobalText (Text.bmd): Index = fila
++const std::uint8_t CATALOG_TEXT_GLOBAL = 6;   // fila de GlobalText (Text.mltx): Index = fila
+ // Textos de un nivel del item (+N): Reserved = nivel | línea << 4 (0 = nombre, 1.. = tooltip)
+ const std::uint8_t CATALOG_TEXT_ITEM_LEVEL = 7;
+ // Texto partido en varios registros seguidos: cada uno lleva 64 bytes y el que
 @@ -1138,113 +634,4 @@ struct PMSG_CATALOG_END_SEND
  static_assert(sizeof(PMSG_CATALOG_END_SEND) == 12, "F3:EA");
  static_assert(offsetof(PMSG_CATALOG_END_SEND, hash) == 8, "F3:EA hash");
@@ -5867,7 +6077,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..75983bb66a228cbfc85e627706a9c649
 -    ReceiveGGAuth97k(Msg, Size, bEncrypted);
 -}
 diff --git a/client/src/net/Recv/Recv_Character.cpp b/client/src/net/Recv/Recv_Character.cpp
-index 0ac0b863c505f93a2f863316ec24d10ba454aac4..b01364122f29c647ec7f1935fa14d7310561892a 100644
+index 0ac0b863c505f93a2f863316ec24d10ba454aac4..bcc42ea8e120ce743c83b2acc402fbd3ac57def8 100644
 --- a/client/src/net/Recv/Recv_Character.cpp
 +++ b/client/src/net/Recv/Recv_Character.cpp
 @@ -3,14 +3,14 @@
@@ -7030,7 +7240,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..b01364122f29c647ec7f1935fa14d731
          {
              BYTE ackPkt[4] = { 0xC1, 0x04, 0xF3, 0x12 };
              gNetwork.Send(ackPkt, 4);
-@@ -1658,27 +904,16 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1658,27 +904,15 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          MouseUpdateTime = 0;                 // MouseUpdateTime
          MouseUpdateTimeMax = 6;                 // MouseUpdateTimeMax
          InventoryOpened = 0;
@@ -7047,7 +7257,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..b01364122f29c647ec7f1935fa14d731
          SelectedItem = -1;                 // SelectedItem
          SelectedNpc = -1;                 // SelectedNpc
          SelectedCharacter = -1;                 // SelectedCharacter
-         SelectedOperate = -1;                 // SelectedOperate
+-        SelectedOperate = -1;                 // SelectedOperate
          Attacking = -1;                 // Attacking
          DAT_00559c6d = -1;
 -        // IDA hace un store de DWORD en 07EAA134. En este port de C++
@@ -7058,7 +7268,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..b01364122f29c647ec7f1935fa14d731
      } else {
          // El server usa gate=0 para el teleport de skill. IDA
          // completa ese efecto visual y limpia Teleport acá.
-@@ -1707,6 +942,12 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1707,6 +941,12 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      if (CharacterAttribute == 0) return;
      BYTE* charAttr = (BYTE*)(uintptr_t)CharacterAttribute;
      if (sub == 0xFD) {
@@ -7071,7 +7281,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..b01364122f29c647ec7f1935fa14d731
          EnableUse = 0;
      } else if (sub == 0xFE) {
          *(WORD*)(charAttr + 32) = (WORD)((Msg[4] << 8) | Msg[5]);
-@@ -1772,80 +1013,20 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1772,80 +1012,20 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      }
  }
  
@@ -8900,7 +9110,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..0e78f2e7bd06739f5cac0dbba9bb5614
          o->Live = 1;
          *(WORD *)&o->Type = (WORD)ItemModel(itemType);   // modelo (0.97.20: catálogo)
 diff --git a/client/src/platform/ClientEntry.cpp b/client/src/platform/ClientEntry.cpp
-index 87497c5548c87662f3f59848f9c6a84546f0b56a..bbabe77885e82d4ce12f5bb508695d0a66b76268 100644
+index 87497c5548c87662f3f59848f9c6a84546f0b56a..c2a65760638262359efe425ab21e57d48a3432a3 100644
 --- a/client/src/platform/ClientEntry.cpp
 +++ b/client/src/platform/ClientEntry.cpp
 @@ -27,9 +27,31 @@
@@ -9103,7 +9313,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..bbabe77885e82d4ce12f5bb508695d0a
  #if defined(_DEBUG) && defined(_WIN32)
      // DIAG: CRT debug heap con guard bytes. La corrupción se detecta en el
      // siguiente alloc/free que toque el bloque dañado — rápido sin O(n^2) de
-@@ -644,7 +583,9 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -644,9 +583,11 @@ int main(int, [[maybe_unused]] char** argv)
      // del canal cifrado.
  
      if (!Config_Load()) { DbgLog("Config_Load FAILED"); return 0; }
@@ -9112,8 +9322,11 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..bbabe77885e82d4ce12f5bb508695d0a
 +    StartDataPrefetch("Data"); // Web assets already reside in MEMFS.
 +#endif
  
-     // 10b: localized string pool — Data/Local/Text.bmd → GlobalText[1000][300].
+-    // 10b: localized string pool — Data/Local/Text.bmd → GlobalText[1000][300].
++    // 10b: localized string pool — Data/Local/Text.mltx → GlobalText[1000][300].
      // El WinMain original llama OpenTextData() antes del chequeo de versión/integridad.
+     // Lo invocamos acá para que todo camino de UI que lea GlobalText[N] (mensajes de
+     // error, confirmaciones, cuentas regresivas...) tenga datos reales en vez de vacíos.
 @@ -677,36 +618,7 @@ int main(int, [[maybe_unused]] char** argv)
          HRESULT hrDS = InitDirectSound(gWindow.GetHwnd());
          DbgLog(SUCCEEDED(hrDS) ? "InitDirectSound OK" : "InitDirectSound FAILED");
@@ -9179,6 +9392,15 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..bbabe77885e82d4ce12f5bb508695d0a
  
      // Los slots vacíos del inventario tienen que tener Type=0xFFFF, no 0: los
      // scanners de grilla del motor (Item_FindQuickSlotByCategory/sub_482850/
+@@ -802,7 +703,7 @@ int main(int, [[maybe_unused]] char** argv)
+         Models = reinterpret_cast<std::uintptr_t>(ModelsDump);
+     }
+ 
+-    // Los nombres de clase son GlobalText[20..26] (Text.bmd); el port tenía una
++    // Los nombres de clase son GlobalText[20..26] (Text.mltx); el port tenía una
+     // copia aparte (DAT_07d2b494) que se llenaba acá con los nombres en inglés.
+ 
+     SceneFlag = 1;  // SceneFlag: 1=Intro, 2=Login, 3=Loading, 4=CharSelect, 5=InGame
 @@ -854,30 +755,22 @@ int main(int, [[maybe_unused]] char** argv)
              }
              // No hay mensajes pendientes: ejecutar frame
@@ -9248,7 +9470,7 @@ index 3534965e71d2de7edcfdd142056fd8a48e470a32..f8582f46fde380ad01423a10eb58b84e
  #endif
      }
 diff --git a/client/src/platform/ContentLayers.cpp b/client/src/platform/ContentLayers.cpp
-index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e583048fb5 100644
+index d01309257fd5d0a70eb42f9202654997efe59ea8..336f095052b2ce80b890d634ca9e08e9edd2394f 100644
 --- a/client/src/platform/ContentLayers.cpp
 +++ b/client/src/platform/ContentLayers.cpp
 @@ -1,4 +1,3 @@
@@ -9264,7 +9486,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
  
  std::string Lower(std::string text)
  {
-@@ -49,6 +47,54 @@ std::string Normalize(const std::string& path)
+@@ -49,6 +47,53 @@ std::string Normalize(const std::string& path)
      return out;
  }
  
@@ -9273,7 +9495,6 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
 +// pack overrides and directory listings. Targets are always physical files.
 +struct SharedAsset { const char* name; const char* target; };
 +constexpr SharedAsset sharedAssets[] = {
-+    {"effect/model/Skeleton01/Bons.ozj", "map/04-LostTower/objects/bons.OZJ"},
 +    {"effect/model/_texturas/Test2.ozj", "effect/model/Earthquake04/Test_2.ozj"},
 +    {"effect/model/_texturas/Test2.ozt", "effect/model/Earthquake06/Test_2.ozt"},
 +    {"item/14-potions/101/Jewel118.bmd", "item/14-potions/100/Jewel118.bmd"},
@@ -9319,7 +9540,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
  std::string Trim(const std::string& text)
  {
      const auto first = text.find_first_not_of(" \t\r\n");
-@@ -67,14 +113,8 @@ std::string Unquote(std::string text)
+@@ -67,14 +112,8 @@ std::string Unquote(std::string text)
  // Un .toml de Content (ruta relativa, con '/').  "" si no está.
  std::string ReadToml(const std::string& path)
  {
@@ -9335,7 +9556,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
      std::ostringstream all;
      all << file.rdbuf();
      return all.str();
-@@ -84,10 +124,6 @@ std::string ReadToml(const std::string& path)
+@@ -84,10 +123,6 @@ std::string ReadToml(const std::string& path)
  std::vector<std::string> ListToml()
  {
      std::vector<std::string> out;
@@ -9346,7 +9567,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
      std::error_code error;
      for (fs::recursive_directory_iterator it("Content", fs::directory_options::skip_permission_denied, error), stop;
           !error && it != stop; it.increment(error))
-@@ -149,7 +185,7 @@ void ReadEntities(State& state)
+@@ -149,7 +184,7 @@ void ReadEntities(State& state)
  {
      std::error_code error;
      // (carpeta de la entidad relativa a Content/, nombre del .toml) a cualquier
@@ -9355,7 +9576,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
      std::vector<std::pair<std::string, std::string>> folders;
      for (const std::string& path : ListToml()) {
          const auto first = path.find('/');
-@@ -173,6 +209,13 @@ void ReadEntities(State& state)
+@@ -173,6 +208,13 @@ void ReadEntities(State& state)
              state.files.emplace(Lower(source + "/" + name), target + "/" + name);
          }
          error.clear();
@@ -9369,7 +9590,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
          ++state.entities;
      }
  }
-@@ -197,12 +240,6 @@ void Init()
+@@ -197,12 +239,6 @@ void Init()
      current = state;
  }
  
@@ -9382,7 +9603,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
  void SetServer(const std::string& id)
  {
      std::lock_guard<std::mutex> lock(mutex);
-@@ -223,7 +260,11 @@ std::vector<Candidate> Candidates(const char* path)
+@@ -223,7 +259,11 @@ std::vector<Candidate> Candidates(const char* path)
      }
      if (!path || (state->server.empty() && state->packs.empty() && !state->content && !state->system)) return {};
      const std::string normalized = Normalize(path);
@@ -9395,7 +9616,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
      if (normalized.size() < 6 || Lower(normalized.substr(0, 5)) != "data/") return {};
      const std::string inner = normalized.substr(5);
      const std::string lower = Lower(inner);
-@@ -240,8 +281,12 @@ std::vector<Candidate> Candidates(const char* path)
+@@ -240,8 +280,12 @@ std::vector<Candidate> Candidates(const char* path)
      std::vector<Candidate> out;
      int layer = 0;
      auto add = [&](const std::string& root) {
@@ -9410,7 +9631,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
          ++layer;
      };
      if (!state->server.empty()) add(state->server);
-@@ -291,6 +336,16 @@ std::vector<Entry> List(const char* dir, const Resolver& resolve)
+@@ -291,6 +335,16 @@ std::vector<Entry> List(const char* dir, const Resolver& resolve)
          if (seen.emplace(Lower(name), out.size()).second) out.push_back({ name, path, layer });
      };
      auto addFolder = [&](const std::string& folder, int layer) {
@@ -9427,7 +9648,7 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
          const std::string real = Real(folder, resolve);
          if (real.empty()) return;
          std::error_code error;
-@@ -299,12 +354,13 @@ std::vector<Entry> List(const char* dir, const Resolver& resolve)
+@@ -299,12 +353,13 @@ std::vector<Entry> List(const char* dir, const Resolver& resolve)
              // La ruta tal cual la da el sistema: Normalize le saca la barra del
              // principio y "/mu/System/Font" quedaba relativa ("mu/System/Font"),
              // así que en Linux y en la web no se abría ningún archivo listado (las
@@ -9444,9 +9665,18 @@ index d01309257fd5d0a70eb42f9202654997efe59ea8..b2c77975874487ffc59993db854d11e5
          if (!real.empty() && fs::is_regular_file(real, error)) addFile(Leaf(path), real, layer);
      };
 diff --git a/client/src/platform/ContentLayers.h b/client/src/platform/ContentLayers.h
-index a74cff1a344012dad6128cb8f3a880bb54498ce4..2aa0da400eef241505de54bbfa5ecab01931e38a 100644
+index a74cff1a344012dad6128cb8f3a880bb54498ce4..9e29ab4572fa27e3bb3aeb62fdb00056a8e8f152 100644
 --- a/client/src/platform/ContentLayers.h
 +++ b/client/src/platform/ContentLayers.h
+@@ -17,7 +17,7 @@
+ //                      original; misma capa que System
+ // Las capas 1 a 4 reflejan el interior de la raíz lógica: "Data\Object8\x.bmd"
+ // se busca como "<capa>/Object8/x.bmd". Content/alias.toml traduce además
+-// carpetas viejas a las nuevas ("Object8" = "map/atlans/objects"), y en las
++// carpetas viejas a las nuevas ("Object5" = "map/04-LostTower/objects"), y en las
+ // capas 1 a 3 se prueba primero la ruta traducida y después la vieja.
+ //
+ // Sólo afecta a las lecturas de rutas relativas que empiezan por Data/. Las
 @@ -25,15 +25,6 @@
  namespace Platform::ContentLayers {
  // Arma las capas desde el directorio actual (Packs/*, Content/ y su alias.toml).
@@ -10688,10 +10918,10 @@ index 0000000000000000000000000000000000000000..b2dc0973d70d2c4b7c8480b14176b3a1
 +</body>
 +</html>
 diff --git a/client/src/platform/input/Cursor_Render.cpp b/client/src/platform/input/Cursor_Render.cpp
-index 8500e00f751737b4f6eb5415b73b014292d6adda..eafa9d871ff834b4e5ed3e48f989952879b076a4 100644
+index 8500e00f751737b4f6eb5415b73b014292d6adda..13582f799116191530302dc8c949b7b3052b00bf 100644
 --- a/client/src/platform/input/Cursor_Render.cpp
 +++ b/client/src/platform/input/Cursor_Render.cpp
-@@ -2,6 +2,7 @@
+@@ -2,35 +2,15 @@
  // Cursor_Render.cpp
  
  #include "stdafx.h"
@@ -10699,15 +10929,38 @@ index 8500e00f751737b4f6eb5415b73b014292d6adda..eafa9d871ff834b4e5ed3e48f9899528
  #include "render/Gfx.h"
  #include "globals.h"
  #include "functions.h"
-@@ -31,6 +32,7 @@
- // una entidad válida in-game; acá Hero=NULL en login si aún no se asignó.
- // IDA: RenderCursor
+ 
+ // IDA: RenderCursor @ 0x004BFFA0 — Cursor_Render.
+-// Draws the in-game mouse cursor sprite. Sprite ID selected by:
+-//   game_substate, hovered entity type, cursor-mode flags (DAT_00559C48/4C/50/54).
+-// Uses FUN_005125A0(sprite_id, x, y, 24, 24, u, v, 1, 1) for fixed sprites,
+-// or GL_DrawRotatedRect for animated/colored variants.
+-// Cursor offset = _DAT_0055264C from mouse pos (DAT_083A427C/78).
+-// Port 1:1 de IDA `RenderCursor`.
+-// Decisión de sprite por prioridad:
+-//   SelectedItem       → bitmap 5   (item ground)
+-//   SelectedNpc        → bitmap 6   (NPC, animación 3×2 uv via u/v)
+-//   SelectedOperate    → bitmap 8 (world match) / 9 (genérico)
+-//   !Hero.dead && SelectedCharacter:
+-//       CheckAttack && !MouseOnWindow → bitmap 4 (attack target)
+-//       else                          → bitmap 2 (arrow, LABEL_43)
+-//   RepairEnable == 1  → bitmap 7
+-//   RepairEnable == 2  → bitmap 7 (animado, sin(WorldTime*0.02))
+-//   !MouseLButton      → bitmap 2 (arrow, LABEL_43)
+-//   MouseLButton && DontMove  → bitmap 10
+-//   MouseLButton && !DontMove → bitmap 3 (move)
+-//
+-// NULL-guard sobre Hero (DAT_07abf5d8): en el original el crash acá era
+-// imposible porque SelectedCharacter=-1 en login y Hero siempre apuntaba a
+-// una entidad válida in-game; acá Hero=NULL en login si aún no se asignó.
+-// IDA: RenderCursor
++// Ground items and NPCs use their own cursors before attack and movement.
  void __cdecl Cursor_Render(void) {
 +    ArenaPanel::Draw();
      if (TouchControls_CursorHidden()) return;
      GL_SetBlendSrcOver('\x01');  // EnableAlphaTest(1)
      Gfx::Color3f(1.0f, 1.0f, 1.0f);
-@@ -53,7 +55,7 @@ void __cdecl Cursor_Render(void) {
+@@ -53,7 +33,7 @@ void __cdecl Cursor_Render(void) {
      };
  
      // Error message o diálogo bloqueante → arrow
@@ -10716,10 +10969,25 @@ index 8500e00f751737b4f6eb5415b73b014292d6adda..eafa9d871ff834b4e5ed3e48f9899528
  
      // SelectedItem (hover sobre ítem en el piso)
      if (SelectedItem != -1) {
-@@ -81,15 +83,7 @@ void __cdecl Cursor_Render(void) {
-             GL_DrawTexture(2, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f, '', '');
-             return;
-         }
+@@ -66,32 +46,6 @@ void __cdecl Cursor_Render(void) {
+                      *(float*)&u_bits, *(float*)&v_bits, 0.5f, 0.5f, '\x01', '\x01');
+         return;
+     }
+-    // SelectedOperate (hover sobre objeto interactivo del mundo)
+-    if (SelectedOperate != -1) {
+-        // Match per-World contra el type-code de la entidad; fallback bitmap 9.
+-        // World aquí actúa como `World` en IDA; puede no coincidir 100%
+-        // con nuestra interpretación de sub-state pero no afecta el default.
+-        // Guard (no esta en IDA): SelectedOperate lo deja el picker del frame
+-        // anterior; si el objeto se libero en el medio el puntero queda colgado.
+-        const int nOperates = (int)(sizeof(DAT_083a2370) / 0xc);
+-        const intptr_t operObj   = ((int)SelectedOperate >= 0 && (int)SelectedOperate < nOperates)
+-                            ? g_OperateObjects[SelectedOperate] : 0;
+-        if (operObj == 0) {
+-            // LABEL_43 de IDA: flecha por defecto.
+-            GL_DrawTexture(2, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f, '', '');
+-            return;
+-        }
 -        short cls = *(short*)(operObj + 2);
 -        int world = gMapManager.GetCurrentMap();
 -        bool match = false;
@@ -10729,14 +10997,16 @@ index 8500e00f751737b4f6eb5415b73b014292d6adda..eafa9d871ff834b4e5ed3e48f9899528
 -        else if (world == 3) match = (cls == 38);
 -        if (match) GL_DrawTexture(8, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f, '\x01', '\x01');
 -        else       GL_DrawTexture(9, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f, '\x01', '\x01');
-+        GL_DrawTexture(9, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f, '\x01', '\x01');
-         return;
-     }
+-        return;
+-    }
      // Hover sobre char vivo + SelectedCharacter → attack crosshair o arrow
-@@ -107,24 +101,6 @@ void __cdecl Cursor_Render(void) {
+     // NULL-guard: en login Hero=NULL y SelectedCharacter=-1, así que el branch
+     // se saltea; el guard sólo protege contra misconfig.
+@@ -106,25 +60,6 @@ void __cdecl Cursor_Render(void) {
+         }
          return;
      }
-     // Repair active (modo taladro del smith)
+-    // Repair active (modo taladro del smith)
 -    if (RepairEnable_0 == 1) {
 -        GL_DrawTexture(7, cx, cy, 24.0f, 24.0f, 0.0f, 0.0f, 1.0f, 1.0f,
 -                     RepairEnable_0, RepairEnable_0);
@@ -10810,6 +11080,19 @@ index 2f319544e5ca15f40722e54b39070a8279b64606..4bbf82c7cf3c7a373dc4d36bb7d6220b
      x = 0xba; y = 0x1a4;                     // recuadro, sin paneles al costado
    } else {
      x = 0; y = 0x1a4;                        // recuadro con un panel abierto
+diff --git a/client/src/platform/input/Input_Timing.cpp b/client/src/platform/input/Input_Timing.cpp
+index 7431a05d5fcb5f06220492a22ebbe4ca9bab02d5..69abcf947d59aa2478f59a19dd26438f4338e695 100644
+--- a/client/src/platform/input/Input_Timing.cpp
++++ b/client/src/platform/input/Input_Timing.cpp
+@@ -27,8 +27,6 @@ void ToggleFpsCounter() {
+     }
+     else if((Platform::GetInput().KeyState(VK_CONTROL)&0x8000)&&(Platform::GetInput().KeyState(VK_SHIFT)&0x8000)) { Materials::Toggle();showFps=true; }
+     else if(Platform::GetInput().KeyState(VK_SHIFT)&0x8000) { RenderProfile::Toggle();showFps=true; }
+-    // DESVIACION (prueba): Ctrl+F12 alterna el mar de WebGPU en el login.
+-    else if(Platform::GetInput().KeyState(VK_CONTROL)&0x8000) Gfx::ToggleWater();
+     else showFps=!showFps;
+ }
+ 
 diff --git a/client/src/platform/input/Input_WndProc.cpp b/client/src/platform/input/Input_WndProc.cpp
 index 412ef16739decbd6eb7053afdbaa2a26c9378a96..f16d163b0022b98500a120f20a592c968afa8fab 100644
 --- a/client/src/platform/input/Input_WndProc.cpp
@@ -10966,10 +11249,42 @@ index 412ef16739decbd6eb7053afdbaa2a26c9378a96..f16d163b0022b98500a120f20a592c96
 -    return true;
 -}
 diff --git a/client/src/platform/input/Mouse_Hover.cpp b/client/src/platform/input/Mouse_Hover.cpp
-index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..40c679720b7150cd2a286b1a67360c88269d0926 100644
+index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..86683369aba293606466ab2844b131b619a46da4 100644
 --- a/client/src/platform/input/Mouse_Hover.cpp
 +++ b/client/src/platform/input/Mouse_Hover.cpp
-@@ -36,15 +36,14 @@
+@@ -5,46 +5,27 @@
+ //   1. Render the cursor as a 2D billboard sprite.
+ //   2. Determine which entity/item is under the cursor and store hover targets.
+ //
+-// ── Cursor billboard ──────────────────────────────────────────────────────────
+-// RenderTerrainTile(SelectXF, SelectYF, screenX, screenY, 1.0f, 1, 1):
+-//   Returns nonzero if cursor is visible/active.
+-// If visible, calls GL_SetBlendAdditive() (hide char anim sprite for cursor area),
+-// then RenderTerrainAlphaBitmap(type=8, x, y, sx, sy, color, 0, alpha) to draw the quad.
+-//   - States 2/4/5 (login/charselect/ingame): fixed size based on DAT_07e11d5c
+-//   - States 1/3 (intro/loading): animated size using DAT_07e11d5c oscillation
+-//
+ // ── Hover targets ─────────────────────────────────────────────────────────────
+ // After cursor render, sets hover indices:
+ //   SelectedItem = item on ground (-1=none)
+ //   SelectedNpc = NPC / shop entity (-1=none)
+ //   SelectedCharacter = mob or player entity (-1=none)
+-//   SelectedOperate = special object (-1=none)
+ //   Attacking = secondary hover (cleared if SelectedCharacter resets)
+ //
+-// Priority with Alt held (VK_MENU):
+-//   item-ground (ItemOnGround_HoverTest, IDA: FUN_004afa40) → NPC type 4 → mob type 0x22 → player type 1 → special
+-//
+-// Priority without Alt + swim/idle:
+-//   mob/player type 0x22 → type 1 → NPC type 4 → item-ground → special
+-//
+-// HashTable section (lines ~131-350 in original):
+-//   Anti-tamper XOR encode/decode block operating on DAT_07cf1ffc (0x584-byte
+-//   char-data buffer). Hash table operations are
+-//   reference-count obfuscation — not game logic. Omitted from implementation.
++// Alt prioritizes ground items. Otherwise characters and NPCs take priority.
+ //
+ // After hover detection: if hover target found and Attacking != -1,
  //   calls FUN_004afb00() to process the pending click action.
  
  #include "stdafx.h"
@@ -10987,7 +11302,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..40c679720b7150cd2a286b1a67360c88
  #include "globals.h"
  #include "functions.h"
  #include "platform/PlatformHeaders.h"
-@@ -65,7 +64,7 @@ void Mouse_UpdateHoverTargets(void)
+@@ -65,7 +46,7 @@ void Mouse_UpdateHoverTargets(void)
      // ── 2. Reset hover targets ────────────────────────────────────────────────
  
      // `SelectedCharacter >= 0` evita leer entity[+0x2fd] con indice -1 (estado inicial).
@@ -10996,7 +11311,73 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..40c679720b7150cd2a286b1a67360c88
          // Cursor disabled or spectator state
          SelectedCharacter = -1;
          Attacking = -1;
-@@ -239,23 +238,6 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
+@@ -111,7 +92,6 @@ void Mouse_UpdateHoverTargets(void)
+ 
+     SelectedItem = -1;
+     SelectedNpc = -1;
+-    SelectedOperate = -1;
+ 
+     // ── 3. Hover target detection ─────────────────────────────────────────────
+ 
+@@ -131,32 +111,15 @@ void Mouse_UpdateHoverTargets(void)
+                     if (SelectedCharacter != -1) goto done;
+                     SelectedCharacter = Entity_SelectNearest(1);
+                     if (SelectedCharacter != -1) goto done;
+-                    SelectedOperate = SpecialObject_HoverTest();
+                 }
+                 goto check_click;
+             }
+             goto process_click;
+         }
+ 
+-        // No Alt: check swim/idle move state
+-        unsigned char moveFlags = *(unsigned char *)&((CHARACTER*)(uintptr_t)(Hero))->Class & 7;
+-        if (moveFlags == 2 || moveFlags == 0)
+-        {
+-            // HashTable encode/decode block — anti-tamper obfuscation.
+-            // Operates on DAT_07cf1ffc (XOR-encoded char data, 0x584 bytes).
+-            // Omitted per project policy (hash table operations are not game logic).
+-        }
+-
+-        // Fallthrough to secondary hover scan
+-        {
+-            // Item range check (iStack_10 between 0x19 and 0x1c — from hash table result)
+-            // local_20 / local_1c adjust entity type priority based on equip slot range
+-        }
+-
+-        // ── Secondary hover without second password ───────────────────────────
+         if (Party_HPBar_HoverCheck() == '\0') {
+             // IDA sub_4B0310 L315-351 (Alt SIN apretar): cadena de descarte
+-            // estricta, personaje -> personaje -> NPC -> ITEM -> mobiliario.  El
++            // estricta, personaje -> personaje -> NPC -> ITEM.  El
+             // item solo se elige si el cursor no esta sobre ningun personaje ni NPC.
+             // No adelantar el item: con un item debajo del monstruo el cursor mostraria el
+             // de levantar en vez del de ataque (RenderCursor le da prioridad a
+@@ -178,12 +141,8 @@ void Mouse_UpdateHoverTargets(void)
+                     SelectedCharacter = Entity_SelectNearest(secondKind);
+                     if (SelectedCharacter != -1) goto done;
+                     SelectedNpc = Entity_SelectNearest(4);  // NPC
+-                    if (SelectedNpc == -1) {
+-                        if (pPickedItemKey == 0)
+-                            SelectedItem = ItemOnGround_HoverTest();
+-                        if (SelectedItem == -1)
+-                            SelectedOperate = SpecialObject_HoverTest();
+-                    }
++                    if (SelectedNpc == -1 && pPickedItemKey == 0)
++                        SelectedItem = ItemOnGround_HoverTest();
+                     goto check_click;
+                 }
+             }
+@@ -206,7 +165,7 @@ done:
+     // el cursor; el objetivo es el monstruo más cercano.
+     if (PadControls_ActionHeld()) {
+         SelectedCharacter = PadControls_Target();
+-        SelectedNpc = -1; SelectedItem = -1; SelectedOperate = -1;
++        SelectedNpc = -1; SelectedItem = -1;
+     }
+     if (SelectedCharacter == -1)
+         Attacking = -1;
+@@ -239,23 +198,6 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
      _DAT_07feb27c = *(float*)&DAT_07feb258;
      _DAT_07feb280 = _DAT_07feb274;
      if (param_7 == 0) {
@@ -11020,7 +11401,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..40c679720b7150cd2a286b1a67360c88
          if (((unsigned char)TerrainWall[TerrainIndex1] & 8) != 8)
              RenderTerrainFace(param_1, param_2, param_3, param_4, param_5);   // RenderTerrainFace(xf,yf,xi,yi,lodf)
          return 0;
-@@ -345,7 +327,6 @@ void Map_InitRayCast()
+@@ -345,7 +287,6 @@ void Map_InitRayCast()
  int __cdecl Entity_SelectNearest(int param_1_int)
  {
      byte param_1 = (byte)param_1_int;
@@ -11028,7 +11409,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..40c679720b7150cd2a286b1a67360c88
  
      // Pass 1: set highlight flags and color tints for visible entities
      byte *pbVar4 = (byte *)(CharactersClient + 0x84);
-@@ -374,18 +355,8 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+@@ -374,18 +315,8 @@ int __cdecl Entity_SelectNearest(int param_1_int)
      float best_perp = 1e12f;
      int   best_idx  = -1;
      int   ent_idx   = 0;
@@ -11047,7 +11428,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..40c679720b7150cd2a286b1a67360c88
          if ((*ent == '\0') || (*(char *)&AsObject(ent)->Visible == '\0') ||
              (!(0.0f < AsObject(ent)->Alpha)) || (FieldAs(ent, AsCharacter(ent)->Dead) != '\0'))
              continue;
-@@ -412,7 +383,7 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+@@ -412,7 +343,7 @@ int __cdecl Entity_SelectNearest(int param_1_int)
          }
  
          // Visibility + nearest check
@@ -11056,7 +11437,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..40c679720b7150cd2a286b1a67360c88
          if ((*(char *)&AsObject(ent)->Kind & param_1) != *(char *)&AsObject(ent)->Kind) continue;
  
          // IDA sub_4AFDC0 L38-52: test del RAYO del mouse contra la OBB de la
-@@ -430,21 +401,6 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+@@ -430,21 +361,6 @@ int __cdecl Entity_SelectNearest(int param_1_int)
              const float d2 = dz * dz + dy * dy + dx * dx;
              if (!(d2 < best_perp)) continue;
  
@@ -11078,6 +11459,62 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..40c679720b7150cd2a286b1a67360c88
              best_perp = d2;
          }
  
+@@ -525,55 +441,6 @@ int __cdecl ItemOnGround_HoverTest(void)
+     return best;
+ }
+ 
+-// SpecialObject_HoverTest @ 0x004B0240 (sub_4B0240)
+-// Pick de los objetos "operables" del mundo -- sillas, bancos, barandas y los
+-// orbes de Noria.  La lista la arma `sub_4FF580` desde `CreateObject` (200
+-// entradas de 12 bytes en DAT_083A2370: [0] activo, [2] puntero al objeto) y el
+-// indice que devuelve esta funcion va a `SelectedOperate`, que leen
+-// `RenderCursor` (para cambiar el cursor) y `Player_InputTick` (para encolar
+-// MOVEMENT_OPERATE = sentarse / apoyarse / flotar).
+-//
+-// Pasada 1: baja la luz de todos los operables visibles a 0.2.
+-// Pasada 2: el primero cuya OBB (objeto+0x130, la que deja Calc_RenderObject)
+-//           corte el rayo del mouse se ilumina a 1.5 y se devuelve su indice.
+-//
+-// El array esta dimensionado en globals.cpp (0x960 = 200 x 12) y se acota con
+-// `sizeof`, no con el bound absoluto 0x83A2CD0 del binario.
+-int __cdecl SpecialObject_HoverTest(void)
+-{
+-    const int stride = 0xc;
+-    const int slots  = (int)(sizeof(DAT_083a2370) / stride);
+-
+-    // Pasada 1 - apagar el resalte de todos.
+-    for (int i = 0; i < slots; ++i) {
+-        char *e   = &DAT_083a2370[i * stride];
+-        intptr_t   obj = (intptr_t)g_OperateObjects[i];
+-        if (e[0] == 0 || obj == 0) continue;
+-        if (*(char *)&((OBJECT*)(uintptr_t)(obj))->Visible == 0) continue;   // no visible este frame
+-        *(DWORD *)(obj + 0xe8) = 0x3e4ccccd;             // 0.2f
+-        *(DWORD *)(obj + 0xec) = 0x3e4ccccd;
+-        *(DWORD *)(obj + 0xf0) = 0x3e4ccccd;
+-    }
+-
+-    // Pasada 2 - el primero que corte el rayo del mouse.
+-    for (int i = 0; i < slots; ++i) {
+-        char *e   = &DAT_083a2370[i * stride];
+-        intptr_t   obj = (intptr_t)g_OperateObjects[i];
+-        if (e[0] == 0 || obj == 0) continue;
+-        if (*(char *)&((OBJECT*)(uintptr_t)(obj))->Visible == 0) continue;
+-
+-        float box[12];
+-        memcpy(box, (const void*)&AsObject(obj)->OBB[0], sizeof(box));
+-
+-        if (Collision_SegmentToOBB((float *)&CameraRayOriginX, (float *)&DAT_083a4110, box)) {
+-            *(DWORD *)(obj + 0xe8) = 0x3fc00000;         // 1.5f -- resalte
+-            *(DWORD *)(obj + 0xec) = 0x3fc00000;
+-            *(DWORD *)(obj + 0xf0) = 0x3fc00000;
+-            return i;
+-        }
+-    }
+-    return -1;
+-}
+ // FUN_004afb00 — implemented in src/game/core/Party_NameMatch.cpp (Party_MatchEntityNames)
+ // Party_HPBar_HoverCheck @ 0x004E5980 — Party_HPBar_HoverCheck(void)
+ // Iterates the party HP bar array (DAT_07e11e9c, stride 0x24 = 9 uints) and checks
 diff --git a/client/src/render/BMD_Collision.cpp b/client/src/render/BMD_Collision.cpp
 index 0331e99c38cdf5022fe43d80dc8b69416407752d..c0485f49589670eda06e5469db31a22844c67880 100644
 --- a/client/src/render/BMD_Collision.cpp
@@ -11751,10 +12188,10 @@ index 1f3fbe88ee72e5839b87a6390b7ea2a6c6bc744d..5757301d00b7e4adaf14e7c7a50420e9
  // GL_Begin2D — implemented in src/render/GL_2D.cpp
  // GL_End2D — implemented in src/render/GL_2D.cpp
 diff --git a/client/src/render/EffectIds.h b/client/src/render/EffectIds.h
-index 01e4642ce7d90cede14598c33b43203599b2fabd..f687a13e8164b1aedd80b2d5e92294df48bf2362 100644
+index 01e4642ce7d90cede14598c33b43203599b2fabd..fcd55b4d3e998d20aa908e5a2dcdab14c97b2673 100644
 --- a/client/src/render/EffectIds.h
 +++ b/client/src/render/EffectIds.h
-@@ -13,7 +13,6 @@
+@@ -13,14 +13,12 @@
  constexpr int MODEL_ICE             = 190;
  constexpr int MODEL_FIRE            = 191;
  constexpr int MODEL_POISON          = 192;
@@ -11762,8 +12199,15 @@ index 01e4642ce7d90cede14598c33b43203599b2fabd..f687a13e8164b1aedd80b2d5e92294df
  constexpr int MODEL_ICE_SMALL       = 199;
  constexpr int MODEL_CIRCLE          = 200;
  constexpr int MODEL_CIRCLE_LIGHT    = 201;
+ constexpr int MODEL_MAGIC2          = 203;
+ constexpr int MODEL_STORM           = 204;
+ constexpr int MODEL_LASER           = 205;
+-constexpr int MODEL_SAW             = 209;
+ constexpr int MODEL_ARROW           = 216;
+ constexpr int MODEL_ARROW_STEEL     = 217;
+ constexpr int MODEL_ARROW_THUNDER   = 218;
 diff --git a/client/src/render/Effect_Create.cpp b/client/src/render/Effect_Create.cpp
-index 82b30063febf3f58465fc050a360529e8bc3275d..f195eb40b9d065fd26e106aa230cbf28c4628e87 100644
+index 82b30063febf3f58465fc050a360529e8bc3275d..aba8b88b308f83f67252623b1f05a0f127309a81 100644
 --- a/client/src/render/Effect_Create.cpp
 +++ b/client/src/render/Effect_Create.cpp
 @@ -4,6 +4,8 @@
@@ -11819,7 +12263,108 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..f195eb40b9d065fd26e106aa230cbf28
  // ── Handlers de CreateEffect (T9b) ────────────────────────────────────────────
  // Cada case limpio del switch principal (sin goto ni labels) vive en su propia
  // función.  Reciben por referencia las locales de CreateEffect que usan y
-@@ -698,6 +663,13 @@ static bool CreateEffect_SkillBlast(float *& param_8, intptr_t& iVar9, float*& p
+@@ -304,67 +269,6 @@ static bool CreateEffect_Laser(float*& pfVar17, float*& pfVar8, float*& result)
+   return false;
+ }
+ 
+-// IDA: CreateEffect (0x00460DC0), case MODEL_SAW.
+-static bool CreateEffect_Saw(float* const& local_3c, float& local_64, float& local_68, float& local_6c, float*& pfVar12, float*& pfVar17, float*& result)
+-{
+-  *(int*)&pfVar17[EffectLifetimeIndex] = 10;
+-  AsObject(pfVar17)->Position[2] = AsObject(pfVar17)->Position[2] + 130.0f;
+-  Matrix_BuildFromEuler(AsObject(pfVar17)->Angle,local_3c + 3);
+-  local_6c = 0.0;
+-  local_68 = -60.0;
+-  local_64 = 0.0;
+-  pfVar12 = (float *)Vector_Rotate(&local_6c,local_3c + 3,AsObject(pfVar17)->Direction);
+-  { result = (float*)(pfVar12); return true; }
+-  return false;
+-}
+-
+-// IDA: CreateEffect (0x00460DC0), case 212.
+-static bool CreateEffect_Type212(float* const& local_3c, float& local_58, float& local_5c, float& local_60, float& local_64, float& local_68, float& local_6c, float*& pfVar12, float*& pfVar17, float*& result)
+-{
+-  Matrix_BuildFromEuler(AsObject(pfVar17)->Angle,local_3c + 3);
+-  local_6c = 0.0;
+-  local_68 = -40.0;
+-  local_64 = 150.0;
+-  pfVar12 = (float *)Vector_Rotate(&local_6c,local_3c + 3,&local_60);
+-  AsObject(pfVar17)->Position[0] = local_60 + AsObject(pfVar17)->Position[0];
+-  AsObject(pfVar17)->Position[1] = local_5c + AsObject(pfVar17)->Position[1];
+-  AsObject(pfVar17)->Position[2] = local_58 + AsObject(pfVar17)->Position[2];
+-  AsObject(pfVar17)->Direction[1] = -40.0;
+-  AsObject(pfVar17)->Direction[2] = 10.0;    *(int*)&pfVar17[EffectLifetimeIndex] = 20;
+-  AsObject(pfVar17)->Scale = 1.2f;
+-  { result = (float*)(pfVar12); return true; }
+-  return false;
+-}
+-
+-// IDA: CreateEffect (0x00460DC0), case 215.
+-static bool CreateEffect_Type215(float *& param_8, float* const& local_3c, float& local_58, float& local_5c, float& local_60, float& local_64, float& local_68, float& local_6c, float*& pfVar12, float*& pfVar17, intptr_t& uVar10, float*& result)
+-{
+-  uVar10 = _rand() % 16;
+-  AsObject(pfVar17)->LifeTime = (int)(uVar10 + 0x18);   // lifetime: DWORD, no float
+-  uVar10 = _rand() % 8;
+-  param_8 = (float *)(uVar10 + 6);
+-  AsObject(pfVar17)->Scale = (float)(intptr_t)param_8 * 0.1f;
+-  uVar10 = _rand();
+-  param_8 = (float*)(uVar10 % 4);
+-  AsObject(pfVar17)->Gravity = -(float)(intptr_t)param_8;
+-  uVar10 = _rand() % 64;
+-  param_8 = (float *)(uVar10 - 0x20);
+-  local_6c = (float)(int)(intptr_t)param_8;
+-  uVar10 = _rand() % 32;
+-  param_8 = (float *)(uVar10 + 0x32);
+-  local_68 = -(float)(int)(intptr_t)param_8;
+-  uVar10 = _rand() % 128;
+-  param_8 = (float *)(uVar10 + 200);
+-  local_64 = (float)(int)(intptr_t)param_8;
+-  Matrix_BuildFromEuler(AsObject(pfVar17)->Angle,local_3c + 3);
+-  pfVar12 = (float *)Vector_Rotate(&local_6c,local_3c + 3,&local_60);
+-  AsObject(pfVar17)->Position[0] = local_60 + AsObject(pfVar17)->Position[0];
+-  AsObject(pfVar17)->Position[1] = local_5c + AsObject(pfVar17)->Position[1];
+-  AsObject(pfVar17)->Position[2] = local_58 + AsObject(pfVar17)->Position[2];
+-  { result = (float*)(pfVar12); return true; }
+-  return false;
+-}
+-
+ // IDA: CreateEffect (0x00460DC0), case 225.
+ static bool CreateEffect_Type225(float*& pfVar17, float*& pfVar8, float*& result)
+ {
+@@ -613,14 +517,6 @@ static bool CreateEffect_MagicCapsule2(float*& pfVar17, float*& pfVar8, float*&
+   return false;
+ }
+ 
+-// IDA: CreateEffect (0x00460DC0), case 265.
+-static bool CreateEffect_Type265(float*& pfVar17, float*& pfVar8, float*& result)
+-{
+-  *(int*)&pfVar17[EffectLifetimeIndex] = 60;
+-  { result = (float*)(pfVar8); return true; }
+-  return false;
+-}
+-
+ // IDA: CreateEffect (0x00460DC0), case MODEL_SPEARSKILL.
+ static bool CreateEffect_Spearskill(float10& fVar24, float*& pfVar17, float*& pfVar8, float*& result)
+ {
+@@ -634,17 +530,6 @@ static bool CreateEffect_Spearskill(float10& fVar24, float*& pfVar17, float*& pf
+   return false;
+ }
+ 
+-// IDA: CreateEffect (0x00460DC0), case 268.
+-static bool CreateEffect_Type268(float*& pfVar17, float*& pfVar8, float*& result)
+-{
+-  *(int*)&pfVar17[EffectLifetimeIndex] = 1;
+-  *(int*)&pfVar17[EffectBlendMeshIndex] = 0;
+-  AsObject(pfVar17)->BlendMeshLight = 1.0;
+-  AsObject(pfVar17)->Scale = 5.0;
+-  { result = (float*)(pfVar8); return true; }
+-  return false;
+-}
+-
+ // IDA: CreateEffect (0x00460DC0), case 238.
+ static bool CreateEffect_Type238(float*& pfVar17, float*& result)
+ {
+@@ -698,6 +583,13 @@ static bool CreateEffect_SkillBlast(float *& param_8, intptr_t& iVar9, float*& p
    return false;
  }
  
@@ -11833,7 +12378,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..f195eb40b9d065fd26e106aa230cbf28
  // IDA: CreateEffect (0x00460DC0), case MODEL_ARROW_DOUBLE.
  static bool CreateEffect_ArrowDouble(float*& pfVar12, float*& pfVar17, float*& result)
  {
-@@ -712,7 +684,7 @@ static bool CreateEffect_ArrowDouble(float*& pfVar12, float*& pfVar17, float*& r
+@@ -712,7 +604,7 @@ static bool CreateEffect_ArrowDouble(float*& pfVar12, float*& pfVar17, float*& r
    pfVar17[0x10] = *pfVar12;
    pfVar17[0x11] = AsObject(pfVar17)->Position[1];
    pfVar17[0x12] = AsObject(pfVar17)->Position[2];
@@ -11842,7 +12387,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..f195eb40b9d065fd26e106aa230cbf28
    if (*(float *)&AsObject(pfVar17)->SubType != 0.0) {
      CreateEffect(MODEL_PIERCING,pfVar12,AsObject(pfVar17)->Angle,AsObject(pfVar17)->Light,(float *)0x0,pfVar17,(float *)(intptr_t)-1,
                   (float *)0x0,0);
-@@ -752,7 +724,7 @@ static bool CreateEffect_Type243(float& fVar27, intptr_t& iVar9, float* const& l
+@@ -752,7 +644,7 @@ static bool CreateEffect_Type243(float& fVar27, intptr_t& iVar9, float* const& l
    AsObject(pfVar17)->StartPosition[2] = local_58 + AsObject(pfVar17)->StartPosition[2];
    pfVar12[2] = AsObject(pfVar17)->Angle[2];
    do {
@@ -11851,7 +12396,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..f195eb40b9d065fd26e106aa230cbf28
      iVar9 = iVar9 + 1;
    } while (iVar9 < 4);
    *(char *)(pfVar17 + 0x22) = *(char *)((char*)CharacterMachine + 1408);   // serial de proyectiles
-@@ -836,7 +808,11 @@ LAB_00460dd8:
+@@ -836,7 +728,11 @@ LAB_00460dd8:
    // every non-zero subtype/owner (notably all skill effects) instead of
    // preserving the original bit pattern.
    *(DWORD *)&AsObject(pfVar17)->SubType = (DWORD)(intptr_t)param_5;
@@ -11864,7 +12409,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..f195eb40b9d065fd26e106aa230cbf28
    AsObject(pfVar17)->HiddenMesh = -1;
    *(int*)&pfVar17[EffectBlendMeshIndex] = -1;
    AsObject(pfVar17)->BlendMeshLight = 1.0;
-@@ -872,10 +848,6 @@ LAB_00460dd8:
+@@ -872,10 +768,6 @@ LAB_00460dd8:
    AsObject(pfVar17)->Direction[0] = 0.0;
    AsObject(pfVar17)->Direction[1] = 0.0;
    AsObject(pfVar17)->Direction[2] = 0.0;
@@ -11875,7 +12420,23 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..f195eb40b9d065fd26e106aa230cbf28
    pfVar4 = (float*)CharacterMachine;
    pfVar3 = (float*)Hero;
    fVar27 = 0.0f;
-@@ -991,7 +963,6 @@ LAB_004649e0:
+@@ -952,15 +844,9 @@ LAB_00460dd8:
+         AsObject(pfVar17)->Angle[2] = (float)(iVar9 % 0x168);
+         return (float *)(iVar9 / 0x168);
+       }
+-      case 0x109:
+-        if (CreateEffect_Type265(pfVar17, pfVar8, result)) return result;
+-        break;
+       case MODEL_SPEARSKILL:
+         if (CreateEffect_Spearskill(fVar24, pfVar17, pfVar8, result)) return result;
+         break;
+-      case 0x10c:
+-        if (CreateEffect_Type268(pfVar17, pfVar8, result)) return result;
+-        break;
+       }
+ LAB_004649e0:
+       AsObject(pfVar17)->Scale = fVar27 * 0.01f;
+@@ -991,7 +877,6 @@ LAB_004649e0:
          AsObject(pfVar17)->Direction[1] = (float)(intptr_t)param_8;
          AsObject(pfVar17)->Direction[2] = 26.0;
          *(int*)&pfVar17[EffectLifetimeIndex] = 12;
@@ -11883,7 +12444,137 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..f195eb40b9d065fd26e106aa230cbf28
          return nullptr;
        case 0x4e0:
          if (CreateEffect_Type1248(pfVar17, pfVar8, result)) return result;
-@@ -1656,50 +1627,3 @@ LAB_00463ca2:
+@@ -1278,8 +1163,6 @@ LAB_00463e3d:
+     break;
+   case 0xc5:
+   case 0xc6:
+-  case 0xd5:
+-  case 0xd6:
+     if (AsObject(pfVar17)->SubType == 5) {
+       *(int*)&pfVar17[EffectLifetimeIndex] = 60;
+       uVar10 = _rand() % 4;
+@@ -1289,71 +1172,6 @@ LAB_00463e3d:
+   case 199:
+   case 0xe7:
+   case 0xe8:
+-    goto switchD_00461001_caseD_c7;
+-  case 200:
+-    *(int*)&pfVar17[EffectLifetimeIndex] = 45;
+-    *(int*)&pfVar17[EffectBlendMeshIndex] = 0;
+-    if ((float*)(uintptr_t)(intptr_t)AsObject(pfVar17)->Owner != pfVar3) {
+-      return (float*)(uintptr_t)(intptr_t)AsObject(pfVar17)->Owner;
+-    }
+-    pfVar12 = (float*)CharacterMachine;
+-    cVar5 = *(char *)((char*)CharacterMachine + 1408);
+-    *(char *)(pfVar17 + 0x22) = cVar5;
+-    *((char *)pfVar12 + 1408) = cVar5 + '\x01';
+-    sVar28 = AsObject(pfVar17)->PKKey;
+-    bVar6 = *(byte *)(pfVar17 + 0x22);
+-    fVar27 = 300.0;
+-    goto LAB_00463ca2;
+-  case MODEL_CIRCLE_LIGHT:
+-    if (CreateEffect_CircleLight(param_5, pfVar17, pfVar8, result)) return result;
+-    break;
+-  case 0xca:
+-    if (CreateEffect_Type202(pfVar17, pfVar8, result)) return result;
+-    break;
+-  case MODEL_MAGIC2:
+-    if (CreateEffect_Magic2(pfVar17, result)) return result;
+-    break;
+-  case MODEL_STORM:
+-    if (CreateEffect_Storm(fVar24, pfVar17, result)) return result;
+-    break;
+-  case MODEL_LASER:
+-    if (CreateEffect_Laser(pfVar17, pfVar8, result)) return result;
+-    break;
+-  case MODEL_SAW:
+-    if (CreateEffect_Saw(local_3c, local_64, local_68, local_6c, pfVar12, pfVar17, result)) return result;
+-    break;
+-  case 0xd2:
+-    AsObject(pfVar17)->Position[2] = AsObject(pfVar17)->Position[2] + 50.0f;
+-  case 0xd3:
+-    AsObject(pfVar17)->Position[2] = AsObject(pfVar17)->Position[2] + 100.0f;
+-switchD_00461001_caseD_e2:
+-    if (AsObject(pfVar17)->SubType == 5) {
+-      *(int*)&pfVar17[EffectLifetimeIndex] = 60;
+-      uVar10 = _rand() % 4;
+-      AsObject(pfVar17)->Scale = (float)(int)(uVar10 + 8) * 0.1f;
+-      AsObject(pfVar17)->StartPosition[0] = AsObject(pfVar17)->Position[0];
+-      AsObject(pfVar17)->StartPosition[1] = AsObject(pfVar17)->Position[1];
+-      AsObject(pfVar17)->StartPosition[2] = AsObject(pfVar17)->Position[2];
+-      AsObject(pfVar17)->Position[0] = *(float *)((intptr_t)AsObject(pfVar17)->Owner + 0x10);
+-      AsObject(pfVar17)->Position[1] = *(float *)((intptr_t)AsObject(pfVar17)->Owner + 0x14);
+-      AsObject(pfVar17)->Position[2] = ((float*)(uintptr_t)(intptr_t)AsObject(pfVar17)->Owner)[6];
+-      return (float*)(uintptr_t)(intptr_t)AsObject(pfVar17)->Owner;
+-    }
+-switchD_00461001_caseD_c7:
+-    if ((AsObject(pfVar17)->Type == 0xe2) || (AsObject(pfVar17)->Type == 0xe3)) {
+-      uVar10 = _rand() % 128;
+-      param_8 = (float *)(uVar10 - 0x40);
+-      local_6c = (float)(int)(intptr_t)param_8;
+-      uVar10 = _rand() % 128;
+-      param_8 = (float *)(uVar10 - 0x40);
+-      local_68 = (float)(int)(intptr_t)param_8;
+-      iVar9 = _rand();
+-      param_8 = (float *)(iVar9 % 0xb4);
+-      local_64 = (float)(int)(intptr_t)param_8;
+-      AsObject(pfVar17)->Position[0] = local_6c + AsObject(pfVar17)->Position[0];
+-      AsObject(pfVar17)->Position[1] = local_68 + AsObject(pfVar17)->Position[1];
+-      AsObject(pfVar17)->Position[2] = local_64 + AsObject(pfVar17)->Position[2];
+-    }
+     if (param_1 == 199) {
+       *(int*)&pfVar17[EffectBlendMeshIndex] = 0;
+       AsObject(pfVar17)->BlendMeshLight = 0.3f;
+@@ -1388,11 +1206,34 @@ switchD_00461001_caseD_c7:
+     uVar10 = _rand() % 16;
+     AsObject(pfVar17)->Gravity = (float)(int)(uVar10 + 8);
+     return (float *)(uVar10 + 8);
+-  case 0xd4:
+-    if (CreateEffect_Type212(local_3c, local_58, local_5c, local_60, local_64, local_68, local_6c, pfVar12, pfVar17, result)) return result;
++  case 200:
++    *(int*)&pfVar17[EffectLifetimeIndex] = 45;
++    *(int*)&pfVar17[EffectBlendMeshIndex] = 0;
++    if ((float*)(uintptr_t)(intptr_t)AsObject(pfVar17)->Owner != pfVar3) {
++      return (float*)(uintptr_t)(intptr_t)AsObject(pfVar17)->Owner;
++    }
++    pfVar12 = (float*)CharacterMachine;
++    cVar5 = *(char *)((char*)CharacterMachine + 1408);
++    *(char *)(pfVar17 + 0x22) = cVar5;
++    *((char *)pfVar12 + 1408) = cVar5 + '\x01';
++    sVar28 = AsObject(pfVar17)->PKKey;
++    bVar6 = *(byte *)(pfVar17 + 0x22);
++    fVar27 = 300.0;
++    goto LAB_00463ca2;
++  case MODEL_CIRCLE_LIGHT:
++    if (CreateEffect_CircleLight(param_5, pfVar17, pfVar8, result)) return result;
+     break;
+-  case 0xd7:
+-    if (CreateEffect_Type215(param_8, local_3c, local_58, local_5c, local_60, local_64, local_68, local_6c, pfVar12, pfVar17, uVar10, result)) return result;
++  case 0xca:
++    if (CreateEffect_Type202(pfVar17, pfVar8, result)) return result;
++    break;
++  case MODEL_MAGIC2:
++    if (CreateEffect_Magic2(pfVar17, result)) return result;
++    break;
++  case MODEL_STORM:
++    if (CreateEffect_Storm(fVar24, pfVar17, result)) return result;
++    break;
++  case MODEL_LASER:
++    if (CreateEffect_Laser(pfVar17, pfVar8, result)) return result;
+     break;
+   case 0xd8:
+   case 0xd9:
+@@ -1463,9 +1304,6 @@ switchD_00461001_caseD_c7:
+   case 0xe1:
+     if (CreateEffect_Type225(pfVar17, pfVar8, result)) return result;
+     break;
+-  case 0xe2:
+-  case 0xe3:
+-    goto switchD_00461001_caseD_e2;
+   case 0xe4:
+   case 0xe5:
+   case 0xe6:
+@@ -1656,50 +1494,3 @@ LAB_00463ca2:
                                    sVar28);
    return pfVar12;
  }
@@ -12001,7 +12692,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..eed44044f3dd93e0d5ad804d48c823db
      const float zero[3]{},coefficients[3]{0.8f,0.4f,0.2f};
      Skinning::Capture(this_,(const float*)(uintptr_t)param_1,(std::min)(200,int(*(short*)((char*)this_+0x22))),
 diff --git a/client/src/render/Entity_DrawByType.cpp b/client/src/render/Entity_DrawByType.cpp
-index a14a41059f8860f6dd1720f5b556328ad40ae665..8d266ecb00fec0c65cb8f4eb2cf0941c257b656d 100644
+index a14a41059f8860f6dd1720f5b556328ad40ae665..13bc07adb375db707b5bcc7cb852c5a935a4b93f 100644
 --- a/client/src/render/Entity_DrawByType.cpp
 +++ b/client/src/render/Entity_DrawByType.cpp
 @@ -101,7 +101,7 @@ static void MoltSilhouette_AddEdge(MoltSilhouette *s, short a, short b, short me
@@ -12141,6 +12832,22 @@ index a14a41059f8860f6dd1720f5b556328ad40ae665..8d266ecb00fec0c65cb8f4eb2cf0941c
      }
  
      // ── Entity flag tint (PvP/party) ───────────────────────────────────────────
+@@ -617,15 +542,6 @@ LAB_substate4_done:
+         goto LAB_standard_render;
+     }
+ 
+-    if (sType == 0x10c) {
+-        // Direct render at facing=0
+-        BMD__RenderBody(model, 0x402,
+-                     AsObject(param_1)->Alpha, AsObject(param_1)->BlendMesh,
+-                     AsObject(param_1)->BlendMeshLight,  AsObject(param_1)->BlendMeshTexCoordU,
+-                     AsObject(param_1)->BlendMeshTexCoordV,  1, 0xffffffff);
+-        goto LAB_postprocess;
+-    }
+-
+     if (sType == 0x14b) {
+         if (AsObject(param_1)->CurrentAction == '\x06') {
+             // Death animation trigger
 diff --git a/client/src/render/Entity_DrawSetup.cpp b/client/src/render/Entity_DrawSetup.cpp
 index 00a5d493c328b46a988d32cdd101d8e1446cd19e..8b9b0d2d23a81fcd9331bdae8b0ec71171f5b2a9 100644
 --- a/client/src/render/Entity_DrawSetup.cpp
@@ -12758,7 +13465,7 @@ index 27be8a248bcfd02f764ce5b8875a49d3fcdac593..828ee0dc6c5ab70e7d60cc978ac214a7
 +    LostTower(model, param_1, type, size);
  }
 diff --git a/client/src/render/Entity_UpdateRender.cpp b/client/src/render/Entity_UpdateRender.cpp
-index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..cbacb082872279c6bd347f8d69d7447263b5a498 100644
+index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..950e4f399f676ffc6b9b3bd021ca7a2ae7bed000 100644
 --- a/client/src/render/Entity_UpdateRender.cpp
 +++ b/client/src/render/Entity_UpdateRender.cpp
 @@ -3,12 +3,10 @@
@@ -13004,17 +13711,47 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..cbacb082872279c6bd347f8d69d74472
                  const float shadowAlpha = *(float *)&((OBJECT*)(uintptr_t)(o))->Alpha;
                  *(BYTE *)(o + 140) = 1;              // EnableShadow
                  RenderPartObject((intptr_t)param_1, 391, 0,
-@@ -494,9 +330,6 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
-         if (subType >= 206 && subType <= 208) {
-             float alphaST = *(float *)&((OBJECT*)(uintptr_t)(puVar13))->Alpha;
-             int   flags   = 0;
+@@ -473,38 +309,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+     //   +0x02 byte   level
+     //   +0x03 byte   option
+     // Gate: *(param_1 + 0x34f) == 0 (not hide-equipment state).
+-    // ── 7a-bis. NPC con modelo de jugador + SubType propio (IDA L1012-1042) ──
+-    // Caso del Golden Archer / esqueleto de Lorencia. CreateMonster case 236
+-    // (0x45CCF0 L803) crea la entidad como
+-    //     OpenNpc(390); c = CreateCharacter(Key, 390, ...);
+-    //     o->SubType (o+4) = 207;  o->Kind (o+132) = 4;  c+446 = 8;
+-    // o sea Type = 390 = MODEL_PLAYER. Con Type 390 el render cae en el loop de
+-    // body-parts de abajo, pero este NPC no tiene NINGUNA parte equipada
+-    // (+0x1e0…+0x258 todos -1) → no se dibujaría nada.
+-    //
+-    // El original tiene una rama previa: si Type == 390 y SubType está en
+-    // [206, 208] (MODEL_SKELETON1..3 — Data\Skill\Bones_Warrior / Bone_A /
+-    // Bone_C, cargados por OpenSkills 0x50B710), la entidad se dibuja como UN
+-    // solo modelo con RenderPartObject(SubType) y se SALTEA el loop de partes.
+-    // Hay dos variantes: NPC (Kind==4) en Lorencia (World==0) pasa
+-    // `8 * *(WORD*)(c+446)` como flags de render; el resto pasa 0.
+-    bool bSubTypeNpcRendered = false;
+-    if (sVar2 == 0x186) {
+-        int subType = *(int *)((char *)puVar13 + 4);
+-        if (subType >= 206 && subType <= 208) {
+-            float alphaST = *(float *)&((OBJECT*)(uintptr_t)(puVar13))->Alpha;
+-            int   flags   = 0;
 -            if (*(BYTE *)((char *)puVar13 + 0x84) == 4 && (int)gMapManager.GetCurrentMap() == MAP_LORENCIA) {
 -                flags = 8 * (int)*(unsigned short *)&((CHARACTER*)(uintptr_t)(param_1))->Level;
 -            }
-             RenderPartObject((intptr_t)param_1, subType, 0,
-                          (float *)((int*)&AsCharacter((char *)param_1)->Light[0]), alphaST,
-                          flags, 0, '\0', 0, '\x01', 0, 2);
-@@ -549,24 +382,11 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+-            RenderPartObject((intptr_t)param_1, subType, 0,
+-                         (float *)((int*)&AsCharacter((char *)param_1)->Light[0]), alphaST,
+-                         flags, 0, '\0', 0, '\x01', 0, 2);
+-            bSubTypeNpcRendered = true;
+-        }
+-    }
+-
+-    if (!bSubTypeNpcRendered && *(char *)&((CHARACTER*)(uintptr_t)(param_1))->Change == '\0') {
++    if (*(char *)&((CHARACTER*)(uintptr_t)(param_1))->Change == '\0') {
+         PART_t *piVar16 = AsCharacter(param_1)->BodyPart;   // int*-index: byte offset +0x1f4
+         for (int nSlot = 6; nSlot > 0; nSlot--) {
+             short sSlot = piVar16->Type;   // slot model_idx at -20 bytes
+@@ -549,24 +354,11 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
              }
              ++piVar16;   // advance to next slot (+0x18 bytes)
          }
@@ -13039,7 +13776,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..cbacb082872279c6bd347f8d69d74472
          // ── Capa del Magic Gladiator (IDA RenderCharacter L667-743) ───────────
          // La capa NO es una malla del modelo: es un objeto de **tela**
          // (cloth/verlet) construido con `sub_408130`, texturizado con
-@@ -576,8 +396,6 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -576,8 +368,6 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
          //   Targetd = 0;
          //   if ((c[444] & 7) == 3 && o->Type == 390) Targetd = 1;   // clase 3 = MG
          //   if (c[747] == 55)                        Targetd = 1;   // evento
@@ -13048,7 +13785,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..cbacb082872279c6bd347f8d69d74472
          //   if (Targetd && !c->Cloth) { crear + anclar; }
          //   luego: si sub_408900(0.005,5) → tick por vtable+0xC, si no DeleteCloth
          //
-@@ -591,28 +409,6 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -591,28 +381,6 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
              if (AsCharacter(cb)->MonsterIndex == 55)
                  bCape = true;
  
@@ -13077,7 +13814,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..cbacb082872279c6bd347f8d69d74472
              if (bCape && AsObject(param_1)->Cloth)
                  ClothWidget_Render((void *)AsObject(param_1)->Cloth);
          }
-@@ -667,7 +463,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -667,7 +435,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
                       (int)*psVar1, '\0', 0, '\x01', '\x01', 0);
      }
  
@@ -13085,7 +13822,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..cbacb082872279c6bd347f8d69d74472
      float light[3];
      RequestTerrainLight(AsObject(entity)->Position[0], AsObject(entity)->Position[1], light);
      Equipment_SetStage(1);
-@@ -679,10 +474,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -679,10 +446,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
          bool bSafeZone = *(char *)&((CHARACTER*)(uintptr_t)(param_1))->SafeZone != '\0';
          BYTE bAnim = *(BYTE *)&((OBJECT*)(uintptr_t)(puVar13))->CurrentAction;
          local_74 = (bSafeZone || (bAnim >= 0x5d && bAnim <= 0x7c)) ? 0 : 1;
@@ -13096,7 +13833,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..cbacb082872279c6bd347f8d69d74472
      }
  
      // ── Tinte de PK / de zona (IDA RenderCharacter L2310-2317) ──────────────
-@@ -709,12 +500,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -709,12 +472,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
              SetBodyLight(param_1, puVar13, light);
  
              // Override de escala por zona (World - 9 en [1..7])
@@ -13109,7 +13846,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..cbacb082872279c6bd347f8d69d74472
          } else {
              *(float *)((int*)&AsCharacter((char *)param_1)->Light[0]) = 1.0f;   // PKLVL_KILLER: rojo
              bTint = true;
-@@ -728,36 +513,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -728,36 +485,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
      bool bSkipWeaponLoop = false;
      if (sVar2 == 0x186) {
          // Equipped back items are rendered once by RenderCharacterBackItem below.
@@ -13146,7 +13883,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..cbacb082872279c6bd347f8d69d74472
  
          // Alas (c + 0x2A0).  DESVIACION (DLL WeaponView.cpp): se pueden ocultar.
          // DESVIACION (0.97.20): un ala con modelo del catálogo se dibuja después
-@@ -788,11 +543,9 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -788,11 +515,9 @@ void Equipment_Tick(intptr_t entity, int highlighted)
      if (!bSkipWeaponLoop)
          Render_PlayerWeaponLoop((intptr_t)param_1, (intptr_t)puVar13);
  
@@ -13277,10 +14014,201 @@ index 21ef4e61b0f0f5ac1995e2f3452c8ce8d998a8f0..e18d5c5e93b37e28921e8e6a468ced90
 -  BufferedDraw::End();
 -}
 diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
-index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..5b2b743b864a3a4ec6d41897df9e48e289839d0f 100644
+index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..c6b8c5f9e4ad3cfebeaa88f4485dd2f9bd08d73c 100644
 --- a/client/src/render/Gfx.cpp
 +++ b/client/src/render/Gfx.cpp
-@@ -499,9 +499,6 @@ void EndShadowScene() {
+@@ -218,128 +218,6 @@ void Atmosphere(int mode, const float color[3], float density, float start) {
+     GfxDevice::Atmosphere(DepthFog() ? mode : 0, color, density, start);
+ }
+ namespace {
+-bool water = true;
+-// Luces que se reflejan en el próximo Water(): posición y color, 8 floats c/u.
+-constexpr int MaxWaterLights = 16;
+-float waterLights[MaxWaterLights * 8];
+-int waterLightCount = 0;
+-// Barcos que levantan olas de proa: proa (x, y) y rumbo (x, y).
+-constexpr int MaxWaterShips = 4;
+-float waterShips[MaxWaterShips * 4];
+-int waterShipCount = 0;
+-}
+-void ToggleWater() { water = !water; }
+-void SetWater(bool enabled) { water = enabled; }
+-bool WaterEnabled() { return water && GfxDevice::SupportsShadowMaps(); }
+-void WaterLight(const float position[3], const float color[3], bool compact) {
+-    if (waterLightCount >= MaxWaterLights) return;
+-    // Los efectos pueden pasar dos veces por cuadro (tick y dibujo).
+-    for (int i = 0; i < waterLightCount; ++i) {
+-        const float* o = waterLights + i * 8;
+-        if (std::fabs(o[0] - position[0]) < 1.0f && std::fabs(o[1] - position[1]) < 1.0f && std::fabs(o[2] - position[2]) < 1.0f) return;
+-    }
+-    float* l = waterLights + waterLightCount++ * 8;
+-    l[0] = position[0]; l[1] = position[1]; l[2] = position[2]; l[3] = 1.0f;
+-    l[4] = color[0]; l[5] = color[1]; l[6] = color[2]; l[7] = compact ? 1.0f : 0.0f;
+-}
+-void WaterShip(const float bow[2], const float heading[2]) {
+-    if (waterShipCount >= MaxWaterShips) return;
+-    float* s = waterShips + waterShipCount++ * 4;
+-    s[0] = bow[0]; s[1] = bow[1]; s[2] = heading[0]; s[3] = heading[1];
+-}
+-float WaterSwell(float x, float y, float time, float* slopeX, float* slopeY) {
+-    // Igual que la primera onda de slope() en el shader del agua (WebGPU).
+-    const float dl = std::sqrt(0.35f * 0.35f + 0.94f * 0.94f);
+-    const float dx = 0.35f / dl, dy = 0.94f / dl;
+-    const float k = 6.2831853f / 900.0f;
+-    const float omega = std::sqrt(300.0f * k);
+-    const float maxSlope = 0.035f;
+-    const float phase = k * (dx * x + dy * y) - omega * time;
+-    if (slopeX) *slopeX = dx * maxSlope * std::cos(phase);
+-    if (slopeY) *slopeY = dy * maxSlope * std::cos(phase);
+-    return maxSlope / k * std::sin(phase);
+-}
+-void Water(float level, float time, const float sun[3], float backdropY) {
+-    const int count = waterLightCount;
+-    waterLightCount = 0;
+-    const int ships = waterShipCount;
+-    waterShipCount = 0;
+-    if (!WaterEnabled()) return;
+-    BufferedDraw::Flush();
+-    // [0..7] parámetros, [8] cantidad de luces, [12..] las luces.
+-    // [9] cantidad de barcos, [12 + 64..] los barcos.
+-    float params[12 + MaxWaterLights * 8 + MaxWaterShips * 4 + 12] = {level, time, sun[0], sun[1], sun[2], backdropY, 0.0f, 0.0f, (float)count, (float)ships};
+-    for (int i = 0; i < count * 8; ++i) params[12 + i] = waterLights[i];
+-    for (int i = 0; i < ships * 4; ++i) params[12 + MaxWaterLights * 8 + i] = waterShips[i];
+-    GfxDevice::Water(params);
+-}
+-namespace {
+-unsigned char waterMask[256 * 256 * 4]; bool waterMaskSent = false;
+-// Fuegos del mundo: posición, color y el WorldWater en que se registró por
+-// última vez (la hora de ese cuadro, en segundos).
+-struct WorldLight { float position[3], color[3], stamp; bool ripple; };
+-WorldLight worldLights[MaxWaterLights];
+-int worldLightCount = 0;
+-float worldWaterNow = 0.0f;
+-}
+-void WorldWaterLight(const float position[3], const float color[3], bool ripple) {
+-    // La misma luz vuelve en cada tick (y las llamas con un poco de temblor):
+-    // si ya está, se refresca.
+-    int slot = -1;
+-    for (int i = 0; i < worldLightCount; ++i) {
+-        const float* o = worldLights[i].position;
+-        if (std::fabs(o[0] - position[0]) < 20.0f && std::fabs(o[1] - position[1]) < 20.0f &&
+-            std::fabs(o[2] - position[2]) < 20.0f) { slot = i; break; }
+-    }
+-    if (slot < 0) {
+-        if (worldLightCount < MaxWaterLights) slot = worldLightCount++;
+-        else {
+-            slot = 0;
+-            for (int i = 1; i < worldLightCount; ++i)
+-                if (worldLights[i].stamp < worldLights[slot].stamp) slot = i;
+-        }
+-    }
+-    WorldLight& l = worldLights[slot];
+-    std::memcpy(l.position, position, sizeof(l.position));
+-    std::memcpy(l.color, color, sizeof(l.color));
+-    l.stamp = worldWaterNow;
+-    l.ripple = ripple;
+-}
+-void WorldWater(const unsigned char* mask, float time, const WaterLook& look, const float focus[2]) {
+-    waterLightCount = 0;
+-    waterShipCount = 0;
+-    if (!WaterEnabled() || !mask) return;
+-    BufferedDraw::Flush();
+-    if (!waterMaskSent || std::memcmp(waterMask, mask, sizeof(waterMask)) != 0) {
+-        std::memcpy(waterMask, mask, sizeof(waterMask));
+-        GfxDevice::WaterMask(waterMask);
+-        waterMaskSent = true;
+-    }
+-    // Mismo arreglo que Water(); [6] = 1 elige el agua de los mapas y lo que
+-    // sigue a los barcos lleva el color del agua y del cielo.
+-    // Las luces que no se refrescaron en 0.3 s se van (time vuelve a 0 cada hora).
+-    worldWaterNow = time;
+-    int lights = 0;
+-    for (int i = 0; i < worldLightCount; ++i) {
+-        const float age = time - worldLights[i].stamp;
+-        if (age >= 0.0f && age < 0.3f) worldLights[lights++] = worldLights[i];
+-    }
+-    worldLightCount = lights;
+-    float params[12 + MaxWaterLights * 8 + MaxWaterShips * 4 + 12] = {0.0f, time, look.sun[0], look.sun[1], look.sun[2], 0.0f, 1.0f, 0.0f, (float)lights};
+-    for (int i = 0; i < lights; ++i) {
+-        float* l = params + 12 + i * 8;
+-        const WorldLight& w = worldLights[i];
+-        l[0] = w.position[0]; l[1] = w.position[1]; l[2] = w.position[2]; l[3] = 1.0f;
+-        l[4] = w.color[0]; l[5] = w.color[1]; l[6] = w.color[2]; l[7] = w.ripple ? 2.0f : 0.0f;
+-    }
+-    float* tail = params + 12 + MaxWaterLights * 8 + MaxWaterShips * 4;
+-    tail[0] = look.tint[0]; tail[1] = look.tint[1]; tail[2] = look.tint[2]; tail[3] = look.redraw;
+-    tail[4] = look.sky[0]; tail[5] = look.sky[1]; tail[6] = look.sky[2]; tail[7] = look.waves;
+-    // Centro de la simulación de ondas (el héroe).
+-    tail[8] = focus[0]; tail[9] = focus[1];
+-    GfxDevice::Water(params);
+-}
+-namespace {
+ // Luces puntuales registradas por las ticks (ver DynamicLight en Gfx.h).
+ constexpr int MaxDynamicLights = 128;   // las que se guardan
+ constexpr int MaxSentLights = 64;       // las que van al shader (las más cercanas)
+@@ -426,12 +304,10 @@ void BeginLightTick() {
+ }
+ void Lighting(const SceneLight& light) {
+     if (!shadowScene) return;
+-    // [0] luces, [1] intensidad, [2] luz base, [4] cáusticas, [5] tiempo,
+-    // [8] sombra del sol, [9] suavidad; desde [12], 8 floats por luz.
+-    float params[12 + MaxSentLights * 8] = {};
++    // Count, gain, base, shadow strength and softness, then 8 floats per light.
++    float params[5 + MaxSentLights * 8] = {};
+     params[1] = light.gain; params[2] = light.base;
+-    params[4] = light.caustics; params[5] = light.time;
+-    params[8] = light.sunShadow; params[9] = light.shadowSoftness;
++    params[3] = light.sunShadow; params[4] = light.shadowSoftness;
+     int count = 0;
+     if (light.dynamicLights) {
+         const double now = Seconds();
+@@ -456,7 +332,7 @@ void Lighting(const SceneLight& light) {
+         count = std::min(live, MaxSentLights);
+         for (int n = 0; n < count; ++n) {
+             const PointLight& l = pointLights[order[n]];
+-            float* p = params + 12 + n * 8;
++            float* p = params + 5 + n * 8;
+             p[0] = l.position[0]; p[1] = l.position[1]; p[2] = l.position[2]; p[3] = l.radius * (l.small ? 1.0f : light.radius);
+             p[4] = l.color[0]; p[5] = l.color[1]; p[6] = l.color[2];
+         }
+@@ -464,24 +340,10 @@ void Lighting(const SceneLight& light) {
+     params[0] = (float)count;
+     GfxDevice::Lighting(params);
+ }
+-void Sky(const SkyLook& sky) {
+-    if (!shadowScene) return;
+-    const float params[16] = {
+-        sky.horizon[0], sky.horizon[1], sky.horizon[2], 1.0f,
+-        sky.zenith[0], sky.zenith[1], sky.zenith[2], sky.clouds,
+-        sky.sunDirection[0], sky.sunDirection[1], sky.sunDirection[2], sky.rain,
+-        sky.sunColor[0], sky.sunColor[1], sky.sunColor[2], sky.time,
+-    };
+-    GfxDevice::Sky(params);
+-}
+ void PostEffects(const PostLook& look) {
+     if (!SceneEffectsSupported()) return;
+-    const float params[12] = {
+-        look.underwater, look.time, look.wobble, look.aberration,
+-        look.tint[0], look.tint[1], look.tint[2], look.vignette,
+-        look.rays, look.bloom, look.bloomThreshold, 0.0f,
+-    };
+-    postEffectsPending = look.underwater > 0.0f || look.bloom > 0.0f;
++    const float params[2] = {look.bloom, look.bloomThreshold};
++    postEffectsPending = look.bloom > 0.0f;
+     GfxDevice::PostEffects(params);
+ }
+ void SetShadowCasting(bool enabled) {
+@@ -489,19 +351,12 @@ void SetShadowCasting(bool enabled) {
+     BufferedDraw::Flush();
+     GfxDevice::ShadowCasting(enabled);
+ }
+-void SetMapObjects(bool active) {
+-    BufferedDraw::Flush();
+-    GfxDevice::MapObjects(active);
+-}
+ void EndShadowScene() {
+     if (!shadowScene) return;
+     BufferedDraw::Flush();
      shadowScene = false;
      GfxDevice::ShadowScene(false, nullptr, 0.0f);
  }
@@ -13291,7 +14219,7 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..5b2b743b864a3a4ec6d41897df9e48e2
  TexValue TexValueFromLegacy(int value) {
      switch (value) {
 diff --git a/client/src/render/Gfx.h b/client/src/render/Gfx.h
-index 3af9e4948796e9f1f8101c0304355ecd0a7c04a1..fb752894fd484c56ef01a9061ec3aad26a5206fd 100644
+index 3af9e4948796e9f1f8101c0304355ecd0a7c04a1..d77df7f9a8ad627abd761ed647c2468fa3d1ad8e 100644
 --- a/client/src/render/Gfx.h
 +++ b/client/src/render/Gfx.h
 @@ -106,9 +106,6 @@ bool TextureMipmaps();
@@ -13304,6 +14232,103 @@ index 3af9e4948796e9f1f8101c0304355ecd0a7c04a1..fb752894fd484c56ef01a9061ec3aad2
  int Multisample();
  // DESVIACION: sombras proyectadas con mapa de sombras (opción del jugador). El
  // mundo 3D del cuadro va entre BeginShadowScene y EndShadowScene: lo que se
+@@ -121,63 +118,13 @@ void EndShadowScene();
+ // Dentro de la escena, lo dibujado con casting en false recibe sombra pero no
+ // la proyecta (p. ej. el pasto). Cada escena empieza con casting en true.
+ void SetShadowCasting(bool enabled);
+-// Marca los objetos del mapa: donde el agua se redibuja (Noria, Devias) los
+-// aditivos, que no escriben profundidad, se dibujan encima de ella.
+-void SetMapObjects(bool active);
+ // DESVIACION: niebla por profundidad (opción). Con la opción activa la escena
+ // se marca aunque no haya sombras. Atmosphere se fija por cuadro, antes de
+-// EndShadowScene: mode 0 nada, 1 bruma de distancia, 2 bajo el agua (absorbe
+-// primero el rojo); start = distancia desde la que empieza.
++// EndShadowScene: mode 1 = distance fog, start = near boundary.
+ void SetDepthFog(bool enabled);
+ bool DepthFog();
+ void Atmosphere(int mode, const float color[3], float density, float start);
+-// DESVIACION (prueba): mar con olas, Fresnel y brillo del sol sobre el plano
+-// z = level, en una pasada que se aplica antes de lo que se dibuje después.
+-// Sólo WebGPU; con GL o la opción apagada no hace nada. sun = posición en el
+-// mundo; time en segundos. backdropY = y de la pared pintada del horizonte: el
+-// agua se funde con el cielo al acercarse a ella en vez de cortar.
+-void Water(float level, float time, const float sun[3], float backdropY);
+-// Luz puntual que el próximo Water() refleja sobre el agua; hasta 16 por
+-// cuadro. compact = false: columna estirada por las olas (faroles); true:
+-// charco de luz redondo en el agua justo debajo, que no se dibuja si hay
+-// cubierta en medio (el hada).
+-void WaterLight(const float position[3], const float color[3], bool compact = false);
+-// Barco que el próximo Water() acompaña con olas de proa en V; hasta 4.
+-void WaterShip(const float bow[2], const float heading[2]);
+-// Altura (y pendiente, si se pide) del mar de fondo en (x, y): la misma onda
+-// larga que dibuja el agua, para que los barcos se mezan con ella.
+-float WaterSwell(float x, float y, float time, float* slopeX, float* slopeY);
+-void ToggleWater();
+-bool WaterEnabled();
+-void SetWater(bool enabled);
+-// Agua de los mapas: se llama justo después de dibujar el terreno. mask dice
+-// dónde hay agua y cuánta luz tiene (256x256 RGBA; ver WaterProfiles); el
+-// pase dibuja encima el agua nueva con olas, cielo y sol. Se sube al
+-// dispositivo sólo cuando cambia.
+-constexpr float WaterRedrawZones = 0.25f;
+-constexpr float WaterRedrawAll = 1.0f;
+-struct WaterLook {
+-    float tint[3];   // color del cuerpo de agua
+-    float sky[3];    // color que refleja
+-    float waves;     // fuerza de las olas (1 = las del login)
+-    float sun[3];    // dirección hacia el sol, en el mundo
+-    // WaterRedrawAll: el agua plana se redibuja entera (el terreno no pinta la
+-    // vieja) con la orilla suave de B. WaterRedrawZones: sólo los tiles con el
+-    // bit 8 de R. 0: va sobre el agua que pinta el mapa.
+-    float redraw = 0.0f;
+-};
+-// focus: el centro del área donde el agua simula ondas (el héroe).
+-void WorldWater(const unsigned char* mask, float time, const WaterLook& look, const float focus[2]);
+-// Fuego del mundo que el agua de los mapas refleja (hasta 16, los más nuevos);
+-// con ripple, en cambio, algo que toca el agua: empuja la superficie (las ondas
+-// las simula el agua) con fuerza color[0] en un radio color[1].
+-// Lo registra la simulación, que no corre en cada cuadro: cada luz dura 0.3 s
+-// desde la última vez que se registró, así no titila entre ticks.
+-void WorldWaterLight(const float position[3], const float color[3], bool ripple = false);
+-
+ // DESVIACION (iluminación mejorada, sólo WebGPU). La escena de sombras se abre
+-// también sin sombras ni niebla cuando SetSceneEffects(true): las luces, las
+-// cáusticas y el cielo leen su vista.
+ bool SceneEffectsSupported();
+ void SetSceneEffects(bool wanted);
+ // Luz puntual del mundo para la iluminación por píxel (la registran los mismos
+@@ -201,30 +148,17 @@ struct SmallLightScope {
+ // Al empezar el tick del mundo, donde Terrain_Water limpia la grilla de luz.
+ void BeginLightTick();
+ // Dentro de la escena, una vez por cuadro: luces por píxel (dynamicLights) con
+-// su intensidad, alcance y la luz base; cáusticas bajo el agua; y cuánto y qué
+-// tan suave se ve la sombra del sol.
++// intensity, radius, base illumination and shadow parameters.
+ struct SceneLight {
+     bool dynamicLights = false;
+     float gain = 0.0f, base = 1.0f, radius = 1.0f;
+-    float caustics = 0.0f;
+     float sunShadow = 1.0f, shadowSoftness = 1.0f;
+-    float time = 0.0f;           // segundos
+     float focus[3] = {};         // las luces más cercanas a esto, si son muchas
+ };
+ void Lighting(const SceneLight& light);
+-// Cielo detrás de la escena (donde no se dibujó nada), dentro de la escena.
+-struct SkyLook {
+-    float horizon[3], zenith[3], sunColor[3], sunDirection[3];
+-    float clouds, rain, time;
+-};
+-void Sky(const SkyLook& sky);
+ // Efectos sobre la imagen 3D, antes del PostProcess del cuadro.
+ struct PostLook {
+-    float underwater = 0.0f;     // 1 = bajo el agua
+-    float tint[3] = {1.0f, 1.0f, 1.0f};
+-    float wobble = 0.0f, aberration = 0.0f, rays = 0.0f, vignette = 0.0f;
+     float bloom = 0.0f, bloomThreshold = 0.7f;
+-    float time = 0.0f;
+ };
+ void PostEffects(const PostLook& look);
+ 
 diff --git a/client/src/render/HUD_Pass1.cpp b/client/src/render/HUD_Pass1.cpp
 index cb841c9980f99d4d32e54ebbc7ba041869525695..8c3aa2fe2198d871852d3de6c7093876d144734b 100644
 --- a/client/src/render/HUD_Pass1.cpp

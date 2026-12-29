@@ -76,10 +76,11 @@ def verify_items(root, data):
     gem = audio / "effect/eGem.wav"
     if sounds.get("49") != ["eGem.wav", 1] or not gem.is_file() or gem.read_bytes()[:4] != b"RIFF":
         raise ValueError("缺少宝石音效 eGem.wav 或 49 号映射")
-    retired = {"pDropMoney.wav", "eFirecracker1.wav", "eFirecracker2.wav", "eMedal.wav"}
-    if ({"31", "68", "69", "70"} & sounds.keys()
+    retired = {"pDropMoney.wav", "eFirecracker1.wav", "eFirecracker2.wav", "eMedal.wav",
+               "mBone1.WAV", "mBone2.wav", "eBreak.wav", "ePhoenixExp.wav"}
+    if ({"31", "48", "68", "69", "70", "73", "93", "94"} & sounds.keys()
             or retired.intersection(clips)):
-        raise ValueError("旧金币、烟花或奖章音效仍在发布目录")
+        raise ValueError("退役音效仍在发布目录")
     spawn = tomllib.loads((root / "Content/npc/spawn.toml").read_text("utf-8-sig"))
     expected = {"240": (346, "Storage"), "251": (338, "Smith")}
     if set(spawn["spawn"]) != set(expected):

@@ -2352,57 +2352,199 @@ index 0000000000000000000000000000000000000000..98d438a139d8de15340110bb2fbeef52
 +}
 diff --git a/client/tools/mulite_maps.py b/client/tools/mulite_maps.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..ff6f120b456cf3c4efa7ccb86303a655b8bec6d8
+index 0000000000000000000000000000000000000000..9bf72d4af37f2604a28d71f2874dd9747fb55cab
 --- /dev/null
 +++ b/client/tools/mulite_maps.py
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,189 @@
 +#!/usr/bin/env python3
-+"""Validate the installed tower-only client without modifying any resources."""
-+import struct
-+import tomllib
++"""Check the installed LT1 resource graph without changing client files."""
++import math
 +from pathlib import Path
++import re
++import struct
++import sys
++import tomllib
 +
-+ROOT = Path(__file__).resolve().parents[1] / "bin/Client/Content"
++sys.dont_write_bytecode = True
++from skin import bmdfile
++
++CLIENT = Path(__file__).resolve().parents[1]
++ROOT = CLIENT / "bin/Client/Content"
 +TOWER = ROOT / "map/04-LostTower"
++WIDTH, HEIGHT = 90, 141  # LT1 plus the border for interpolated light and height.
++TILE = struct.Struct("<4B4x")  # base, overlay, alpha, wall, then height and RGB
++OBJECT = struct.Struct("<H7f")
++
++
++def load(path):
++    with path.open("rb") as f:
++        return tomllib.load(f)
++
++
++def check_set(label, expected, actual):
++    if actual != expected:
++        raise ValueError(f"{label}: missing {sorted(expected-actual)}, unexpected {sorted(actual-expected)}")
 +
 +
 +def config():
-+    with (ROOT / "map/maps.toml").open("rb") as f:
-+        zones = tomllib.load(f)["map"]
-+    with (ROOT / "alias.toml").open("rb") as f:
-+        aliases = tomllib.load(f)["alias"]
-+    if set(zones) != {"4"} or any("load_from" in z for z in zones.values()):
-+        raise ValueError("Apply the MuLite source patch first")
-+    if any(v.startswith("map/") and not v.startswith("map/04-LostTower/")
-+           for v in aliases.values()):
-+        raise ValueError("Stale map alias")
-+    objects = zones["4"]["objects"]
-+    if len(objects) != 28 or any(v != f"Object{int(k)+1:02d}" for k, v in objects.items()):
++    data = load(ROOT / "map/maps.toml")
++    if set(data) != {"map"} or set(data["map"]) != {"4"}:
++        raise ValueError("Only map.4 is supported")
++    zone = data["map"]["4"]
++    if set(zone) != {"mini_map", "objects"} or zone["mini_map"] != "full":
++        raise ValueError("LT1 requires mini_map=full and its objects only")
++    objects = zone["objects"]
++    if len(objects) != 28 or any(not k.isdecimal() or not 0 <= int(k) < 160
++                                 or v != f"Object{int(k)+1:02d}" for k, v in objects.items()):
 +        raise ValueError("Unexpected LT1 model manifest")
-+    return {v + ".bmd" for v in objects.values()}
++
++    aliases = load(ROOT / "alias.toml")["alias"]
++    maps = {k: v for k, v in aliases.items() if re.match(r"(world|object)\d+", k, re.I)
++            or v.lower().startswith("map/")}
++    if maps != {"World5": "map/04-LostTower/terrain", "Object5": "map/04-LostTower/objects"}:
++        raise ValueError(f"Unexpected map aliases {maps}")
++    # Bubble particles are part of combat. They must load without any map model.
++    bubble = load(ROOT / "skill/models.toml")["textures"].get("1241")
++    if (aliases.get("Effect") != "effect/sprite" or not isinstance(bubble, list)
++            or bubble[:1] != ["Effect/drop01.jpg"] or not (ROOT / "effect/sprite/drop01.OZJ").is_file()):
++        raise ValueError("Missing Effect/drop01.jpg in skill texture slot 1241")
++    return objects
 +
 +
-+def verify_floor(path, models):
-+    if path.stat().st_size != 129156:
-+        raise ValueError("Incorrect LT1 size")
-+    blob = path.read_bytes()
-+    offset = 4 + 12690 * 8
-+    if blob[:4] != b"MLT1" or struct.unpack_from("<H", blob, offset)[0] != 921:
-+        raise ValueError("Invalid LT1 header or object count")
-+    used = {f"Object{t+1:02d}.bmd" for t, in struct.iter_unpack("<H28x", blob[offset+2:])}
-+    if used != models:
-+        raise ValueError("LT1 models and maps.toml disagree")
-+    walls = blob[7:offset:8]
-+    if sum((w & 0xdf) < 2 for w in walls) != 7258:
-+        raise ValueError("Unexpected number of passable tiles")
++def terrain_textures():
++    # Read the actual sparse runtime table. Missing indices are reserved slots.
++    source = (CLIENT / "src/game/terrain/TowerFloor.h").read_text("utf-8")
++    table = re.search(r"\bTextures\s*\[\s*\]\s*=\s*\{([^}]*)\}", source)
++    if not table:
++        raise ValueError("Cannot locate TowerFloor::Textures")
++    slots = {}
++    for slot, entry in enumerate(table[1].strip().rstrip(",").split(",")):
++        if entry.strip() == "nullptr":
++            continue
++        match = re.fullmatch(r'"World5/([^/"]+\.OZJ)"', entry.strip())
++        if not match:
++            raise ValueError(f"Unexpected terrain texture at slot {slot}: {entry}")
++        slots[slot] = match[1]
++    if len(slots) != 8 or len(set(slots.values())) != 8:
++        raise ValueError("Expected eight distinct terrain textures")
++    return slots
++
++
++def verify_floor(objects, textures):
++    blob = (TOWER / "terrain/Floor1.mlt").read_bytes()
++    offset = 4 + WIDTH * HEIGHT * TILE.size
++    if blob[:4] != b"MLT1" or len(blob) < offset + 2:
++        raise ValueError("Invalid MLT1 header")
++    count, = struct.unpack_from("<H", blob, offset)
++    if count != 921 or len(blob) != offset + 2 + count * OBJECT.size:
++        raise ValueError("Invalid LT1 size or object count")
++    used = set()
++    for kind, x, y, *rest in OBJECT.iter_unpack(blob[offset+2:]):
++        if not (14900 <= x < 25600 and 0 <= y < 15100 and all(map(math.isfinite, rest))):
++            raise ValueError(f"Invalid LT1 object {kind} at ({x}, {y})")
++        used.add(str(kind))
++    check_set("LT1 model slots", set(objects), used)
++
++    tiles = list(TILE.iter_unpack(blob[4:offset]))
++    drawn = set()
++    passable = 0
++    for i, (base, overlay, _, wall) in enumerate(tiles):
++        x, y = 160 + i % WIDTH, i // WIDTH
++        if base not in textures or (overlay != 255 and overlay not in textures):
++            raise ValueError(f"Unknown terrain texture at ({x}, {y})")
++        if wall >= 128 or (not (162 <= x <= 247 and 1 <= y <= 138) and wall != 0x0c):
++            raise ValueError(f"Invalid terrain wall at ({x}, {y})")
++        passable += (wall & 0xdf) < 2
++        if wall & 8:
++            continue
++        # Match RenderTerrainFace. The no-overlay sentinel wins over corner alpha.
++        alpha = [tiles[i+j][2] for j in (0, 1, WIDTH, WIDTH+1)]
++        if overlay == 255 or min(alpha) < 255:
++            drawn.add(base)
++        if overlay != 255 and max(alpha) > 0:
++            drawn.add(overlay)
++    if passable != 7258:
++        raise ValueError(f"Unexpected number of passable tiles {passable}")
++    check_set("Visible LT1 terrain slots", set(textures), drawn)
++    return count, passable
++
++
++def object_textures(models):
++    textures = set()
++    for name in sorted(models):
++        meshes = bmdfile.read(TOWER / "objects" / name)["meshes"]
++        if not meshes:
++            raise ValueError(f"Missing meshes in {name}")
++        for mesh in meshes:
++            image = mesh["texture"]
++            stem, _, suffix = image.rpartition(".")
++            ext = {"jpg": "OZJ", "tga": "OZT"}.get(suffix.lower())
++            if not ext or not stem or "/" in stem or "\\" in stem:
++                raise ValueError(f"Unsupported {name} texture {image!r}")
++            textures.add(f"{stem}.{ext}")
++    return textures
++
++
++def verify_skills():
++    """Resolve combat textures independently of the map and retired monsters."""
++    catalog = load(ROOT / "skill/models.toml")
++    models, images = catalog["models"], catalog["textures"]
++    if set(images) != set(models) | {"1241", "1242", "1243", "1244"}:
++        raise ValueError("Skill model/texture slots disagree")
++    files = [p for p in (ROOT / "effect/model").rglob("*") if p.is_file()]
++    bmd = {p.name.casefold(): p for p in files if p.suffix.lower() == ".bmd"}
++    requested = set()
++    for slot, (prefix, name, number) in models.items():
++        if prefix != "Data/Skill/" or images[slot] != "Skill/":
++            raise ValueError(f"Non-skill path in slot {slot}")
++        suffix = f"{number:02d}" if number >= 0 else ""
++        requested.add(f"{name}{suffix}.bmd".casefold())
++    check_set("Combat models", requested, set(bmd))
++    if len(requested) != 41 or len(models) != 41:
++        raise ValueError("Unexpected combat model table")
++
++    # Two mounts/weapon effects reuse already loaded item textures. Conversely,
++    # Helper04 uses the red dragon texture from Skill/, and the HUD registers
++    # Skull.jpg and the three flower sprites independently of the BMD meshes.
++    common = {"unicon.ozj": "item/_sueltos/unicon.OZJ",
++              "unicon01.ozt": "item/_sueltos/unicon01.OZT",
++              "wwe.ozj": "item/05-staffs/006/wwe.OZJ"}
++    needed = {"reddragont.ozj", "skull.ozj", "flower1.ozt", "flower2.ozt", "flower3.ozt"}
++    for p in bmd.values():
++        for mesh in bmdfile.read(p)["meshes"]:
++            name = mesh["texture"].casefold().replace(".jpg", ".ozj").replace(".tga", ".ozt")
++            if name in common:
++                if not (ROOT / common[name]).is_file():
++                    raise ValueError(f"Missing item texture for {p.name}: {name}")
++            else:
++                needed.add(name)
++    actual = {p.name.casefold() for p in files if p.suffix.lower() in (".ozj", ".ozt")}
++    check_set("Combat textures", needed, actual)
++    print(f"Combat OK: {len(bmd)} models, {len(actual)} textures and shared items")
++
++
++def main():
++    objects = config()
++    verify_skills()
++    terrain = terrain_textures()
++    count, passable = verify_floor(objects, terrain)
++    models = {f"{name}.bmd" for name in objects.values()} | {"Bat01.bmd"}
++    images = object_textures(models)
++    expected = {"maps.toml", "04-LostTower/terrain/Floor1.mlt"}
++    expected.update(f"04-LostTower/objects/{name}" for name in models | images)
++    expected.update(f"04-LostTower/terrain/{name}" for name in terrain.values())
++    folder = ROOT / "map"
++    actual = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
++    check_set("Map assets", expected, actual)
++    print(f"Lost Tower 1 OK: {len(objects)} models + bat, {len(images)} object textures, "
++          f"{len(terrain)} terrain textures, {count} objects, {passable} passable tiles")
 +
 +
 +if __name__ == "__main__":
-+    models = config()
-+    verify_floor(TOWER / "terrain/Floor1.mlt", models)
-+    if any(not (TOWER / "objects" / name).is_file() for name in models):
-+        raise ValueError("Missing tower model")
-+    print("Lost Tower 1 OK: 28 models, 921 objects, 7258 passable tiles")
++    try:
++        main()
++    except (OSError, ValueError, KeyError, TypeError, IndexError, struct.error) as exc:
++        sys.exit(f"Lost Tower validation failed: {exc}")
 diff --git a/server/CMakePresets.json b/server/CMakePresets.json
 index 047739e28e870e3115d88d466709fa0fa0263752..a67e79e84b9bf576f2b08d0725643287b948912a 100644
 --- a/server/CMakePresets.json
@@ -4896,7 +5038,7 @@ index 0000000000000000000000000000000000000000..a6a9baf65e6f35739d55610867449a3d
 @@ -0,0 +1 @@
 +end
 diff --git a/server/MuServer/Data/Text/Eng/Client.txt b/server/MuServer/Data/Text/Eng/Client.txt
-index 8e0685b000bf5a910afa44591a0642836ac42a25..5bf40214f5724613733adb539123f9dca79d943f 100644
+index 8e0685b000bf5a910afa44591a0642836ac42a25..ed6985104a9925aa8c594dab2c5a5ada7963b889 100644
 --- a/server/MuServer/Data/Text/Eng/Client.txt
 +++ b/server/MuServer/Data/Text/Eng/Client.txt
 @@ -4,42 +4,8 @@
@@ -4977,8 +5119,19 @@ index 8e0685b000bf5a910afa44591a0642836ac42a25..5bf40214f5724613733adb539123f9dc
  //ServerKeyMismatch
  80	"This server could not prove its identity. The connection was closed."
  //ItemOptionHuntLife
-@@ -190,52 +142,10 @@
- 93	"Improved water"
+@@ -180,214 +132,11 @@
+ 88	"Contrasted"
+ //Bloom
+ 89	"Bloom: %s"
+-//Sky
+-90	"Sky (F10)"
+-//Underwater
+-91	"Underwater: %s"
+-//UnderwaterNoWobble
+-92	"No wobble"
+-//WorldWater
+-93	"Improved water"
++// IDs 90-95 reserved.
  //MountAsPet
  96	"Mounts as pets in safe zones"
 -//ChaosGuide
@@ -5027,9 +5180,174 @@ index 8e0685b000bf5a910afa44591a0642836ac42a25..5bf40214f5724613733adb539123f9dc
 -124	"Excellent"
 -//SkinNormal
 -125	"Normal"
- //AccRegister
- 126	"Register"
- //AccLostPassword
+-//AccRegister
+-126	"Register"
+-//AccLostPassword
+-127	"Lost password"
+-//AccChangePassword
+-128	"Change password"
+-//AccNewAccount
+-129	"New account"
+-//AccAccount
+-130	"Account"
+-//AccPassword
+-131	"Password"
+-//AccPasswordAgain
+-132	"Password again"
+-//AccCurrentPassword
+-133	"Current password"
+-//AccNewPassword
+-134	"New password"
+-//AccNewPasswordAgain
+-135	"New password again"
+-//AccProtection
+-136	"Protection"
+-//AccNone
+-137	"None"
+-//AccApp
+-138	"App"
+-//AccSecondary
+-139	"Secondary password (4 to 10)"
+-//AccSecondaryOrCode
+-140	"Secondary password or app code"
+-//AccAuthenticator
+-141	"Authenticator"
+-//AccScan
+-142	"Scan it with an authenticator app"
+-//AccAppCode
+-143	"The app's code (6 digits)"
+-//AccOk
+-144	"OK"
+-//AccCancel
+-145	"Cancel"
+-//AccBack
+-146	"Back"
+-//AccWait
+-147	"Please wait..."
+-//AccCreated
+-148	"Account created. You can log in now."
+-//AccPasswordChanged
+-149	"Password changed."
+-//AccErrExists
+-150	"That account already exists"
+-//AccErrSyntax
+-151	"Check the fields: letters and numbers only"
+-//AccErrIpLimit
+-152	"Too many accounts created from here today"
+-//AccErrSecondary
+-153	"Wrong secondary password or code"
+-//AccErrPassword
+-154	"Wrong account or password"
+-//AccErrNoSecondary
+-155	"That account has no secondary password"
+-//AccErrNoAccount
+-156	"That account does not exist"
+-//AccErrTries
+-157	"Too many attempts. Try again later."
+-//AccErrDisabled
+-158	"This server takes no new accounts in game"
+-//AccErrGeneric
+-159	"Could not complete the request"
+-//AccErrMismatch
+-160	"The passwords do not match"
+-//AccErrLength
+-161	"Account 4-10, password 6-10 characters"
+-//AccErrSecondaryLength
+-162	"The secondary needs 4 to 10 characters"
+-//SecTitle
+-163	"Secondary password"
+-//SecPrompt
+-164	"Enter it to unlock this action"
+-//SecUnlocked
+-165	"Unlocked until you log out"
+-//DuelTitle
+-166	"Duel"
+-//DuelRequest
+-167	"%s challenges you to a duel"
+-//DuelAccept
+-168	"Accept"
+-//DuelDecline
+-169	"Decline"
+-//DuelChoose
+-170	"Choose the mode"
+-//DuelBet
+-171	"Bet"
+-//DuelPoints
+-172	"Points"
+-//DuelPractice
+-173	"Practice"
+-//DuelBetHelp
+-174	"Bet: each stakes items or zen; winner takes all"
+-//DuelPointsHelp
+-175	"Points: the winner earns 2 ranking points"
+-//DuelPracticeHelp
+-176	"Practice: nothing is won or lost"
+-//DuelRuleHelp
+-177	"Different picks = Points; any Practice = Practice"
+-//DuelWaiting
+-178	"Waiting for %s..."
+-//DuelModeIs
+-179	"Mode: %s"
+-//DuelBetHint
+-180	"Place your bet and press OK"
+-//DuelPrepTime
+-181	"Preparation: %s"
+-//DuelStartsIn
+-182	"The duel starts in %d"
+-//DuelFight
+-183	"Fight!"
+-//DuelWon
+-184	"You won the duel"
+-//DuelLost
+-185	"You lost the duel"
+-//DuelCancelIdle
+-186	"Duel cancelled: no activity"
+-//DuelCancelDisconnect
+-187	"Duel cancelled: connection lost"
+-//DuelCancelTimeout
+-188	"Duel cancelled: time is over"
+-//DuelCancelLeft
+-189	"Duel cancelled: a player left"
+-//DuelCancelBet
+-190	"Duel cancelled: the bet was not completed"
+-//DuelDeclined
+-191	"The duel was declined"
+-//DuelErrLevel
+-192	"You need level %d to duel"
+-//DuelErrTargetLevel
+-193	"That player is below level %d"
+-//DuelErrBusy
+-194	"You cannot duel right now"
+-//DuelErrTargetBusy
+-195	"That player is busy"
+-//DuelErrPlace
+-196	"You cannot duel here"
+-//DuelErrNoTarget
+-197	"Point at a player and type /duel"
+-//DuelErrStake
+-198	"Both players must bet something"
+-//DuelErrSpace
+-199	"Someone has no room for the other's bet"
+-//DuelRequestSent
+-200	"Duel request sent"
+-//DuelLeave
+-201	"Leave"
+-//MapDuelArena
+-202	"Duel Arena"
+ end
+diff --git a/server/MuServer/Data/Text/Eng/GlobalText.txt b/server/MuServer/Data/Text/Eng/GlobalText.txt
+index 29634e11d586aec7c152986062c839f34d14e1b4..fd313c05bc0a12c2bd8606c88ba8036ec520fed1 100644
+--- a/server/MuServer/Data/Text/Eng/GlobalText.txt
++++ b/server/MuServer/Data/Text/Eng/GlobalText.txt
+@@ -1,6 +1,3 @@
+-//Interface texts in English (0.97.50). They replace the client Text.bmd row with
+-//that number for English clients; whatever is not here comes from the Text.bmd.
+-//The original rows are in Data/Text/Reference/Eng/.
+-//UTF-8 without BOM. Up to 299 bytes per text, with the same %d/%s as the original.
+-//Row	Text
++// Optional UTF-8 overrides for Text.mltx, indexed by original ID.
++// Up to 299 bytes per row. Match the original format specifiers.
+ end
 diff --git a/server/MuServer/Data/Text/Eng/Item.txt b/server/MuServer/Data/Text/Eng/Item.txt
 index ab2e3caf4030698f96f132d85e37000f4409c36c..e51b910d5cc00c62ecc86801170d36ba9c56f262 100644
 --- a/server/MuServer/Data/Text/Eng/Item.txt

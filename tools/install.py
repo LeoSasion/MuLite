@@ -11,7 +11,8 @@ import sys
 import tempfile
 
 from check_items import verify_items
-from stage_client import verify_client
+from compact_ozj import compact_ozj
+from stage_client import load_manifest, verify_client
 
 ROOT = Path(__file__).resolve().parents[1]
 REL = ROOT / "release"
@@ -47,7 +48,10 @@ def verify(game):
         if (game / p).exists() or (game / p).is_symlink():
             raise ValueError(f"仍存在已退役文件 {p}")
     for p, src in M["copies"].items():
-        check(game / p, M["inputs"][src])
+        # Copied JPEG textures are compacted after import. verify_client below
+        # checks the final hashes of all files, including the migrated images.
+        if not p.lower().endswith(".ozj"):
+            check(game / p, M["inputs"][src])
     for p, info in M["generated"].items():
         check(game / p, info)
     files = verify_client(game / ASSETS)
@@ -63,6 +67,27 @@ def verify(game):
     verify_items(game / ASSETS, game / "server/MuServer/Data")
     print(f"MuLite V{M['version']} 校验通过：{len(M['changes'])} 项源码/配置，"
           f"{len(M['remove'])} 项退役文件，{len(files)} 项资源，{sum(x[0] for x in files.values()):,} 字节。", flush=True)
+
+
+def generate_text(path):
+    """Import the fixed upstream table. Keep wire IDs and raw localized rows."""
+    # TextDecode.cpp and the 0.97 table use a repeating 3-byte mask per row.
+    raw = path.read_bytes()
+    if len(raw) != 1000 * 300:
+        raise ValueError("Unexpected size of GlobalText source")
+    retired = {30, 31, 32, 33, 36, 37, 38, 39, 55, 56, 261, 262, 263,
+               *range(640, 663), *range(710, 728), 814, *range(824, 867), 897}
+    out = bytearray(b"MLTX")
+    for row in range(1000):
+        if row in retired:
+            continue
+        field = raw[row*300:(row+1)*300]
+        data = bytes(v ^ b"\xfc\xcf\xab"[j % 3] for j, v in enumerate(field)).split(b"\0", 1)[0]
+        if len(data) >= 300:
+            raise ValueError(f"Unterminated GlobalText row {row}")
+        if data:
+            out += row.to_bytes(2, "little") + len(data).to_bytes(2, "little") + data
+    path.with_suffix(".mltx").write_bytes(out)
 
 
 def generate_player(game, work):
@@ -135,8 +160,18 @@ def apply_fresh(game):
             dest = game / p
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(game / src, dest)
+        generate_text(game / ASSETS / "Content/text/eng/Text.bmd")
         generate_player(game, work)
         generate_floor(game, work)
+    # Only touch shipped textures. Conversion inputs awaiting removal must
+    # remain byte-identical to the pinned checkout for the checks below.
+    for name in load_manifest():
+        if name.lower().endswith(".ozj"):
+            image = game / ASSETS / name
+            original = image.read_bytes()
+            reduced = compact_ozj(original)
+            if reduced != original:
+                image.write_bytes(reduced)
     present = set()
     for p, info in M["remove"].items():
         target = game / p
