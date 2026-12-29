@@ -1,5 +1,5 @@
 diff --git a/client/src/ui/UI_StatsPanel.cpp b/client/src/ui/UI_StatsPanel.cpp
-index 39d029c99af895c306816242615359e25c58de76..dd9d6b142d1a8f4bcfe8ee7fec73aad38054cb0e 100644
+index 39d029c99af895c306816242615359e25c58de76..d5f306f4c1d4fcca53a4a270e722907a31f84048 100644
 --- a/client/src/ui/UI_StatsPanel.cpp
 +++ b/client/src/ui/UI_StatsPanel.cpp
 @@ -2,12 +2,10 @@
@@ -605,7 +605,7 @@ index 39d029c99af895c306816242615359e25c58de76..dd9d6b142d1a8f4bcfe8ee7fec73aad3
      local_dc = 0;
      if (0 < g_iNumLineMessageBoxCustom) {
        pCVar6 = (LPCSTR)g_lpszMessageBoxCustom;
-@@ -825,54 +341,8 @@ LAB_0051c13d:
+@@ -825,72 +341,14 @@ LAB_0051c13d:
          pCVar6 = pCVar6 + 0x26;
        } while ((int)local_dc < g_iNumLineMessageBoxCustom);
      }
@@ -657,10 +657,20 @@ index 39d029c99af895c306816242615359e25c58de76..dd9d6b142d1a8f4bcfe8ee7fec73aad3
 -    iVar3 = Platform::TextLength((LPCSTR)ppCVar11);
 -    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)ppCVar11,iVar3,ptVar17);
 -    break;
-   case MESSAGE_SERVER_IMMIGRATION_RESIDENT:
-     ptVar17 = &local_e4;
-     iVar3 = Platform::TextLength((LPCSTR)GlobalText[401]);
-@@ -890,7 +360,7 @@ LAB_0051c13d:
+-  case MESSAGE_SERVER_IMMIGRATION_RESIDENT:
+-    ptVar17 = &local_e4;
+-    iVar3 = Platform::TextLength((LPCSTR)GlobalText[401]);
+-    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)GlobalText[401],iVar3,ptVar17);
+-    ppCVar11 = GlobalText[401];
+-    break;
+-  case MESSAGE_SERVER_IMMIGRATION_DB:
+-    ptVar17 = &local_e4;
+-    iVar3 = Platform::TextLength((LPCSTR)&szServerMigrationError);
+-    gFont.MeasureText(gFont.GetTextDC(),(LPCSTR)&szServerMigrationError,iVar3,ptVar17);
+-    ppCVar11 = szServerMigrationError;
+-    break;
+   case MESSAGE_ITEM_CHECK:
+   case MESSAGE_USE_STATE:
      local_dc = local_d8 + 0x1e;
      local_d8 = 0x15e;
      if (ErrorMessage == MESSAGE_USE_STATE) goto LAB_0051d371;
@@ -669,7 +679,7 @@ index 39d029c99af895c306816242615359e25c58de76..dd9d6b142d1a8f4bcfe8ee7fec73aad3
        if (DAT_07eaa13c != 3) {
          if (DAT_07eaa13c != 4) goto LAB_0051d371;
          pCVar6 = pCVar2 + 0x2d;
-@@ -899,29 +369,6 @@ LAB_0051c13d:
+@@ -899,29 +357,6 @@ LAB_0051c13d:
        local_dc = (unsigned int)(uintptr_t)pCVar6;
        goto LAB_0051d371;
      }
@@ -699,7 +709,7 @@ index 39d029c99af895c306816242615359e25c58de76..dd9d6b142d1a8f4bcfe8ee7fec73aad3
  LAB_0051d371:
      iVar3 = 0;
      if (g_iNumLineMessageBoxCustom < 1) {
-@@ -957,25 +404,10 @@ LAB_0051d3cf:
+@@ -957,25 +392,10 @@ LAB_0051d3cf:
          return g_iNumLineMessageBoxCustom;
        }
      } while( true );
@@ -1649,7 +1659,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..72493c9d93b2aead963da712eb01f5ac
              pkt[0] = 0x23;
              pkt[1] = dx;   // celda bajo el cursor
 diff --git a/client/src/ui/inventory/Item_Display.cpp b/client/src/ui/inventory/Item_Display.cpp
-index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf033960781 100644
+index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..ea708c00ec189d8289d248f135305d2c62cc4919 100644
 --- a/client/src/ui/inventory/Item_Display.cpp
 +++ b/client/src/ui/inventory/Item_Display.cpp
 @@ -5,23 +5,17 @@
@@ -1718,7 +1728,37 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
      case 861: case 862: case 864:               // joyas
      case 799: case 870: case 830:
          gFont.SelectFont(gFont.GetTextDC(), (HGDIOBJ)gFont.GetFont(FONT_BOLD));
-@@ -274,6 +251,32 @@ renderLabel:
+@@ -188,7 +165,7 @@ void __cdecl RenderItemName(int i, const OBJECT* object, int ItemLevel, int Item
+     }
+     }
+ 
+-    if (v7 != 826) {
++    {
+         if (v7 == 570 || v7 == 419 || v7 == 546) {
+             v38[2] = 1.0f;
+             v38[1] = 0.1f;
+@@ -242,20 +219,6 @@ LABEL_121:
+         goto renderLabel;
+     }
+ 
+-    {   // v7 == 826: piedra de invocación — nombre del monstruo + GlobalText[103]
+-        static const int SommonTable[6] = { 2, 7, 14, 8, 9, 41 };
+-        if (v6 < 6) {
+-            const MONSTER_SCRIPT* ms = (const MONSTER_SCRIPT*)&MonsterScript;
+-            int target = SommonTable[v6];
+-            for (int m = 0; m < MAX_MONSTER; ++m) {
+-                if (ms[m].Type == target) {
+-                    snprintf(String, sizeof(String), "%s %s", ms[m].Name, GlobalText[103]);
+-                    break;
+-                }
+-            }
+-        }
+-    }
+-
+ renderLabel:
+     {
+         int  textLen = Platform::TextLength(String);
+@@ -274,6 +237,32 @@ renderLabel:
      }
  }
  
@@ -1751,7 +1791,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
  unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
                                              BYTE* invBase, int gridW,
                                              int gridH, int slotType);
-@@ -281,29 +284,13 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -281,29 +270,13 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
  unsigned int __stdcall Inventory_DropItem(void) {
      BYTE* invBase = DAT_07ea9800;
      int gridW = 8;
@@ -1782,7 +1822,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
      }
  
      return Inventory_DropItemEx(originX, originY, invBase, gridW, gridH, 0);
-@@ -331,9 +318,7 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -331,9 +304,7 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // The caller (Inventory_DropDispatch @ 0x004DF410) calls this up to 4 times per frame,
      // once for each open inventory context:
      //   1. Main inventory (OffsetInventoryItems, grid 8x8, slotType=0)
@@ -1792,7 +1832,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
      //
      // In the original binary, context params (inventoryBase, gridWidth, gridHeight, slotType,
      // gridOffsetX, gridOffsetY) are passed via stack-frame overlap. In this reimplementation
-@@ -346,16 +331,12 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -346,16 +317,12 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // ItemAttribute     = DAT_07d78068 (ITEM_ATTRIBUTE*, stride 0x40)
      // OffsetInventoryItems = DAT_07ea8410 (inventory item array base)
      // OffsetWarehouseItems = DAT_07ea5b30 (warehouse item array base, char type in globals)
@@ -1809,7 +1849,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
      // DAT_07e11e78      = target inventory slot index
      // DAT_07ea5b18      = source inventory slot index (picked-from)
      // DAT_07e91354      = picked item level (Level)
-@@ -365,7 +346,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -365,7 +332,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // DAT_07ea8414      = inventory item level array (offset +4 from base)
      // EnableUse         = DAT_05826d1c (extern EnableUse)
  
@@ -1817,7 +1857,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
      short pickedType = *(short*)pPickedItem;
      ITEM_ATTRIBUTE* pAttr = (ITEM_ATTRIBUTE*)DAT_07d78068;
      if (!pAttr || pickedType < 0) return 0;
-@@ -383,7 +363,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -383,7 +349,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // No escribir DAT_07ea9800 acá: IDA sub_4D6470 SOLO LEE dword_7EA9800 (los
      // unicos writers son sub_4D23B0 L798/L1401 y Player_InputTick L711, todos en
      // el PICKUP). Es el pool de ORIGEN del item agarrado, y el dispatcher
@@ -1825,7 +1865,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
      // baul, mix): pisarlo cambiaría el SourceFlag que se manda al server.
  
      // ── Mouse-to-grid conversion (per IDA L595-597) ─────────────────────────
-@@ -403,20 +382,10 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -403,20 +368,10 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      }
  
      bool cursorInsideGrid = (mouseGridX < gridWidth && mouseGridY < gridHeight);
@@ -1847,7 +1887,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
          // Call CheckInventorySpace to validate placement.
          // Recibe SCREEN OFFSETS (origin_x, origin_y), no grid coords: hace la
          // conversión mouseX-p1 → pixel relativo → grid internamente.
-@@ -428,139 +397,33 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -428,139 +383,33 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
          spaceFree = (char)result != 0;
      }
  
@@ -2010,7 +2050,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
  
      // === Hay lugar: IDA sub_4D6470 L663-2673 + L2675-5345 ===
      // La funcion devuelve v487 (= hay lugar) en LABEL_808 aunque no se mande
-@@ -597,35 +460,7 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -597,35 +446,7 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
                  Item_ReturnPickedItem();
                  goto drop_done;
              }
@@ -2046,7 +2086,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
          if (EquipmentItem != '\0') goto drop_done;
          EquipmentItem = '\x01';
          InventoryMove_SetPendingPools(sourceInvBase, invBase);
-@@ -638,17 +473,9 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -638,17 +459,9 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      // IDA L2671: los tipos 471..474 no se sueltan fuera del inventario.
      if (pickedType >= 471 && pickedType <= 474) goto drop_done;
  
@@ -2065,7 +2105,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..3036c69844a75e3c059e31f066283bf0
  
      if (EquipmentItem != '\0') goto drop_done;
      EquipmentItem = '\x01';
-@@ -658,16 +485,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
+@@ -658,16 +471,6 @@ unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
      actionTaken = true;
  
  drop_done:
@@ -2200,84 +2240,6 @@ index 823095171ea8b9392114955f5ec91fe2c958d42c..ac840256f9f4f32cf3f321e20ceb10cd
  }
  
  void ItemMaterials_PrepareEquipmentUi() {
-diff --git a/client/src/update/ContentPack.cpp b/client/src/update/ContentPack.cpp
-index 710983e25adbed475ea94bd6599091c308b86fe9..0b31061bcbc428854692297745a44b26f141f32c 100644
---- a/client/src/update/ContentPack.cpp
-+++ b/client/src/update/ContentPack.cpp
-@@ -33,17 +33,6 @@ std::string Lower(std::string text)
-     return text;
- }
- 
--void PutU16(std::vector<std::uint8_t>& out, std::uint32_t v)
--{
--    out.push_back((std::uint8_t)v);
--    out.push_back((std::uint8_t)(v >> 8));
--}
--
--void PutU32(std::vector<std::uint8_t>& out, std::uint32_t v)
--{
--    for (int i = 0; i < 4; ++i) out.push_back((std::uint8_t)(v >> (8 * i)));
--}
--
- struct Reader {
-     const std::uint8_t* p;
-     std::size_t left;
-@@ -89,39 +78,6 @@ bool IsValidPath(const std::string& path)
-     return true;
- }
- 
--bool Encode(std::vector<File> files, const std::uint8_t key[kKeySize], std::vector<std::uint8_t>& out,
--            std::string* error)
--{
--    std::sort(files.begin(), files.end(), [](const File& a, const File& b) {
--        const std::string la = Lower(a.path), lb = Lower(b.path);
--        return la != lb ? la < lb : a.path < b.path;
--    });
--    for (std::size_t i = 0; i < files.size(); ++i) {
--        if (!IsValidPath(files[i].path)) return Fail(error, "ruta inválida");
--        if (i > 0 && Lower(files[i - 1].path) == Lower(files[i].path)) return Fail(error, "ruta repetida");
--    }
--    if (files.size() > kMaxFiles) return Fail(error, "demasiados archivos");
--
--    std::vector<std::uint8_t> plain;
--    PutU32(plain, (std::uint32_t)files.size());
--    for (const File& file : files) {
--        PutU16(plain, (std::uint32_t)file.path.size());
--        plain.insert(plain.end(), file.path.begin(), file.path.end());
--        PutU32(plain, (std::uint32_t)file.data.size());
--        plain.insert(plain.end(), file.data.begin(), file.data.end());
--        if (plain.size() > kMaxPlain) return Fail(error, "el contenido es demasiado grande");
--    }
--
--    out.assign(kHeaderSize + plain.size(), 0);
--    std::memcpy(out.data(), kMagic, sizeof(kMagic));
--    std::uint8_t* nonce = out.data() + sizeof(kMagic);
--    std::uint8_t* mac = nonce + kNonceSize;
--    crypto_blake2b_keyed(nonce, kNonceSize, key, kKeySize, plain.data(), plain.size());
--    crypto_aead_lock(out.data() + kHeaderSize, mac, key, nonce, kMagic, sizeof(kMagic), plain.data(), plain.size());
--    crypto_wipe(plain.data(), plain.size());
--    return true;
--}
--
- bool Decode(const std::uint8_t* data, std::size_t size, const std::uint8_t key[kKeySize], std::vector<File>& out,
-             std::string* error)
- {
-diff --git a/client/src/update/ContentPack.h b/client/src/update/ContentPack.h
-index 301b84f3cbbcd24399bb2dd72f499e05f378fd90..f6041b7cefce74d7012f09997581efb4eb48e410 100644
---- a/client/src/update/ContentPack.h
-+++ b/client/src/update/ContentPack.h
-@@ -48,11 +48,6 @@ struct File {
- // ':' ni '\\' y de 1 a 255 bytes imprimibles.
- bool IsValidPath(const std::string& path);
- 
--// Arma el pack.  Las rutas se ordenan; una repetida (sin distinguir mayúsculas)
--// o inválida es un error.
--bool Encode(std::vector<File> files, const std::uint8_t key[kKeySize], std::vector<std::uint8_t>& out,
--            std::string* error = nullptr);
--
- // Abre el pack.  false si no es un pack, la clave no es la suya o fue tocado.
- bool Decode(const std::uint8_t* data, std::size_t size, const std::uint8_t key[kKeySize], std::vector<File>& out,
-             std::string* error = nullptr);
 diff --git a/client/tools/mulite_floor.cpp b/client/tools/mulite_floor.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..98d438a139d8de15340110bb2fbeef52a2541a9b
@@ -5772,7 +5734,7 @@ index 6364b21887c76dbc97c698df79977f158a8378a3..efdc04b6fbcc79f15e7005fadb4f0b81
 -; Enable Chaos Mix Logs (0 = No / 1 = Yes)
 -WriteChaosMixLog=1
 diff --git a/server/Source/MuServer/CMakeLists.txt b/server/Source/MuServer/CMakeLists.txt
-index af800335cd008059b780ffda0dfa76bdb1f1f26d..482010cfc262ce019a2ca06096a94ddfe85fe4e2 100644
+index af800335cd008059b780ffda0dfa76bdb1f1f26d..e45aaece78609a73cd9080dc6a28c673c2113efb 100644
 --- a/server/Source/MuServer/CMakeLists.txt
 +++ b/server/Source/MuServer/CMakeLists.txt
 @@ -1,109 +1,21 @@
@@ -5891,7 +5853,7 @@ index af800335cd008059b780ffda0dfa76bdb1f1f26d..482010cfc262ce019a2ca06096a94ddf
 -# Lo usan el GameServer y la herramienta mu-data (importar desde los .txt/.dat
 -# y comparar).
 -add_library(MuData STATIC Common/MapSpawns.cpp Common/EventInvasions.cpp Common/MapInfo.cpp Common/ItemDrops.cpp Common/MapGates.cpp Common/MapZones.cpp Common/ItemExtras.cpp Common/ChaosRecipes.cpp Common/SkinRegistry.cpp)
-+add_library(MuData STATIC Common/MapSpawns.cpp Common/MapInfo.cpp Common/MapGates.cpp Common/MapZones.cpp Common/ItemExtras.cpp)
++add_library(MuData STATIC Common/TowerConfig.cpp Common/ItemExtras.cpp)
  target_include_directories(MuData PUBLIC Common)
  target_compile_features(MuData PUBLIC cxx_std_17)
  if(MSVC)
@@ -7379,20 +7341,19 @@ index ce15aa4912051977b4a8d37aa212aea958000378..e0e7e947ec1f0b41a9b6a83e38170d18
 -int ItemExtras_GetItem(int section, int index);
 diff --git a/server/Source/MuServer/Common/LiteMaps.h b/server/Source/MuServer/Common/LiteMaps.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e41276725999af3196faaddf5ba1a452a47fdf1
+index 0000000000000000000000000000000000000000..10185b8ddc0aca06b86e79a292a0af8e9395c93a
 --- /dev/null
 +++ b/server/Source/MuServer/Common/LiteMaps.h
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,21 @@
 +#pragma once
 +
-+// Original wire IDs are also used by the database and the client.
++// Keep the client map number and home gate as wire IDs.
 +namespace LiteMaps {
 +constexpr int Tower = 4;
 +constexpr int HomeX = 205, HomeY = 75;
 +constexpr int HomeGate = 42;
 +constexpr int Left = 162, Right = 247, Top = 1, Bottom = 138;
 +constexpr int Width = Right - Left + 1, Rows = Bottom - Top + 1;
-+constexpr int Worlds[] = {Tower};
 +
 +constexpr bool HasMap(int map) { return map == Tower; }
 +
@@ -7401,1917 +7362,31 @@ index 0000000000000000000000000000000000000000..0e41276725999af3196faaddf5ba1a45
 +    return map == Tower && x >= Left && x <= Right && y >= Top && y <= Bottom;
 +}
 +
-+constexpr bool Destination(int gate, int map)
-+{
-+    return gate == HomeGate && map == Tower;
-+}
++// Callers validate coordinates with Playable before indexing the LT01 payload.
++constexpr int Offset(int x, int y) { return (y - Top) * Width + x - Left; }
++constexpr unsigned char Outside = 4 | 8;
 +}
 diff --git a/server/Source/MuServer/Common/LiteNpcs.h b/server/Source/MuServer/Common/LiteNpcs.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..964268d54bcef17217d894c88d9e1f43b4aed582
+index 0000000000000000000000000000000000000000..f042538b09def4e384755027bcda5428f300f9a2
 --- /dev/null
 +++ b/server/Source/MuServer/Common/LiteNpcs.h
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,15 @@
 +#pragma once
 +
-+// Stable IDs for the two native service models.
++// Dense slots are internal. NPC class IDs on the wire never change.
 +namespace LiteNpcs {
-+constexpr bool Allowed(int id)
++constexpr int Keeper = 240;
++constexpr int Smith = 251;
++constexpr int Ids[] = {Keeper, Smith};
++constexpr int Count = sizeof(Ids) / sizeof(Ids[0]);
++
++constexpr int Slot(int id)
 +{
-+    return id == 240 || id == 251;
++    return id == Keeper ? 0 : id == Smith ? 1 : -1;
 +}
++constexpr bool Allowed(int id) { return Slot(id) >= 0; }
 +}
-diff --git a/server/Source/MuServer/Common/MapGates.cpp b/server/Source/MuServer/Common/MapGates.cpp
-index 8a5d06e0152bd80b0a6a6994d695167506d82b80..f07ef9a63b7a66dcc26979894f9dff9fe24a9f61 100644
---- a/server/Source/MuServer/Common/MapGates.cpp
-+++ b/server/Source/MuServer/Common/MapGates.cpp
-@@ -76,19 +76,6 @@ bool MapGates_HasData(const std::string& dataDir)
- 	return !ListFolders(dataDir, true, folders, error) || !folders.empty();
- }
- 
--std::string MapGates_Path(const std::string& dataDir, int map, const std::string& mapName)
--{
--	std::map<int, fs::path> folders;
--
--	std::string error;
--
--	if (ListFolders(dataDir, false, folders, error) && folders.count(map) != 0)
--	{
--		return PathToUtf8((folders[map] / kFile));
--	}
--
--	return PathToUtf8((MapsDir(dataDir) / Utf8Path(MapSpawns_FolderName(map, mapName)) / kFile));
--}
- 
- // ---------------------------------------------------------------------------
- // Gates.toml
-@@ -326,222 +313,6 @@ bool MapGates_Load(const std::string& dataDir, std::vector<GateDef>& out, std::s
- // ---------------------------------------------------------------------------
- // Gate.txt
- 
--bool MapGates_LoadLegacy(const std::string& path, std::vector<GateDef>& out, std::string& error)
--{
--	std::ifstream file(Utf8Path(path), std::ios::binary);
--
--	if (!file)
--	{
--		error = "no se pudo abrir " + path;
--
--		return false;
--	}
--
--	out.clear();
--
--	std::string raw;
--
--	int line = 0;
--
--	while (std::getline(file, raw))
--	{
--		line++;
--
--		std::string where = path + ":" + std::to_string(line);
--
--		size_t slash = raw.find("//");
--
--		if (slash != std::string::npos)
--		{
--			raw.erase(slash);
--		}
--
--		std::istringstream in(raw);
--
--		std::vector<std::string> tokens;
--
--		std::string token;
--
--		while (in >> token)
--		{
--			tokens.push_back(token);
--		}
--
--		if (tokens.empty())
--		{
--			continue;
--		}
--
--		if (tokens[0] == "end")
--		{
--			break;
--		}
--
--		if (tokens.size() != 14)
--		{
--			error = where + ": se esperan 14 columnas (Index Flag Map X Y TX TY Target Dir MinLvl MaxLvl MinRes MaxRes AccountLvl)";
--
--			return false;
--		}
--
--		int v[14];
--
--		for (int n = 0; n < 14; n++)
--		{
--			if (tokens[n] == "*")
--			{
--				v[n] = -1;
--
--				continue;
--			}
--
--			char* end = nullptr;
--
--			v[n] = (int)std::strtol(tokens[n].c_str(), &end, 10);
--
--			if (*end != '\0')
--			{
--				error = where + ": '" + tokens[n] + "' no es un nÃºmero";
--
--				return false;
--			}
--		}
--
--		GateDef g;
--
--		g.Index = v[0]; g.Flag = v[1]; g.Map = v[2];
--		g.X = v[3]; g.Y = v[4]; g.TX = v[5]; g.TY = v[6];
--		g.Target = v[7]; g.Dir = v[8];
--		g.MinLevel = v[9]; g.MaxLevel = v[10];
--		g.MinReset = v[11]; g.MaxReset = v[12];
--		g.AccountLevel = v[13];
--		g.Source = where;
--
--		std::string why;
--
--		if (g.Index < 0 || g.Index > 65535) why = "el nÃºmero de gate va de 0 a 65535";
--		else if (g.Flag < 0 || g.Flag > 2) why = "Flag vale 0, 1 o 2";
--		else if (g.Map < 0 || g.Map > 255) why = "el mapa va de 0 a 255";
--		else if (g.X < 0 || g.X > 255 || g.Y < 0 || g.Y > 255 || g.TX < 0 || g.TX > 255 || g.TY < 0 || g.TY > 255) why = "las coordenadas van de 0 a 255";
--		else if (g.Target < 0 || g.Dir < -1 || g.Dir > 255 || g.AccountLevel < 0) why = "Target >= 0, Dir de 0 a 255 y AccountLvl >= 0";
--		else if (g.MinLevel < -1 || g.MaxLevel < -1 || g.MinReset < -1 || g.MaxReset < -1) why = "los niveles y resets van de 0 en adelante (o *)";
--
--		if (!why.empty())
--		{
--			error = where + ": " + why;
--
--			return false;
--		}
--
--		out.push_back(g);
--	}
--
--	return CheckUnique(out, error);
--}
--
--// ---------------------------------------------------------------------------
--// Escribir y comparar
--
--bool MapGates_WriteToml(const std::string& path, int map, const std::string& mapName, const std::vector<GateDef>& gates, std::string& error)
--{
--	std::error_code ec;
--
--	fs::create_directories(Utf8Path(path).parent_path(), ec);
--
--	std::ofstream file(Utf8Path(path), std::ios::binary);
--
--	if (!file)
--	{
--		error = "no se pudo escribir " + path;
--
--		return false;
--	}
--
--	file << "# " << mapName << " (mapa " << map << "): gates.\n"
--		<< "#\n"
--		<< "# index    nÃºmero de la gate. No se cambia: lo usan el cliente (Gate.bmd),\n"
--		<< "#          Move.txt y el dead_gate de los Map.toml\n"
--		<< "# type     \"entrance\" (pisarla lleva a `target`), \"exit\" (donde aparece\n"
--		<< "#          quien llega) o \"destination\" (sÃ³lo destino: /move, revivir)\n"
--		<< "# area     [x, y, tx, ty]\n"
--		<< "# target   gate a la que lleva una entrada\n"
--		<< "# dir      hacia dÃ³nde mira el personaje al llegar (0 a 7)\n"
--		<< "# level    [mÃ­nimo, mÃ¡ximo] de nivel para usarla; -1 = sin lÃ­mite\n"
--		<< "# reset    [mÃ­nimo, mÃ¡ximo] de resets; sin la clave, sin lÃ­mite\n"
--		<< "# account  nivel de cuenta mÃ­nimo; sin la clave, 0\n"
--		<< "\ngate = [\n";
--
--	for (const GateDef& g : gates)
--	{
--		file << "  { index = " << g.Index << ", type = \"" << kTypeNames[g.Flag] << "\", area = [" << g.X << ", " << g.Y << ", " << g.TX << ", " << g.TY << "]";
--
--		if (g.Target != 0)
--		{
--			file << ", target = " << g.Target;
--		}
--
--		if (g.Dir != 0)
--		{
--			file << ", dir = " << g.Dir;
--		}
--
--		if (g.MinLevel != -1 || g.MaxLevel != -1)
--		{
--			file << ", level = [" << g.MinLevel << ", " << g.MaxLevel << "]";
--		}
--
--		if (g.MinReset != -1 || g.MaxReset != -1)
--		{
--			file << ", reset = [" << g.MinReset << ", " << g.MaxReset << "]";
--		}
--
--		if (g.AccountLevel != 0)
--		{
--			file << ", account = " << g.AccountLevel;
--		}
--
--		file << " },\n";
--	}
--
--	file << "]\n";
--
--	if (!file)
--	{
--		error = "error escribiendo " + path;
--
--		return false;
--	}
--
--	return true;
--}
--
--bool MapGates_Equal(const std::vector<GateDef>& a, const std::vector<GateDef>& b, std::string& diff)
--{
--	auto key = [](const GateDef& g)
--	{
--		return std::vector<int>{ g.Index, g.Flag, g.Map, g.X, g.Y, g.TX, g.TY, g.Target, g.Dir, g.MinLevel, g.MaxLevel, g.MinReset, g.MaxReset, g.AccountLevel };
--	};
--
--	for (size_t n = 0; n < a.size() && n < b.size(); n++)
--	{
--		if (key(a[n]) != key(b[n]))
--		{
--			diff = "gate " + std::to_string(a[n].Index) + " (" + a[n].Source + ") contra gate " + std::to_string(b[n].Index) + " (" + b[n].Source + ")";
--
--			return false;
--		}
--	}
--
--	if (a.size() != b.size())
--	{
--		diff = std::to_string(a.size()) + " gates contra " + std::to_string(b.size());
--
--		return false;
--	}
--
--	return true;
--}
--
- std::vector<std::string> MapGates_DanglingTargets(const std::vector<GateDef>& gates)
- {
- 	std::set<int> indexes;
-diff --git a/server/Source/MuServer/Common/MapGates.h b/server/Source/MuServer/Common/MapGates.h
-index 8dd6b6f40f63e65acef171d1819a4db95bf710e4..1b09591e1986d70fa17e35becb3ef2aa16de9715 100644
---- a/server/Source/MuServer/Common/MapGates.h
-+++ b/server/Source/MuServer/Common/MapGates.h
-@@ -5,7 +5,7 @@
- // Hoy viven en Data/Move/Gate.txt, todas juntas. El formato nuevo pone cada
- // gate en la carpeta del mapa donde está:
- //
--//     Data/Maps/00-Lorencia/Gates.toml
-+//     Data/Maps/04-LostTower/Gates.toml
- //
- // El número de cada gate se escribe a mano y no cambia: lo usan el cliente
- // (Gate.bmd), Move.txt y el dead_gate de los Map.toml. Si existe algún
-@@ -43,21 +43,6 @@ bool MapGates_HasData(const std::string& dataDir);
- // en `error`.
- bool MapGates_Load(const std::string& dataDir, std::vector<GateDef>& out, std::string& error);
- 
--// Lee Gate.txt con un parser propio (no el CReadScript del GameServer): sirve
--// para importar y para comparar contra el TOML.
--bool MapGates_LoadLegacy(const std::string& path, std::vector<GateDef>& out, std::string& error);
--
--// Ruta del Gates.toml de un mapa: la carpeta que ya exista para ese número o una
--// nueva con MapSpawns_FolderName.
--std::string MapGates_Path(const std::string& dataDir, int map, const std::string& mapName);
--
--// Escribe el Gates.toml de un mapa con sus gates.
--bool MapGates_WriteToml(const std::string& path, int map, const std::string& mapName, const std::vector<GateDef>& gates, std::string& error);
--
--// Compara dos listas (ordenadas por número); si difieren, deja en `diff` la
--// primera diferencia.
--bool MapGates_Equal(const std::vector<GateDef>& a, const std::vector<GateDef>& b, std::string& diff);
--
- // Gates de entrada cuyo destino no existe, para avisar (el server las acepta,
- // pero no llevan a ningún lado).
- std::vector<std::string> MapGates_DanglingTargets(const std::vector<GateDef>& gates);
-diff --git a/server/Source/MuServer/Common/MapInfo.cpp b/server/Source/MuServer/Common/MapInfo.cpp
-index 453f7264597beca3b5f0f7d1975a446c1df7c420..5a08966dd912d2a5c6510f3730633b7ca3cd464d 100644
---- a/server/Source/MuServer/Common/MapInfo.cpp
-+++ b/server/Source/MuServer/Common/MapInfo.cpp
-@@ -76,19 +76,6 @@ bool MapInfo_HasData(const std::string& dataDir)
- 	return !ListFolders(dataDir, "Map.toml", folders, error) || !folders.empty();
- }
- 
--std::string MapInfo_Path(const std::string& dataDir, int map, const std::string& name)
--{
--	std::map<int, fs::path> folders;
--
--	std::string error;
--
--	if (ListFolders(dataDir, nullptr, folders, error) && folders.count(map) != 0)
--	{
--		return PathToUtf8((folders[map] / "Map.toml"));
--	}
--
--	return PathToUtf8((MapsDir(dataDir) / Utf8Path(MapSpawns_FolderName(map, name)) / "Map.toml"));
--}
- 
- // ---------------------------------------------------------------------------
- // Map.toml
-@@ -166,7 +153,7 @@ static bool LoadMapFile(const fs::path& path, int map, MapInfoDef& def, std::str
- 	{
- 		std::string_view k = key.str();
- 
--		bool known = k == "name" || k == "pk" || k == "view_range" || k == "experience_rate" || k == "item_drop_rate" || k == "exc_item_drop_rate" || k == "dead_gate" || k == "respawn_in_place" || k == "flying_dragons" || k == "music";
-+		bool known = k == "name" || k == "pk" || k == "view_range" || k == "dead_gate" || k == "respawn_in_place";
- 
- 		if (!known)
- 		{
-@@ -209,37 +196,9 @@ static bool LoadMapFile(const fs::path& path, int map, MapInfoDef& def, std::str
- 		}
- 	}
- 
--	if (const toml::node* music = table.get("music"))
--	{
--		std::optional<std::string> value = music->value<std::string>();
--
--		bool valid = value && !value->empty() && value->size() <= 27;
--
--		for (size_t n = 0; valid && n < value->size(); n++)
--		{
--			const char c = (*value)[n];
--
--			valid = std::isalnum((unsigned char)c) || c == '_' || c == '-';
--		}
--
--		if (value && *value == "*")
--		{
--			valid = true;
--		}
--
--		if (!valid)
--		{
--			error = file + ":" + std::to_string(music->source().begin.line) + ": 'music' es el nombre de un mp3 de Data/Music del cliente, sin la extensiÃ³n (letras, nÃºmeros, '_' y '-', hasta 27), o \"*\" para el del cliente";
--
--			return false;
--		}
--
--		def.Music = (*value == "*") ? std::string() : *value;
--	}
--
- 	std::string why;
- 
--	bool ok = ReadInt(table, "view_range", 0, 255, def.ViewRange, why) && ReadInt(table, "experience_rate", 0, 1000000, def.ExperienceRate, why) && ReadInt(table, "item_drop_rate", 0, 1000000, def.ItemDropRate, why) && ReadInt(table, "exc_item_drop_rate", 0, 1000000, def.ExcItemDropRate, why) && ReadInt(table, "dead_gate", 0, 65535, def.DeadGate, why) && ReadBool(table, "respawn_in_place", def.RespawnInPlace, why) && ReadBool(table, "flying_dragons", def.FlyingDragons, why);
-+	bool ok = ReadInt(table, "view_range", 0, 255, def.ViewRange, why) && ReadInt(table, "dead_gate", 0, 65535, def.DeadGate, why) && ReadBool(table, "respawn_in_place", def.RespawnInPlace, why);
- 
- 	if (!ok)
- 	{
-@@ -280,310 +239,3 @@ bool MapInfo_Load(const std::string& dataDir, std::vector<MapInfoDef>& out, std:
- // ---------------------------------------------------------------------------
- // MapManager.txt
- 
--bool MapInfo_LoadLegacy(const std::string& path, std::vector<MapInfoDef>& out, std::string& error)
--{
--	std::ifstream file(Utf8Path(path), std::ios::binary);
--
--	if (!file)
--	{
--		error = "no se pudo abrir " + path;
--
--		return false;
--	}
--
--	out.clear();
--
--	std::string raw;
--
--	int line = 0;
--
--	while (std::getline(file, raw))
--	{
--		line++;
--
--		std::string where = path + ":" + std::to_string(line);
--
--		size_t comment = raw.find("//");
--
--		if (comment != std::string::npos)
--		{
--			raw.erase(comment);
--		}
--
--		// Tokens separados por espacios; el nombre va entre comillas.
--		std::vector<std::string> tokens;
--
--		size_t pos = 0;
--
--		while (pos < raw.size())
--		{
--			if (std::isspace((unsigned char)raw[pos]))
--			{
--				pos++;
--
--				continue;
--			}
--
--			if (raw[pos] == '"')
--			{
--				size_t close = raw.find('"', pos + 1);
--
--				if (close == std::string::npos)
--				{
--					error = where + ": comillas sin cerrar";
--
--					return false;
--				}
--
--				tokens.push_back(raw.substr(pos + 1, close - pos - 1));
--
--				pos = close + 1;
--
--				continue;
--			}
--
--			size_t begin = pos;
--
--			while (pos < raw.size() && !std::isspace((unsigned char)raw[pos]) && raw[pos] != '"')
--			{
--				pos++;
--			}
--
--			tokens.push_back(raw.substr(begin, pos - begin));
--		}
--
--		if (tokens.empty())
--		{
--			continue;
--		}
--
--		if (tokens[0] == "end")
--		{
--			break;
--		}
--
--		if (tokens.size() != 10)
--		{
--			error = where + ": se esperan 10 columnas (Index NonPK View ExperienceRate ItemDropRate ExcDropRate DeadGate SpawnInPlace FlyingDragons \"Nombre\")";
--
--			return false;
--		}
--
--		int values[9];
--
--		for (int n = 0; n < 9; n++)
--		{
--			const std::string& t = tokens[n];
--
--			if (t == "*")
--			{
--				values[n] = -1;
--
--				continue;
--			}
--
--			char* end = nullptr;
--
--			long v = std::strtol(t.c_str(), &end, 10);
--
--			if (t.empty() || *end != '\0')
--			{
--				error = where + ": '" + t + "' no es un nÃºmero";
--
--				return false;
--			}
--
--			if (v < -1)
--			{
--				error = where + ": '" + t + "' no puede ser negativo (* = el valor por defecto)";
--
--				return false;
--			}
--
--			values[n] = (int)v;
--		}
--
--		MapInfoDef def;
--
--		def.Index = values[0];
--		def.NonPK = values[1];
--		def.ViewRange = values[2];
--		def.ExperienceRate = values[3];
--		def.ItemDropRate = values[4];
--		def.ExcItemDropRate = values[5];
--		def.DeadGate = values[6];
--		def.RespawnInPlace = values[7];
--		def.FlyingDragons = values[8];
--		def.Name = tokens[9];
--		def.Source = where;
--
--		if (def.Index < 0 || def.Index > 255)
--		{
--			error = where + ": el nÃºmero de mapa va de 0 a 255";
--
--			return false;
--		}
--
--		if (def.NonPK < -1 || def.NonPK > 2)
--		{
--			error = where + ": NonPK vale *, 0, 1 o 2";
--
--			return false;
--		}
--
--		if (def.Name.empty() || def.Name.size() >= 32)
--		{
--			error = where + ": el nombre va de 1 a 31 caracteres";
--
--			return false;
--		}
--
--		for (const MapInfoDef& other : out)
--		{
--			if (other.Index == def.Index)
--			{
--				error = where + ": el mapa " + std::to_string(def.Index) + " ya estÃ¡ en " + other.Source;
--
--				return false;
--			}
--		}
--
--		out.push_back(def);
--	}
--
--	std::sort(out.begin(), out.end(), [](const MapInfoDef& a, const MapInfoDef& b) { return a.Index < b.Index; });
--
--	return true;
--}
--
--// ---------------------------------------------------------------------------
--// Escribir y comparar
--
--static std::string Quote(const std::string& text)
--{
--	std::string out = "\"";
--
--	for (char c : text)
--	{
--		if (c == '"' || c == '\\')
--		{
--			out += '\\';
--		}
--
--		out += c;
--	}
--
--	return out + "\"";
--}
--
--bool MapInfo_WriteToml(const std::string& path, const MapInfoDef& def, std::string& error)
--{
--	std::error_code ec;
--
--	fs::create_directories(Utf8Path(path).parent_path(), ec);
--
--	std::ofstream file(Utf8Path(path), std::ios::binary);
--
--	if (!file)
--	{
--		error = "no se pudo escribir " + path;
--
--		return false;
--	}
--
--	file << "# " << def.Name << " (mapa " << def.Index << "): reglas del mapa.\n"
--		<< "#\n"
--		<< "# name                nombre del mapa en los avisos del server\n"
--		<< "# pk                  \"allowed\", \"disabled\" o \"no_outlaws\"; sin pk, lo que\n"
--		<< "#                     diga NonPK en la configuraciÃ³n del server\n"
--		<< "# view_range          tiles que ve un jugador (sin la clave, 15)\n"
--		<< "# experience_rate     % de experiencia (sin la clave, 100)\n"
--		<< "# item_drop_rate      % de drop de items (sin la clave, 100)\n"
--		<< "# exc_item_drop_rate  % de items excelentes (sin la clave, 0)\n"
--		<< "# dead_gate           gate (Gate.txt) al que se va al morir\n"
--		<< "# respawn_in_place    revivir donde se muriÃ³ en vez de en dead_gate\n"
--		<< "# flying_dragons      salen los dragones voladores del evento\n"
--		<< "# music               tema del cliente: nombre de un mp3 de Data/Music sin la\n"
--		<< "#                     extensiÃ³n (\"Pub\" = Data/Music/Pub.mp3); \"*\" o sin la\n"
--		<< "#                     clave, el del cliente (el del juego o un mp3 con el\n"
--		<< "#                     nombre del mapa)\n"
--		<< "\n"
--		<< "name = " << Quote(def.Name) << "\n";
--
--	if (def.NonPK >= 0 && def.NonPK <= 2)
--	{
--		file << "pk = \"" << kPkNames[def.NonPK] << "\"\n";
--	}
--
--	const struct { const char* key; int value; } numbers[] =
--	{
--		{ "view_range", def.ViewRange },
--		{ "experience_rate", def.ExperienceRate },
--		{ "item_drop_rate", def.ItemDropRate },
--		{ "exc_item_drop_rate", def.ExcItemDropRate },
--		{ "dead_gate", def.DeadGate },
--	};
--
--	for (const auto& n : numbers)
--	{
--		if (n.value >= 0)
--		{
--			file << n.key << " = " << n.value << "\n";
--		}
--	}
--
--	file << "respawn_in_place = " << (def.RespawnInPlace != 0 ? "true" : "false") << "\n"
--		<< "flying_dragons = " << (def.FlyingDragons != 0 ? "true" : "false") << "\n"
--		<< "music = " << Quote(def.Music.empty() ? std::string("*") : def.Music) << "\n";
--
--	if (!file)
--	{
--		error = "error escribiendo " + path;
--
--		return false;
--	}
--
--	return true;
--}
--
--bool MapInfo_Equal(const std::vector<MapInfoDef>& a, const std::vector<MapInfoDef>& b, std::string& diff)
--{
--	if (a.size() != b.size())
--	{
--		diff = std::to_string(a.size()) + " mapas contra " + std::to_string(b.size());
--
--		return false;
--	}
--
--	for (size_t i = 0; i < a.size(); i++)
--	{
--		const MapInfoDef& x = a[i];
--		const MapInfoDef& y = b[i];
--
--		std::string field;
--
--		// Los valores sin sentido (-1 en un nÃºmero) se escriben sin clave y se
--		// leen como -1; los dos flags sÃ³lo importan como cero o distinto de cero.
--		auto num = [](int v) { return v < 0 ? -1 : v; };
--
--		if (x.Index != y.Index) field = "nÃºmero de mapa";
--		else if (x.Name != y.Name) field = "name";
--		else if (x.NonPK != y.NonPK) field = "pk";
--		else if (num(x.ViewRange) != num(y.ViewRange)) field = "view_range";
--		else if (num(x.ExperienceRate) != num(y.ExperienceRate)) field = "experience_rate";
--		else if (num(x.ItemDropRate) != num(y.ItemDropRate)) field = "item_drop_rate";
--		else if (num(x.ExcItemDropRate) != num(y.ExcItemDropRate)) field = "exc_item_drop_rate";
--		else if (num(x.DeadGate) != num(y.DeadGate)) field = "dead_gate";
--		else if ((x.RespawnInPlace != 0) != (y.RespawnInPlace != 0)) field = "respawn_in_place";
--		else if ((x.FlyingDragons != 0) != (y.FlyingDragons != 0)) field = "flying_dragons";
--
--		if (!field.empty())
--		{
--			diff = "mapa " + std::to_string(x.Index) + " (" + x.Source + " / " + y.Source + "): " + field;
--
--			return false;
--		}
--	}
--
--	return true;
--}
-diff --git a/server/Source/MuServer/Common/MapInfo.h b/server/Source/MuServer/Common/MapInfo.h
-index 829246af5bd76b485363ebdefae5568128a354ad..361346cb77370e0e8d715cfab8e7fb9bc081850a 100644
---- a/server/Source/MuServer/Common/MapInfo.h
-+++ b/server/Source/MuServer/Common/MapInfo.h
-@@ -5,7 +5,7 @@
- // Hoy viven en Data/MapManager.txt, una línea por mapa. El formato nuevo pone
- // las de cada mapa en su carpeta, junto a sus spawns:
- //
--//     Data/Maps/00-Lorencia/Map.toml
-+//     Data/Maps/04-LostTower/Map.toml
- //
- // El número de mapa sale del prefijo de la carpeta. Si hay algún Map.toml, el
- // GameServer los usa y deja de leer MapManager.txt. Este módulo no depende del
-@@ -20,15 +20,10 @@ struct MapInfoDef
- {
- 	int Index = 0;
- 	std::string Name;
--	int NonPK = -1;           // 0 = se puede matar, 1 = sin PK, 2 = no entran outlaws
-+	int NonPK = -1;           // 0 = se puede matar, 1 = sin PK, 2 = PvP sin penalizar al atacante
- 	int ViewRange = -1;
--	int ExperienceRate = -1;
--	int ItemDropRate = -1;
--	int ExcItemDropRate = -1;
- 	int DeadGate = -1;
- 	int RespawnInPlace = 0;   // 0 o distinto de 0
--	int FlyingDragons = 0;    // 0 o distinto de 0
--	std::string Music;        // tema del cliente (Data/Music, sin extensión); "" = el del cliente
- 	std::string Source;       // archivo (y línea), para los mensajes de error
- };
- 
-@@ -38,16 +33,3 @@ bool MapInfo_HasData(const std::string& dataDir);
- // Lee los Map.toml de Maps/. El resultado queda ordenado por mapa. Devuelve
- // false con el motivo (archivo y línea) en `error`.
- bool MapInfo_Load(const std::string& dataDir, std::vector<MapInfoDef>& out, std::string& error);
--
--// Lee MapManager.txt con un parser propio (no el CReadScript del GameServer):
--// sirve para importar y para comparar contra el TOML.
--bool MapInfo_LoadLegacy(const std::string& path, std::vector<MapInfoDef>& out, std::string& error);
--
--// Ruta del Map.toml de un mapa: la carpeta que ya exista para ese número (tenga
--// lo que tenga adentro) o una nueva con MapSpawns_FolderName.
--std::string MapInfo_Path(const std::string& dataDir, int map, const std::string& name);
--
--bool MapInfo_WriteToml(const std::string& path, const MapInfoDef& def, std::string& error);
--
--// Compara dos listas; si difieren, deja en `diff` la primera diferencia.
--bool MapInfo_Equal(const std::vector<MapInfoDef>& a, const std::vector<MapInfoDef>& b, std::string& diff);
-diff --git a/server/Source/MuServer/Common/MapSpawns.cpp b/server/Source/MuServer/Common/MapSpawns.cpp
-index ee6cb9fcb595338bd65c2118337a63ce8b718201..4d1074a6c65fbf74d1ef09c6d94b6e4987aef726 100644
---- a/server/Source/MuServer/Common/MapSpawns.cpp
-+++ b/server/Source/MuServer/Common/MapSpawns.cpp
-@@ -1,4 +1,6 @@
- #include "MapSpawns.h"
-+#include "LiteMaps.h"
-+#include "LiteNpcs.h"
- 
- #include <algorithm>
- #include <cctype>
-@@ -19,19 +21,6 @@ namespace fs = std::filesystem;
- 
- #include "Utf8Path.h"
- 
--static const char* const kSectionNames[MAP_SPAWN_SECTIONS] = { "npc", "area", "spot", "invasion", "event" };
--
--const char* MapSpawnSectionName(int section)
--{
--	return (section >= 0 && section < MAP_SPAWN_SECTIONS) ? kSectionNames[section] : "?";
--}
--
--// Las secciones 1 y 3 son rectángulos con cantidad; el resto, un punto.
--static bool SectionIsBox(int section)
--{
--	return section == MAP_SPAWN_AREA || section == MAP_SPAWN_EVENT_AREA;
--}
--
- std::string MapSpawns_FolderName(int map, const std::string& mapName)
- {
- 	char prefix[16];
-@@ -122,32 +111,13 @@ static fs::path MapsDir(const std::string& dataDir)
- 	return Utf8Path(dataDir) / "Maps";
- }
- 
--static fs::path InvasionsFile(const std::string& dataDir)
--{
--	return Utf8Path(dataDir) / "Events" / "Invasions" / "Spawns.toml";
--}
--
--std::string MapSpawns_InvasionsPath(const std::string& dataDir)
--{
--	return PathToUtf8(InvasionsFile(dataDir));
--}
--
--std::string MapSpawns_MapsPath(const std::string& dataDir)
--{
--	return PathToUtf8(MapsDir(dataDir));
--}
--
- bool MapSpawns_HasData(const std::string& dataDir)
- {
- 	std::map<int, fs::path> folders;
- 
- 	std::string error;
- 
--	std::error_code ec;
--
--	// Con carpetas repetidas también hay datos: que MapSpawns_Load lo reporte en
--	// vez de caer en silencio al .txt.
--	return !ListMapFolders(PathToUtf8(MapsDir(dataDir)), folders, error) || !folders.empty() || fs::is_regular_file(InvasionsFile(dataDir), ec);
-+	return !ListMapFolders(PathToUtf8(MapsDir(dataDir)), folders, error) || !folders.empty();
- }
- 
- // Lee un entero del entry; `required` hace que su ausencia sea error.
-@@ -169,7 +139,7 @@ static bool ReadInt(const toml::table& entry, const char* key, bool required, in
- 		return true;
- 	}
- 
--	std::optional<int64_t> value = node->value<int64_t>();
-+	std::optional<int64_t> value = node->value_exact<int64_t>();
- 
- 	if (!value || *value < minValue || *value > maxValue)
- 	{
-@@ -197,7 +167,7 @@ static bool ReadCoords(const toml::table& entry, const char* key, size_t count,
- 
- 	for (size_t n = 0; n < count; n++)
- 	{
--		std::optional<int64_t> value = array->get(n)->value<int64_t>();
-+		std::optional<int64_t> value = array->get(n)->value_exact<int64_t>();
- 
- 		if (!value || *value < 0 || *value > 255)
- 		{
-@@ -212,524 +182,55 @@ static bool ReadCoords(const toml::table& entry, const char* key, size_t count,
- 	return true;
- }
- 
--// Nombre de la lista en cada tipo de archivo. En las carpetas de mapa van las
--// cuatro secciones atadas a un mapa; las invasiones (sección 3) cruzan mapas y
--// viven aparte, en Events/Invasions/Spawns.toml, con el mapa en cada entrada.
--static const char* ListName(int section, bool invasions)
--{
--	if (invasions)
--	{
--		return (section == MAP_SPAWN_EVENT_AREA) ? "invasion" : nullptr;
--	}
--
--	return (section == MAP_SPAWN_EVENT_AREA) ? nullptr : kSectionNames[section];
--}
--
--// `map` = número de la carpeta, o -1 para el archivo de invasiones (el mapa va
--// en cada entrada).
--static bool LoadSpawnFile(const fs::path& path, int map, std::vector<MapSpawnEntry> (&sections)[MAP_SPAWN_SECTIONS], std::string& error)
--{
--	std::string file = PathToUtf8(path);
--
--	bool invasions = (map < 0);
--
--	toml::parse_result result = toml::parse_file(file);
--
--	if (!result)
--	{
--		const toml::parse_error& e = result.error();
--
--		error = file + ":" + std::to_string(e.source().begin.line) + ": " + std::string(e.description());
--
--		return false;
--	}
--
--	const toml::table& root = result.table();
--
--	for (auto&& [key, node] : root)
--	{
--		bool known = false;
--
--		for (int s = 0; s < MAP_SPAWN_SECTIONS; s++)
--		{
--			const char* name = ListName(s, invasions);
--
--			known = known || (name != nullptr && key.str() == name);
--		}
--
--		if (!known)
--		{
--			std::string where = file + ":" + std::to_string(node.source().begin.line) + ": ";
--
--			if (!invasions && key.str() == "event_area")
--			{
--				error = where + "los puntos de las invasiones cruzan mapas: van en Events/Invasions/Spawns.toml, con `map` en cada entrada";
--			}
--			else
--			{
--				error = where + "sección desconocida '" + std::string(key.str()) + (invasions ? "' (vale invasion)" : "' (valen npc, area, spot y event)");
--			}
--
--			return false;
--		}
--	}
--
--	for (int s = 0; s < MAP_SPAWN_SECTIONS; s++)
--	{
--		const char* listName = ListName(s, invasions);
--
--		if (listName == nullptr)
--		{
--			continue;
--		}
--
--		const toml::node* sectionNode = root.get(listName);
--
--		if (sectionNode == nullptr)
--		{
--			continue;
--		}
--
--		const toml::array* array = sectionNode->as_array();
--
--		if (array == nullptr)
--		{
--			error = file + ":" + std::to_string(sectionNode->source().begin.line) + ": '" + listName + "' tiene que ser una lista";
--
--			return false;
--		}
--
--		for (const toml::node& item : *array)
--		{
--			const toml::table* entry = item.as_table();
--
--			std::string where = file + ":" + std::to_string(item.source().begin.line);
--
--			if (entry == nullptr)
--			{
--				error = where + ": cada elemento de '" + listName + "' es una tabla { monster = ..., ... }";
--
--				return false;
--			}
--
--			bool box = SectionIsBox(s);
--
--			for (auto&& [key, value] : *entry)
--			{
--				std::string_view k = key.str();
--
--				bool allowed = k == "monster" || k == "dir" || k == "dis" || (box ? k == "box" || k == "count" : k == "at") || (s == MAP_SPAWN_EVENT_AREA && k == "value") || (invasions && k == "map");
--
--				if (!allowed)
--				{
--					error = where + ": campo desconocido '" + std::string(k) + "' en '" + listName + "'";
--
--					return false;
--				}
--			}
--
--			MapSpawnEntry spawn;
--
--			spawn.Section = s;
--
--			spawn.Map = map;
--
--			spawn.Source = where;
--
--			int coords[4] = { 0, 0, 0, 0 };
--
--			std::string why;
--
--			bool ok = (!invasions || ReadInt(*entry, "map", true, 0, 0, 255, spawn.Map, why)) && ReadInt(*entry, "monster", true, 0, 0, 65535, spawn.Monster, why) && ReadInt(*entry, "dir", false, -1, -1, 7, spawn.Dir, why) && ReadInt(*entry, "dis", false, 0, 0, 255, spawn.Dis, why) && ReadCoords(*entry, box ? "box" : "at", box ? 4 : 2, coords, why);
--
--			if (ok && box)
--			{
--				ok = ReadInt(*entry, "count", true, 0, 0, 10000, spawn.Count, why) && ReadInt(*entry, "value", false, 0, INT32_MIN, INT32_MAX, spawn.Value, why);
--			}
--
--			if (!ok)
--			{
--				error = where + ": " + why;
--
--				return false;
--			}
--
--			spawn.X = coords[0];
--
--			spawn.Y = coords[1];
--
--			spawn.TX = coords[2];
--
--			spawn.TY = coords[3];
--
--			sections[s].push_back(spawn);
--		}
--	}
--
--	return true;
--}
--
-+// Parse into a temporary vector so malformed live edits leave the world intact.
- bool MapSpawns_Load(const std::string& dataDir, std::vector<MapSpawnEntry>& out, std::string& error)
- {
--	std::map<int, fs::path> folders;
--
--	if (!ListMapFolders(PathToUtf8(MapsDir(dataDir)), folders, error))
--	{
--		return false;
--	}
--
--	// Una lista por sección y, dentro, los mapas en orden: así el resultado
--	// queda como en MonsterSetBase.txt (sección por sección, mapa por mapa).
--	std::vector<MapSpawnEntry> sections[MAP_SPAWN_SECTIONS];
--
--	for (const auto& [map, folder] : folders)
--	{
--		if (!LoadSpawnFile(folder / "Spawns.toml", map, sections, error))
--		{
--			return false;
--		}
--	}
--
--	std::error_code ec;
--
--	if (fs::is_regular_file(InvasionsFile(dataDir), ec))
--	{
--		if (!LoadSpawnFile(InvasionsFile(dataDir), -1, sections, error))
--		{
--			return false;
--		}
--
--		// En el archivo de invasiones el mapa es un campo: se ordena por mapa
--		// conservando el orden del archivo dentro de cada uno.
--		std::stable_sort(sections[MAP_SPAWN_EVENT_AREA].begin(), sections[MAP_SPAWN_EVENT_AREA].end(), [](const MapSpawnEntry& a, const MapSpawnEntry& b)
--		{
--			return a.Map < b.Map;
--		});
--	}
--
--	out.clear();
--
--	for (int s = 0; s < MAP_SPAWN_SECTIONS; s++)
--	{
--		out.insert(out.end(), sections[s].begin(), sections[s].end());
--	}
--
--	return true;
--}
--
--// ---------------------------------------------------------------------------
--// MonsterSetBase.txt
--
--namespace
--{
--	struct LegacyToken
--	{
--		std::string Text;
--		int Line;
--	};
--}
--
--static std::string Trim(const std::string& text)
--{
--	size_t begin = text.find_first_not_of(" \t\r\n");
--
--	size_t end = text.find_last_not_of(" \t\r\n");
--
--	return (begin == std::string::npos) ? std::string() : text.substr(begin, end - begin + 1);
--}
--
--bool MapSpawns_LoadLegacy(const std::string& path, std::vector<MapSpawnEntry>& out, std::string& error)
--{
--	std::ifstream file(Utf8Path(path), std::ios::binary);
--
--	if (!file)
--	{
--		error = "no se pudo abrir " + path;
--
--		return false;
--	}
--
--	std::vector<LegacyToken> tokens;
--
--	std::map<int, std::string> comments;
--
--	std::string line;
--
--	for (int number = 1; std::getline(file, line); number++)
--	{
--		size_t comment = line.find("//");
--
--		if (comment != std::string::npos)
--		{
--			comments[number] = Trim(line.substr(comment + 2));
--
--			line.erase(comment);
--		}
--
--		std::istringstream words(line);
--
--		std::string word;
--
--		while (words >> word)
--		{
--			tokens.push_back({ word, number });
--		}
--	}
--
--	size_t pos = 0;
--
--	auto number = [&](int& value) -> bool
--	{
--		if (pos >= tokens.size())
--		{
--			error = path + ": el archivo termina en medio de una línea";
--
--			return false;
--		}
--
--		const LegacyToken& token = tokens[pos++];
--
--		char* end = nullptr;
--
--		long parsed = std::strtol(token.Text.c_str(), &end, 10);
--
--		if (end == token.Text.c_str() || *end != '\0')
--		{
--			error = path + ":" + std::to_string(token.Line) + ": se esperaba un número y hay '" + token.Text + "'";
--
--			return false;
--		}
--
--		value = (int)parsed;
--
--		return true;
--	};
--
--	out.clear();
--
--	while (pos < tokens.size() && tokens[pos].Text != "end")
--	{
--		int section;
--
--		if (!number(section))
--		{
--			return false;
--		}
--
--		if (section < 0 || section >= MAP_SPAWN_SECTIONS)
--		{
--			error = path + ":" + std::to_string(tokens[pos - 1].Line) + ": sección " + std::to_string(section) + " desconocida";
--
--			return false;
--		}
--
--		while (pos < tokens.size() && tokens[pos].Text != "end")
--		{
--			MapSpawnEntry spawn;
--
--			spawn.Section = section;
--
--			int line = tokens[pos].Line;
--
--			spawn.Source = path + ":" + std::to_string(line);
--
--			spawn.Comment = comments.count(line) ? comments[line] : std::string();
--
--			bool ok = number(spawn.Monster) && number(spawn.Map) && number(spawn.Dis) && number(spawn.X) && number(spawn.Y);
--
--			if (ok && SectionIsBox(section))
--			{
--				ok = number(spawn.TX) && number(spawn.TY);
--			}
--
--			ok = ok && number(spawn.Dir);
--
--			if (ok && SectionIsBox(section))
--			{
--				ok = number(spawn.Count) && (section != MAP_SPAWN_EVENT_AREA || number(spawn.Value));
--			}
--
--			if (!ok)
--			{
--				return false;
--			}
--
--			out.push_back(spawn);
--		}
--
--		pos++; // el "end" de la sección
--	}
--
--	return true;
--}
--
--// ---------------------------------------------------------------------------
--// Escritura
--
--// Una entrada como tabla en línea, con el nombre del monstruo como comentario.
--static void WriteEntry(std::ofstream& file, const MapSpawnEntry& e, bool withMap, const std::string& mapName)
--{
--	file << "  { ";
--
--	if (withMap)
--	{
--		file << "map = " << e.Map << ", ";
--	}
--
--	file << "monster = " << e.Monster;
--
--	if (SectionIsBox(e.Section))
--	{
--		file << ", box = [" << e.X << ", " << e.Y << ", " << e.TX << ", " << e.TY << "], count = " << e.Count;
--
--		if (e.Section == MAP_SPAWN_EVENT_AREA)
--		{
--			file << ", value = " << e.Value;
--		}
--	}
--	else
--	{
--		file << ", at = [" << e.X << ", " << e.Y << "]";
--	}
--
--	if (e.Dir != -1)
--	{
--		file << ", dir = " << e.Dir;
--	}
--
--	if (e.Dis != 0)
--	{
--		file << ", dis = " << e.Dis;
--	}
--
--	file << " },";
--
--	if (!e.Comment.empty() || !mapName.empty())
--	{
--		file << " #";
--
--		if (!e.Comment.empty())
--		{
--			file << " " << e.Comment;
--		}
--
--		if (!mapName.empty())
--		{
--			file << (e.Comment.empty() ? " " : " - ") << mapName;
--		}
--	}
--
--	file << "\n";
--}
--
--bool MapSpawns_WriteToml(const std::string& path, int map, const std::string& mapName, const std::vector<MapSpawnEntry>& entries, std::string& error)
--{
--	std::ofstream file(Utf8Path(path), std::ios::binary);
--
--	if (!file)
--	{
--		error = "no se pudo escribir " + path;
--
--		return false;
--	}
--
--	file << "# " << mapName << " (mapa " << map << "): monstruos y NPCs.\n"
--		<< "#\n"
--		<< "# npc    fijo en `at` = [x, y]\n"
--		<< "# area   `count` monstruos repartidos en `box` = [x, y, tx, ty]\n"
--		<< "# spot   uno, a 3 tiles o menos de `at`\n"
--		<< "# event  como npc, para los eventos del mapa (Blood Castle, Devil Square)\n"
--		<< "#\n"
--		<< "# Los puntos de las invasiones no van acá: cruzan mapas y viven en\n"
--		<< "# Events/Invasions/Spawns.toml.\n"
--		<< "#\n"
--		<< "# dir: 0 a 7, o -1 (o sin dir) para una al azar. dis: distancia que se\n"
--		<< "# mueve el monstruo desde su lugar (0 si no se mueve).\n";
--
--	for (int s = 0; s < MAP_SPAWN_SECTIONS; s++)
--	{
--		if (s == MAP_SPAWN_EVENT_AREA)
--		{
--			continue;
--		}
--
--		bool first = true;
--
--		for (const MapSpawnEntry& e : entries)
--		{
--			if (e.Section != s)
--			{
--				continue;
--			}
--
--			if (first)
--			{
--				file << "\n" << kSectionNames[s] << " = [\n";
--
--				first = false;
--			}
--
--			WriteEntry(file, e, false, std::string());
--		}
--
--		if (!first)
--		{
--			file << "]\n";
--		}
--	}
--
--	if (!file)
--	{
--		error = "error escribiendo " + path;
--
--		return false;
--	}
--
--	return true;
--}
--
--bool MapSpawns_WriteInvasions(const std::string& path, const std::vector<MapSpawnEntry>& entries, const std::map<int, std::string>& mapNames, std::string& error)
--{
--	std::ofstream file(Utf8Path(path), std::ios::binary);
--
--	if (!file)
--	{
--		error = "no se pudo escribir " + path;
--
--		return false;
--	}
--
--	file << "# Puntos de aparición de las invasiones (Death King, Red Dragon, dorados...).\n"
--		<< "#\n"
--		<< "# Cruzan mapas, así que no están en ninguna carpeta de Maps: cada entrada\n"
--		<< "# dice en qué `map` aparece. Las invasiones en sí (horarios, jefes,\n"
--		<< "# mensajes) están en Invasions.toml, en esta misma carpeta; ahí, cada\n"
--		<< "# grupo elige por mapa y por `value` qué puntos de esta lista usa.\n"
--		<< "#\n"
--		<< "# `count` monstruos repartidos en `box` = [x, y, tx, ty]. dir: 0 a 7, o -1\n"
--		<< "# (o sin dir) para una al azar. dis: distancia que se mueve el monstruo.\n"
--		<< "\ninvasion = [\n";
--
--	for (const MapSpawnEntry& e : entries)
--	{
--		if (e.Section != MAP_SPAWN_EVENT_AREA)
--		{
--			continue;
--		}
--
--		auto name = mapNames.find(e.Map);
--
--		WriteEntry(file, e, true, (name != mapNames.end()) ? name->second : std::string());
--	}
--
--	file << "]\n";
--
--	if (!file)
--	{
--		error = "error escribiendo " + path;
--
--		return false;
--	}
--
--	return true;
-+    std::map<int, fs::path> folders;
-+    if (!ListMapFolders(PathToUtf8(MapsDir(dataDir)), folders, error)) return false;
-+    if (folders.size() != 1 || !folders.count(LiteMaps::Tower))
-+    {
-+        error = "Expected Spawns.toml for map 4 only";
-+        return false;
-+    }
-+    std::vector<MapSpawnEntry> next;
-+    for (const auto& [map, folder] : folders)
-+    {
-+        const std::string file = PathToUtf8(folder / "Spawns.toml");
-+        auto doc = toml::parse_file(file);
-+        if (!doc)
-+        {
-+            error = file + ":" + std::to_string(doc.error().source().begin.line) + ": " +
-+                    std::string(doc.error().description());
-+            return false;
-+        }
-+        const auto* list = doc.table().get_as<toml::array>("npc");
-+        if (!list || doc.table().size() != 1)
-+        {
-+            error = file + ": expected only an npc array";
-+            return false;
-+        }
-+        for (const auto& row : *list)
-+        {
-+            MapSpawnEntry npc;
-+            npc.Source = file + ":" + std::to_string(row.source().begin.line);
-+            npc.Map = map;
-+            const auto* t = row.as_table();
-+            int xy[2]{};
-+            std::string why;
-+            if (!t || t->size() != (t->contains("dir") ? 3U : 2U) ||
-+                !ReadInt(*t, "id", true, -1, 0, 255, npc.NpcId, why) ||
-+                !ReadInt(*t, "dir", false, -1, -1, 7, npc.Dir, why) ||
-+                !ReadCoords(*t, "at", 2, xy, why) ||
-+                !LiteNpcs::Allowed(npc.NpcId) || !LiteMaps::Playable(map, xy[0], xy[1]))
-+            {
-+                error = npc.Source + ": invalid NPC id, location or fields " + why;
-+                return false;
-+            }
-+            npc.X = xy[0];
-+            npc.Y = xy[1];
-+            next.push_back(npc);
-+        }
-+    }
-+    out.swap(next);
-+    return true;
- }
-diff --git a/server/Source/MuServer/Common/MapSpawns.h b/server/Source/MuServer/Common/MapSpawns.h
-index 79a2b86eb2780016cc491992c8f72d2d81d8f503..419159ca53b326ab207f34cd962dd5f5d01da896 100644
---- a/server/Source/MuServer/Common/MapSpawns.h
-+++ b/server/Source/MuServer/Common/MapSpawns.h
-@@ -1,79 +1,21 @@
- #pragma once
--
--// Spawns de monstruos y NPCs por carpeta de mapa (Fase 5, sección 2).
--//
--// Hoy todos los spawns viven en Data/Monster/MonsterSetBase.txt, con el número
--// de mapa como columna. El formato nuevo los parte así:
--//
--//     Data/Maps/00-Lorencia/Spawns.toml       lo que es de un mapa
--//     Data/Maps/11-BloodCastle1/Spawns.toml   (los mapas de evento también son mapas)
--//     Data/Events/Invasions/Spawns.toml       las invasiones, que cruzan mapas
--//
--// El número de mapa sale del prefijo de la carpeta; en el archivo de invasiones,
--// de cada entrada. Este módulo no depende del GameServer: lo usan el GameServer
--// (CMonsterSetBase::LoadMaps) y la herramienta mu-data.
--
--#include <map>
- #include <string>
- #include <vector>
- 
--// Las cinco secciones de MonsterSetBase.txt, con el nombre que usa el TOML.
--enum MapSpawnSection
--{
--	MAP_SPAWN_NPC = 0,        // npc:      fijo en un punto
--	MAP_SPAWN_AREA = 1,       // area:     `count` repartidos en un rectángulo
--	MAP_SPAWN_SPOT = 2,       // spot:     uno, a ±3 tiles del punto
--	MAP_SPAWN_EVENT_AREA = 3, // invasion: rectángulo de invasión, con `value` (Events/Invasions)
--	MAP_SPAWN_EVENT = 4,      // event:    punto fijo de un evento del mapa (Blood Castle, Devil Square)
--	MAP_SPAWN_SECTIONS = 5,
--};
--
--const char* MapSpawnSectionName(int section);
--
--// Una línea de MonsterSetBase.txt, sin expandir `count` ni aplicar el azar
--// (la dirección -1 y el ±3 de `spot` los resuelve CMonsterSetBase al cargar).
-+// Fixed one-byte NPC class shared by the placement reader and the game.
-+constexpr int MAP_SPAWN_NPC = 0;
- struct MapSpawnEntry
- {
--	int Section = 0;
--	int Monster = 0;
--	int Map = 0;
--	int Dis = 0;
--	int X = 0;
--	int Y = 0;
--	int TX = 0;
--	int TY = 0;
--	int Dir = -1;
--	int Count = 1;
--	int Value = 0;
--	std::string Comment; // el nombre que trae el .txt como comentario
--	std::string Source;  // archivo:línea, para los mensajes de error
-+    int Section = MAP_SPAWN_NPC;
-+    int NpcId = 0;
-+    int Map = 0;
-+    int X = 0;
-+    int Y = 0;
-+    int Dir = -1;
-+    std::string Source;
- };
- 
--// Rutas dentro del directorio de datos (Data/).
--std::string MapSpawns_MapsPath(const std::string& dataDir);
--std::string MapSpawns_InvasionsPath(const std::string& dataDir);
--
--// true si hay alguna carpeta Maps/NN-Nombre con Spawns.toml o el archivo de
--// invasiones.
- bool MapSpawns_HasData(const std::string& dataDir);
--
--// Lee los Spawns.toml de Maps/ y el de las invasiones. El resultado queda por
--// sección, después por mapa, y dentro de cada mapa en el orden del archivo.
--// Devuelve false con el motivo (archivo y línea) en `error`.
- bool MapSpawns_Load(const std::string& dataDir, std::vector<MapSpawnEntry>& out, std::string& error);
--
--// Lee MonsterSetBase.txt con un parser propio (no el CReadScript del
--// GameServer): sirve para importar y para comparar contra el TOML.
--bool MapSpawns_LoadLegacy(const std::string& path, std::vector<MapSpawnEntry>& out, std::string& error);
--
--// Escribe el Spawns.toml de un mapa (todas sus secciones menos las invasiones).
--bool MapSpawns_WriteToml(const std::string& path, int map, const std::string& mapName, const std::vector<MapSpawnEntry>& entries, std::string& error);
--
--// Escribe Events/Invasions/Spawns.toml con las entradas de la sección 3.
--bool MapSpawns_WriteInvasions(const std::string& path, const std::vector<MapSpawnEntry>& entries, const std::map<int, std::string>& mapNames, std::string& error);
--
--// Nombre de carpeta para un mapa: "00-Lorencia", "04-LostTower".
- std::string MapSpawns_FolderName(int map, const std::string& mapName);
--
--// Número de mapa del prefijo "NN-" de una carpeta; -1 si no tiene.
- int MapSpawns_FolderMap(const std::string& folder);
-diff --git a/server/Source/MuServer/Common/MapZones.cpp b/server/Source/MuServer/Common/MapZones.cpp
-index 4c560605aa89cf1a8258401568413bb905cecd24..c0a461ddc5cc07acec3977f4345d561e6e2e3333 100644
---- a/server/Source/MuServer/Common/MapZones.cpp
-+++ b/server/Source/MuServer/Common/MapZones.cpp
-@@ -73,19 +73,6 @@ bool MapZones_HasData(const std::string& dataDir)
- 	return !ListFolders(dataDir, true, folders, error) || !folders.empty();
- }
- 
--std::string MapZones_Path(const std::string& dataDir, int map, const std::string& mapName)
--{
--	std::map<int, fs::path> folders;
--
--	std::string error;
--
--	if (ListFolders(dataDir, false, folders, error) && folders.count(map) != 0)
--	{
--		return PathToUtf8((folders[map] / kFile));
--	}
--
--	return PathToUtf8((MapsDir(dataDir) / Utf8Path(MapSpawns_FolderName(map, mapName)) / kFile));
--}
- 
- // ---------------------------------------------------------------------------
- // Zones.toml
-@@ -349,377 +336,3 @@ bool MapZones_Load(const std::string& dataDir, MapZonesData& out, std::string& e
- 
- // Lee las lÃ­neas de un .txt: tokens (con `*` = -1) y el comentario de `//`.
- // Un archivo que no existe cuenta como vacÃ­o.
--static bool ReadLegacyLines(const std::string& path, size_t columns, const char* header, std::vector<std::vector<int>>& rows, std::vector<std::string>& comments, std::vector<std::string>& sources, std::string& error)
--{
--	std::error_code ec;
--
--	if (!fs::exists(Utf8Path(path), ec))
--	{
--		return true;
--	}
--
--	std::ifstream file(Utf8Path(path), std::ios::binary);
--
--	if (!file)
--	{
--		error = "no se pudo abrir " + path;
--
--		return false;
--	}
--
--	std::string raw;
--
--	int line = 0;
--
--	while (std::getline(file, raw))
--	{
--		line++;
--
--		std::string where = path + ":" + std::to_string(line);
--
--		std::string comment;
--
--		size_t slash = raw.find("//");
--
--		if (slash != std::string::npos)
--		{
--			comment = raw.substr(slash + 2);
--
--			raw.erase(slash);
--		}
--
--		std::istringstream in(raw);
--
--		std::vector<std::string> tokens;
--
--		std::string token;
--
--		while (in >> token)
--		{
--			tokens.push_back(token);
--		}
--
--		if (tokens.empty())
--		{
--			continue;
--		}
--
--		if (tokens[0] == "end")
--		{
--			break;
--		}
--
--		if (tokens.size() != columns)
--		{
--			error = where + ": se esperan " + std::to_string(columns) + " columnas (" + header + ")";
--
--			return false;
--		}
--
--		std::vector<int> row;
--
--		for (const std::string& t : tokens)
--		{
--			if (t == "*")
--			{
--				row.push_back(-1);
--
--				continue;
--			}
--
--			char* end = nullptr;
--
--			long v = std::strtol(t.c_str(), &end, 10);
--
--			if (*end != '\0' || v < -1)
--			{
--				error = where + ": '" + t + "' no es un nÃºmero vÃ¡lido (* o >= 0)";
--
--				return false;
--			}
--
--			row.push_back((int)v);
--		}
--
--		size_t first = comment.find_first_not_of(" \t\r");
--
--		size_t last = comment.find_last_not_of(" \t\r");
--
--		rows.push_back(row);
--
--		comments.push_back(first == std::string::npos ? std::string() : comment.substr(first, last - first + 1));
--
--		sources.push_back(where);
--	}
--
--	return true;
--}
--
--static bool LoadLegacyRects(const std::string& path, std::vector<ZoneRect>& out, std::string& error)
--{
--	std::vector<std::vector<int>> rows;
--
--	std::vector<std::string> comments, sources;
--
--	if (!ReadLegacyLines(path, 5, "Map X Y TX TY", rows, comments, sources, error))
--	{
--		return false;
--	}
--
--	for (size_t n = 0; n < rows.size(); n++)
--	{
--		const std::vector<int>& v = rows[n];
--
--		if (*std::max_element(v.begin(), v.end()) > 255 || *std::min_element(v.begin(), v.end()) < 0)
--		{
--			error = sources[n] + ": el mapa y las coordenadas van de 0 a 255";
--
--			return false;
--		}
--
--		ZoneRect r;
--
--		r.Map = v[0]; r.X = v[1]; r.Y = v[2]; r.TX = v[3]; r.TY = v[4];
--
--		r.Comment = comments[n];
--
--		r.Source = sources[n];
--
--		out.push_back(r);
--	}
--
--	return true;
--}
--
--bool MapZones_LoadLegacy(const std::string& safeZone, const std::string& pkFree, const std::string& npcMove, MapZonesData& out, std::string& error)
--{
--	out = MapZonesData();
--
--	if (!LoadLegacyRects(safeZone, out.Safe, error) || !LoadLegacyRects(pkFree, out.PkFree, error))
--	{
--		return false;
--	}
--
--	std::vector<std::vector<int>> rows;
--
--	std::vector<std::string> comments, sources;
--
--	if (!ReadLegacyLines(npcMove, 13, "Npc NpcMap NpcX NpcY MoveMap MoveX MoveY MinLvl MaxLvl MinRes MaxRes VIPLvl PKMove", rows, comments, sources, error))
--	{
--		return false;
--	}
--
--	for (size_t n = 0; n < rows.size(); n++)
--	{
--		const std::vector<int>& v = rows[n];
--
--		NpcMoveDef d;
--
--		d.Npc = v[0]; d.Map = v[1]; d.X = v[2]; d.Y = v[3];
--		d.MoveMap = v[4]; d.MoveX = v[5]; d.MoveY = v[6];
--		d.MinLevel = v[7]; d.MaxLevel = v[8]; d.MinReset = v[9]; d.MaxReset = v[10];
--		d.AccountLevel = v[11]; d.PkMove = v[12];
--		d.Comment = comments[n];
--		d.Source = sources[n];
--
--		bool ok = d.Npc >= 0 && d.Map >= 0 && d.Map <= 255 && d.MoveMap >= 0 && d.MoveMap <= 255;
--
--		for (int c : { d.X, d.Y, d.MoveX, d.MoveY })
--		{
--			ok = ok && c >= 0 && c <= 255;
--		}
--
--		ok = ok && d.AccountLevel >= 0 && (d.PkMove == 0 || d.PkMove == 1);
--
--		if (!ok)
--		{
--			error = sources[n] + ": valor fuera de rango (mapas y coordenadas de 0 a 255, VIPLvl >= 0, PKMove 0 o 1)";
--
--			return false;
--		}
--
--		out.NpcMove.push_back(d);
--	}
--
--	return true;
--}
--
--// ---------------------------------------------------------------------------
--// Escribir y comparar
--
--std::vector<int> MapZones_Maps(const MapZonesData& data)
--{
--	std::set<int> maps;
--
--	for (const ZoneRect& r : data.Safe) maps.insert(r.Map);
--	for (const ZoneRect& r : data.PkFree) maps.insert(r.Map);
--	for (const NpcMoveDef& d : data.NpcMove) maps.insert(d.Map);
--
--	return std::vector<int>(maps.begin(), maps.end());
--}
--
--static void WriteRects(std::ofstream& file, const char* key, int map, const std::vector<ZoneRect>& rects)
--{
--	bool first = true;
--
--	for (const ZoneRect& r : rects)
--	{
--		if (r.Map != map)
--		{
--			continue;
--		}
--
--		if (first)
--		{
--			file << "\n" << key << " = [\n";
--
--			first = false;
--		}
--
--		file << "  [" << r.X << ", " << r.Y << ", " << r.TX << ", " << r.TY << "],";
--
--		if (!r.Comment.empty())
--		{
--			file << " # " << r.Comment;
--		}
--
--		file << "\n";
--	}
--
--	if (!first)
--	{
--		file << "]\n";
--	}
--}
--
--bool MapZones_WriteToml(const std::string& path, int map, const std::string& mapName, const MapZonesData& data, std::string& error)
--{
--	std::error_code ec;
--
--	fs::create_directories(Utf8Path(path).parent_path(), ec);
--
--	std::ofstream file(Utf8Path(path), std::ios::binary);
--
--	if (!file)
--	{
--		error = "no se pudo escribir " + path;
--
--		return false;
--	}
--
--	file << "# " << mapName << " (mapa " << map << "): zonas.\n"
--		<< "#\n"
--		<< "# safe      [x, y, tx, ty] donde nadie recibe daÃ±o\n"
--		<< "# pk_free   [x, y, tx, ty] donde matar no te vuelve PK\n"
--		<< "# npc_move  hablar con el NPC `npc` parado en `at` = [x, y] lleva a\n"
--		<< "#           `to` = [mapa, x, y]. Opcionales: level y reset = [mÃ­nimo,\n"
--		<< "#           mÃ¡ximo] (-1 = sin lÃ­mite), account (nivel de cuenta mÃ­nimo)\n"
--		<< "#           y pk_move (si pueden usarlo los PK; sin la clave, no)\n";
--
--	WriteRects(file, "safe", map, data.Safe);
--
--	WriteRects(file, "pk_free", map, data.PkFree);
--
--	bool first = true;
--
--	for (const NpcMoveDef& d : data.NpcMove)
--	{
--		if (d.Map != map)
--		{
--			continue;
--		}
--
--		if (first)
--		{
--			file << "\nnpc_move = [\n";
--
--			first = false;
--		}
--
--		file << "  { npc = " << d.Npc << ", at = [" << d.X << ", " << d.Y << "], to = [" << d.MoveMap << ", " << d.MoveX << ", " << d.MoveY << "]";
--
--		if (d.MinLevel != -1 || d.MaxLevel != -1)
--		{
--			file << ", level = [" << d.MinLevel << ", " << d.MaxLevel << "]";
--		}
--
--		if (d.MinReset != -1 || d.MaxReset != -1)
--		{
--			file << ", reset = [" << d.MinReset << ", " << d.MaxReset << "]";
--		}
--
--		if (d.AccountLevel != 0)
--		{
--			file << ", account = " << d.AccountLevel;
--		}
--
--		if (d.PkMove != 0)
--		{
--			file << ", pk_move = true";
--		}
--
--		file << " },";
--
--		if (!d.Comment.empty())
--		{
--			file << " # " << d.Comment;
--		}
--
--		file << "\n";
--	}
--
--	if (!first)
--	{
--		file << "]\n";
--	}
--
--	if (!file)
--	{
--		error = "error escribiendo " + path;
--
--		return false;
--	}
--
--	return true;
--}
--
--template <typename T, typename Key>
--static bool SameList(const char* what, std::vector<T> a, std::vector<T> b, Key key, std::string& diff)
--{
--	auto less = [&](const T& x, const T& y) { return key(x) < key(y); };
--
--	std::sort(a.begin(), a.end(), less);
--
--	std::sort(b.begin(), b.end(), less);
--
--	for (size_t n = 0; n < a.size() && n < b.size(); n++)
--	{
--		if (key(a[n]) != key(b[n]))
--		{
--			diff = std::string(what) + ": " + a[n].Source + " contra " + b[n].Source;
--
--			return false;
--		}
--	}
--
--	if (a.size() != b.size())
--	{
--		diff = std::string(what) + ": " + std::to_string(a.size()) + " contra " + std::to_string(b.size());
--
--		return false;
--	}
--
--	return true;
--}
--
--bool MapZones_Equal(const MapZonesData& a, const MapZonesData& b, std::string& diff)
--{
--	auto rect = [](const ZoneRect& r) { return std::vector<int>{ r.Map, r.X, r.Y, r.TX, r.TY }; };
--
--	auto move = [](const NpcMoveDef& d)
--	{
--		return std::vector<int>{ d.Npc, d.Map, d.X, d.Y, d.MoveMap, d.MoveX, d.MoveY, d.MinLevel, d.MaxLevel, d.MinReset, d.MaxReset, d.AccountLevel, d.PkMove };
--	};
--
--	return SameList("safe", a.Safe, b.Safe, rect, diff) && SameList("pk_free", a.PkFree, b.PkFree, rect, diff) && SameList("npc_move", a.NpcMove, b.NpcMove, move, diff);
--}
-diff --git a/server/Source/MuServer/Common/MapZones.h b/server/Source/MuServer/Common/MapZones.h
-index d5436b4ae1d027768203186ed20633b9b9324e5a..f98afbc46d5f09e4f32b8ed46f819bac1d6f18c3 100644
---- a/server/Source/MuServer/Common/MapZones.h
-+++ b/server/Source/MuServer/Common/MapZones.h
-@@ -64,22 +64,3 @@ bool MapZones_HasData(const std::string& dataDir);
- // Lee los Zones.toml de Maps/, mapa por mapa y en el orden de cada archivo.
- // Devuelve false con el motivo (archivo y línea) en `error`.
- bool MapZones_Load(const std::string& dataDir, MapZonesData& out, std::string& error);
--
--// Lee los tres .txt con un parser propio (no el CReadScript del GameServer):
--// sirve para importar y para comparar contra el TOML. Un archivo que no existe
--// cuenta como vacío.
--bool MapZones_LoadLegacy(const std::string& safeZone, const std::string& pkFree, const std::string& npcMove, MapZonesData& out, std::string& error);
--
--// Ruta del Zones.toml de un mapa: la carpeta que ya exista para ese número o una
--// nueva con MapSpawns_FolderName.
--std::string MapZones_Path(const std::string& dataDir, int map, const std::string& mapName);
--
--// Escribe el Zones.toml de un mapa con lo que en `data` es de ese mapa.
--bool MapZones_WriteToml(const std::string& path, int map, const std::string& mapName, const MapZonesData& data, std::string& error);
--
--// Mapas que tienen algo en `data`, ordenados.
--std::vector<int> MapZones_Maps(const MapZonesData& data);
--
--// Compara las tres listas sin importar el orden entre mapas. Si difieren, deja
--// en `diff` la primera diferencia.
--bool MapZones_Equal(const MapZonesData& a, const MapZonesData& b, std::string& diff);
 diff --git a/server/Source/MuServer/Common/ProtocolVersion.h b/server/Source/MuServer/Common/ProtocolVersion.h
 index 2a0262114a0313a8877edb97fdae5a751d232579..a621b0b2a8fa4c954f3a7803661fdd23e6f0164f 100644
 --- a/server/Source/MuServer/Common/ProtocolVersion.h
@@ -9397,9 +7472,251 @@ index c6c12c33f2efacecca2a9ef26926db5f33834168..58882cc620c09d80e771d8591cc6a692
  // válido y estar en NFC, tener entre 1 y maxClusters grapheme clusters y no
  // llevar controles, separadores, comillas, barra invertida, símbolos ni
  // emojis. Con allowSpecial en false sólo acepta letras, marcas y dígitos.
+diff --git a/server/Source/MuServer/Common/TowerConfig.cpp b/server/Source/MuServer/Common/TowerConfig.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..4f41e5e833db43600d7ebb2b63153a1c7318a806
+--- /dev/null
++++ b/server/Source/MuServer/Common/TowerConfig.cpp
+@@ -0,0 +1,189 @@
++#include "TowerConfig.h"
++#include "Utf8Path.h"
++#include <algorithm>
++#include <cstdint>
++#include <fstream>
++#include <initializer_list>
++#include <string_view>
++
++#define TOML_EXCEPTIONS 0
++#include "tomlplusplus/toml.hpp"
++
++namespace LiteMaps {
++namespace fs = std::filesystem;
++
++bool Inside(const std::vector<Region>& zones, int x, int y)
++{
++    return std::any_of(zones.begin(), zones.end(), [=](const Region& r) { return r.Contains(x, y); });
++}
++
++namespace {
++bool Keys(const toml::table& t, std::initializer_list<std::string_view> keys)
++{
++    for (const auto& [key, value] : t)
++        if (std::find(keys.begin(), keys.end(), key.str()) == keys.end()) return false;
++    return true;
++}
++
++bool Number(const toml::node* node, int lo, int hi, int& dest)
++{
++    if (!node) return false;
++    const auto n = node->value_exact<int64_t>();
++    if (!n || *n < lo || *n > hi) return false;
++    dest = static_cast<int>(*n);
++    return true;
++}
++
++template<size_t N>
++bool List(const toml::node* node, int lo, int hi, int (&values)[N])
++{
++    const auto* a = node ? node->as_array() : nullptr;
++    if (!a || a->size() != N) return false;
++    for (size_t i = 0; i < N; ++i)
++        if (!Number(a->get(i), lo, hi, values[i])) return false;
++    return true;
++}
++
++bool Rectangle(const toml::node* node, Region& region)
++{
++    int v[4];
++    if (!List(node, 0, 255, v) || v[0] > v[2] || v[1] > v[3] ||
++        !Playable(Tower, v[0], v[1]) || !Playable(Tower, v[2], v[3])) return false;
++    region = {v[0], v[1], v[2], v[3]};
++    return true;
++}
++
++bool Rules(const toml::table& t, TowerConfig& config)
++{
++    const auto name = t["name"].value_exact<std::string>();
++    int gate;
++    if (!Keys(t, {"name", "pk", "view_range", "dead_gate", "respawn_in_place"}) ||
++        !name || name->empty() || name->size() >= 32 || name->find('\0') != std::string::npos ||
++        !Number(t.get("dead_gate"), HomeGate, HomeGate, gate) ||
++        (t.contains("respawn_in_place") && t["respawn_in_place"].value_exact<bool>() != false) ||
++        (t.contains("view_range") && !Number(t.get("view_range"), 0, 255, config.viewRange))) return false;
++
++    config.name = *name;
++    if (!t.contains("pk")) return true;
++    const auto pk = t["pk"].value_exact<std::string>();
++    if (pk == "no_outlaws") config.pk = PkMode::NoOutlaws;
++    else if (pk == "allowed") config.pk = PkMode::Allowed;
++    else if (pk == "disabled") config.pk = PkMode::Disabled;
++    else return false;
++    return true;
++}
++
++bool Gate(const toml::table& t, TowerConfig& config)
++{
++    const auto* list = t.get_as<toml::array>("gate");
++    if (t.size() != 1 || !list || list->size() != 1) return false;
++    const auto* g = list->get(0)->as_table();
++    int unused, level[2], reset[2];
++    if (!g || !Keys(*g, {"index", "type", "area", "target", "dir", "level", "reset", "account"}) ||
++        !Number(g->get("index"), HomeGate, HomeGate, unused) ||
++        (*g)["type"].value_exact<std::string>() != "destination" ||
++        !Rectangle(g->get("area"), config.home) ||
++        !List(g->get("level"), -1, 1000, level) || level[0] != 0 ||
++        (g->contains("target") && !Number(g->get("target"), 0, 0, unused)) ||
++        (g->contains("dir") && !Number(g->get("dir"), -1, 255, config.homeDir)) ||
++        (g->contains("account") && !Number(g->get("account"), 0, 255, unused)) ||
++        (g->contains("reset") && !List(g->get("reset"), -1, 1000000, reset))) return false;
++
++    const auto& home = config.home;
++    for (int y = home.y; y <= home.ty; ++y)
++        for (int x = home.x; x <= home.tx; ++x)
++            if ((config.Attr(x, y) & 13) == 1) return true;
++    return false;
++}
++
++bool Zones(const toml::table& t, TowerConfig& config)
++{
++    if (!Keys(t, {"safe", "pk_free"})) return false;
++    for (const auto& [key, value] : t)
++    {
++        auto& zones = key.str() == "safe" ? config.safe : config.pkFree;
++        const auto* list = value.as_array();
++        if (!list) return false;
++        for (const auto& item : *list)
++        {
++            Region r;
++            if (!Rectangle(&item, r)) return false;
++            zones.push_back(r);
++        }
++    }
++    return true;
++}
++
++bool Spawns(const toml::table& t, TowerConfig& config)
++{
++    const auto* list = t.get_as<toml::array>("npc");
++    if (t.size() != 1 || !list || list->size() != config.npcs.size()) return false;
++    std::array<bool, LiteNpcs::Count> seen{};
++    for (const auto& row : *list)
++    {
++        const auto* entry = row.as_table();
++        int id, pos[2], dir = -1;
++        if (!entry || !Keys(*entry, {"id", "at", "dir"}) ||
++            !Number(entry->get("id"), 0, 255, id) || !LiteNpcs::Allowed(id) ||
++            !List(entry->get("at"), 0, 255, pos) ||
++            (entry->contains("dir") && !Number(entry->get("dir"), -1, 7, dir))) return false;
++        const int slot = LiteNpcs::Slot(id);
++        const int x = pos[0], y = pos[1];
++        if (seen[slot] || (config.Attr(x, y) & 13) != 1 ||
++            config.home.Contains(x, y) || Inside(config.pkFree, x, y)) return false;
++        for (int i = 0; i < LiteNpcs::Count; ++i)
++            if (seen[i] && config.npcs[i].x == x && config.npcs[i].y == y) return false;
++        config.npcs[slot] = {x, y, dir};
++        seen[slot] = true;
++    }
++    return true;
++}
++
++bool Terrain(const fs::path& path, TowerConfig& config)
++{
++    std::ifstream file(path, std::ios::binary);
++    char header[4];
++    if (!file.read(header, 4) || !std::equal(header, header + 4, "LT01")) return false;
++    config.terrain.resize(Width * Rows);
++    return file.read(reinterpret_cast<char*>(config.terrain.data()), config.terrain.size()) &&
++        file.peek() == std::char_traits<char>::eof() && !file.bad() &&
++        (config.Attr(HomeX, HomeY) & 13) == 1;
++}
++} // namespace
++
++bool LoadTower(const std::string& dataDir, TowerConfig& out, std::string& error)
++{
++    TowerConfig next;
++    const auto root = Utf8Path(dataDir);
++    const auto terrain = root / "Terrain" / "LostTower1.lt1";
++    if (!Terrain(terrain, next))
++    {
++        error = PathToUtf8(terrain) + ": invalid LT01 terrain or home tile";
++        return false;
++    }
++    const auto folder = root / "Maps" / "04-LostTower";
++    auto load = [&](const char* name, auto parse, const char* reason, bool optional = false) {
++        const auto path = folder / name;
++        const auto file = PathToUtf8(path);
++        std::error_code ec;
++        if (optional && !fs::exists(path, ec) && !ec) return true;
++        auto doc = toml::parse_file(file);
++        if (!doc)
++        {
++            error = file + ":" + std::to_string(doc.error().source().begin.line) + ": " +
++                    std::string(doc.error().description());
++            return false;
++        }
++        if (parse(doc.table(), next)) return true;
++        error = file + ": " + reason;
++        return false;
++    };
++    if (!load("Map.toml", Rules, "check PK mode, view range and dead_gate=42") ||
++        !load("Gates.toml", Gate, "expected destination 42 with a walkable safe tile") ||
++        !load("Zones.toml", Zones, "expected safe or pk_free rectangles inside tower", true) ||
++        !load("Spawns.toml", Spawns, "expected one safe placement each for Severt and Hans outside gate and pk_free"))
++        return false;
++    out = std::move(next);
++    return true;
++}
++}
+diff --git a/server/Source/MuServer/Common/TowerConfig.h b/server/Source/MuServer/Common/TowerConfig.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae1f2678427fdc7890d2bb6952debd9881458477
+--- /dev/null
++++ b/server/Source/MuServer/Common/TowerConfig.h
+@@ -0,0 +1,41 @@
++#pragma once
++
++#include "LiteMaps.h"
++#include "LiteNpcs.h"
++#include <array>
++#include <string>
++#include <vector>
++
++namespace LiteMaps {
++struct Region
++{
++    int x, y, tx, ty;
++    bool Contains(int px, int py) const { return px >= x && px <= tx && py >= y && py <= ty; }
++};
++
++struct Placement { int x, y, dir; };
++
++enum class PkMode { Inherit, Allowed, Disabled, NoOutlaws };
++
++struct TowerConfig
++{
++    std::string name;
++    PkMode pk = PkMode::Inherit;
++    int viewRange = 15;
++    Region home{};
++    int homeDir = 0;
++    std::array<Placement, LiteNpcs::Count> npcs{};
++    std::vector<Region> safe, pkFree;
++    std::vector<unsigned char> terrain;
++
++    unsigned char Attr(int x, int y) const
++    {
++        return !terrain.empty() && Playable(Tower, x, y) ? terrain[Offset(x, y)] : Outside;
++    }
++};
++
++bool Inside(const std::vector<Region>& zones, int x, int y);
++
++// Load the entire tower or leave the previous settings untouched.
++bool LoadTower(const std::string& dataDir, TowerConfig& out, std::string& error);
++}
 diff --git a/server/Source/MuServer/GameServer/Arena.cpp b/server/Source/MuServer/GameServer/Arena.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..3b12b56f34d488fb9973209060665c38df8188bb
+index 0000000000000000000000000000000000000000..b1d80f19ac8f8e55c8a4b7e3ed156fc10052ccf2
 --- /dev/null
 +++ b/server/Source/MuServer/GameServer/Arena.cpp
 @@ -0,0 +1,405 @@
@@ -9421,7 +7738,7 @@ index 0000000000000000000000000000000000000000..3b12b56f34d488fb9973209060665c38
 +
 +namespace Arena {
 +namespace {
-+constexpr int Keeper = 240, Hans = 251;
++constexpr int Keeper = LiteNpcs::Keeper, Hans = LiteNpcs::Smith;
 +unsigned Read(const BYTE* in)
 +{
 +    return unsigned(in[0]) | (unsigned(in[1]) << 8) | (unsigned(in[2]) << 16) | (unsigned(in[3]) << 24);
@@ -9451,7 +7768,7 @@ index 0000000000000000000000000000000000000000..3b12b56f34d488fb9973209060665c38
 +        npc.Map != p->Map || (npc.Class != Keeper && npc.Class != Hans) ||
 +        std::abs(int(npc.X) - p->X) > 5 || std::abs(int(npc.Y) - p->Y) > 5 ||
 +        !LiteMaps::Playable(p->Map, p->X, p->Y) ||
-+        !gMap[p->Map].CheckAttr(p->X, p->Y, MAP_ATTR_SAFTYZONE) ||
++        !gTower.CheckAttr(p->X, p->Y, MAP_ATTR_SAFTYZONE) ||
 +        !p->Live || p->DieRegen || p->Teleport || p->CloseCount > 0) return 0;
 +    return npc.Class;
 +}
@@ -9559,8 +7876,8 @@ index 0000000000000000000000000000000000000000..3b12b56f34d488fb9973209060665c38
 +            }
 +        }
 +    }
-+    gMap[p->Map].DelStandAttr(p->X, p->Y);
-+    gMap[p->Map].DelStandAttr(p->OldX, p->OldY);
++    gTower.DelStandAttr(p->X, p->Y);
++    gTower.DelStandAttr(p->OldX, p->OldY);
 +    p->Connected = OBJECT_LOGGED;
 +    EnterGuestCharacter(&next);
 +    if (p->Connected == OBJECT_ONLINE && party >= 0 && gParty.IsMember(party, index)) {
@@ -9785,7 +8102,7 @@ index 0000000000000000000000000000000000000000..3b12b56f34d488fb9973209060665c38
 +    const unsigned roll = unsigned(GetLargeRand()) % 100;
 +    if (roll < 30) {
 +        const int gem = roll < 25 ? GET_ITEM(14,14) : GET_ITEM(14,16);
-+        gMap[victim->Map].ItemDrop(gem, 0, 1, victim->X, victim->Y, 0, 0, 0, 0, NextSerial(), -1, 0);
++        gTower.ItemDrop(gem, 0, 1, victim->X, victim->Y, 0, 0, 0, 0, NextSerial(), -1, 0);
 +        return;
 +    }
 +    int occupied[INVENTORY_SIZE], count = 0;
@@ -9800,7 +8117,7 @@ index 0000000000000000000000000000000000000000..3b12b56f34d488fb9973209060665c38
 +    const int slot = occupied[unsigned(GetLargeRand()) % count];
 +    auto& item = victim->Inventory[slot];
 +    // No ownership lock. A full floor must never destroy the selected item.
-+    if (!gMap[victim->Map].ItemDrop(item.m_Index, item.m_Level, item.m_Durability,
++    if (!gTower.ItemDrop(item.m_Index, item.m_Level, item.m_Durability,
 +            victim->X, victim->Y, item.m_SkillOption, item.m_LuckOption, item.m_AddOption,
 +            item.m_ExceOption, item.m_Serial, -1, item.m_Glow)) return;
 +    gItemManager.InventoryDelItem(victim->Index, slot);
@@ -10406,27 +8723,27 @@ index 0000000000000000000000000000000000000000..550d064c580b5df64c2d32a0facbc646
 +}
 +}
 diff --git a/server/Source/MuServer/GameServer/Attack.cpp b/server/Source/MuServer/GameServer/Attack.cpp
-index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f6182b1e6 100644
+index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..1c574162b6615cb1b9313bb71afb3f8181a455ff 100644
 --- a/server/Source/MuServer/GameServer/Attack.cpp
 +++ b/server/Source/MuServer/GameServer/Attack.cpp
-@@ -1,15 +1,11 @@
+@@ -1,15 +1,9 @@
  #include "stdafx.h"
 +#include "ArenaSupplies.h"
  #include "Attack.h"
 -#include "MinotaurEvent.h"
 -#include "Duel.h"
 -#include "BattleSoccerManager.h"
- #include "CustomSafeZone.h"
+-#include "CustomSafeZone.h"
  #include "CustomWing.h"
  #include "EffectManager.h"
 -#include "Guild.h"
  #include "Map.h"
- #include "MapManager.h"
+-#include "MapManager.h"
 -#include "Monster.h"
  #include "ObjectManager.h"
  #include "ServerInfo.h"
  #include "SkillManager.h"
-@@ -33,7 +29,7 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+@@ -33,7 +27,7 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
  {
  #pragma region ATTACK_CHECK
  
@@ -10435,7 +8752,13 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  	{
  		return false;
  	}
-@@ -58,61 +54,13 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+@@ -53,66 +47,18 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+ 		return false;
+ 	}
+ 
+-	if (gMap[lpObj->Map].CheckAttr(lpObj->X, lpObj->Y, 1) != 0 || gMap[lpTarget->Map].CheckAttr(lpTarget->X, lpTarget->Y, 1) != 0)
++	if (gTower.CheckAttr(lpObj->X, lpObj->Y, 1) != 0 || gTower.CheckAttr(lpTarget->X, lpTarget->Y, 1) != 0)
+ 	{
  		return false;
  	}
  
@@ -10495,12 +8818,12 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
 -	}
 -
 -	if (this->CheckPlayerTarget(&gObj[SummonIndex], &gObj[SummonTargetIndex]) == false)
-+	if (gSafeZone.CheckSafeZone(lpTarget->Map, lpTarget->X, lpTarget->Y) ||
++	if (LiteMaps::Inside(gTower.Rules().safe, lpTarget->X, lpTarget->Y) ||
 +	    !this->CheckPlayerTarget(lpObj, lpTarget))
  	{
  		return false;
  	}
-@@ -123,10 +71,15 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+@@ -123,10 +69,15 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
  
  	int skill = ((lpSkill == 0) ? SKILL_NONE : lpSkill->m_skill);
  
@@ -10520,7 +8843,7 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  
  	if (lpObj->Type == OBJECT_USER)
  	{
-@@ -146,50 +99,6 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+@@ -146,50 +97,6 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
  		lpTarget->BPAutoRecuperationTime = GetTickCount();
  	}
  
@@ -10571,7 +8894,7 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  #pragma endregion
  
  #pragma region DAMAGE_CALC
-@@ -198,14 +107,6 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+@@ -198,14 +105,6 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
  
  	WORD effect = DAMAGE_TYPE_NORMAL;
  
@@ -10586,7 +8909,7 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  	if (damage == 0)
  	{
  		if (this->MissCheck(lpObj, lpTarget, lpSkill, send, count, &miss) == false)
-@@ -273,30 +174,16 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+@@ -273,30 +172,16 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
  	{
  		effect = DAMAGE_TYPE_REFLECT;
  
@@ -10621,7 +8944,7 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  
  #pragma endregion
  
-@@ -304,11 +191,6 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+@@ -304,11 +189,6 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
  
  	damage = ((damage < 0) ? 0 : damage);
  
@@ -10633,7 +8956,7 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  #pragma endregion
  
  #pragma region APPLY_EFFECT
-@@ -380,13 +262,6 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+@@ -380,13 +260,6 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
  		lpTarget->Life -= damage;
  	}
  
@@ -10647,7 +8970,7 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  #pragma endregion
  
  #pragma region CHECK_SELF_DEFENSE
-@@ -402,22 +277,11 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+@@ -402,18 +275,7 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
  				CheckSelfDefense = false;
  			}
  
@@ -10656,21 +8979,18 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
 -				CheckSelfDefense = false;
 -			}
 -
- 			if (gMapManager.GetMapNonOutlaw(lpObj->Map) != false)
- 			{
- 				CheckSelfDefense = false;
- 			}
- 
--			// En un duelo los golpes no dejan defensa propia para después.
--			if (lpTarget->DuelRoom != 0)
+-			if (gMapManager.GetMapNonOutlaw(lpObj->Map) != false)
 -			{
 -				CheckSelfDefense = false;
 -			}
 -
- 			if (CheckSelfDefense != false)
+-			// En un duelo los golpes no dejan defensa propia para después.
+-			if (lpTarget->DuelRoom != 0)
++			if (gTower.Rules().pk == LiteMaps::PkMode::NoOutlaws)
  			{
- 				gObjCheckSelfDefense(lpObj, lpTarget->Index);
-@@ -504,50 +368,11 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
+ 				CheckSelfDefense = false;
+ 			}
+@@ -504,50 +366,11 @@ bool CAttack::Attack(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, bool send, in
  		lpObj->CheckLifeTime = 3;
  	}
  
@@ -10721,7 +9041,7 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  void CAttack::WingSprite(LPOBJ lpObj, LPOBJ lpTarget, int* damage)
  {
  	if (lpObj != 0 && lpObj->Type == OBJECT_USER)
-@@ -692,11 +517,6 @@ void CAttack::DamageSprite(LPOBJ lpObj, int damage)
+@@ -692,11 +515,6 @@ void CAttack::DamageSprite(LPOBJ lpObj, int damage)
  
  	if (lpItem->m_Durability < 1)
  	{
@@ -10733,7 +9053,7 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  		gItemManager.InventoryDelItem(lpObj->Index, 8);
  
  		gItemManager.GCItemDeleteSend(lpObj->Index, 8, 0);
-@@ -797,93 +617,16 @@ void CAttack::ArmorDurabilityDown(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -797,99 +615,22 @@ void CAttack::ArmorDurabilityDown(LPOBJ lpObj, LPOBJ lpTarget)
  bool CAttack::CheckPlayerTarget(LPOBJ lpObj, LPOBJ lpTarget)
  {
  	if (lpObj->Type != OBJECT_USER || lpTarget->Type != OBJECT_USER)
@@ -10827,7 +9147,14 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  	if (lpObj->Level <= 5 || lpTarget->Level <= 5)
  	{
  		return false;
-@@ -1072,23 +815,6 @@ int CAttack::GetAttackDamage(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, WORD*
+ 	}
+ 
+-	if (gMapManager.GetMapNonPK(lpTarget->Map) != 0)
++	if (!LiteMaps::HasMap(lpObj->Map) || !LiteMaps::HasMap(lpTarget->Map) || gTower.PkDisabled())
+ 	{
+ 		return false;
+ 	}
+@@ -1072,23 +813,6 @@ int CAttack::GetAttackDamage(LPOBJ lpObj, LPOBJ lpTarget, CSkill* lpSkill, WORD*
  
  	bool DualHandWeapon = false;
  
@@ -10851,6 +9178,15 @@ index 7ed4e3cad28f575ea4336c8734a1db37321bb8d6..26981b01489b9b23af4c5a0b6111c02f
  	{
  		if (lpObj->Class == CLASS_DK || lpObj->Class == CLASS_MG)
  		{
+@@ -1407,7 +1131,7 @@ void CAttack::CGAttackRecv(PMSG_ATTACK_RECV* lpMsg, int aIndex)
+ 		return;
+ 	}
+ 
+-	if (gMap[lpObj->Map].CheckAttr(lpObj->X, lpObj->Y, 1) != false || gMap[lpTarget->Map].CheckAttr(lpTarget->X, lpTarget->Y, 1) != false)
++	if (gTower.CheckAttr(lpObj->X, lpObj->Y, 1) != false || gTower.CheckAttr(lpTarget->X, lpTarget->Y, 1) != false)
+ 	{
+ 		return;
+ 	}
 diff --git a/server/Source/MuServer/GameServer/Attack.h b/server/Source/MuServer/GameServer/Attack.h
 index 4d1f4ac99c7bb0906add9786b70884369f6410ae..57ac8f2aa6c0666f41ba59d0c854f781743c507c 100644
 --- a/server/Source/MuServer/GameServer/Attack.h
@@ -12869,13 +11205,15 @@ index e72397806583815d2ff82fbedf10ad9d47ee8eb8..4e3ec111e4e71b76a4935a901b4629cc
  
  	std::map<int, COMMAND_LIST> m_CommandInfo;
 diff --git a/server/Source/MuServer/GameServer/ContentCatalog.cpp b/server/Source/MuServer/GameServer/ContentCatalog.cpp
-index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3297de328 100644
+index c3204ce8ea2466e76f1f63256f94dc5008071a48..898b29dfa955ec39808150ce15463df28818ee2a 100644
 --- a/server/Source/MuServer/GameServer/ContentCatalog.cpp
 +++ b/server/Source/MuServer/GameServer/ContentCatalog.cpp
-@@ -2,7 +2,6 @@
+@@ -1,8 +1,7 @@
+ #include "stdafx.h"
  #include "ContentCatalog.h"
++#include "LiteMaps.h"
  #include "ServerIdentity.h"
- #include "Gate.h"
+-#include "Gate.h"
 -#include "MapManager.h"
  #include "Move.h"
  #include "ServerInfo.h"
@@ -12911,7 +11249,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  static_assert(sizeof(CATALOG_CACHE_ENTRY) == 12, "catalog cache entry");
  static_assert(sizeof(PMSG_CATALOG_CACHE_LIST) == CATALOG_CACHE_LIST_OFFSET + 12 * CATALOG_CACHE_MAX, "catalog cache list");
  static_assert(sizeof(PSWMSG_HEAD) + 3 == CATALOG_CACHE_LIST_OFFSET, "catalog cache list C2");
-@@ -123,211 +117,6 @@ CContentCatalog::CContentCatalog()
+@@ -123,214 +117,9 @@ CContentCatalog::CContentCatalog()
  	this->m_Built = false;
  }
  
@@ -13122,8 +11460,42 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
 -
  void CContentCatalog::LoadMapFog(const char* folder)
  {
- 	this->m_MapFog.clear();
-@@ -409,14 +198,14 @@ void CContentCatalog::LoadMapFog(const char* folder)
+-	this->m_MapFog.clear();
++	CATALOG_MAP_FOG tower{};
+ 
+ 	this->m_Built = false;
+ 
+@@ -370,7 +159,7 @@ void CContentCatalog::LoadMapFog(const char* folder)
+ 
+ 				fog.End = 2700;
+ 
+-				this->m_MapFog.push_back(fog);
++				if (fog.Map == LiteMaps::Tower) tower = fog;
+ 			}
+ 
+ 			// Segundo bloque opcional: Mapa Inicio Fin (distancias de la niebla).
+@@ -389,16 +178,13 @@ void CContentCatalog::LoadMapFog(const char* folder)
+ 
+ 				int end = lpReadScript->GetAsNumber();
+ 
+-				for (CATALOG_MAP_FOG& fog : this->m_MapFog)
++				if (map == LiteMaps::Tower && start > 0 && end > start && end <= 0xFFFF)
+ 				{
+-					if (fog.Map == map && start > 0 && end > start && end <= 0xFFFF)
+-					{
+-						fog.Start = (WORD)start;
+-
+-						fog.End = (WORD)end;
+-					}
++					tower.Start = (WORD)start;
++					tower.End = (WORD)end;
+ 				}
+ 			}
++			m_TowerFog = tower;
+ 		}
+ 		catch (...)
+ 		{
+@@ -409,14 +195,14 @@ void CContentCatalog::LoadMapFog(const char* folder)
  	}
  }
  
@@ -13141,7 +11513,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  	{
  		return;
  	}
-@@ -434,10 +223,6 @@ void CContentCatalog::LoadLegacyMonsters(const char* folder)
+@@ -434,10 +220,6 @@ void CContentCatalog::LoadLegacyMonsters(const char* folder)
  
  			int index = lpReadScript->GetNumber();
  
@@ -13152,7 +11524,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  			float scale = lpReadScript->GetAsFloatNumber();
  
  			char modelFolder[64] = { 0 };
-@@ -446,17 +231,13 @@ void CContentCatalog::LoadLegacyMonsters(const char* folder)
+@@ -446,17 +228,13 @@ void CContentCatalog::LoadLegacyMonsters(const char* folder)
  
  			const char* model = lpReadScript->GetAsString();
  
@@ -13171,7 +11543,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  			lpInfo->Scale = scale;
  
  			strcpy_s(lpInfo->ModelFolder, modelFolder);
-@@ -643,10 +424,6 @@ void CContentCatalog::Build()
+@@ -643,10 +421,6 @@ void CContentCatalog::Build()
  			entry.Resistance[n] = ClampByte(info.Resistance[n]);
  		}
  
@@ -13182,7 +11554,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  		if (info.ModelName[0] != 0)
  		{
  			entry.Flags |= CATALOG_ITEM_HAS_MODEL;
-@@ -711,11 +488,11 @@ void CContentCatalog::Build()
+@@ -711,11 +485,11 @@ void CContentCatalog::Build()
  		items.push_back(entry);
  	}
  
@@ -13190,14 +11562,26 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
 +	std::vector<CATALOG_MONSTER> npcs; // Wire section 0xE8 is shared with legacy clients.
  
 -	for (int n = 0; n < MAX_MONSTER_INFO; n++)
-+	for (int n = 0; n < MAX_NPC_INFO; n++)
++	for (int n : LiteNpcs::Ids)
  	{
 -		MONSTER_INFO* lpInfo = gMonsterManager.GetInfo(n);
 +		NPC_INFO* lpInfo = gNpcRegistry.GetInfo(n);
  
  		if (lpInfo == 0)
  		{
-@@ -747,7 +524,7 @@ void CContentCatalog::Build()
+@@ -728,10 +502,7 @@ void CContentCatalog::Build()
+ 
+ 		entry.Index = (WORD)lpInfo->Index;
+ 
+-		entry.Kind = (BYTE)((lpInfo->Kind < 0) ? 0xFF : lpInfo->Kind);
+-
+-		entry.Golden = ClampByte(lpInfo->Golden);
+-
++		// Kind and Golden stay zero in the fixed wire record.
+ 		entry.Scale = lpInfo->Scale;
+ 
+ 		entry.Level = ClampWord(lpInfo->Level);
+@@ -747,7 +518,7 @@ void CContentCatalog::Build()
  			CopyText(entry.ModelName, lpInfo->ModelName);
  		}
  
@@ -13206,7 +11590,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  	}
  
  	this->m_Sections.clear();
-@@ -760,7 +537,7 @@ void CContentCatalog::Build()
+@@ -760,13 +531,13 @@ void CContentCatalog::Build()
  
  	sectionBegin = this->m_Packets.size();
  
@@ -13215,7 +11599,14 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  
  	this->MarkSection(0xE8, sectionBegin);
  
-@@ -790,49 +567,6 @@ void CContentCatalog::Build()
+ 	sectionBegin = this->m_Packets.size();
+ 
+-	this->BuildSection(0xE9, this->m_MapFog.empty() ? 0 : (const BYTE*)&this->m_MapFog[0], sizeof(CATALOG_MAP_FOG), (int)this->m_MapFog.size(), this->m_Packets);
++	this->BuildSection(0xE9, m_TowerFog.Map == LiteMaps::Tower ? (const BYTE*)&m_TowerFog : nullptr, sizeof(CATALOG_MAP_FOG), int(m_TowerFog.Map == LiteMaps::Tower), this->m_Packets);
+ 
+ 	this->MarkSection(0xE9, sectionBegin);
+ 
+@@ -790,49 +561,6 @@ void CContentCatalog::Build()
  
  	this->MarkSection(0xEE, sectionBegin);
  
@@ -13265,7 +11656,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  	std::vector<CATALOG_SKILL> skills;
  
  	for (const std::pair<const int, SKILL_INFO>& it : gSkillManager.GetAll())
-@@ -866,134 +600,7 @@ void CContentCatalog::Build()
+@@ -866,134 +594,7 @@ void CContentCatalog::Build()
  
  	this->MarkSection(0xF4, sectionBegin);
  
@@ -13401,7 +11792,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  	std::vector<ITEM_STACK> stacks;
  
  	gItemStack.BuildCatalog(stacks);
-@@ -1004,13 +611,6 @@ void CContentCatalog::Build()
+@@ -1004,13 +605,6 @@ void CContentCatalog::Build()
  
  	this->MarkSection(0xF8, sectionBegin);
  
@@ -13415,7 +11806,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  
  	// Opciones de los items (F3:FD): ItemOption.txt completo.  El cliente arma
  	// skill, suerte, adicional y excelentes con la misma resolución que
-@@ -1097,46 +697,6 @@ void CContentCatalog::Build()
+@@ -1097,46 +691,6 @@ void CContentCatalog::Build()
  
  	this->MarkSection(0xFE, sectionBegin);
  
@@ -13462,7 +11853,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  	// Los textos dependen del idioma de cada cliente: van aparte y no entran
  	// en el hash, que identifica el contenido compartido.
  	for (int lang = 0; lang < MAX_LANGUAGE; lang++)
-@@ -1228,7 +788,7 @@ void CContentCatalog::Build()
+@@ -1228,7 +782,7 @@ void CContentCatalog::Build()
  
  	pMsg.itemCount = (WORD)items.size();
  
@@ -13471,16 +11862,16 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  
  	pMsg.hash = hash;
  
-@@ -1240,7 +800,7 @@ void CContentCatalog::Build()
+@@ -1240,7 +794,7 @@ void CContentCatalog::Build()
  
  	this->m_Built = true;
  
 -	LogAdd(LOG_BLUE, "[ContentCatalog] %d items, %d monstruos, %d fog, %d efectos, %d gates, %d skills, %d paquetes", (int)items.size(), (int)monsters.size(), (int)this->m_MapFog.size(), (int)this->m_Effects.size(), (int)gates.size(), (int)skills.size(), (int)this->m_Packets.size());
-+	LogAdd(LOG_BLUE, "[ContentCatalog] %d items, %d monstruos, %d fog, %d efectos, %d skills, %d paquetes", (int)items.size(), (int)npcs.size(), (int)this->m_MapFog.size(), (int)this->m_Effects.size(), (int)skills.size(), (int)this->m_Packets.size());
++	LogAdd(LOG_BLUE, "[ContentCatalog] %d items, %d NPC, %d fog, %d efectos, %d skills, %d paquetes", (int)items.size(), (int)npcs.size(), int(m_TowerFog.Map == LiteMaps::Tower), (int)this->m_Effects.size(), (int)skills.size(), (int)this->m_Packets.size());
  }
  
  void CContentCatalog::MarkSection(BYTE subh, size_t begin)
-@@ -1320,45 +880,6 @@ void CContentCatalog::SetClientCache(int aIndex, const BYTE* lpMsg, int size)
+@@ -1320,45 +874,6 @@ void CContentCatalog::SetClientCache(int aIndex, const BYTE* lpMsg, int size)
  	lpObj->CatalogCacheCount = (BYTE)count;
  }
  
@@ -13526,7 +11917,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  void CContentCatalog::SendSkills(int aIndex)
  {
  	if (!this->m_Built)
-@@ -1645,12 +1166,12 @@ namespace
+@@ -1645,12 +1160,12 @@ namespace
  
  void CContentCatalog::LoadTexts(const char* folder)
  {
@@ -13541,7 +11932,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  		{ "Skill.txt", CATALOG_TEXT_SKILL },
  		{ "Client.txt", CATALOG_TEXT_CLIENT },
  		{ "Tooltip.txt", CATALOG_TEXT_TOOLTIP },
-@@ -1673,37 +1194,6 @@ void CContentCatalog::LoadTexts(const char* folder)
+@@ -1673,37 +1188,6 @@ void CContentCatalog::LoadTexts(const char* folder)
  namespace
  {
  	// "12,32", "12,032" o [12, 32] -> índice de item; -1 si no se entiende.
@@ -13579,7 +11970,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  	bool ReadVector(const JsonValue& effect, const char* key, float* out, int size, std::string& error)
  	{
  		const JsonValue* value = effect.Get(key);
-@@ -2065,7 +1555,7 @@ namespace
+@@ -2065,7 +1549,7 @@ namespace
  
  void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
  {
@@ -13588,7 +11979,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  
  	for (int lang = 0; lang < MAX_LANGUAGE; lang++)
  	{
-@@ -2077,9 +1567,9 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
+@@ -2077,9 +1561,9 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
  			{
  				const WORD item = (WORD)GET_ITEM(d.Section, d.Index);
  
@@ -13600,7 +11991,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  
  				for (size_t n = 0; n <= lines.size(); n++)
  				{
-@@ -2195,7 +1685,7 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
+@@ -2195,7 +1679,7 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
  
  		if (d.Bow >= 0 && lpInfo->Behavior < 0)
  		{
@@ -13609,7 +12000,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
  		}
  
  		if (d.Glow >= 0 && lpInfo->GlowColor < 0)
-@@ -2218,147 +1708,3 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
+@@ -2218,147 +1702,3 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
  	LogAdd(LOG_BLUE, "[ContentCatalog] Data/Items: %d de %d items aplicados, %d efectos, %d líneas de tooltip", applied, (int)items.size(), (int)this->m_Effects.size(), (int)this->m_Tooltips.size());
  }
  
@@ -13758,7 +12149,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..b6781ff8e41a4d2dc2cec572cb4b11a3
 -	}
 -}
 diff --git a/server/Source/MuServer/GameServer/ContentCatalog.h b/server/Source/MuServer/GameServer/ContentCatalog.h
-index f44ee41c382af74ae0666c8e83c51c09becb620d..59df2c3d261480e1fcc970b523e76f680a3341d5 100644
+index f44ee41c382af74ae0666c8e83c51c09becb620d..3b637dbc54354b736d0fa09c94022028138aba3c 100644
 --- a/server/Source/MuServer/GameServer/ContentCatalog.h
 +++ b/server/Source/MuServer/GameServer/ContentCatalog.h
 @@ -5,7 +5,7 @@
@@ -13943,6 +12334,15 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..59df2c3d261480e1fcc970b523e76f68
  
  	// F1:06: secciones que el cliente tiene en caché.
  	// lpMsg puede venir como C1 (C3 descifrado) o C2 (C4 descifrado).
+@@ -483,7 +394,7 @@ private:
+ 
+ 	std::map<int, ITEM_POSE_INFO> m_ItemPose;
+ 
+-	std::vector<CATALOG_MAP_FOG> m_MapFog;
++	CATALOG_MAP_FOG m_TowerFog{};
+ 
+ 	std::vector<CATALOG_EFFECT> m_Effects;
+ 
 @@ -491,13 +402,8 @@ private:
  
  	std::vector<std::vector<BYTE>> m_Packets;
@@ -14466,182 +12866,6 @@ index c90ee1f4a0724207983c2ce65479a8dfa4785b71..c5d48e1a193d73a0f7f742cc2186d7b3
  };
  
  extern CCustomPet gCustomPet;
-diff --git a/server/Source/MuServer/GameServer/CustomPkFree.cpp b/server/Source/MuServer/GameServer/CustomPkFree.cpp
-index 905f596c5f4e9517dd3d97075a6a58d6884276ad..b3aa8f36ad5e725c0081360c518757d69b40887d 100644
---- a/server/Source/MuServer/GameServer/CustomPkFree.cpp
-+++ b/server/Source/MuServer/GameServer/CustomPkFree.cpp
-@@ -1,6 +1,5 @@
- #include "stdafx.h"
- #include "CustomPkFree.h"
--#include "ReadScript.h"
- #include "Util.h"
- 
- CPKFree gPKFree;
-@@ -37,64 +36,6 @@ void CPKFree::SetRects(const std::vector<ZoneRect>& rects)
- 	}
- }
- 
--void CPKFree::Load(const char* path)
--{
--	CReadScript* lpReadScript = new CReadScript;
--
--	if (lpReadScript == NULL)
--	{
--		ErrorMessageBox(READ_SCRIPT_ALLOC_ERROR, path);
--
--		return;
--	}
--
--	if (!lpReadScript->Load(path))
--	{
--		ErrorMessageBox(READ_SCRIPT_FILE_ERROR, path);
--
--		delete lpReadScript;
--
--		return;
--	}
--
--	this->m_PKFreeInfo.clear();
--
--	try
--	{
--		eTokenResult token;
--
--		while (true)
--		{
--			token = lpReadScript->GetToken();
--
--			if (token == TOKEN_END || token == TOKEN_END_SECTION)
--			{
--				break;
--			}
--
--			MOVE_PKFREE_INFO info;
--
--			info.Map = lpReadScript->GetNumber();
--
--			info.X = lpReadScript->GetAsNumber();
--
--			info.Y = lpReadScript->GetAsNumber();
--
--			info.TX = lpReadScript->GetAsNumber();
--
--			info.TY = lpReadScript->GetAsNumber();
--
--			this->m_PKFreeInfo.push_back(info);
--		}
--	}
--	catch (...)
--	{
--		ErrorMessageBox(lpReadScript->GetError());
--	}
--
--	delete lpReadScript;
--}
--
- bool CPKFree::CheckPKFree(int map, int x, int y)
- {
- 	for (std::vector<MOVE_PKFREE_INFO>::iterator it = this->m_PKFreeInfo.begin(); it != this->m_PKFreeInfo.end(); it++)
-diff --git a/server/Source/MuServer/GameServer/CustomPkFree.h b/server/Source/MuServer/GameServer/CustomPkFree.h
-index 8a8a711a2337e3dbf625fd04b7616e7fe5ce53d1..6a578135dfa7ea78d194a4949278c9dcde6af828 100644
---- a/server/Source/MuServer/GameServer/CustomPkFree.h
-+++ b/server/Source/MuServer/GameServer/CustomPkFree.h
-@@ -19,7 +19,6 @@ public:
- 
- 	~CPKFree();
- 
--	void Load(const char* path);
- 
- 	// Fase 5: los rectángulos de los Data/Maps/NN-Nombre/Zones.toml.
- 	void SetRects(const std::vector<ZoneRect>& rects);
-diff --git a/server/Source/MuServer/GameServer/CustomSafeZone.cpp b/server/Source/MuServer/GameServer/CustomSafeZone.cpp
-index 204d78db7472374a48be09424b6a883462f5b287..e5299f7c9d207ce3eb958621d3572d87c804d266 100644
---- a/server/Source/MuServer/GameServer/CustomSafeZone.cpp
-+++ b/server/Source/MuServer/GameServer/CustomSafeZone.cpp
-@@ -1,6 +1,5 @@
- #include "stdafx.h"
- #include "CustomSafeZone.h"
--#include "ReadScript.h"
- #include "Util.h"
- 
- CSafeZone gSafeZone;
-@@ -37,64 +36,6 @@ void CSafeZone::SetRects(const std::vector<ZoneRect>& rects)
- 	}
- }
- 
--void CSafeZone::Load(const char* path)
--{
--	CReadScript* lpReadScript = new CReadScript;
--
--	if (lpReadScript == NULL)
--	{
--		ErrorMessageBox(READ_SCRIPT_ALLOC_ERROR, path);
--
--		return;
--	}
--
--	if (!lpReadScript->Load(path))
--	{
--		ErrorMessageBox(READ_SCRIPT_FILE_ERROR, path);
--
--		delete lpReadScript;
--
--		return;
--	}
--
--	this->m_SafeZoneInfo.clear();
--
--	try
--	{
--		eTokenResult token;
--
--		while (true)
--		{
--			token = lpReadScript->GetToken();
--
--			if (token == TOKEN_END || token == TOKEN_END_SECTION)
--			{
--				break;
--			}
--
--			SAFE_ZONE_INFO info;
--
--			info.Map = lpReadScript->GetNumber();
--
--			info.X = lpReadScript->GetAsNumber();
--
--			info.Y = lpReadScript->GetAsNumber();
--
--			info.TX = lpReadScript->GetAsNumber();
--
--			info.TY = lpReadScript->GetAsNumber();
--
--			this->m_SafeZoneInfo.push_back(info);
--		}
--	}
--	catch (...)
--	{
--		ErrorMessageBox(lpReadScript->GetError());
--	}
--
--	delete lpReadScript;
--}
--
- bool CSafeZone::CheckSafeZone(int map, int x, int y)
- {
- 	for (std::vector<SAFE_ZONE_INFO>::iterator it = this->m_SafeZoneInfo.begin(); it != this->m_SafeZoneInfo.end(); it++)
-diff --git a/server/Source/MuServer/GameServer/CustomSafeZone.h b/server/Source/MuServer/GameServer/CustomSafeZone.h
-index ea5fd7f20b21e85a87d6792693ef70d7f96658a4..818dde8a09f1a475224e7cb46333d00824eab064 100644
---- a/server/Source/MuServer/GameServer/CustomSafeZone.h
-+++ b/server/Source/MuServer/GameServer/CustomSafeZone.h
-@@ -19,7 +19,6 @@ public:
- 
- 	~CSafeZone();
- 
--	void Load(const char* path);
- 
- 	// Fase 5: los rectángulos de los Data/Maps/NN-Nombre/Zones.toml.
- 	void SetRects(const std::vector<ZoneRect>& rects);
 diff --git a/server/Source/MuServer/GameServer/CustomWing.cpp b/server/Source/MuServer/GameServer/CustomWing.cpp
 index 48367ef8770175078d5d5c41b5d61f18e677bbb4..b16dd26864cc395fd175bf527bb86ffd23f3c24e 100644
 --- a/server/Source/MuServer/GameServer/CustomWing.cpp
@@ -14807,9 +13031,18 @@ index 09bb463ad8b77976fee714a4956d98948e2ea97e..2e68f8c7a5f5c4da6fbfc483dc0abf39
  
  	DEFAULT_CLASS_INFO m_DefaultClassInfo[MAX_CLASS];
 diff --git a/server/Source/MuServer/GameServer/EffectManager.cpp b/server/Source/MuServer/GameServer/EffectManager.cpp
-index 7aeccf370737840aebf1eab324fcc6bfff2b12fb..31ffc16e4e130833a70e06e17af98baf3ac78ba1 100644
+index 7aeccf370737840aebf1eab324fcc6bfff2b12fb..5873d0bc9cb2d02865f2a1fd29450f3c8132a236 100644
 --- a/server/Source/MuServer/GameServer/EffectManager.cpp
 +++ b/server/Source/MuServer/GameServer/EffectManager.cpp
+@@ -144,7 +144,7 @@ EFFECT_INFO* CEffectManager::GetInfoByItem(int ItemIndex)
+ 
+ void CEffectManager::MainProc()
+ {
+-	for (int n = 0; n < MAX_OBJECT; n++)
++	for (int n = 0; n < MAX_OBJECT; n = NextWorldObject(n))
+ 	{
+ 		if (gObjIsConnected(n) == false)
+ 		{
 @@ -287,32 +287,6 @@ bool CEffectManager::DelEffect(LPOBJ lpObj, int index)
  	return false;
  }
@@ -15184,10 +13417,10 @@ index 2c1d3760b80d10b9cdacf83cbd355f55a4e9f36f..9230cc6e6a2fb7ac9ef968a79672dac5
 -extern CConnection gDataServerConnection;
 \ No newline at end of file
 diff --git a/server/Source/MuServer/GameServer/GameServer.cpp b/server/Source/MuServer/GameServer/GameServer.cpp
-index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..9a9322e679449489e6a60c6f449c004815894863 100644
+index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..0f4c3bace46d4f4c5ea3edd1856cd1af9a5e013f 100644
 --- a/server/Source/MuServer/GameServer/GameServer.cpp
 +++ b/server/Source/MuServer/GameServer/GameServer.cpp
-@@ -2,12 +2,6 @@
+@@ -2,13 +2,7 @@
  #include "resource.h"
  #include "GameServer.h"
  #include "GameMain.h"
@@ -15197,9 +13430,11 @@ index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..9a9322e679449489e6a60c6f449c0048
 -#include "InvasionManager.h"
 -#include "GoldenArcherBingo.h"
 -#include "JSProtocol.h"
- #include "MapManager.h"
+-#include "MapManager.h"
++#include "Map.h"
  #include "Message.h"
  #include "MiniDump.h"
+ #include "Notice.h"
 @@ -17,10 +11,8 @@
  #include "ServerInfo.h"
  #include "Path.h"
@@ -15413,10 +13648,22 @@ index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..9a9322e679449489e6a60c6f449c0048
  				case ID_RELOAD_RELOADCHARACTER:
  				{
  					gServerInfo.ReadCharacterInfo();
-@@ -418,20 +250,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
+@@ -407,27 +239,14 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
+ 				case ID_RELOAD_RELOADCOMMON:
+ 				{
+ 					gServerInfo.ReadCommonInfo();
++					gServerInfo.ReloadTower();
+ 
  					break;
  				}
  
+ 				case ID_RELOAD_RELOADCUSTOM:
+ 				{
+-					gServerInfo.ReadCustomInfo();
+-
+-					break;
+-				}
+-
 -				case ID_RELOAD_RELOADEVENT:
 -				{
 -					gServerInfo.ReadEventInfo();
@@ -15427,14 +13674,11 @@ index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..9a9322e679449489e6a60c6f449c0048
 -				case ID_RELOAD_RELOADEVENTITEMBAG:
 -				{
 -					gServerInfo.ReadEventItemBagInfo();
--
--					break;
--				}
--
- 				case ID_RELOAD_RELOADHACK:
- 				{
- 					gServerInfo.ReadHackInfo();
-@@ -446,9 +264,9 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
++					gServerInfo.ReloadTower();
+ 
+ 					break;
+ 				}
+@@ -446,30 +265,16 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
  					break;
  				}
  
@@ -15442,14 +13686,18 @@ index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..9a9322e679449489e6a60c6f449c0048
 +				case ID_RELOAD_RELOADNPC:
  				{
 -					gServerInfo.ReloadMonsterInfo();
-+					gServerInfo.ReloadNpcInfo();
++					gServerInfo.ReloadTower();
  
  					break;
  				}
-@@ -460,20 +278,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
- 					break;
- 				}
  
+ 				case ID_RELOAD_RELOADMOVE:
+ 				{
+-					gServerInfo.ReadMoveInfo();
+-
+-					break;
+-				}
+-
 -				case ID_RELOAD_RELOADQUEST:
 -				{
 -					gServerInfo.ReadQuestInfo();
@@ -15460,14 +13708,11 @@ index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..9a9322e679449489e6a60c6f449c0048
 -				case ID_RELOAD_RELOADSHOP:
 -				{
 -					gServerInfo.ReadShopInfo();
--
--					break;
--				}
--
- 				case ID_RELOAD_RELOADSKILL:
- 				{
- 					gServerInfo.ReadSkillInfo();
-@@ -495,27 +299,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
++					gServerInfo.ReloadTower();
+ 
+ 					break;
+ 				}
+@@ -495,27 +300,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
  					break;
  				}
  
@@ -15495,7 +13740,7 @@ index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..9a9322e679449489e6a60c6f449c0048
  				case ID_ONLINEUSERS:
  				{
  					DialogBox(hInst, (LPCTSTR)IDD_DIALOG_ONLINEUSER, hWnd, (DLGPROC)UserOnline);
-@@ -575,20 +358,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
+@@ -575,20 +359,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
  
  				default:
  				{
@@ -15516,7 +13761,7 @@ index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..9a9322e679449489e6a60c6f449c0048
  					return DefWindowProc(hWnd, message, wParam, lParam);
  				}
  			}
-@@ -606,34 +375,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
+@@ -606,34 +376,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
  			break;
  		}
  
@@ -15551,6 +13796,15 @@ index 6737540f62cffb673f8e30fb02b4f9e4efc9f325..9a9322e679449489e6a60c6f449c0048
  		case WM_SIZE:
  		{
  			gServerDisplayer.Run();
+@@ -735,7 +477,7 @@ LRESULT CALLBACK UserOnline(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPara
+ 							{
+ 								SetDlgItemText(hDlg, IDC_EDIT4, gObj[i].Name);
+ 
+-								SetDlgItemText(hDlg, IDC_EDIT5, gMapManager.GetMapName(gObj[i].Map));
++								SetDlgItemText(hDlg, IDC_EDIT5, gTower.Rules().name.c_str());
+ 
+ 								TCHAR buff[5];
+ 
 diff --git a/server/Source/MuServer/GameServer/GameServer.h b/server/Source/MuServer/GameServer/GameServer.h
 index 23b2b699bc36b0230a7c6d9bcc70b216ca75acbf..46ccae6bea64fa4331bc0a2e4365d2d324262560 100644
 --- a/server/Source/MuServer/GameServer/GameServer.h
@@ -15896,320 +14150,6 @@ index a2aa2c99c2c0cbf58f35f6d5bf04c61b251b7423..55fff227b90905bc7af3059a2a02cf9a
  
  	CMiniDump::Clean();
  
-diff --git a/server/Source/MuServer/GameServer/Gate.cpp b/server/Source/MuServer/GameServer/Gate.cpp
-index beb8d7ece7fc4090728493876887a44ea33c14df..d5d5967a226f4206eb77a4a005c3048701408271 100644
---- a/server/Source/MuServer/GameServer/Gate.cpp
-+++ b/server/Source/MuServer/GameServer/Gate.cpp
-@@ -18,89 +18,23 @@ CGate::~CGate()
- 
- }
- 
--void CGate::Load(const char* path)
--{
--	CReadScript* lpReadScript = new CReadScript;
--
--	if (lpReadScript == NULL)
--	{
--		ErrorMessageBox(READ_SCRIPT_ALLOC_ERROR, path);
--
--		return;
--	}
--
--	if (!lpReadScript->Load(path))
--	{
--		ErrorMessageBox(READ_SCRIPT_FILE_ERROR, path);
--
--		delete lpReadScript;
--
--		return;
--	}
--
--	this->m_GateInfo.clear();
--
--	try
--	{
--		eTokenResult token;
--
--		while (true)
--		{
--			token = lpReadScript->GetToken();
--
--			if (token == TOKEN_END || token == TOKEN_END_SECTION)
--			{
--				break;
--			}
--
--			GATE_INFO info;
--
--			info.Index = lpReadScript->GetNumber();
--
--			info.Flag = lpReadScript->GetAsNumber();
--
--			info.Map = lpReadScript->GetAsNumber();
--
--			info.X = lpReadScript->GetAsNumber();
--
--			info.Y = lpReadScript->GetAsNumber();
--
--			info.TX = lpReadScript->GetAsNumber();
--
--			info.TY = lpReadScript->GetAsNumber();
--
--			info.TargetGate = lpReadScript->GetAsNumber();
--
--			info.Dir = lpReadScript->GetAsNumber();
--
--			info.MinLevel = lpReadScript->GetAsNumber();
--
--			info.MaxLevel = lpReadScript->GetAsNumber();
--
--			info.MinReset = lpReadScript->GetAsNumber();
--
--			info.MaxReset = lpReadScript->GetAsNumber();
--
--			info.AccountLevel = lpReadScript->GetAsNumber();
--
--			this->m_GateInfo.insert(std::pair<int, GATE_INFO>(info.Index, info));
--		}
--	}
--	catch (...)
--	{
--		ErrorMessageBox(lpReadScript->GetError());
--	}
--
--	delete lpReadScript;
--}
--
- void CGate::LoadToml(const char* path)
- {
- 	std::vector<GateDef> defs;
- 
- 	std::string error;
- 
--	if (!MapGates_Load(path, defs, error))
-+	bool valid = MapGates_Load(path, defs, error);
-+    if (valid)
-+    {
-+        valid = defs.size() == 1;
-+        for (const GateDef& g : defs)
-+            valid = valid && LiteMaps::Destination(g.Index, g.Map) && g.Flag == 0 && !g.Target &&
-+                LiteMaps::Playable(g.Map, g.X, g.Y) && LiteMaps::Playable(g.Map, g.TX, g.TY) &&
-+                g.X <= g.TX && g.Y <= g.TY && g.MinLevel == 0;
-+        if (!valid) error = "Expected destination 42 in Lost Tower 1";
-+    }
-+    if (!valid)
- 	{
- 		// Al arrancar es fatal, como el resto de los datos; en una recarga
- 		// quedan las gates de antes.
-@@ -124,8 +58,6 @@ void CGate::LoadToml(const char* path)
- 
- 		info.Index = g.Index;
- 
--		info.Flag = g.Flag;
--
- 		info.Map = g.Map;
- 
- 		info.X = g.X;
-@@ -136,28 +68,13 @@ void CGate::LoadToml(const char* path)
- 
- 		info.TY = g.TY;
- 
--		info.TargetGate = g.Target;
--
- 		info.Dir = g.Dir;
- 
- 		info.MinLevel = g.MinLevel;
- 
--		info.MaxLevel = g.MaxLevel;
--
--		info.MinReset = g.MinReset;
--
--		info.MaxReset = g.MaxReset;
--
--		info.AccountLevel = g.AccountLevel;
--
- 		this->m_GateInfo.insert(std::pair<int, GATE_INFO>(info.Index, info));
- 	}
- 
--	for (const std::string& warning : MapGates_DanglingTargets(defs))
--	{
--		LogAdd(LOG_RED, "[Gate] %s", warning.c_str());
--	}
--
- 	LogAdd(LOG_BLUE, "[Gate] %d gates desde %s", (int)defs.size(), path);
- }
- 
-@@ -177,28 +94,6 @@ bool CGate::GetInfo(int index, GATE_INFO* lpInfo)
- 	}
- }
- 
--int CGate::GetGateMap(int index)
--{
--	GATE_INFO info;
--
--	if (this->GetInfo(index, &info) == 0)
--	{
--		return -1;
--	}
--
--	return info.Map;
--}
--
--int CGate::GetMoveLevel(LPOBJ lpObj, int map, int level)
--{
--	if (lpObj->Class == CLASS_MG)
--	{
--		return ((level * 2) / 3);
--	}
--
--	return level;
--}
--
- bool CGate::IsGate(int index)
- {
- 	GATE_INFO info;
-@@ -213,53 +108,6 @@ bool CGate::IsGate(int index)
- 	}
- }
- 
--bool CGate::IsInGate(LPOBJ lpObj, int index)
--{
--	GATE_INFO info;
--
--	if (this->GetInfo(index, &info) == 0)
--	{
--		return 0;
--	}
--
--	if (lpObj->Map != info.Map)
--	{
--		return 0;
--	}
--
--	if (lpObj->X < (info.TX - 5) || lpObj->X >(info.TX + 5) || lpObj->Y < (info.TY - 5) || lpObj->Y >(info.TY + 5))
--	{
--		return 0;
--	}
--
--	if (info.MinLevel != -1 && lpObj->Level < this->GetMoveLevel(lpObj, info.Map, info.MinLevel))
--	{
--		return 0;
--	}
--
--	if (info.MaxLevel != -1 && lpObj->Level > info.MaxLevel)
--	{
--		return 0;
--	}
--
--	if (info.MinReset != -1 && lpObj->Reset < info.MinReset)
--	{
--		return 0;
--	}
--
--	if (info.MaxReset != -1 && lpObj->Reset > info.MaxReset)
--	{
--		return 0;
--	}
--
--	if (lpObj->AccountLevel < info.AccountLevel)
--	{
--		return 0;
--	}
--
--	return 1;
--}
--
- bool CGate::GetGate(int index, int* gate, int* map, int* x, int* y, int* dir, int* level)
- {
- 	GATE_INFO info;
-@@ -269,18 +117,13 @@ bool CGate::GetGate(int index, int* gate, int* map, int* x, int* y, int* dir, in
- 		return 0;
- 	}
- 
--	if (info.TargetGate != 0 && this->GetInfo(info.TargetGate, &info) == 0)
--	{
--		return 0;
--	}
--
- 	int px, py;
- 
- 	for (int n = 0; n < 50; n++)
- 	{
- 		if ((info.TX - info.X) > 0)
- 		{
--			px = info.X + (GetLargeRand() % (info.TX - info.X));
-+			px = info.X + (GetLargeRand() % (info.TX - info.X + 1));
- 		}
- 		else
- 		{
-@@ -289,14 +132,14 @@ bool CGate::GetGate(int index, int* gate, int* map, int* x, int* y, int* dir, in
- 
- 		if ((info.TY - info.Y) > 0)
- 		{
--			py = info.Y + (GetLargeRand() % (info.TY - info.Y));
-+			py = info.Y + (GetLargeRand() % (info.TY - info.Y + 1));
- 		}
- 		else
- 		{
- 			py = info.Y;
- 		}
- 
--		if (gMap[info.Map].CheckAttr(px, py, 4) == 0 && gMap[info.Map].CheckAttr(px, py, 8) == 0)
-+		if ((gMap[info.Map].GetAttr(px, py) & (MAP_ATTR_SAFTYZONE | MAP_ATTR_BLOCK | MAP_ATTR_HOLLOW)) == MAP_ATTR_SAFTYZONE)
- 		{
- 			(*gate) = info.Index;
- 
-diff --git a/server/Source/MuServer/GameServer/Gate.h b/server/Source/MuServer/GameServer/Gate.h
-index 89389f94d36e2e264e70792b356d37d279c38003..fdf84db7a340b835348229c5baf73de1929d6ebe 100644
---- a/server/Source/MuServer/GameServer/Gate.h
-+++ b/server/Source/MuServer/GameServer/Gate.h
-@@ -5,19 +5,13 @@
- struct GATE_INFO
- {
- 	int Index;
--	int Flag;
- 	int Map;
- 	int X;
- 	int Y;
- 	int TX;
- 	int TY;
--	int TargetGate;
- 	int Dir;
- 	int MinLevel;
--	int MaxLevel;
--	int MinReset;
--	int MaxReset;
--	int AccountLevel;
- };
- 
- class CGate
-@@ -28,26 +22,14 @@ public:
- 
- 	~CGate();
- 
--	void Load(const char* path);
--
--	// Fase 5: desde Data/Maps/NN-Nombre/Gates.toml (`path` es Data/). Llena la
--	// misma tabla que Load con Gate.txt.
- 	void LoadToml(const char* path);
- 
- 	bool GetInfo(int index, GATE_INFO* lpInfo);
- 
--	int GetGateMap(int index);
--
--	int GetMoveLevel(LPOBJ lpObj, int map, int level);
--
- 	bool IsGate(int index);
- 
--	bool IsInGate(LPOBJ lpObj, int index);
--
- 	bool GetGate(int index, int* gate, int* map, int* x, int* y, int* dir, int* level);
- 
--	const std::map<int, GATE_INFO>& GetAll() const { return this->m_GateInfo; }
--
- private:
- 
- 	std::map<int, GATE_INFO> m_GateInfo;
 diff --git a/server/Source/MuServer/GameServer/GuardLink.cpp b/server/Source/MuServer/GameServer/GuardLink.cpp
 index e12aec4f35d149c6f86bebdfb1d71cbebf1cb3ab..8f7c5ed8c3f555c53da58c0159f9754bfb02c280 100644
 --- a/server/Source/MuServer/GameServer/GuardLink.cpp
@@ -16748,6 +14688,118 @@ index 0000000000000000000000000000000000000000..875e458267224f9b336bfd66ed8de5a3
 +void EnterGuestCharacter(GuestSnapshot* info);
 +bool SaveGuestCharacter(int index);
 +void CreateStackResult(int index, int kind, BYTE level, BYTE durability);
+diff --git a/server/Source/MuServer/GameServer/HackPacketCheck.cpp b/server/Source/MuServer/GameServer/HackPacketCheck.cpp
+index 6aaff30266a4ad190005ad05ce8f8b0ce96179a1..3e2d322845d017be08269deeb22bd45c18fa4410 100644
+--- a/server/Source/MuServer/GameServer/HackPacketCheck.cpp
++++ b/server/Source/MuServer/GameServer/HackPacketCheck.cpp
+@@ -24,9 +24,9 @@ void CHackPacketCheck::Init()
+ {
+ 	for (int n = 0; n < MAX_HACK_PACKET_INFO; n++)
+ 	{
+-		this->m_HackPacketInfo[n].ResetIndex();
++		this->m_HackPacketInfo[n].IndexInfo.Reset();
+ 
+-		this->m_HackPacketInfo[n].ResetValue();
++		this->m_HackPacketInfo[n].ValueInfo.clear();
+ 	}
+ }
+ 
+@@ -97,37 +97,30 @@ void CHackPacketCheck::SetInfo(HACK_PACKET_INFO info)
+ 		return;
+ 	}
+ 
+-	this->m_HackPacketInfo[info.Index].IndexInfo = info;
+-
+-	if (info.Value != -1)
+-	{
+-		this->m_HackPacketInfo[info.Index].ValueInfo[info.Value] = info;
+-	}
++    if (info.Value < -1 || info.Value >= MAX_HACK_PACKET_INFO) return;
++    auto& policy = m_HackPacketInfo[info.Index];
++    policy.IndexInfo = info;
++    if (info.Value == -1) return;
++    for (auto& entry : policy.ValueInfo) {
++        if (entry.Value == info.Value) {
++            entry = info;
++            return;
++        }
++    }
++    policy.ValueInfo.push_back(info);
+ }
+ 
+ HACK_PACKET_INFO* CHackPacketCheck::GetInfo(int index, int value)
+ {
+-	if (index < 0 || index >= MAX_HACK_PACKET_INFO)
+-	{
+-		return 0;
+-	}
+-
+-	if (value < 0 || value >= MAX_HACK_PACKET_INFO)
+-	{
+-		return 0;
+-	}
+-
+-	if (this->m_HackPacketInfo[index].IndexInfo.Index != index)
+-	{
+-		return 0;
+-	}
+-
+-	if (this->m_HackPacketInfo[index].IndexInfo.Value != -1 && this->m_HackPacketInfo[index].ValueInfo[value].Value != value)
+-	{
+-		return 0;
+-	}
+-
+-	return ((this->m_HackPacketInfo[index].IndexInfo.Value == -1) ? &this->m_HackPacketInfo[index].IndexInfo : &this->m_HackPacketInfo[index].ValueInfo[value]);
++    if (index < 0 || index >= MAX_HACK_PACKET_INFO ||
++        value < 0 || value >= MAX_HACK_PACKET_INFO) return nullptr;
++
++    auto& policy = m_HackPacketInfo[index];
++    if (policy.IndexInfo.Index != index) return nullptr;
++    if (policy.IndexInfo.Value == -1) return &policy.IndexInfo;
++    for (auto& entry : policy.ValueInfo)
++        if (entry.Value == value) return &entry;
++    return nullptr;
+ }
+ 
+ bool CHackPacketCheck::CheckPacketHack(int aIndex, int index, int value, int encrypt, int serial)
+diff --git a/server/Source/MuServer/GameServer/HackPacketCheck.h b/server/Source/MuServer/GameServer/HackPacketCheck.h
+index f2a04a79381c45a3458b5977ee51b10ab5de7984..b09fe248007bf3c1a2b97891a46aa8f2d0e7d581 100644
+--- a/server/Source/MuServer/GameServer/HackPacketCheck.h
++++ b/server/Source/MuServer/GameServer/HackPacketCheck.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <vector>
+ 
+ #define MAX_HACK_PACKET_INFO 256
+ 
+@@ -22,23 +23,12 @@ struct HACK_PACKET_INFO
+ 	int MaxCount;
+ };
+ 
++// One opcode policy plus the subcodes actually present in HackPacketCheck.txt.
++// Keep the active wildcard/exact precedence identical when reloading rules.
+ struct HACK_PACKET_MAIN_INFO
+ {
+-	void ResetIndex()
+-	{
+-		this->IndexInfo.Reset();
+-	}
+-
+-	void ResetValue()
+-	{
+-		for (int n = 0; n < MAX_HACK_PACKET_INFO; n++)
+-		{
+-			this->ValueInfo[n].Reset();
+-		}
+-	}
+-
+-	HACK_PACKET_INFO IndexInfo;
+-	HACK_PACKET_INFO ValueInfo[MAX_HACK_PACKET_INFO];
++    HACK_PACKET_INFO IndexInfo;
++    std::vector<HACK_PACKET_INFO> ValueInfo;
+ };
+ 
+ class CHackPacketCheck
 diff --git a/server/Source/MuServer/GameServer/Item.cpp b/server/Source/MuServer/GameServer/Item.cpp
 index 7d8dc926865cf08dc6df528402bb100258dab3fd..83f50dd7d3ad0bbf331e317286af7b4dbf451cff 100644
 --- a/server/Source/MuServer/GameServer/Item.cpp

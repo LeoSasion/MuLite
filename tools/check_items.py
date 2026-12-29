@@ -81,8 +81,13 @@ def verify_items(root, data):
             or retired.intersection(clips)):
         raise ValueError("旧金币、烟花或奖章音效仍在发布目录")
     spawn = tomllib.loads((root / "Content/npc/spawn.toml").read_text("utf-8-sig"))
-    for npc, settings in spawn["spawn"].items():
-        for hand in ("left", "right"):
-            if hand in settings and tuple(settings[hand]) not in items:
-                raise ValueError(f"NPC {npc} 使用了已移除的物品")
-    print(f"{len(items)} 项物品，28 件武器。弹药、NPC 手持、别名和附加配置正常。")
+    expected = {"240": (346, "Storage"), "251": (338, "Smith")}
+    if set(spawn["spawn"]) != set(expected):
+        raise ValueError("塔一只允许塞弗特和汉斯")
+    for npc, (model, file) in expected.items():
+        row = spawn["spawn"][npc]
+        if (row["model"], row["file"]) != (model, file):
+            raise ValueError(f"NPC {npc} 模型槽或文件不符")
+        if len(list((root / "Content/npc").glob(f"{npc}-*/{file}01.bmd"))) != 1:
+            raise ValueError(f"NPC {npc} 缺少唯一的模型文件")
+    print(f"{len(items)} 项物品，28 件武器。弹药、NPC 模型、别名和附加配置正常。")

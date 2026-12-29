@@ -2,7 +2,10 @@
 """Serve the WebAssembly client and relay its binary WebSocket to one MuLite GameServer."""
 import argparse
 import asyncio
+import gzip
 import hashlib
+import json
+import tempfile
 import re
 import secrets
 from pathlib import Path
@@ -11,6 +14,7 @@ from urllib.parse import urlsplit
 from aiohttp import WSMsgType, web
 
 DAY = 86400
+BUNDLES = ("main.js", "main.data", "main.wasm")
 MIME = {
     "index.html": "text/html",
     "browser.js": "text/javascript",
@@ -21,6 +25,22 @@ MIME = {
     "main.aw.js": "text/javascript",
     "main.ww.js": "text/javascript",
 }
+
+
+def accepts_gzip(header):
+    for token in header.lower().split(","):
+        coding, *params = token.split(";")
+        if coding.strip() != "gzip":
+            continue
+        for opt in params:
+            key, _, value = opt.partition("=")
+            if key.strip() == "q":
+                try:
+                    return 0 < float(value) <= 1
+                except ValueError:
+                    return False
+        return True
+    return False
 
 
 async def response_headers(request, response):
@@ -47,6 +67,30 @@ def create_app(root, origin, game_host, game_port):
     app = web.Application(client_max_size=1024)
     app.on_response_prepare.append(response_headers)
 
+    # One immutable snapshot per gateway process. Keep compressed copies out
+    # of the install tree. No per-request compression or in-memory file cache.
+    versions = {}
+    compressed = {}
+
+    async def prepare_bundles(app):
+        with tempfile.TemporaryDirectory(prefix="mulite-") as directory:
+            for name in BUNDLES:
+                source = root / name
+                if not source.is_file() or source.is_symlink():
+                    raise ValueError(f"Missing or invalid bundle {name}")
+                target = Path(directory) / (name + ".packed")
+                digest = hashlib.sha256()
+                with source.open("rb") as src, target.open("wb") as out, gzip.GzipFile(
+                        filename="", mode="wb", fileobj=out, compresslevel=6, mtime=0) as dst:
+                    while block := src.read(256 * 1024):
+                        digest.update(block)
+                        dst.write(block)
+                versions[name] = digest.hexdigest()
+                compressed[name] = target
+            yield
+
+    app.cleanup_ctx.append(prepare_bundles)
+
     def same_origin(request):
         if request.headers.get("Origin") != origin:
             raise web.HTTPForbidden()
@@ -64,6 +108,8 @@ def create_app(root, origin, game_host, game_port):
         key = hashlib.sha256(b"MuLite/guest/v1\0" + bytes.fromhex(token)).digest()[:16]
         response = web.Response(body=key if request.path == "/guest" else b"ok",
                                 headers={"Cache-Control": "no-store"})
+        if request.path == "/guest":
+            response.headers["X-Mu-Assets"] = json.dumps(versions, separators=(",", ":"))
         response.set_cookie(cookie, token, max_age=DAY, httponly=True,
                             secure=tls, samesite="Strict", path="/")
         return response
@@ -107,11 +153,21 @@ def create_app(root, origin, game_host, game_port):
 
     async def asset(request):
         name = request.match_info.get("name", "") or "index.html"
-        if name not in MIME or not (root / name).is_file():
+        path = root / name
+        if name not in MIME or path.is_symlink() or not path.is_file():
             raise web.HTTPNotFound()
-        return web.FileResponse(root / name, headers={
-            "Content-Type": MIME[name], "Cache-Control": "no-cache",
-        })
+        headers = {"Content-Type": MIME[name], "Cache-Control": "no-cache"}
+        if name in versions:
+            version = request.query.get("v")
+            if version is not None and version != versions[name]:
+                raise web.HTTPNotFound(headers={"Cache-Control": "no-store"})
+            if version:
+                headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            headers["Vary"] = "Accept-Encoding"
+            if accepts_gzip(request.headers.get("Accept-Encoding", "")):
+                path = compressed[name]
+                headers["Content-Encoding"] = "gzip"
+        return web.FileResponse(path, headers=headers)
 
     app.router.add_post("/guest", session)
     app.router.add_post("/renew", session)
