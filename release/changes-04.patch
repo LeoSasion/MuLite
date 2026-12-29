@@ -3747,7 +3747,7 @@ index 4f0c0c93243d8a51394380c55081515fffc5f2ae..0fa54ca3e7ebf209ee4b9274efb0e59e
  	bool GetWing2MixRates(int aIndex, DWORD& rate, DWORD& money);
  
 diff --git a/server/Source/MuServer/GameServer/CommandManager.cpp b/server/Source/MuServer/GameServer/CommandManager.cpp
-index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e5158af3a 100644
+index f96c5445afbacf09feaa25ac181e64ae52137715..bf897a15dde07ad0ec8444026c0bb287e6573053 100644
 --- a/server/Source/MuServer/GameServer/CommandManager.cpp
 +++ b/server/Source/MuServer/GameServer/CommandManager.cpp
 @@ -1,13 +1,8 @@
@@ -3923,10 +3923,17 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
  		case COMMAND_GM_DROP:
  		{
  			this->CommandGMDrop(lpObj, argument);
-@@ -531,42 +463,6 @@ bool CCommandManager::ManagementCore(LPOBJ lpObj, char* message)
+@@ -524,49 +456,6 @@ bool CCommandManager::ManagementCore(LPOBJ lpObj, char* message)
  			break;
  		}
  
+-		case COMMAND_GM_CLEARINV:
+-		{
+-			this->CommandGMClearInv(lpObj, argument);
+-
+-			break;
+-		}
+-
 -		case COMMAND_GM_SKIN:
 -		{
 -			this->CommandGMSkin(lpObj, argument);
@@ -3966,7 +3973,7 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
  	}
  
  	lpObj->Money -= CommandData.Money[lpObj->AccountLevel];
-@@ -590,78 +486,21 @@ void CCommandManager::CommandMove(LPOBJ lpObj, char* arg)
+@@ -590,78 +479,21 @@ void CCommandManager::CommandMove(LPOBJ lpObj, char* arg)
  
  void CCommandManager::CommandPost(LPOBJ lpObj, char* arg)
  {
@@ -4048,7 +4055,7 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
  void CCommandManager::GCPostMessageGold(char* name, char* serverName, int message, char* text)
  {
  	char buff[256] = { 0 };
-@@ -934,917 +773,187 @@ void CCommandManager::CommandAddPointAutoProc(LPOBJ lpObj)
+@@ -934,891 +766,161 @@ void CCommandManager::CommandAddPointAutoProc(LPOBJ lpObj)
  	GCNewCharacterInfoSend(lpObj);
  }
  
@@ -4177,23 +4184,12 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
 +	if (strcmp(mode, "on") == 0)
  	{
 -		lpObj->AutoResetEnable = 1;
-+		lpObj->Option |= 1;
-+
-+		lpObj->Option |= 2;
-+
-+		lpObj->Option &= ~4;
-+
-+		memset(lpObj->AutoPartyPassword, 0, sizeof(lpObj->AutoPartyPassword));
- 
+-
 -		lpObj->AutoResetStats[0] = this->GetNumber(arg, 1);
-+		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(103, lpObj->Lang));
-+	}
-+	else if (strcmp(mode, "off") == 0)
-+	{
-+		lpObj->Option &= ~1;
++		lpObj->Option |= 1;
  
 -		lpObj->AutoResetStats[1] = this->GetNumber(arg, 2);
-+		lpObj->Option &= ~2;
++		lpObj->Option |= 2;
  
 -		lpObj->AutoResetStats[2] = this->GetNumber(arg, 3);
 +		lpObj->Option &= ~4;
@@ -4202,66 +4198,59 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
 +		memset(lpObj->AutoPartyPassword, 0, sizeof(lpObj->AutoPartyPassword));
  
 -		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(82, lpObj->Lang));
-+		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(104, lpObj->Lang));
++		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(103, lpObj->Lang));
  	}
 -	else
-+	else if (strcmp(mode, "auto") == 0)
++	else if (strcmp(mode, "off") == 0)
  	{
 -		lpObj->AutoResetEnable = 0;
-+		lpObj->Option |= 1;
- 
+-
 -		lpObj->AutoResetStats[0] = 0;
-+		lpObj->Option |= 2;
- 
+-
 -		lpObj->AutoResetStats[1] = 0;
-+		lpObj->Option |= 4;
- 
+-
 -		lpObj->AutoResetStats[2] = 0;
-+		memset(lpObj->AutoPartyPassword, 0, sizeof(lpObj->AutoPartyPassword));
++		lpObj->Option &= ~1;
  
 -		lpObj->AutoResetStats[3] = 0;
-+		this->GetString(arg, lpObj->AutoPartyPassword, sizeof(lpObj->AutoPartyPassword), 1);
++		lpObj->Option &= ~2;
  
 -		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(83, lpObj->Lang));
-+		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(105, lpObj->Lang));
- 	}
- }
+-	}
+-}
++		lpObj->Option &= ~4;
  
 -void CCommandManager::CommandResetAutoProc(LPOBJ lpObj)
-+void CCommandManager::CommandGMGlobal(LPOBJ lpObj, char* arg)
- {
+-{
 -	if (lpObj->Interface.use != 0 || lpObj->State == OBJECT_DELCMD || lpObj->DieRegen != 0 || lpObj->Teleport != 0)
 -	{
 -		return;
 -	}
-+	char buff[128];
++		memset(lpObj->AutoPartyPassword, 0, sizeof(lpObj->AutoPartyPassword));
  
 -	if (lpObj->Level < gResetTable.GetResetLevel(lpObj))
 -	{
 -		return;
--	}
-+	wsprintf(buff, "[%s][%s] %s", gServerInfo.m_ServerName, lpObj->Name, arg);
- 
++		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(104, lpObj->Lang));
+ 	}
+-
 -	if (lpObj->Money < ((DWORD)gResetTable.GetResetMoney(lpObj)))
--	{
++	else if (strcmp(mode, "auto") == 0)
+ 	{
 -		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(58, lpObj->Lang), gResetTable.GetResetMoney(lpObj));
-+	gNotice.GCNoticeSendToAll(0, "%s", buff);
- 
+-
 -		return;
 -	}
-+	gLog.Output(LOG_COMMAND, "[CommandGMGlobal][%s][%s] - (Message: %s)", lpObj->Account, lpObj->Name, arg);
-+}
++		lpObj->Option |= 1;
  
 -	if (lpObj->Reset >= gServerInfo.m_CommandResetLimit[lpObj->AccountLevel])
 -	{
 -		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(76, lpObj->Lang), gServerInfo.m_CommandResetLimit[lpObj->AccountLevel]);
-+void CCommandManager::CommandGMMove(LPOBJ lpObj, char* arg)
-+{
-+	char name[CHARACTER_NAME_BUFFER] = { 0 };
++		lpObj->Option |= 2;
  
 -		return;
 -	}
-+	this->GetString(arg, name, sizeof(name), 0);
++		lpObj->Option |= 4;
  
 -	if (gServerInfo.m_CommandResetCheckItem[lpObj->AccountLevel] != 0)
 -	{
@@ -4270,100 +4259,85 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
 -			if (lpObj->Inventory[n].IsItem() != false)
 -			{
 -				gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(77, lpObj->Lang));
-+	int map = this->GetNumber(arg, 1);
++		memset(lpObj->AutoPartyPassword, 0, sizeof(lpObj->AutoPartyPassword));
  
 -				return;
 -			}
 -		}
 -	}
-+	int x = this->GetNumber(arg, 2);
-+
-+	int y = this->GetNumber(arg, 3);
-+
-+	LPOBJ lpTarget = gObjFind(name);
++		this->GetString(arg, lpObj->AutoPartyPassword, sizeof(lpObj->AutoPartyPassword), 1);
  
 -	if (((lpObj->CommandManagerTransaction == 0) ? (lpObj->CommandManagerTransaction++) : lpObj->CommandManagerTransaction) != 0)
-+	if (lpTarget == 0)
- 	{
-+		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(94, lpObj->Lang));
-+
- 		return;
+-	{
+-		return;
++		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(105, lpObj->Lang));
  	}
++}
  
 -	SDHP_COMMAND_RESET_SEND pMsg;
 -
 -	pMsg.header.set(0x05, 0x04, sizeof(pMsg));
-+	gObjTeleport(lpTarget->Index, map, x, y);
- 
+-
 -	pMsg.index = lpObj->Index;
-+	gLog.Output(LOG_COMMAND, "[CommandGMMove][%s][%s] - (Name: %s, Map: %d, X: %d, Y: %d)", lpObj->Account, lpObj->Name, name, map, x, y);
-+}
++void CCommandManager::CommandGMGlobal(LPOBJ lpObj, char* arg)
++{
++	char buff[128];
  
 -	TextField::Copy(pMsg.account, lpObj->Account);
-+void CCommandManager::CommandGMMoveAll(LPOBJ lpObj, char* arg)
-+{
-+	int map = this->GetNumber(arg, 0);
++	wsprintf(buff, "[%s][%s] %s", gServerInfo.m_ServerName, lpObj->Name, arg);
  
 -	TextField::Copy(pMsg.name, lpObj->Name);
-+	int x = this->GetNumber(arg, 1);
++	gNotice.GCNoticeSendToAll(0, "%s", buff);
  
 -	gDataServerConnection.DataSend((BYTE*)&pMsg, pMsg.header.size);
--}
-+	int y = this->GetNumber(arg, 2);
++	gLog.Output(LOG_COMMAND, "[CommandGMGlobal][%s][%s] - (Message: %s)", lpObj->Account, lpObj->Name, arg);
+ }
  
 -void CCommandManager::DGCommandResetRecv(SDHP_COMMAND_RESET_RECV* lpMsg)
--{
++void CCommandManager::CommandGMMove(LPOBJ lpObj, char* arg)
+ {
 -	if (gObjIsAccountValid(lpMsg->index, lpMsg->account) == false)
-+	for (int n = OBJECT_START_USER; n < MAX_OBJECT; n++)
- 	{
+-	{
 -		LogAdd(LOG_RED, "[DGCommandResetRecv] Invalid Account [%d](%s)", lpMsg->index, lpMsg->account);
-+		if (gObjIsConnectedGP(n) != 0 && gObj[n].Index != lpObj->Index)
-+		{
-+			if (gObj[n].Connected > OBJECT_LOGGED)
-+			{
-+				gObjTeleport(gObj[n].Index, map, x, y);
-+			}
-+		}
-+	}
- 
+-
 -		CloseClient(lpMsg->index);
-+	gLog.Output(LOG_COMMAND, "[CommandMoveAll][%s][%s] - (Map: %d, X: %d, Y: %d)", lpObj->Account, lpObj->Name, map, x, y);
-+}
- 
+-
 -		return;
 -	}
-+void CCommandManager::CommandGMChase(LPOBJ lpObj, char* arg)
-+{
+-
+-	LPOBJ lpObj = &gObj[lpMsg->index];
 +	char name[CHARACTER_NAME_BUFFER] = { 0 };
  
--	LPOBJ lpObj = &gObj[lpMsg->index];
+-	lpObj->CommandManagerTransaction = 0;
 +	this->GetString(arg, name, sizeof(name), 0);
  
--	lpObj->CommandManagerTransaction = 0;
-+	LPOBJ lpTarget = gObjFind(name);
- 
 -	if (lpMsg->ResetDay >= ((DWORD)gServerInfo.m_CommandResetLimitDay[lpObj->AccountLevel]))
-+	if (lpTarget == 0)
- 	{
+-	{
 -		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(78, lpObj->Lang), gServerInfo.m_CommandResetLimitDay[lpObj->AccountLevel]);
--
++	int map = this->GetNumber(arg, 1);
+ 
 -		return;
 -	}
--
++	int x = this->GetNumber(arg, 2);
+ 
 -	if (lpMsg->ResetWek >= ((DWORD)gServerInfo.m_CommandResetLimitWek[lpObj->AccountLevel]))
 -	{
 -		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(79, lpObj->Lang), gServerInfo.m_CommandResetLimitWek[lpObj->AccountLevel]);
--
++	int y = this->GetNumber(arg, 3);
+ 
 -		return;
 -	}
--
++	LPOBJ lpTarget = gObjFind(name);
+ 
 -	if (lpMsg->ResetMon >= ((DWORD)gServerInfo.m_CommandResetLimitMon[lpObj->AccountLevel]))
--	{
++	if (lpTarget == 0)
+ 	{
 -		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(80, lpObj->Lang), gServerInfo.m_CommandResetLimitMon[lpObj->AccountLevel]);
--
--		return;
--	}
--
++		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(94, lpObj->Lang));
+ 
+ 		return;
+ 	}
+ 
 -	lpObj->Money -= gResetTable.GetResetMoney(lpObj);
 -
 -	GCMoneySend(lpObj->Index, lpObj->Money);
@@ -4371,13 +4345,20 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
 -	lpObj->Level = ((gServerInfo.m_CommandResetStartLevel[lpObj->AccountLevel] == -1) ? (lpObj->Level - gServerInfo.m_CommandResetStartLevel[lpObj->AccountLevel]) : gServerInfo.m_CommandResetStartLevel[lpObj->AccountLevel]);
 -
 -	lpObj->Experience = gLevelExperience[lpObj->Level - 1];
--
++	gObjTeleport(lpTarget->Index, map, x, y);
+ 
 -	lpObj->Reset += gBonusManager.GetBonusValue(lpObj, BONUS_INDEX_RESET_AMOUNT, gServerInfo.m_CommandResetCount[lpObj->AccountLevel], -1, -1, -1, -1);
--
++	gLog.Output(LOG_COMMAND, "[CommandGMMove][%s][%s] - (Name: %s, Map: %d, X: %d, Y: %d)", lpObj->Account, lpObj->Name, name, map, x, y);
++}
+ 
 -	lpMsg->ResetDay += gBonusManager.GetBonusValue(lpObj, BONUS_INDEX_RESET_AMOUNT, gServerInfo.m_CommandResetCount[lpObj->AccountLevel], -1, -1, -1, -1);
--
++void CCommandManager::CommandGMMoveAll(LPOBJ lpObj, char* arg)
++{
++	int map = this->GetNumber(arg, 0);
+ 
 -	lpMsg->ResetWek += gBonusManager.GetBonusValue(lpObj, BONUS_INDEX_RESET_AMOUNT, gServerInfo.m_CommandResetCount[lpObj->AccountLevel], -1, -1, -1, -1);
--
++	int x = this->GetNumber(arg, 1);
+ 
 -	lpMsg->ResetMon += gBonusManager.GetBonusValue(lpObj, BONUS_INDEX_RESET_AMOUNT, gServerInfo.m_CommandResetCount[lpObj->AccountLevel], -1, -1, -1, -1);
 -
 -	lpObj->AutoAddPointCount = 0;
@@ -5045,37 +5026,11 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
 -	int x = this->GetNumber(arg, 1);
 -
 -	int y = this->GetNumber(arg, 2);
--
--	for (int n = OBJECT_START_USER; n < MAX_OBJECT; n++)
--	{
--		if (gObjIsConnectedGP(n) != 0 && gObj[n].Index != lpObj->Index)
--		{
--			if (gObj[n].Connected > OBJECT_LOGGED)
--			{
--				gObjTeleport(gObj[n].Index, map, x, y);
--			}
--		}
--	}
--
--	gLog.Output(LOG_COMMAND, "[CommandMoveAll][%s][%s] - (Map: %d, X: %d, Y: %d)", lpObj->Account, lpObj->Name, map, x, y);
--}
--
--void CCommandManager::CommandGMChase(LPOBJ lpObj, char* arg)
--{
--	char name[CHARACTER_NAME_BUFFER] = { 0 };
--
--	this->GetString(arg, name, sizeof(name), 0);
--
--	LPOBJ lpTarget = gObjFind(name);
--
--	if (lpTarget == 0)
--	{
--		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(94, lpObj->Lang));
-+		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(94, lpObj->Lang));
++	int y = this->GetNumber(arg, 2);
  
- 		return;
- 	}
-@@ -1898,23 +1007,11 @@ void CCommandManager::CommandGMDisconnect(LPOBJ lpObj, char* arg)
+ 	for (int n = OBJECT_START_USER; n < MAX_OBJECT; n++)
+ 	{
+@@ -1898,23 +1000,11 @@ void CCommandManager::CommandGMDisconnect(LPOBJ lpObj, char* arg)
  
  	gNotice.GCNoticeSend(lpTarget->Index, 0, gMessage.GetTextMessage(302, lpObj->Lang));
  
@@ -5099,7 +5054,7 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
  void CCommandManager::CommandGMDrop(LPOBJ lpObj, char* arg)
  {
  	int section = this->GetNumber(arg, 0);
-@@ -1925,7 +1022,7 @@ void CCommandManager::CommandGMDrop(LPOBJ lpObj, char* arg)
+@@ -1925,7 +1015,7 @@ void CCommandManager::CommandGMDrop(LPOBJ lpObj, char* arg)
  	int option = this->GetNumber(arg, 5);
  	int exc = this->GetNumber(arg, 6);
  
@@ -5108,7 +5063,7 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
  
  	gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(100, lpObj->Lang));
  
-@@ -1965,12 +1062,12 @@ void CCommandManager::CommandGMMake(LPOBJ lpObj, char* arg)
+@@ -1965,12 +1055,12 @@ void CCommandManager::CommandGMMake(LPOBJ lpObj, char* arg)
  	{
  		for (int n = 0; n < qtd; n++)
  		{
@@ -5123,7 +5078,7 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
  	}
  
  	gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(100, lpObj->Lang));
-@@ -1987,11 +1084,11 @@ void CCommandManager::CommandGMMakeSet(LPOBJ lpObj, char* arg)
+@@ -1987,234 +1077,13 @@ void CCommandManager::CommandGMMakeSet(LPOBJ lpObj, char* arg)
  	int option = this->GetNumber(arg, 4);
  	int exc = this->GetNumber(arg, 5);
  
@@ -5140,10 +5095,24 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
  
  	gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(100, lpObj->Lang));
  
-@@ -2013,208 +1110,3 @@ void CCommandManager::CommandGMClearInv(LPOBJ lpObj, char* arg)
- 
- 	gLog.Output(LOG_COMMAND, "[Command Clear Iventory] Use for:[%s][%s]", lpObj->Account, lpObj->Name);
+ 	gLog.Output(LOG_COMMAND, "[CommandMakeSet][%s][%s] - (Type: %d, Level: %d, Skill: %d, Luck: %d, Option: %d, Exc: %d)", lpObj->Account, lpObj->Name, type, level, skill, luck, option, exc);
  }
+-
+-void CCommandManager::CommandGMClearInv(LPOBJ lpObj, char* arg)
+-{
+-	int MaxValue = gItemManager.GetInventoryMaxValue(lpObj);
+-
+-	for (int i = INVENTORY_WEAR_SIZE; i < MaxValue; i++)
+-	{
+-		gItemManager.InventoryDelItem(lpObj->Index, i);
+-
+-		gItemManager.GCItemDeleteSend(lpObj->Index, i, 1);
+-	}
+-
+-	gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(101, lpObj->Lang));
+-
+-	gLog.Output(LOG_COMMAND, "[Command Clear Iventory] Use for:[%s][%s]", lpObj->Account, lpObj->Name);
+-}
 -
 -void CCommandManager::CommandGMSkin(LPOBJ lpObj, char* arg)
 -{
@@ -5350,10 +5319,10 @@ index f96c5445afbacf09feaa25ac181e64ae52137715..215a015244bf90f36ae89f72263ff33e
 -	gLog.Output(LOG_COMMAND, "[CommandEventStart][%s][%s] Command:%d Invasion:%d Accepted:%d", lpObj->Account, lpObj->Name, command, invasion, started ? 1 : 0);
 -}
 diff --git a/server/Source/MuServer/GameServer/CommandManager.h b/server/Source/MuServer/GameServer/CommandManager.h
-index e72397806583815d2ff82fbedf10ad9d47ee8eb8..f189417fbd67b03c2f830388593c1b37f27ecf3c 100644
+index e72397806583815d2ff82fbedf10ad9d47ee8eb8..ace91d27eed002bfe87e00cf0af15ac005a44f42 100644
 --- a/server/Source/MuServer/GameServer/CommandManager.h
 +++ b/server/Source/MuServer/GameServer/CommandManager.h
-@@ -3,116 +3,33 @@
+@@ -3,116 +3,32 @@
  #include "ProtocolDefines.h"
  #include "User.h"
  
@@ -5415,7 +5384,6 @@ index e72397806583815d2ff82fbedf10ad9d47ee8eb8..f189417fbd67b03c2f830388593c1b37
 +	COMMAND_GM_DROP,
 +	COMMAND_GM_MAKE,
 +	COMMAND_GM_MAKESET,
-+	COMMAND_GM_CLEARINV,
 +	COMMAND_COUNT,
  };
  
@@ -5492,17 +5460,18 @@ index e72397806583815d2ff82fbedf10ad9d47ee8eb8..f189417fbd67b03c2f830388593c1b37
  struct COMMAND_LIST
  {
  	int Index;
-@@ -153,9 +70,7 @@ public:
+@@ -153,10 +69,6 @@ public:
  
  	void CommandPost(LPOBJ lpObj, char* arg);
  
 -	void GDGlobalPostSend(BYTE type, char* name, char* message);
- 
+-
 -	void DGGlobalPostRecv(SDHP_GLOBAL_POST_RECV* lpMsg);
- 
+-
  	void GCPostMessageGold(char* name, char* serverName, int message, char* text);
  
-@@ -169,36 +84,14 @@ public:
+ 	void GCPostMessageBlue(char* name, char* serverName, int message, char* text);
+@@ -169,36 +81,14 @@ public:
  
  	void CommandAddPointAutoProc(LPOBJ lpObj);
  
@@ -5539,7 +5508,7 @@ index e72397806583815d2ff82fbedf10ad9d47ee8eb8..f189417fbd67b03c2f830388593c1b37
  	void CommandRequest(LPOBJ lpObj, char* arg);
  
  	void CommandGMGlobal(LPOBJ lpObj, char* arg);
-@@ -213,8 +106,6 @@ public:
+@@ -213,25 +103,12 @@ public:
  
  	void CommandGMDisconnect(LPOBJ lpObj, char* arg);
  
@@ -5548,10 +5517,11 @@ index e72397806583815d2ff82fbedf10ad9d47ee8eb8..f189417fbd67b03c2f830388593c1b37
  	void CommandGMDrop(LPOBJ lpObj, char* arg);
  
  	void CommandGMMake(LPOBJ lpObj, char* arg);
-@@ -223,15 +114,6 @@ public:
  
- 	void CommandGMClearInv(LPOBJ lpObj, char* arg);
+ 	void CommandGMMakeSet(LPOBJ lpObj, char* arg);
  
+-	void CommandGMClearInv(LPOBJ lpObj, char* arg);
+-
 -	void CommandGMSkin(LPOBJ lpObj, char* arg);
 -
 -	void CommandGMMakeMob(LPOBJ lpObj, char* arg);
