@@ -91,21 +91,32 @@ index b84c3ec3ce5527ae26cc3e777a49910ea39c474c..740f93b7b0436aca7cef343663d27add
  #include "rhi/GL/FragmentPipeline.h"
  #include "render/RenderProfile.h"
 diff --git a/client/src/rhi/GL/TerrainRenderer.cpp b/client/src/rhi/GL/TerrainRenderer.cpp
-index 68bb7f00f48a58c75859a0a941648121c756bab1..2185d412bc3bda40f9a217fb7b9d144957aeca72 100644
+index 68bb7f00f48a58c75859a0a941648121c756bab1..ad006e0c8da5156ceae03002bcfb501bf5a97114 100644
 --- a/client/src/rhi/GL/TerrainRenderer.cpp
 +++ b/client/src/rhi/GL/TerrainRenderer.cpp
-@@ -67,8 +67,8 @@ void main() {
+@@ -17,6 +17,7 @@
+ 
+ #include "platform/GLFunctions.h"
+ #include "rhi/GL/TerrainRenderer.h"
++#include "game/terrain/TowerGrid.h"
+ #include "rhi/GL/ProfileQueries.h"
+ #include "render/BufferedDraw.h"
+ #include "render/RenderProfile.h"
+@@ -66,9 +67,10 @@ void main() {
+     operation=int(info.z);layers=info.xy;
      vec4 p=corner==0?position0:corner==1?position1:corner==2?position2:position3;
      int grid=int(p.w);
-     vec4 light=texelFetch(lightData,ivec2(grid%256,grid/256),0);
+-    vec4 light=texelFetch(lightData,ivec2(grid%256,grid/256),0);
 -    shade=operation==2?vec4(light.aaa,1):vec4(light.rgb,operation==1?light.a:1);
 -    upperShade=operation==4?vec4(light.aaa,1):light;
++    int width=textureSize(lightData,0).x;
++    vec4 light=texelFetch(lightData,ivec2(grid%width,grid/width),0);
 +    shade=vec4(light.rgb,operation==1?light.a:1);
 +    upperShade=light;
      // Limitar color primario antes de interpolar, igual que R3a.
      shade=clamp(shade,0,1);upperShade=clamp(upperShade,0,1);
      vec4 tex=fetchDraw(record+1+corner);
-@@ -88,7 +88,6 @@ uniform vec3 fogValues;
+@@ -88,7 +90,6 @@ uniform vec3 fogValues;
  uniform vec4 fogColor;
  uniform int alphaFunction;
  uniform float alphaReference;
@@ -113,7 +124,7 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..2185d412bc3bda40f9a217fb7b9d1449
  uniform vec4 framebufferLevels;
  in vec4 shade,upperShade;
  in vec2 uv,upperUV;
-@@ -113,20 +112,14 @@ void main() {
+@@ -113,20 +114,14 @@ void main() {
          bool pass=f==1?false:f==2?a<r:f==3?a==r:f==4?a<=r:f==5?a>r:f==6?a!=r:f==7?a>=r:true;
          if(!pass)discard;
      }
@@ -138,7 +149,19 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..2185d412bc3bda40f9a217fb7b9d1449
  }
  )GLSL";
  void Bind(unsigned target,GLuint name) { RenderProfileGL::ObserveTexture(target,name);glBindTexture(target,name); }
-@@ -322,7 +315,6 @@ int AlphaCoverage(const TerrainDraw::Tile& t,const TerrainDraw::FrameData& frame
+@@ -232,7 +227,10 @@ bool ReadSource(const TerrainDraw::Texture& source,Page& p) {
+ }
+ // Orden residente idéntico al recorrido de bloques 4x4 del 0.97k. Los huecos
+ // de culling cortan el lote: no se compactan/reenvían posiciones por cuadro.
+-std::size_t ResidentIndex(int x,int y) { return ((y/4)*64+x/4)*16+(y%4)*4+x%4; }
++std::size_t ResidentIndex(int x, int y) {
++    const int col = x - TowerGrid::Left;
++    return ((y/4)*(TowerGrid::Width/4)+col/4)*16+(y%4)*4+col%4;
++}
+ bool Same(const Page&a,const Page&b) { return std::tie(a.width,a.height,a.channels,a.filterMin,a.filterMag,a.wrapS,a.wrapT,a.border)==std::tie(b.width,b.height,b.channels,b.filterMin,b.filterMag,b.wrapS,b.wrapT,b.border); }
+ bool EnsureSources(const std::vector<Operation>& ops,std::uint64_t& bytes) {
+     GLint limit=0;glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS,&limit);
+@@ -322,7 +320,6 @@ int AlphaCoverage(const TerrainDraw::Tile& t,const TerrainDraw::FrameData& frame
      default:return 0;
      }
  }
@@ -146,7 +169,15 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..2185d412bc3bda40f9a217fb7b9d1449
  
  }
  TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<TerrainDraw::Tile>& tiles) {
-@@ -352,7 +344,7 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+@@ -347,12 +344,13 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+     if(!Init()){result.reason="Terreno: referencia (shader no disponible)";return result;}
+     std::vector<Operation> ops;ops.reserve(tiles.size()*2);
+     for(const auto& t:tiles) {
+-        if(t.x<0||t.y<0||t.x>=255||t.y>=255){result.reason="Terreno: referencia (borde de grilla)";return result;}
+-        const unsigned ids[]{(unsigned)(t.y*256+t.x),(unsigned)(t.y*256+t.x+1),(unsigned)((t.y+1)*256+t.x+1),(unsigned)((t.y+1)*256+t.x)};
++        if(!TowerGrid::Contains(t.x,t.y)||!TowerGrid::Contains(t.x+1,t.y+1)){result.reason="Terreno: referencia (borde de grilla)";return result;}
++        const unsigned i=TowerGrid::Index(t.x,t.y);
++        const unsigned ids[]{i,i+1,i+TowerGrid::Width+1,i+TowerGrid::Width};
          const float x=t.x*f.scale,y=t.y*f.scale;
          const float xy[4][2]{{x,y},{x+f.scale,y},{x+f.scale,y+f.scale},{x,y+f.scale}};
          for(int c=0;c<4;++c)if(t.indices[c]!=ids[c]||t.positions[c][0]!=xy[c][0]||t.positions[c][1]!=xy[c][1]||t.positions[c][2]!=f.heights[ids[c]]){result.reason="Terreno: referencia (geometria distinta)";return result;}
@@ -155,7 +186,7 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..2185d412bc3bda40f9a217fb7b9d1449
      }
      if(cachedMap!=f.map){heights.clear();cachedMap=f.map;ClearPages();}
      if(epoch!=f.textureEpoch){ClearPages();epoch=f.textureEpoch;}
-@@ -373,13 +365,13 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+@@ -373,20 +371,21 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
          const auto base=locations.at(t.base.handle);
          if(t.layer==TerrainDraw::Layer::None){ops.push_back({&t,base,0});continue;}
          const auto upper=locations.at(t.upper.handle);
@@ -172,7 +203,53 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..2185d412bc3bda40f9a217fb7b9d1449
              if(!fusion)++result.splitState;else if(coverage==0)++result.splitAlpha;else ++result.splitFace;
          }
      }
-@@ -406,9 +398,9 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+-    if(heights.size()!=65536||cachedScale!=f.scale||std::memcmp(heights.data(),f.heights,65536*sizeof(float))) {
+-        heights.assign(f.heights,f.heights+65536);cachedScale=f.scale;positions.assign(65536*16,0);
+-        for(int y=0;y<255;++y)for(int x=0;x<255;++x) {
+-            const int ids[]{y*256+x,y*256+x+1,(y+1)*256+x+1,(y+1)*256+x};
++    if(heights.size()!=TowerGrid::Count||cachedScale!=f.scale||std::memcmp(heights.data(),f.heights,TowerGrid::Count*sizeof(float))) {
++        heights.assign(f.heights,f.heights+TowerGrid::Count);cachedScale=f.scale;positions.assign(TowerGrid::Count*16,0);
++        for(int y=0;y<TowerGrid::Height-1;++y)for(int x=TowerGrid::Left;x<TowerGrid::Left+TowerGrid::Width-1;++x) {
++            const int i=TowerGrid::Index(x,y);
++            const int ids[]{i,i+1,i+TowerGrid::Width+1,i+TowerGrid::Width};
+             const float xx=x*f.scale,yy=y*f.scale;const float xy[4][2]{{xx,yy},{xx+f.scale,yy},{xx+f.scale,yy+f.scale},{xx,yy+f.scale}};
+             for(int c=0;c<4;++c){float* p=&positions[ResidentIndex(x,y)*16+c*4];p[0]=xy[c][0];p[1]=xy[c][1];p[2]=heights[ids[c]];p[3]=(float)ids[c];}
+         }
+@@ -396,19 +395,36 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+         result.geometryBytes=positions.size()*sizeof(float);
+     }
+     // Luz/alpha son datos de la SIM ya congelada: no se modifican sus pools.
+-    int firstRow=255,lastRow=0;
+-    for(const auto& tile:tiles){firstRow=std::min(firstRow,tile.y);lastRow=std::max(lastRow,tile.y+1);}
+-    std::vector<float> lights((lastRow-firstRow+1)*256*4);
+-    for(int i=firstRow*256;i<(lastRow+1)*256;++i){std::copy_n(f.light+i*3,3,lights.data()+(i-firstRow*256)*4);lights[(i-firstRow*256)*4+3]=f.alpha[i];}
+-    glActiveTexture(GL_TEXTURE2);Bind(GL_TEXTURE_2D,lighting);
+-    if(!lightWidth){if(!TextureData(2,lighting,256,256,nullptr,true)){result.reason="Terreno: referencia (memoria luz)";return result;}lightWidth=256;}
+-    glTexSubImage2D(GL_TEXTURE_2D,0,0,firstRow,256,lastRow-firstRow+1,GL_RGBA,GL_FLOAT,lights.data());result.lightBytes=lights.size()*sizeof(float);
++    constexpr int width = TowerGrid::Width;
++    int firstRow=TowerGrid::Height, lastRow=0;
++    for (const auto& tile : tiles) {
++        firstRow = std::min(firstRow, tile.y);
++        lastRow = std::max(lastRow, tile.y + 1);
++    }
++    const int rowCount = lastRow - firstRow + 1;
++    std::vector<float> lights(rowCount * width * 4);
++    for (int i=0; i<rowCount*width; ++i) {
++        const int src = firstRow*width+i;
++        std::copy_n(f.light+src*3, 3, lights.data()+i*4);
++        lights[i*4+3] = f.alpha[src];
++    }
++    glActiveTexture(GL_TEXTURE2);
++    Bind(GL_TEXTURE_2D,lighting);
++    if (!lightWidth) {
++        if (!TextureData(2,lighting,width,TowerGrid::Height,nullptr,true)) {
++            result.reason="Terreno: referencia (memoria luz)";
++            return result;
++        }
++        lightWidth=width;
++    }
++    glTexSubImage2D(GL_TEXTURE_2D,0,0,firstRow,width,rowCount,GL_RGBA,GL_FLOAT,lights.data());
++    result.lightBytes=lights.size()*sizeof(float);
      const int rows=(int)((ops.size()*5+1023)/1024);std::vector<float> records(rows*1024*4);
      for(std::size_t i=0;i<ops.size();++i) {const auto& op=ops[i];float* p=records.data()+i*20;p[0]=(float)op.texture.layer;p[1]=(float)op.upper.layer;p[2]=(float)op.mode;
          for(int c=0;c<4;++c){
@@ -184,7 +261,7 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..2185d412bc3bda40f9a217fb7b9d1449
          }
      }
      if(!TextureData(3,metadata,1024,rows,records.data(),metadataRows!=rows)){metadataRows=0;result.reason="Terreno: referencia (memoria instancias)";return result;}metadataRows=rows;result.dataBytes+=records.size()*sizeof(float);
-@@ -422,23 +414,22 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+@@ -422,23 +438,22 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
      glUniform3f(glGetUniformLocation(program,"fogValues"),state.fogStart,state.fogEnd,state.fogDensity);
      glUniform4fv(glGetUniformLocation(program,"fogColor"),1,state.fogColor);
      glUniform1f(glGetUniformLocation(program,"alphaReference"),alphaReference);

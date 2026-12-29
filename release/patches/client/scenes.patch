@@ -983,15 +983,16 @@ index 7e7fe0d37ea439606314b9f9df36c8940c62f4dd..f0f25f86ecb41777534271b16b03e9ab
  }
  #undef Models
 diff --git a/client/src/scenes/Scene_OpenWorld.cpp b/client/src/scenes/Scene_OpenWorld.cpp
-index 86f5570572769ce4f0d1d46913dac516986b14c4..ff82d35c16c022d7b0d9e605586443bdb31a74a0 100644
+index 86f5570572769ce4f0d1d46913dac516986b14c4..f1505a8245f46abea09ba1c3c3636ae5e8d5d40c 100644
 --- a/client/src/scenes/Scene_OpenWorld.cpp
 +++ b/client/src/scenes/Scene_OpenWorld.cpp
-@@ -1,109 +1,84 @@
+@@ -1,109 +1,68 @@
  // Scene_OpenWorld.cpp
  
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
 -#include "net/ContentSync.h"
++#include "game/terrain/TowerGrid.h"
 +#include "game/terrain/TowerFloor.h"
 +#include "platform/IFileSystem.h"
 +#include "platform/IWindow.h"
@@ -1010,27 +1011,10 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..ff82d35c16c022d7b0d9e605586443bd
 +    std::fclose(file);
 +    if (!ok) return false;
 +
-+    Terrain_Clear();
-+    std::memset(TerrainWall, LiteMaps::Blocked, sizeof(TerrainWall));
-+    std::memset(BackTerrainHeight, 0, sizeof(BackTerrainHeight));
-+    std::memset(TerrainLight, 0, sizeof(TerrainLight));
-+    for (int j = 0; j < TowerFloor::TileCount; ++j) {
-+        const int x = TowerFloor::Left + j % TowerFloor::Width;
-+        const int y = TowerFloor::Top + j / TowerFloor::Width;
-+        const int i = 256 * y + x;
-+        const auto& tile = floor.tiles[j];
-+        TerrainMappingLayer1[i] = tile.base;
-+        TerrainMappingLayer2[i] = tile.overlay;
-+        TerrainMappingAlpha[i] = tile.alpha * (1.f / 255.f);
-+        TerrainWall[i] = tile.wall;
-+        BackTerrainHeight[i] = tile.height * 1.5f;
-+        for (int c = 0; c < 3; ++c) TerrainLight[3*i+c] = tile.rgb[c] * (1.f / 255.f);
-+    }
++    TowerGrid::Load(floor);
 +    for (auto& o : floor.objects) CreateObject(o.type, o.position, o.angle, o.scale);
 +    ActiveTerrain = 1;
 +    Terrain_SetupCulling();
-+    CreateTerrainNormal();
-+    CreateTerrainLight();
 +    return true;
 +}
 +} // namespace

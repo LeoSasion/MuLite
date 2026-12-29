@@ -70,8 +70,19 @@ def verify_items(root, data):
             raise ValueError(f"丢弃权限只接受物品编号和开关 {rule}")
     audio = content / "audio/sound"
     sounds = tomllib.loads((audio / "sounds.toml").read_text("utf-8-sig"))["sound"]
-    clips = {p.name for p in audio.rglob("*") if p.is_file() and p.suffix.lower() == ".wav"}
+    clips = set()
+    for path in audio.rglob("*"):
+        if not path.is_file() or path.suffix == ".toml":
+            continue
+        magic = {".wav": b"RIFF", ".flac": b"fLaC"}.get(path.suffix)
+        with path.open("rb") as stream:
+            if not magic or stream.read(4) != magic or path.name in clips:
+                raise ValueError(f"音效文件格式或名称异常 {path.name}")
+        clips.add(path.name)
     mapped = {row[0] for row in sounds.values()}
+    if len(sounds) != 53 or any(not 0 <= int(k) < 420 or not 1 <= row[1] <= 4
+                                for k, row in sounds.items()):
+        raise ValueError("音效槽位或声道配置异常")
     if clips != mapped:
         raise ValueError(f"音效清单与文件不一致 {sorted(clips ^ mapped)}")
     textures = tomllib.loads((content / "interface/textures.toml").read_text("utf-8-sig"))
@@ -84,7 +95,7 @@ def verify_items(root, data):
     retired = {"pDropMoney.wav", "eFirecracker1.wav", "eFirecracker2.wav", "eMedal.wav",
                "mBone1.WAV", "mBone2.wav", "eBreak.wav", "ePhoenixExp.wav"}
     if ({"31", "48", "68", "69", "70", "73", "93", "94"} & sounds.keys()
-            or retired.intersection(clips)):
+            or {Path(x).stem for x in retired} & {Path(x).stem for x in clips}):
         raise ValueError("退役音效仍在发布目录")
     spawn = tomllib.loads((root / "Content/npc/spawn.toml").read_text("utf-8-sig"))
     expected = {"240": (346, "Storage"), "251": (338, "Smith")}

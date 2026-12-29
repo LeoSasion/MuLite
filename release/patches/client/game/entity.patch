@@ -1176,7 +1176,7 @@ index f20254383ddbc6288a2354dfbd57dfeec2605bce..d1b67225845a1f6eae9f724650af9b0e
 -void CharacterEffects_TickEarly(intptr_t entity, CharacterEffectScratch &scratch);
  void *CharacterEffects_TickLate(intptr_t entity, CharacterEffectScratch &scratch);
 diff --git a/client/src/game/entity/CharacterVisual_Models.cpp b/client/src/game/entity/CharacterVisual_Models.cpp
-index 9d6d51d905bb7833e3d335d87ca651761efec08e..4a7bf307dc7aab570142d8eb499d5f776ec6b01a 100644
+index 9d6d51d905bb7833e3d335d87ca651761efec08e..44e816e240efc7e6dec1667bcb87154fe29b321d 100644
 --- a/client/src/game/entity/CharacterVisual_Models.cpp
 +++ b/client/src/game/entity/CharacterVisual_Models.cpp
 @@ -1,480 +1,50 @@
@@ -1329,7 +1329,7 @@ index 9d6d51d905bb7833e3d335d87ca651761efec08e..4a7bf307dc7aab570142d8eb499d5f77
 +    smith.BlendMesh = 4;
 +    smith.BlendMeshLight = luminosity;
 +    float light[3] = {luminosity, luminosity * 0.4f, 0.0f};
-+    AddTerrainLight(smith.Position[0], smith.Position[1], light, 3, (float*)PrimaryTerrainLight[0]);
++    AddTerrainLight(smith.Position[0], smith.Position[1], light, 3);
  
 -// 0x11A Yeti / 0x11B Elite Yeti — IDA raw L874-891: vaho en el hueso 22.
 -void YetiBreath(intptr_t entity_ptr, void* model)
@@ -1710,7 +1710,7 @@ index d11bdcfeb2ea3388d2ba7823e33f670776e83279..539e5ae4208ae570618c6d8908c2e1d7
 +// Model-specific effects produced by MoveCharacterVisual on each simulation tick.
 +void CharacterVisual_ModelEffects(OBJECT& object, BMD& model);
 diff --git a/client/src/game/entity/Character_Motion.cpp b/client/src/game/entity/Character_Motion.cpp
-index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..347a638b7acb2f6ba46f3061546d192c30870f59 100644
+index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..86447368c422ad5f4b13e2105758ba54f1fa3f1d 100644
 --- a/client/src/game/entity/Character_Motion.cpp
 +++ b/client/src/game/entity/Character_Motion.cpp
 @@ -4,19 +4,15 @@
@@ -2946,7 +2946,16 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..347a638b7acb2f6ba46f3061546d192c
          // 004520C0 L697-725: equipped-item terrain light.  The two item
          // los registros arrancan en c+624 y c+648 (stride de 24 bytes).
          if (AsCharacter(entity_ptr)->PK < 6) {
-@@ -2103,13 +1507,7 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+@@ -2096,20 +1500,14 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+                 const short itemType = AsCharacter(entity_ptr)->Weapon[hand].Type;
+                 if (itemType == 412) {
+                     float itemLight[3] = {0.80000001f, 0.64000005f, 0.40000001f};
+-                    AddTerrainLight(AsCharacter(entity_ptr)->Object.Position[0], AsCharacter(entity_ptr)->Object.Position[1], (float*)itemLight, 3, (float*)PrimaryTerrainLight[0]);
++                    AddTerrainLight(AsCharacter(entity_ptr)->Object.Position[0], AsCharacter(entity_ptr)->Object.Position[1], (float*)itemLight, 3);
+                 } else if (itemType == 419 || itemType == 546 || itemType == 570) {
+                     float itemLight[3] = {0.64000005f, 0.40000001f, 0.24000001f};
+-                    AddTerrainLight(AsCharacter(entity_ptr)->Object.Position[0], AsCharacter(entity_ptr)->Object.Position[1], (float*)itemLight, 2, (float*)PrimaryTerrainLight[0]);
++                    AddTerrainLight(AsCharacter(entity_ptr)->Object.Position[0], AsCharacter(entity_ptr)->Object.Position[1], (float*)itemLight, 2);
                  }
              }
          }

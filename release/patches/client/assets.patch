@@ -30,7 +30,7 @@ index 7cd153462b216471ff8fce1e9f29d879b04a1016..6d1a30ebb954b796404635d677eadf2f
  inline void TextureList_Load(const char* section)
  {
 diff --git a/client/src/assets/data/ContentCatalog.cpp b/client/src/assets/data/ContentCatalog.cpp
-index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f90982d8c 100644
+index b8f9e9e34bb51ce36b54502a665faef7593ef621..9e4d782d26679cdd0b745eb5e45d473da61d5334 100644
 --- a/client/src/assets/data/ContentCatalog.cpp
 +++ b/client/src/assets/data/ContentCatalog.cpp
 @@ -1,19 +1,19 @@
@@ -445,7 +445,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
  namespace {
  char* SkillName(char* table, int index) { return table + index * 0x28; }
  
-@@ -951,7 +741,7 @@ std::vector<std::string> FormatSpecifiers(const char* text)
+@@ -951,9 +741,10 @@ std::vector<std::string> FormatSpecifiers(const char* text)
      return specs;
  }
  
@@ -453,8 +453,11 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
 +// Vuelve a las filas de GlobalText del Text.mltx.
  void RestoreGlobalText()
  {
++    GlobalText.ClearExtensions();
      for (const auto& row : s_VanillaGlobalText)
-@@ -963,7 +753,7 @@ void RestoreGlobalText()
+         Platform::TextCopySecure(GlobalText[row.first], sizeof(GlobalText[row.first]), row.second.c_str(), sizeof(GlobalText[row.first]) - 1);
+     const bool changed = !s_VanillaGlobalText.empty();
+@@ -963,7 +754,7 @@ void RestoreGlobalText()
  
  // Reemplaza una fila de GlobalText.  Muchas filas son formatos de printf: la
  // traducción tiene que traer los mismos %d/%s, en el mismo orden, que la fila
@@ -463,7 +466,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
  bool ApplyGlobalText(int index, const std::string& text)
  {
      if (index < 0 || index >= GLOBALTEXT_ROWS) return false;
-@@ -974,7 +764,7 @@ bool ApplyGlobalText(int index, const std::string& text)
+@@ -974,10 +765,11 @@ bool ApplyGlobalText(int index, const std::string& text)
      const auto saved = s_VanillaGlobalText.find(index);
      if (saved != s_VanillaGlobalText.end()) original = saved->second.c_str();
      if (FormatSpecifiers(row) != FormatSpecifiers(original)) {
@@ -471,8 +474,13 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
 +        Log("ContentCatalog: GlobalText %d descartado (los %% no coinciden con el Text.mltx)", index);
          return false;
      }
-     if (saved == s_VanillaGlobalText.end()) s_VanillaGlobalText.emplace(index, GlobalText[index]);
-@@ -989,7 +779,7 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
+-    if (saved == s_VanillaGlobalText.end()) s_VanillaGlobalText.emplace(index, GlobalText[index]);
++    if (index < GLOBALTEXT_ROWS_FILE && saved == s_VanillaGlobalText.end())
++        s_VanillaGlobalText.emplace(index, GlobalText[index]);
+     Platform::TextCopySecure(GlobalText[index], sizeof(GlobalText[index]), row, sizeof(GlobalText[index]) - 1);
+     return true;
+ }
+@@ -989,7 +781,7 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
  {
      RestoreGlobalText();
      ClearSkillNames();
@@ -481,7 +489,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
      s_TooltipTexts.clear();
      s_LongItemNames.clear();
      s_ItemLevelTexts.clear();
-@@ -1032,8 +822,8 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
+@@ -1032,8 +824,8 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
              s_ItemLevelTexts[(row.Index << 8) | row.Reserved] = LongName(text);
              break;
          case Proto::CATALOG_TEXT_MONSTER:
@@ -492,7 +500,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
              break;
          case Proto::CATALOG_TEXT_SKILL:
              if (row.Index >= MAX_SKILL_NAME) continue;
-@@ -1090,7 +880,7 @@ void CContentCatalog::ReceiveEnd(const BYTE* msg, int size)
+@@ -1090,7 +882,7 @@ void CContentCatalog::ReceiveEnd(const BYTE* msg, int size)
      }
      Publish();
      s_SyncHash.clear();
@@ -501,7 +509,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
  }
  
  void CContentCatalog::Clear()
-@@ -1100,8 +890,8 @@ void CContentCatalog::Clear()
+@@ -1100,8 +892,8 @@ void CContentCatalog::Clear()
      memset(SkillAttribute.Raw, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
      if (DAT_07cf1ff8) memset(DAT_07cf1ff8, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
      for (ItemExtraData& item : s_Items) item = ItemExtraData();
@@ -512,7 +520,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
      s_PendingItems = PendingSection();
      s_PendingMonsters = PendingSection();
      s_PendingFog = PendingSection();
-@@ -1117,25 +907,15 @@ void CContentCatalog::Clear()
+@@ -1117,25 +909,15 @@ void CContentCatalog::Clear()
      s_LongSkillNames.clear();
      s_SyncHash.clear();
      s_PendingGates = PendingSection();
@@ -539,7 +547,15 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
      // Los modelos y texturas ya cargados se conservan: si el server vuelve a
      // mandar las mismas rutas se reusan sin volver a leer el disco.
      m_Loaded = false;
-@@ -1226,34 +1006,25 @@ void CContentCatalog::Publish()
+@@ -1192,6 +974,7 @@ void RestoreItemNames(ITEM_ATTRIBUTE* attr)
+ // valen: hasta que llegue su reenvío se ven los propios del cliente.
+ void CContentCatalog::LanguageChanged()
+ {
++    GlobalText.ClearExtensions();
+     s_VanillaGlobalText.clear();
+     gClientText.ClearServerTexts();
+ }
+@@ -1226,34 +1009,25 @@ void CContentCatalog::Publish()
      for (size_t off = 0; off + itemSize <= s_PendingItems.records.size(); off += itemSize)
          ApplyItem(&s_PendingItems.records[off], itemSize);
  
@@ -583,7 +599,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
          fog.Present = true;
          for (int c = 0; c < 3; ++c) {
              fog.Day[c] = row.DayRGB[c] / 255.0f;
-@@ -1264,8 +1035,7 @@ void CContentCatalog::Publish()
+@@ -1264,8 +1038,7 @@ void CContentCatalog::Publish()
          fog.Start = range ? row.Start : 2000.0f;
          fog.End = range ? row.End : 2700.0f;
      }
@@ -593,7 +609,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
  
      // Textos traducidos: sección opcional.
      ApplyTexts(attr);
-@@ -1300,7 +1070,7 @@ void CContentCatalog::Publish()
+@@ -1300,7 +1073,7 @@ void CContentCatalog::Publish()
              s_Effects[data.Item].push_back(effect);
          }
      }
@@ -602,7 +618,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
      m_Loaded = true;
  }
  
-@@ -1335,8 +1105,6 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
+@@ -1335,8 +1108,6 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
      attr->RequireAgility = row.RequireDexterity;
      attr->RequireEnergy = ClampByte(row.RequireEnergy);
      attr->RequireLevel = ClampByte(row.RequireLevel);
@@ -611,7 +627,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
      memcpy(attr->RequireClass, row.RequireClass, sizeof(attr->RequireClass));
      memcpy(attr->Resistance, row.Resistance, sizeof(attr->Resistance));
  
-@@ -1367,7 +1135,10 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
+@@ -1367,7 +1138,10 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
          if (extra.EntityModel >= MODEL_MAX_VANILLA && !s_DynamicModelItem.count(extra.EntityModel))
              s_DynamicModelItem[extra.EntityModel] = row.Index;
      }
@@ -623,7 +639,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
          row.ModelFolder[sizeof(row.ModelFolder) - 1] = 0;
          row.ModelName[sizeof(row.ModelName) - 1] = 0;
          // Un vanilla (o un índice libre por debajo de 512) usa su slot de
-@@ -1546,29 +1317,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
+@@ -1546,29 +1320,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
  
  void CContentCatalog::RunEquippedEffects(const void* c, int model, void* modelPtr) const
  {
@@ -653,7 +669,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
  void CContentCatalog::RunGroundEffects(const void* object, int model, void* modelPtr) const
  {
      if (s_Effects.empty()) return;
-@@ -1577,10 +1329,6 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
+@@ -1577,10 +1332,6 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
  
  void CContentCatalog::RunInventoryEffects(int model, void* modelPtr, float scale) const
  {
@@ -664,7 +680,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
      if (s_Effects.empty()) return;
      RunItemEffects(s_Effects, GetModelItemType(model), EffectPlace::Inventory, nullptr, modelPtr, scale);
  }
-@@ -1651,6 +1399,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
+@@ -1651,6 +1402,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
  const char* CContentCatalog::GetItemLevelTooltip(int type, int level, int line) const
  {
      if (type < 0 || level < 0 || level > 15 || line < -1 || line > 14) return nullptr;
@@ -683,7 +699,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
      const std::map<int, std::string>::const_iterator it = s_ItemLevelTexts.find((type << 8) | ((line + 1) << 4) | level);
      return it != s_ItemLevelTexts.end() ? it->second.c_str() : nullptr;
  }
-@@ -1684,42 +1444,36 @@ const char* CContentCatalog::GetSkillName(int index) const
+@@ -1684,42 +1447,36 @@ const char* CContentCatalog::GetSkillName(int index) const
      return memchr(name, 0, SKILL_NAME_SIZE) ? name : "";
  }
  
@@ -742,7 +758,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..4639346b21524e261730534173fe775f
          const auto time = Platform::GetTimer().LocalTime();
          const float minute = time.wMinute / 60.0f;
          float t = 0.0f;
-@@ -1775,23 +1529,6 @@ void CContentCatalog::ClearEntityParts(const void* c)
+@@ -1775,23 +1532,6 @@ void CContentCatalog::ClearEntityParts(const void* c)
      for (EntityPart& part : s_EntityParts[idx]) part = { -1, -1 };
  }
  
@@ -1723,7 +1739,7 @@ index 443246bdaf937dc919c942f3de83c28643375c08..133f6d7f1f53c4133ebc666ea216bcc7
 -// Ruta de un archivo de Data/Local según el idioma elegido (ver ClientText.cpp).
 -const char* LocalizedDataPath(const char* base, const char* ext, char* out, size_t capacity);
 diff --git a/client/src/assets/text/Text_Data.cpp b/client/src/assets/text/Text_Data.cpp
-index 2216ceb639074bf3e2e9637ada4006431209e31f..30317f6cc65e7483a983a2a9b5f537404ea25e3d 100644
+index 2216ceb639074bf3e2e9637ada4006431209e31f..72d4dc5db4db7d1d8f2fec8a2f4bc1191ede63ce 100644
 --- a/client/src/assets/text/Text_Data.cpp
 +++ b/client/src/assets/text/Text_Data.cpp
 @@ -1,23 +1,9 @@
@@ -1856,12 +1872,12 @@ index 2216ceb639074bf3e2e9637ada4006431209e31f..30317f6cc65e7483a983a2a9b5f53740
 -        // Plain-text branch — not taken in our build, but implement for parity.
 -        // sub_4797B0 tokenises "index value" pairs out of Text(xxx).txt.
 -        DbgLogPublic("OpenTextData: plain-text branch requested but not active");
-+    memset(GlobalText, 0, sizeof(GlobalText));
++    GlobalText.Clear();
 +    FILE* fp = Platform::GetFileSystem().Open("Data/Local/Text.mltx", "rb");
 +    const bool valid = fp && ReadTextRows(fp);
 +    if (fp) fclose(fp);
 +    if (!valid) {
-+        memset(GlobalText, 0, sizeof(GlobalText));
++        GlobalText.Clear();
 +        DbgLogPublic("OpenTextData: missing or invalid Text.mltx");
 +        return;
      }

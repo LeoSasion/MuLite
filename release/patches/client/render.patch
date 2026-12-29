@@ -2544,7 +2544,7 @@ index 959857259a8c7556e597129ef8efcb34b2ee19a1..bf6e0a97d43f2038f008ca44ac18c338
  #include "functions.h"
  
 diff --git a/client/src/render/effects/Effect_Create.cpp b/client/src/render/effects/Effect_Create.cpp
-index 82b30063febf3f58465fc050a360529e8bc3275d..dea77ff1dea6b7d23c5b2d6eabd0898e5e2f8611 100644
+index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d9444402c65fc4 100644
 --- a/client/src/render/effects/Effect_Create.cpp
 +++ b/client/src/render/effects/Effect_Create.cpp
 @@ -4,15 +4,14 @@
@@ -2877,6 +2877,15 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..dea77ff1dea6b7d23c5b2d6eabd0898e
          *(int*)&pfVar17[EffectLifetimeIndex] = 10;
          AsObject(pfVar17)->Velocity = 1.0;
          pfVar12 = pfVar17 + 7;
+@@ -1258,7 +1072,7 @@ switchD_00464efe_caseD_4ab:
+     *param_4 = 0.4f;
+     param_4[1] = 0.3f;
+     param_4[2] = 0.2f;
+-    AddTerrainLight(fVar27,AsObject(pfVar17)->Position[1], (float*)param_4,2, (float*)&DAT_081cb608[0]);
++    AddTerrainLight(fVar27,AsObject(pfVar17)->Position[1], (float*)param_4,2);
+ LAB_00463e3d:
+     AsObject(pfVar17)->StartPosition[0] = AsObject(pfVar17)->Position[0];
+     AsObject(pfVar17)->StartPosition[1] = AsObject(pfVar17)->Position[1];
 @@ -1278,8 +1092,6 @@ LAB_00463e3d:
      break;
    case 0xc5:
@@ -3181,7 +3190,7 @@ index d2e22863f3ec6eb409a5dbb049552bedd0eafa97..95cdc8aec00eac5675d8ab9b743cf02b
      *pfVar2 = 0.0;
      pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\0';
 diff --git a/client/src/render/effects/MoveEffect.cpp b/client/src/render/effects/MoveEffect.cpp
-index 91ba9f34dc808067b6c32b5198c9ba5302938608..8bc3ab0713d947cb0b5d23823d484bbc3f930f83 100644
+index 91ba9f34dc808067b6c32b5198c9ba5302938608..9c33f04ff3044d2f75d9829020f55dfc086f876f 100644
 --- a/client/src/render/effects/MoveEffect.cpp
 +++ b/client/src/render/effects/MoveEffect.cpp
 @@ -86,8 +86,7 @@ static bool IsEffectOwner(const void* owner)
@@ -3351,16 +3360,31 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..8bc3ab0713d947cb0b5d23823d484bbc
  // IDA: MoveEffect (0x00466AD0), case 194, MODEL_MAGIC_CAPSULE2.
  template <class VO>
  static bool MoveEffect_Type194(float *& param_1, intptr_t& __owner_fVar13, float& fVar4, float& fVar5, const void* const& owner, const VO& validOwner)
+@@ -293,7 +152,7 @@ static bool MoveEffect_Magic2(float *& param_1, const intptr_t& __cnt, intptr_t&
+   local_368 = local_36c * 0.3f;
+   local_360 = local_36c;
+   local_364 = local_36c * 0.6f;
+-  AddTerrainLight(*pfVar15,AsObject(param_1)->Position[1], (float*)&local_368,3, (float*)DAT_081cb608);
++  AddTerrainLight(*pfVar15,AsObject(param_1)->Position[1], (float*)&local_368,3);
+   if (AsObject(param_1)->SubType == 2) {
+     local_334 = *pfVar10;
+     local_330 = AsObject(param_1)->Angle[1];
+@@ -369,7 +228,7 @@ static bool MoveEffect_Storm(float *& param_1, const intptr_t& __cnt, bool& bVar
+   local_368 = local_36c * (-0.4f);
+   local_364 = local_36c * (-0.3f);
+   local_360 = local_36c * (-0.2f);
+-  AddTerrainLight(*pfVar15,AsObject(param_1)->Position[1], (float*)&local_368,5, (float*)DAT_081cb608);
++  AddTerrainLight(*pfVar15,AsObject(param_1)->Position[1], (float*)&local_368,5);
+   if (((AsObject(param_1)->LifeTime) % 0xf == 0) && ((char *)(intptr_t)AsObject(param_1)->Owner == Hero)) {
+     Entity_FindNearby_SendPacket((uint)AsObject(param_1)->Skill,pfVar15,150.0,*(byte *)(param_1 + 0x22),
+                  AsObject(param_1)->PKKey);
 @@ -377,35 +236,14 @@ static bool MoveEffect_Storm(float *& param_1, const intptr_t& __cnt, bool& bVar
    return false;
  }
  
 -// IDA: MoveEffect (0x00466AD0), case MODEL_SAW.
 -static bool MoveEffect_Saw(float *& param_1)
-+// Keep the classic particle colors on standard weapons. For a luminous
-+// arrow, use the same captured glow for all four legacy trajectory paths.
-+static void ArrowLight(const OBJECT* arrow, float scale, float& r, float& g, float& b)
- {
+-{
 -  AsObject(param_1)->Angle[2] = AsObject(param_1)->Angle[2] - 30.0f;
 -  return false;
 -}
@@ -3375,7 +3399,10 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..8bc3ab0713d947cb0b5d23823d484bbc
 -
 -// IDA: MoveEffect (0x00466AD0), case 215.
 -static bool MoveEffect_Type215(float *& param_1, float& fVar13, float10& fVar17)
--{
++// Keep the classic particle colors on standard weapons. For a luminous
++// arrow, use the same captured glow for all four legacy trajectory paths.
++static void ArrowLight(const OBJECT* arrow, float scale, float& r, float& g, float& b)
+ {
 -  AsObject(param_1)->Position[2] = AsObject(param_1)->Position[2] + AsObject(param_1)->Gravity;
 -  AsObject(param_1)->Gravity = AsObject(param_1)->Gravity - 1.0f;
 -  fVar17 = RequestTerrainHeight(AsObject(param_1)->Position[0], AsObject(param_1)->Position[1]);
@@ -3394,14 +3421,16 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..8bc3ab0713d947cb0b5d23823d484bbc
  }
  
  // IDA: MoveEffect (0x00466AD0), case MODEL_ARROW.
-@@ -414,6 +252,7 @@ static bool MoveEffect_Arrow(float *& param_1, float& fVar13, float10& fVar17, f
+@@ -414,7 +252,8 @@ static bool MoveEffect_Arrow(float *& param_1, float& fVar13, float10& fVar17, f
    local_368 = local_36c * 0.8f;
    local_364 = local_36c * 0.5f;
    local_360 = local_36c * 0.2f;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
 +  ArrowLight(AsObject(param_1), local_36c, local_368, local_364, local_360);
-   AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2);
    pfVar10 = param_1 + 7;
    Particle_Spawn(BITMAP_FIRE,AsObject(param_1)->Position,pfVar10,&local_368,0,1.0,0);
+   Effect_CollisionCheck((intptr_t)param_1);
 @@ -501,6 +340,7 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
      local_368 = 1.0;
      local_364 = 0.6f;
@@ -3410,30 +3439,162 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..8bc3ab0713d947cb0b5d23823d484bbc
      pfVar10 = param_1 + 4;
      uVar29 = 0;
      lVar19 = (longlong)WorldTime;   // IDA: (std::int64_t)WorldTime * 0.1
-@@ -538,6 +378,7 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
+@@ -538,7 +378,8 @@ static bool MoveEffect_ArrowSteel(float *& param_1, float& fVar13, float10& fVar
    local_368 = local_36c * 0.6f;
    local_364 = local_36c * 0.8f;
    local_360 = local_364;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
 +  ArrowLight(AsObject(param_1), local_36c, local_368, local_364, local_360);
-   AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2);
    Effect_CollisionCheck((intptr_t)param_1);
    return false;
-@@ -782,6 +623,7 @@ static bool MoveEffect_ArrowDouble(float *& param_1, float& fVar13, float& local
+ }
+@@ -611,7 +452,7 @@ static bool MoveEffect_MagicCircle1(float *& param_1, intptr_t& __owner_fVar13,
+     AsObject(param_1)->Scale = AsObject(param_1)->Scale + 0.01f;
+     local_364 = 0.0;
+     local_360 = 0.0;
+-    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,3, (float*)DAT_081cb608);
++    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,3);
+     AsObject(param_1)->BlendMeshLight = (float)(AsObject(param_1)->LifeTime) * 0.1f;
+   }
+   else {
+@@ -669,7 +510,7 @@ static bool MoveEffect_Type239(float *& param_1, intptr_t& __owner_fVar13, bool&
+   local_368 = local_36c * 0.3f;
+   local_364 = local_368;
+   local_360 = local_368;
+-  AddTerrainLight(*pfVar15,AsObject(param_1)->Position[1], (float*)&local_368,3, (float*)DAT_081cb608);
++  AddTerrainLight(*pfVar15,AsObject(param_1)->Position[1], (float*)&local_368,3);
+   local_368 = 1.0;
+   local_364 = 1.0;
+   local_360 = 1.0;
+@@ -765,7 +606,7 @@ static bool MoveEffect_SkillBlast(float *& param_1, bool& bVar16, byte& bVar28,
+   local_368 = local_36c * 0.2f;
+   local_360 = local_36c;
+   local_364 = local_36c * 0.4f;
+-  AddTerrainLight(local_344,local_348, (float*)&local_368,2, (float*)DAT_081cb608);
++  AddTerrainLight(local_344,local_348, (float*)&local_368,2);
+   return false;
+ }
+ 
+@@ -782,7 +623,8 @@ static bool MoveEffect_ArrowDouble(float *& param_1, float& fVar13, float& local
    param_1[0x11] = local_348;
    local_368 = local_36c * 0.2f;
    local_364 = local_36c * 0.4f;
+-  AddTerrainLight(local_344,local_348, (float*)&local_368,2, (float*)DAT_081cb608);
 +  ArrowLight(AsObject(param_1), local_36c, local_368, local_364, local_360);
-   AddTerrainLight(local_344,local_348, (float*)&local_368,2, (float*)DAT_081cb608);
++  AddTerrainLight(local_344,local_348, (float*)&local_368,2);
    Effect_CollisionCheck((intptr_t)param_1);
    return false;
-@@ -794,6 +636,7 @@ static bool MoveEffect_Type243(float *& param_1, float& local_360, float& local_
+ }
+@@ -794,7 +636,8 @@ static bool MoveEffect_Type243(float *& param_1, float& local_360, float& local_
    AsObject(param_1)->Angle[1] = AsObject(param_1)->Angle[1] + 30.0f;
    local_368 = local_36c * 0.2f;
    local_364 = local_36c * 0.4f;
+-  AddTerrainLight(AsObject(param_1)->StartPosition[0],AsObject(param_1)->StartPosition[1], (float*)&local_368,2, (float*)DAT_081cb608);
 +  ArrowLight(AsObject(param_1), local_36c, local_368, local_364, local_360);
-   AddTerrainLight(AsObject(param_1)->StartPosition[0],AsObject(param_1)->StartPosition[1], (float*)&local_368,2, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->StartPosition[0],AsObject(param_1)->StartPosition[1], (float*)&local_368,2);
    if (*(float *)&AsObject(param_1)->SubType != 0.0) {
      if (AsObject(param_1)->LifeTime == 13) {
+       CreateEffect(MODEL_PIERCING,AsObject(param_1)->Position,AsObject(param_1)->Angle,AsObject(param_1)->Light,(float *)0x0,param_1,
+@@ -1108,7 +951,7 @@ static bool MoveEffect_Earthquake8(float *& param_1, const intptr_t& __cnt, floa
+   AsObject(param_1)->BlendMeshTexCoordU = (float)(AsObject(param_1)->LifeTime) * (-0.01f);
+   local_364 = 0.0;
+   local_360 = 0.0;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,1, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,1);
+   return false;
+ }
+ 
+@@ -1179,7 +1022,7 @@ static bool MoveEffect_Type256(float *& param_1, bool& bVar16, float& local_360,
+   local_368 = local_36c * 0.6f;
+   local_364 = local_36c * 0.8f;
+   local_360 = local_364;
+-  AddTerrainLight(*pfVar10,AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
++  AddTerrainLight(*pfVar10,AsObject(param_1)->Position[1], (float*)&local_368,2);
+   return false;
+ }
+ 
+@@ -1212,7 +1055,7 @@ static bool MoveEffect_Ice(float *& param_1, intptr_t& __owner_fVar13, bool& bVa
+     local_364 = local_36c * (-0.3f);
+     local_360 = local_36c * (-0.2f);
+     iVar9 = 2;
+-    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9, (float*)DAT_081cb608);
++    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9);
+     return false;
+   }
+   if (((*(int*)&fVar13) < 1) || (2 < (*(int*)&fVar13))) return false;
+@@ -1423,7 +1266,7 @@ LAB_00469a2f:
+     *(float *)&AsObject(param_1)->HiddenMesh = 0.0;
+     AsObject(param_1)->BlendMeshLight = 0.0;
+     local_360 = 0.0;
+-    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
++    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2);
+     iVar9 = _rand();
+     if (iVar9 % 5 != 0) {
+       Particle_Spawn(BITMAP_POUNDING_BALL,AsObject(param_1)->Position,AsObject(param_1)->Angle,&local_368,0,1.0,0);
+@@ -1454,7 +1297,7 @@ LAB_00469ab9:
+     }
+     pfVar10 = param_1 + 4;
+     local_360 = 0.0;
+-    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
++    AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2);
+     if (AsObject(param_1)->SubType == 6) {
+       Particle_Spawn(BITMAP_FIRE,pfVar10,AsObject(param_1)->Angle,&local_368,5,1.0,0);
+       Particle_Spawn(BITMAP_FIRE,pfVar10,AsObject(param_1)->Angle,&local_368,0,1.0,0);
+@@ -1499,7 +1342,7 @@ static bool MoveEffect_Poison(float *& param_1, const intptr_t& __cnt, float& fV
+   local_368 = local_36c * 0.3f;
+   local_360 = local_36c * 0.6f;
+   iVar9 = 2;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9);
+   return false;
+ }
+ 
+@@ -1549,7 +1392,7 @@ static bool MoveEffect_CircleLight(float *& param_1, bool& bVar16, byte& bVar28,
+   iVar9 = 4;
+   local_360 = local_36c * 0.2f;
+   local_368 = local_36c;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9);
+   return false;
+ }
+ 
+@@ -1594,7 +1437,7 @@ LAB_00466e5e:
+   iVar9 = 5;
+   local_364 = local_368;
+   local_360 = local_368;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9);
+   return false;
+ }
+ 
+@@ -1647,7 +1490,7 @@ static bool MoveEffect_Earthquake2(float *& param_1, byte& bVar28, intptr_t& iVa
+   iVar9 = 1;
+   AsObject(param_1)->BlendMeshTexCoordU = (float)(AsObject(param_1)->LifeTime) * (-0.01f);
+   local_368 = local_36c;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9);
+   return false;
+ }
+ 
+@@ -1696,7 +1539,7 @@ static bool MoveEffect_Earthquake5(float *& param_1, const intptr_t& __cnt, byte
+   iVar9 = 1;
+   AsObject(param_1)->BlendMeshTexCoordU = (float)(AsObject(param_1)->LifeTime) * (-0.01f);
+   local_368 = local_36c;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9);
+   return false;
+ }
+ 
+@@ -1718,7 +1561,7 @@ static bool MoveEffect_Wave(float *& param_1, const intptr_t& __cnt, intptr_t& i
+   iVar9 = 5;
+   local_364 = local_368;
+   local_360 = local_368;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9);
+   return false;
+ }
+ 
 @@ -1737,7 +1580,7 @@ static CaseExit MoveEffect_Type202(float *& param_1, intptr_t& __owner_fVar4, fl
    return CaseExit::Next;
  }
@@ -3590,6 +3751,60 @@ index 91ba9f34dc808067b6c32b5198c9ba5302938608..8bc3ab0713d947cb0b5d23823d484bbc
  // IDA: MoveEffect (0x00466AD0), case 1264, 1265.
  static bool MoveEffect_Type1264(float *& param_1)
  {
+@@ -2167,7 +1877,7 @@ static bool MoveEffect_Type1382(float *& param_1, intptr_t& iVar9, float (&local
+   pfVar10 = param_1 + 4;
+   local_360 = local_36c * 0.8f;
+   local_364 = local_368;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2);
+   local_334 = AsObject(param_1)->Angle[0];
+   local_330 = AsObject(param_1)->Angle[1];
+   local_32c = AsObject(param_1)->Angle[2] + 90.0f;
+@@ -2229,7 +1939,7 @@ static bool MoveEffect_Energy(float *& param_1, const intptr_t& __cnt, float& fV
+   {
+     // DESVIACION (iluminación mejorada): su luz por píxel es la de un skill chico.
+     const Gfx::SmallLightScope smallLight;
+-    AddTerrainLight(*pfVar10,AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
++    AddTerrainLight(*pfVar10,AsObject(param_1)->Position[1], (float*)&local_368,2);
+   }
+   Effect_SpawnProximityHit((intptr_t)param_1);
+   return false;
+@@ -2242,7 +1952,7 @@ static bool MoveEffect_Type1191(float *& param_1, const intptr_t& __cnt, intptr_
+   local_368 = local_360 * 0.2f;
+   local_364 = local_360 * 0.5f;
+   iVar9 = 2;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,(int)iVar9);
+   return false;
+ }
+ 
+@@ -2263,7 +1973,7 @@ static CaseExit MoveEffect_Type1196(float *& param_1, float& local_360, float& l
+   local_364 = local_36c * 0.6f;
+   local_368 = local_36c;
+   local_360 = local_36c * 0.3f;
+-  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
++  AddTerrainLight(AsObject(param_1)->Position[0],AsObject(param_1)->Position[1], (float*)&local_368,2);
+   return CaseExit::Next;
+ }
+ 
+@@ -2510,7 +2220,7 @@ void MoveEffect(float *param_1, int param_2)
+           local_364 = local_36c * 0.4f;
+           local_368 = local_36c;
+           local_360 = 0.0;
+-          AddTerrainLight(*pfVar10,AsObject(param_1)->Position[1], (float*)&local_368,3, (float*)DAT_081cb608);
++          AddTerrainLight(*pfVar10,AsObject(param_1)->Position[1], (float*)&local_368,3);
+           if (((char *)(intptr_t)AsObject(param_1)->Owner == Hero) && ((AsObject(param_1)->LifeTime) % 0x14 == 0)) {
+             Entity_FindNearby_SendPacket((uint)AsObject(param_1)->Skill,pfVar10,150.0,
+                          *(byte *)(param_1 + 0x22),AsObject(param_1)->PKKey);
+@@ -2617,7 +2327,7 @@ void MoveEffect(float *param_1, int param_2)
+               local_368 = local_36c * 0.2f;
+               local_360 = local_36c;
+               local_364 = local_36c * 0.4f;
+-              AddTerrainLight(*pfVar10,AsObject(param_1)->Position[1], (float*)&local_368,2, (float*)DAT_081cb608);
++              AddTerrainLight(*pfVar10,AsObject(param_1)->Position[1], (float*)&local_368,2);
+             }
+           }
+           else if ((iVar9 == 0x490) && (*(int*)&fVar13 == 30)) {
 @@ -2650,12 +2360,6 @@ void MoveEffect(float *param_1, int param_2)
  // SECTION_2
        else {
@@ -3740,9 +3955,27 @@ index 802749e045334fce38a72ddca79cfba841e90e05..859696006c4606e3c36c173c09aff867
          Particle_Spawn(BITMAP_SPARK + 1, pfVar1, (float *)(param_1 + 0x1c), local_c, 1, 6.0f, 0);
          return;
 diff --git a/client/src/render/effects/MoveJoint.cpp b/client/src/render/effects/MoveJoint.cpp
-index 12c203d5cd50b338f3469bbdf2e034b982215383..4e6d722681ce98a3eef4bfe363f7b85950292fb3 100644
+index 12c203d5cd50b338f3469bbdf2e034b982215383..325d492c1668ca026973b3a02794162817de9a1b 100644
 --- a/client/src/render/effects/MoveJoint.cpp
 +++ b/client/src/render/effects/MoveJoint.cpp
+@@ -231,7 +231,7 @@ static void MoveJoint_GenericTail(unsigned char *o)
+                 Light[1] = v100;
+             }
+             Light[2] = v100;
+-            AddTerrainLight(pos[0], pos[1], (float*)Light, 2, (float*)PrimaryTerrainLight[0]);
++            AddTerrainLight(pos[0], pos[1], (float*)Light, 2);
+         }
+ 
+         Position[0] = 0.0f;
+@@ -644,7 +644,7 @@ static char* MoveJoint_Type4e8(undefined1 *param_1, uint param_2, float* const l
+     if (dist_4e8 > AsJoint(param_1)->Velocity) {
+         const float brightness = (float)(rand() % 4 + 4) * 0.1f;
+         float light_4e8[3] = { brightness, brightness * 0.6f, brightness * 0.2f };
+-        AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)light_4e8, 4, (float*)&DAT_081cb608[0]);
++        AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)light_4e8, 4);
+         float step_4e8[3] = { 0.0f, -AsJoint(param_1)->Velocity, 0.0f };
+         float rotated_4e8[3];
+         Vector_Rotate(step_4e8, matrix_4e8, rotated_4e8);
 @@ -988,19 +988,6 @@ static char* MoveJoint_JointSpirit(undefined1 *param_1, uint param_2, float* con
                        (intptr_t)AsJoint(param_1)->Target, (float)(rand() % 360), 0);
          return MoveJoint_Finish(param_1, param_2, local_30, true);
@@ -3763,6 +3996,42 @@ index 12c203d5cd50b338f3469bbdf2e034b982215383..4e6d722681ce98a3eef4bfe363f7b859
      if (subtype_4e5 == 2) {
          const int lifetime_4e5_2 = AsJoint(param_1)->LifeTime;
          float light_4e5_2[3] = { 1.0f, 0.5f, 0.1f };
+@@ -1076,7 +1063,7 @@ static char* MoveJoint_JointSpirit(undefined1 *param_1, uint param_2, float* con
+         AsJoint(param_1)->Light[2] = color_4e5;
+         const float darkness_4e5 = (float)(rand() % 4 + 4) * -0.01f;
+         float light_4e5[3] = { darkness_4e5, darkness_4e5, darkness_4e5 };
+-        AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)light_4e5, 4, (float*)&DAT_081cb608[0]);
++        AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)light_4e5, 4);
+         return MoveJoint_Finish(param_1, param_2, local_30, true);
+     }
+ 
+@@ -1200,7 +1187,7 @@ static char* MoveJoint_JointEnergy(undefined1 *param_1, uint param_2, float* con
+         }
+         const float brightness_4ea = (float)(rand() % 4 + 8) * 0.03f;
+         float terrainLight_4ea[3] = { brightness_4ea * 0.4f, brightness_4ea, brightness_4ea * 0.8f };
+-        AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)terrainLight_4ea, 2, (float*)&DAT_081cb608[0]);
++        AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)terrainLight_4ea, 2);
+         if (subtype_4ea == 6 || subtype_4ea == 9)
+             Particle_Spawn(BITMAP_LIGHTNING + 1, pfVar15, AsJoint(param_1)->Angle, AsJoint(param_1)->Light, 3, 0.05f, 0);
+         else
+@@ -1322,7 +1309,7 @@ static char* MoveJoint_JointLaser(undefined1 *param_1, uint param_2, float* cons
+ 
+     const float terrainLight = (float)(rand() % 4 + 4) * -0.01f;
+     float light[3] = { terrainLight, terrainLight, terrainLight };
+-    AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)light, 4, (float*)&DAT_081cb608[0]);
++    AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)light, 4);
+     return MoveJoint_Finish(param_1, param_2, local_30, true);
+ }
+ 
+@@ -1378,7 +1365,7 @@ static char* MoveJoint_Type4ed(undefined1 *param_1, uint param_2, intptr_t& iVar
+             light[1] = intensity * 0.1f;
+             light[2] = intensity * 0.2f;
+         }
+-        AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)light, 2, (float*)&DAT_081cb608[0]);
++        AddTerrainLight(*pfVar15, AsJoint(param_1)->Position[1], (float*)light, 2);
+ 
+         float step[3] = { 0.0f, -AsJoint(param_1)->Velocity, 0.0f };
+         Vector_Rotate(step, matrix, rotated);
 diff --git a/client/src/render/effects/Particle_Draw.cpp b/client/src/render/effects/Particle_Draw.cpp
 index b235d66941232e61bdefab4291514d5a3e4e60d3..6d3bec8caeaa4cc4309f88ae020aefb58bca3768 100644
 --- a/client/src/render/effects/Particle_Draw.cpp
@@ -3774,7 +4043,7 @@ index b235d66941232e61bdefab4291514d5a3e4e60d3..6d3bec8caeaa4cc4309f88ae020aefb5
 -#include "render/Particle_Draw.h"
 +#include "render/effects/Particle_Draw.h"
 diff --git a/client/src/render/effects/Particle_Move.cpp b/client/src/render/effects/Particle_Move.cpp
-index eac00a56f37c6573d0048e0524e359b7ab31f12d..0e0feb22c779dfafeaf1d2061daf8a9fe436f575 100644
+index eac00a56f37c6573d0048e0524e359b7ab31f12d..c003561432d1413471c07f379fafebf0d089afed 100644
 --- a/client/src/render/effects/Particle_Move.cpp
 +++ b/client/src/render/effects/Particle_Move.cpp
 @@ -237,13 +237,6 @@ static ParticleStep MoveParticles_Flower01(float& fVar15, int& iVar9, unsigned i
@@ -3819,6 +4088,24 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..0e0feb22c779dfafeaf1d2061daf8a9f
  static ParticleStep MoveParticles_Type1382(float& fVar15, int& iVar9, unsigned int& uVar7)
  {
      P_POSX(iVar9) += P_VELX(iVar9);
+@@ -474,7 +446,7 @@ static ParticleStep MoveParticles_Type1191(int& iVar9)
+     float ltA2 = lightA * 0.8f;
+     {
+         float ltBuf[3] = { ltA0, ltA1, ltA2 };
+-        AddTerrainLight(P_POSX(iVar9), P_POSY(iVar9), (float*)ltBuf, 3, (float*)&DAT_081cb608[0]);
++        AddTerrainLight(P_POSX(iVar9), P_POSY(iVar9), (float*)ltBuf, 3);
+     }
+     if (P_SUB(iVar9) == 2) {
+         intptr_t entPtr = P_ENT(iVar9);
+@@ -561,7 +533,7 @@ static ParticleStep MoveParticles_Explotion(int& iVar9)
+     if (P_SUB(iVar9) != 1) {
+         float ltBF = (float)P_LIFE(iVar9) * 0.05f;
+         float lt4[3] = { ltBF * 0.5f, ltBF * 0.3f, ltBF * 0.1f };
+-        AddTerrainLight(P_POSX(iVar9), P_POSY(iVar9), (float*)lt4, 4, (float*)&DAT_081cb608[0]);
++        AddTerrainLight(P_POSX(iVar9), P_POSY(iVar9), (float*)lt4, 4);
+     }
+     return ParticleStep::Break;
+ }
 @@ -810,20 +782,6 @@ void __stdcall MoveParticles(void)
          // The original binary has a complex nested switch. We replicate the
          // structure exactly, including fall-through and goto patterns.
@@ -3866,6 +4153,24 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..0e0feb22c779dfafeaf1d2061daf8a9f
                  {
                      const ParticleStep step = MoveParticles_Type1382(fVar15, iVar9, uVar7);
                      if (step == ParticleStep::Break) break;
+@@ -1046,7 +992,7 @@ void __stdcall MoveParticles(void)
+                     lt0[0] = lightF;  // placeholder
+                     lt0[1] = lightF;
+                     lt0[2] = lightF;
+-                    AddTerrainLight(P_POSX(iVar9), P_POSY(iVar9), (float*)lt0, 6, (float*)&DAT_081cb608[0]);
++                    AddTerrainLight(P_POSX(iVar9), P_POSY(iVar9), (float*)lt0, 6);
+                 }
+                 // AddTerrainLight — second call with color modulation
+                 {
+@@ -1054,7 +1000,7 @@ void __stdcall MoveParticles(void)
+                     lt1[0] = lightF * 0.2f;
+                     lt1[1] = lightF * 0.4f;
+                     lt1[2] = lightF;
+-                    AddTerrainLight(P_POSX(iVar9), P_POSY(iVar9), (float*)lt1, 4, (float*)&DAT_081cb608[0]);
++                    AddTerrainLight(P_POSX(iVar9), P_POSY(iVar9), (float*)lt1, 4);
+                 }
+                 continue;
+             }
 @@ -1378,7 +1324,6 @@ void __stdcall MoveParticles(void)
          }
  
@@ -5661,10 +5966,10 @@ index d6d6c1a0281208fa116bb294e57e3ab0bda804a9..98b5c0c1990e2ad46bb285687515816b
 -void MoltSilhouette_Invalidate(const void *entity);
 -void MoltSilhouette_Tick(OBJECT* entity, void *model, float *bones, char translate);
 diff --git a/client/src/render/entity/Entity_UpdateRender.cpp b/client/src/render/entity/Entity_UpdateRender.cpp
-index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bde4781da6 100644
+index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..0834ab1a785417dad7b65a46725dea2cd84afb8e 100644
 --- a/client/src/render/entity/Entity_UpdateRender.cpp
 +++ b/client/src/render/entity/Entity_UpdateRender.cpp
-@@ -3,12 +3,10 @@
+@@ -3,22 +3,18 @@
  #include "platform/ITimer.h"
  #include "assets/data/ContentCatalog.h"
  #include "app/config/UserSettings.h"
@@ -5679,7 +5984,17 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
  #pragma warning(disable: 4244 4305 4701 4702 4700)
  // Entity_UpdateRender.cpp  —  RenderCharacter @ 0x00456770  (2195 lines in Ghidra)
  //
-@@ -29,7 +27,6 @@ extern "C" const char* Guild_GetMarkName(int row);
+ // Per-frame visual update for a single entity.  Called from Entity_RenderAll_3D
+ // for every visible entity.  Drives:
+-//   - Skill-channel widget objects  (channeling beams / barriers)
+ //   - Entity_PrepareRender          (bone + AABB compute)
+ //   - Per-skill / per-anim-state particle effects on entity bones
+ //   - Weapon-slot rendering         (RenderLinkObject)
+-//   - Per-entity-type NPC / monster special effects (large outer switch)
+ //
+ // param_1  — player / local entity  (int*, stride 0x394, base DAT_07abf5d0[0])
+ // param_2  — entity being rendered  (undefined4* / puVar13 in Ghidra)
+@@ -29,7 +25,6 @@ extern "C" const char* Guild_GetMarkName(int row);
  
  // All FUN_* prototypes and DAT_* globals come from stdafx.h → functions.h / globals.h
  
@@ -5687,7 +6002,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
  // ── RenderCharacter  Entity_UpdateRender ──────────────────────────────────────
  extern "C" {
      // From Render_PlayerEquipment.cpp
-@@ -40,40 +37,6 @@ extern "C" {
+@@ -40,40 +35,6 @@ extern "C" {
      int  RenderCharacterBackItem(intptr_t c, intptr_t o);
  }
  
@@ -5728,10 +6043,23 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
  namespace {
  
  // Luz base del cuerpo: la del terreno más el ColorOffset del objeto (o+232..240).
-@@ -115,30 +78,6 @@ bool HasNoBodyPass(BYTE id)
-     return id == 25 || id == 22 || id == 42 || id == (BYTE)-14 || id == 59 || id == 63;
+@@ -102,43 +63,6 @@ void SetHeroDrinkLight(int* c)
+     light[0] = L0; light[1] = L1; light[2] = L2;
  }
  
+-// Monstruos que se dibujan por el camino del widget de canal (rayo/barrera).
+-bool IsChannelMonster(char id)
+-{
+-    return id == 'Y' || id == '_' || id == 'p' || id == 'v' || id == '|' ||
+-           id == (char)-0x7e || id == (char)-0x78;
+-}
+-
+-// Monstruos sin la pasada de cuerpo con sombra (EnableShadow).
+-bool HasNoBodyPass(BYTE id)
+-{
+-    return id == 25 || id == 22 || id == 42 || id == (BYTE)-14 || id == 59 || id == 63;
+-}
+-
 -// Pases de color del cuerpo del grupo de IDA 00456770 (antes de las ramas
 -// individuales de Icarus).  `FirstPass` es el pase 0x48 previo que tienen 43 y
 -// los Golden 78..83; 67 usa 0x144 en el segundo; 59 es el único a medio brillo.
@@ -5759,7 +6087,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
  // Ala del jugador (c + 0x2A0) en el hueso 47.  Se mueve más rápido al volar
  // (acciones 30/31).
  void RenderWing(int* c, int* o)
-@@ -152,13 +91,6 @@ void RenderWing(int* c, int* o)
+@@ -152,19 +76,11 @@ void RenderWing(int* c, int* o)
                   *(BYTE *)&((CHARACTER*)(uintptr_t)(c))->Wing.Option1, '\0', '\x01', 0);
  }
  
@@ -5773,7 +6101,14 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
  
  } // namespace
  
-@@ -197,8 +129,6 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+ // IDA: RenderCharacter (0x00456770), case 390: brillo de Greater Damage en las
+-// manos. DESVIACION: tambien se dibuja en monstruos (invocaciones), para que el
+-// aura siga visible mientras el buff este activo; ahi solo si el hueso es valido.
++// manos. Los dos enlaces se validan contra los huesos disponibles.
+ static void RenderAttackBuffSparkles(BYTE* entity)
+ {
+     OBJECT& object = *AsObject(entity);
+@@ -197,168 +113,20 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
      intptr_t  entity_type = (int)sVar2;
      void *model = (void *)(Models + entity_type * BMD_STRIDE);
  
@@ -5782,13 +6117,38 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
      // Early-out: no animation data in this model slot
      if (*(short *)((char *)model + 0x26) == 0)
          return (void *)entity_type;
-@@ -232,21 +162,8 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
-         float alpha = *(float *)&((OBJECT*)(uintptr_t)(puVar13))->Alpha;   // o + 360
  
-         if (!HasNoBodyPass(v11) &&
+-    float local_60_buf[3] = {1.0f, 1.0f, 1.0f};
+-    #define local_60 (local_60_buf[0])
+-    #define local_5c (local_60_buf[1])
+-    #define local_58 (local_60_buf[2])
+-
+-    // ── 2. Switch por TIPO DE MONSTRUO (+0x2EB) ──────────────────────────────
+-    char cVar6 = *(char *)&((CHARACTER*)(uintptr_t)(param_1))->MonsterIndex;  // tipo de monstruo
+-    if (IsChannelMonster(cVar6)) {
+-        // Skill channel active — beam/barrier widget path
+-        unsigned int uVar11 = (unsigned int)(size_t)Calc_RenderObject(AsObject(puVar13), '\x01', (intptr_t)param_3);
+-        if (AsObject(param_1)->Cloth) ClothWidget_Render((void *)AsObject(param_1)->Cloth);
+-        if ((BYTE)uVar11 != 0)
+-            Draw_RenderObject(puVar13, 1, (intptr_t)param_3, '\0');
+-    } else {
+-        // Normal state — prepare entity render (bone / AABB).  67/74/75 piden la
+-        // variante con el flag de la última llamada en 1.
+-        const char variant = ((cVar6 == 'C') || (cVar6 == 'J') || (cVar6 == 'K')) ? '\x01' : '\0';
+-        Entity_PrepareRender((unsigned char *)puVar13, 1, (intptr_t)param_3, variant);
+-    }
+-    // IDA RenderCharacter 0x456770: draw the projected shadow immediately
+-    // after Entity_PrepareRender and BEFORE monster glow/equipment passes.
+-    // o+140 selects the shadow branch in RenderPartObjectEffect (0x504B50).
+-    // A late opaque body pass here would cover Silver Valkyrie's glow.
+-    if (sVar2 != 0x186 && *(BYTE *)((char *)puVar13 + 0x84) != 8) {
+-        BYTE v11 = *(BYTE *)&((CHARACTER*)(uintptr_t)(param_1))->MonsterIndex;   // *(c + 747)
+-        // Use the global World; a same-name local here was self-initialized.
+-        float alpha = *(float *)&((OBJECT*)(uintptr_t)(puVar13))->Alpha;   // o + 360
+-
+-        if (!HasNoBodyPass(v11) &&
 -            gMapManager.GetCurrentMap() != MAP_ICARUS && alpha >= 0.3f)
-+            alpha >= 0.3f)
-         {
+-        {
 -            // Blood Castle (11..16): clamp Z to terrain height when
 -            // entity is dead+action-start (Blood Castle special case).
 -            if (IsBloodCastleMap(gMapManager.GetCurrentMap())) {
@@ -5802,13 +6162,13 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
 -                    }
 -                }
 -            }
- 
-             // Special status -24/-23 (=232/233 unsigned) → set HiddenMesh=2
-             if (v11 == (BYTE)-24 || v11 == (BYTE)-23) {
-@@ -254,17 +171,15 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
-             }
- 
-             short v15 = sVar2;
+-
+-            // Special status -24/-23 (=232/233 unsigned) → set HiddenMesh=2
+-            if (v11 == (BYTE)-24 || v11 == (BYTE)-23) {
+-                *(int *)((char *)puVar13 + 0x58) = 2;
+-            }
+-
+-            short v15 = sVar2;
 -            if (v15 != 330 && v15 != 331) {
 -                *(BYTE *)((char *)puVar13 + 0x8C) = 1;       // EnableShadow = 1
 -                RenderPartObject((intptr_t)param_1,
@@ -5820,25 +6180,34 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
 -                             0, 2);
 -                *(BYTE *)((char *)puVar13 + 0x8C) = 0;       // EnableShadow = 0
 -            }
-+            *(BYTE *)((char *)puVar13 + 0x8C) = 1;       // EnableShadow = 1
-+            RenderPartObject((intptr_t)param_1,
-+                         (int)v15,
-+                         0,
-+                         (float *)((int*)&AsCharacter((char *)param_1)->Light[0]),       // c+800 Light
-+                         alpha,
-+                         0, 0, '\0', 0, '\x01',
-+                         0, 2);
-+            *(BYTE *)((char *)puVar13 + 0x8C) = 0;       // EnableShadow = 0
- 
-             // Status -24/-23 → render alpha bitmap on terrain (water reflection)
-             if (v11 == (BYTE)-24 || v11 == (BYTE)-23) {
-@@ -282,81 +197,8 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
-         }
+-
+-            // Status -24/-23 → render alpha bitmap on terrain (water reflection)
+-            if (v11 == (BYTE)-24 || v11 == (BYTE)-23) {
+-                EnableAlphaBlend();
+-                float wx = *(float *)((char *)puVar13 + 0x10);
+-                float wy = *(float *)((char *)puVar13 + 0x14);
+-                double t  = (double)WorldTime * 0.0015;
+-                float lum = (float)(sin(t) * 0.30000001 + 0.80000001);
+-                float Light[3] = { lum * 0.5f, lum * 0.5f, lum };
+-                float Rotation = -*(float *)((char *)puVar13 + 0x24);
+-                RenderTerrainAlphaBitmap(1264, wx, wy, 2.7f, 2.7f, Light,
+-                                         Rotation, 1.0f);
+-                *(int *)((char *)puVar13 + 0x58) = -1;   // HiddenMesh = -1
+-            }
+-        }
++    Entity_PrepareRender(puVar13, 1, (intptr_t)param_3, 0);
++    // NPC shadows use the model itself. Player shadows use model 391 below.
++    auto& object = *AsObject(puVar13);
++    if (sVar2 != 390 && object.Kind != 8 && object.Alpha >= 0.3f) {
++        object.EnableShadow = 1;
++        RenderPartObject((intptr_t)param_1, sVar2, 0, AsCharacter(param_1)->Light,
++                         object.Alpha, 0, 0, 0, 0, 1, 0, 2);
++        object.EnableShadow = 0;
      }
  
 -    Equipment_Draw(AsCharacter(param_1), CharacterEffects_EarlyStage);
- 
-     // ── 4. Skill-state / anim-state particle effects ─────────────────────────
+-
+-    // ── 4. Skill-state / anim-state particle effects ─────────────────────────
 -    BYTE bVar7 = *(BYTE *)&((CHARACTER*)(uintptr_t)(param_1))->MonsterIndex;   // tipo de monstruo
 -
 -    // Pases de color del cuerpo: tabla kMonsterBodyPasses (y los golden del
@@ -5911,10 +6280,12 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
 -                     *(float *)((int*)&AsObject((char *)puVar13)->Alpha), 0x48, 1.0f, 1231);
 -    }
 -
-     Equipment_Draw(AsCharacter(param_1), 0);
- 
+-    Equipment_Draw(AsCharacter(param_1), 0);
+-
      // ── 5-bis. Sombra del jugador (RenderPartObject con el modelo 391) ───────
-@@ -366,19 +208,11 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+     // IDA RenderCharacter L750-772.  Faltaba entera: los jugadores se dibujaban
+     // sin sombra.  El gate salteando la sombra cuando se va montado en Uniria
+@@ -366,19 +134,11 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
      // simplificacion nuestra.
      {
          char *o = (char *)puVar13;
@@ -5935,7 +6306,55 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
                  const float shadowAlpha = *(float *)&((OBJECT*)(uintptr_t)(o))->Alpha;
                  *(BYTE *)(o + 140) = 1;              // EnableShadow
                  RenderPartObject((intptr_t)param_1, 391, 0,
-@@ -473,38 +307,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -389,19 +149,8 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+         }
+     }
+ 
+-    // ── 6. Scale / color from zone param + entity sub-state ──────────────────
+-
+-    // IDA RenderCharacter: siempre arma c+800/804/808 desde
+-    // RequestTerrainLight(o.x, o.y, Light) + o.ColorOffset[232..240].
+-    {
+-        float terrainLight[3] = { 0.0f, 0.0f, 0.0f };
+-        float wx = *(float*)((char*)puVar13 + 16);
+-        float wy = *(float*)((char*)puVar13 + 20);
+-        RequestTerrainLight(wx, wy, terrainLight);
+-        local_60 = terrainLight[0];
+-        local_5c = terrainLight[1];
+-        local_58 = terrainLight[2];
+-    }
++    float terrainLight[3] = {};
++    RequestTerrainLight(object.Position[0], object.Position[1], terrainLight);
+ 
+     // Luz base del cuerpo, desde el terreno + el ColorOffset del objeto.
+     // IDA RenderCharacter L775-779.
+@@ -418,15 +167,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+     // el original solo alcanza a lo que se dibuja despues: las alas.  Por eso
+     // aca va solo la luz base; la segunda escritura (PK) vive mas abajo, justo
+     // antes del bloque de armas y alas.
+-    SetBodyLight(param_1, puVar13, local_60_buf);
+-
+-    // IDA RenderCharacter: ModelID 325 (Phoenix of Darkness) overrides the
+-    // final terrain-derived BodyLight before the body and attachment passes.
+-    if (sVar2 == 325) {
+-        *(float *)((int*)&AsCharacter((char *)param_1)->Light[0]) = 0.6f;
+-        *(float *)((int*)&AsCharacter((char *)param_1)->Light[1]) = 0.3f;
+-        *(float *)((int*)&AsCharacter((char *)param_1)->Light[2]) = 0.3f;
+-    }
++    SetBodyLight(param_1, puVar13, terrainLight);
+ 
+     // ── BodyLight del heroe + tinte de las bebidas (IDA RenderCharacter
+     //    L786-L1009, `if (c == Hero)`) ──────────────────────────────────────
+@@ -452,7 +193,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+     // Se vuelve a poner la luz base justo antes del loop de partes.  El efecto
+     // final es el del binario (alas rojas, cuerpo con su luz normal) sin tener
+     // que reordenar los dos bloques de render, que estan muy anidados.
+-    SetBodyLight(param_1, puVar13, local_60_buf);
++    SetBodyLight(param_1, puVar13, terrainLight);
+     if ((void *)param_1 == Hero) SetHeroDrinkLight(param_1);   // ver el bloque de mas arriba
+ 
+     // ── 7b. Body-part render loop (Ghidra RenderCharacter lines 1622-1700) ──────
+@@ -473,38 +214,7 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
      //   +0x02 byte   level
      //   +0x03 byte   option
      // Gate: *(param_1 + 0x34f) == 0 (not hide-equipment state).
@@ -5975,7 +6394,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
          PART_t *piVar16 = AsCharacter(param_1)->BodyPart;   // int*-index: byte offset +0x1f4
          for (int nSlot = 6; nSlot > 0; nSlot--) {
              short sSlot = piVar16->Type;   // slot model_idx at -20 bytes
-@@ -549,24 +352,11 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
+@@ -549,142 +259,32 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
              }
              ++piVar16;   // advance to next slot (+0x18 bytes)
          }
@@ -5993,26 +6412,34 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
  
      Equipment_Draw(AsCharacter(param_1), 2);
  
-     if (sVar2 == 390) {
+-    if (sVar2 == 390) {
 -        // Signo de GM sobre la cabeza (5.2 RenderParts), con el cuerpo ya dibujado.
 -        GmSign::Render(param_1);
 -
-         // ── Capa del Magic Gladiator (IDA RenderCharacter L667-743) ───────────
-         // La capa NO es una malla del modelo: es un objeto de **tela**
-         // (cloth/verlet) construido con `sub_408130`, texturizado con
-@@ -576,8 +366,6 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
-         //   Targetd = 0;
-         //   if ((c[444] & 7) == 3 && o->Type == 390) Targetd = 1;   // clase 3 = MG
-         //   if (c[747] == 55)                        Targetd = 1;   // evento
+-        // ── Capa del Magic Gladiator (IDA RenderCharacter L667-743) ───────────
+-        // La capa NO es una malla del modelo: es un objeto de **tela**
+-        // (cloth/verlet) construido con `sub_408130`, texturizado con
+-        // Robe01.jpg/Robe02.jpg = slots 490/491 (los carga `OpenPlayerTextures`
+-        // 0x507610, en assets/model/PlayerTextures.cpp).
+-        //
+-        //   Targetd = 0;
+-        //   if ((c[444] & 7) == 3 && o->Type == 390) Targetd = 1;   // clase 3 = MG
+-        //   if (c[747] == 55)                        Targetd = 1;   // evento
 -        //   if (EnableSoccer && guild == hero-guild/rival-guild) Targetd = 1;
 -        //   if (SoccerObserver && guild == either observer team) Targetd = 1;
-         //   if (Targetd && !c->Cloth) { crear + anclar; }
-         //   luego: si sub_408900(0.005,5) → tick por vtable+0xC, si no DeleteCloth
-         //
-@@ -591,28 +379,6 @@ void* __cdecl RenderCharacter(void *param_1_, void *param_2_, void *param_3)
-             if (AsCharacter(cb)->MonsterIndex == 55)
-                 bCape = true;
- 
+-        //   if (Targetd && !c->Cloth) { crear + anclar; }
+-        //   luego: si sub_408900(0.005,5) → tick por vtable+0xC, si no DeleteCloth
+-        //
+-        // Slot: `o + 384` = flag creada, `o + 388` = puntero al sistema de tela
+-        // (mismo par que usan los otros dos cloth ya portados en este archivo).
+-        {
+-            BYTE* cb = (BYTE*)param_1_;
+-            bool bCape = false;
+-            if (((AsCharacter(cb)->Class & 7) == 3) && (*(short*)((char*)puVar13 + 2) == 390))
+-                bCape = true;                    // Magic Gladiator
+-            if (AsCharacter(cb)->MonsterIndex == 55)
+-                bCape = true;
+-
 -            // IDA RenderCharacter: Soccer gives the standard cloth cape to
 -            // both participating guilds.  The observer branch is also kept
 -            // because it is part of the same original predicate, even though
@@ -6035,32 +6462,91 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
 -                }
 -            }
 -
-             if (bCape && AsObject(param_1)->Cloth)
-                 ClothWidget_Render((void *)AsObject(param_1)->Cloth);
-         }
-@@ -667,7 +433,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
-                      (int)*psVar1, '\0', 0, '\x01', '\x01', 0);
-     }
+-            if (bCape && AsObject(param_1)->Cloth)
+-                ClothWidget_Render((void *)AsObject(param_1)->Cloth);
+-        }
+-    }
++    // Magic Gladiator cape. Grand Soul cloth is attached to its equipment part.
++    if (sVar2 == 390 && (AsCharacter(param_1)->Class & 7) == 3 && AsObject(param_1)->Cloth)
++        ClothWidget_Render((void *)AsObject(param_1)->Cloth);
+     RenderAttackBuffSparkles((BYTE*)param_1);
+     Equipment_Draw(AsCharacter(param_1), CharacterEffects_LateStage);
+     return puVar13;
+ }
  
+-#undef local_60
+-#undef local_5c
+-#undef local_58
+-
+ // IDA: bloques de equipo de RenderCharacter (0x00456770).
+ // DESVIACION: avanzan y emiten una vez por paso, con huesos de simulación.
+-void Equipment_Tick(intptr_t entity, int highlighted)
++void Equipment_Tick(intptr_t entity, int /*highlighted*/)
+ {
+     int *param_1 = (int *)entity, *puVar13 = (int *)entity;
+     short sVar2 = AsObject(entity)->Type;
+-    BYTE bVar7 = AsCharacter(entity)->MonsterIndex;
+     bool bDeferWing = false;
+-    UINT local_74 = 0;   // 8º argumento de RenderLinkObject (Ghidra lo tipó void*)
+-    float fVar32 = (float)highlighted * 0.01f;
+     float savedLight[3];
+     memcpy(savedLight, AsCharacter(param_1)->Light, sizeof(savedLight));
+     Equipment_BeginCharacter(AsCharacter(static_cast<intptr_t>(entity)));
+     _DAT_005597c8 = 1.0f;
+-    Equipment_SetStage(0);
+-    // ── 5. Dual-wield / shield-glow weapon cases ─────────────────────────────
+-    if (bVar7 == 0x2a) {
+-        // Dual-axe: right weapon at Z=-40, left at Y=-40 angle=45
+-        short *psVar1 = (short *)((int*)&AsCharacter((char *)param_1)->Wing.Type);
+-        *psVar1 = 0xea;
+-        *(char *)((int*)&AsCharacter((char *)param_1)->Wing.LinkBone) = 9;
+-        ((CHARACTER*)(uintptr_t)param_1)->Wing.PlaySpeed = 0.2f; // 0.2f alpha
+-        RenderLinkObject(0.0f, 0.0f, -40.0f, (intptr_t)param_1, (intptr_t)psVar1,
+-                     0xea, '\0', 0, '\0', '\x01', 0);
+-        *psVar1 = 0xeb;
+-        *(char *)((int*)&AsCharacter((char *)param_1)->Wing.LinkBone) = 0x3d;
+-        RenderLinkObject(0.0f, -40.0f, 45.0f, (intptr_t)param_1, (intptr_t)psVar1,
+-                     0xeb, '\0', 0, '\0', '\x01', 0);
+-    }
+-    else if ((bVar7 > 0x83) && (bVar7 < 0x87)) {
+-        // Special class shield / weapon glow
+-        short *psVar1 = (short *)((int*)&AsCharacter((char *)param_1)->Wing.Type);
+-        *(char *)((int*)&AsCharacter((char *)param_1)->Wing.LinkBone) = 1;
+-        ((CHARACTER*)(uintptr_t)param_1)->Wing.PlaySpeed = 0.2f;
+-        if (bVar7 == 0x84) *psVar1 = 0x23a;
+-        if (bVar7 == 0x85) *psVar1 = 0x1a3;
+-        if (bVar7 == 0x86) { *psVar1 = 0x222; *(int *)(puVar13 + 3) = 0x3f666666; }
+-        RenderLinkObject(0.0f, 0.0f, 0.0f, (intptr_t)param_1, (intptr_t)psVar1,
+-                     (int)*psVar1, '\0', 0, '\x01', '\x01', 0);
+-    }
+-
 -
      float light[3];
      RequestTerrainLight(AsObject(entity)->Position[0], AsObject(entity)->Position[1], light);
      Equipment_SetStage(1);
-@@ -679,10 +444,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
-         bool bSafeZone = *(char *)&((CHARACTER*)(uintptr_t)(param_1))->SafeZone != '\0';
-         BYTE bAnim = *(BYTE *)&((OBJECT*)(uintptr_t)(puVar13))->CurrentAction;
-         local_74 = (bSafeZone || (bAnim >= 0x5d && bAnim <= 0x7c)) ? 0 : 1;
+-    // ── 7. Entity type 0x186 weapon-slot arm render ──────────────────────────
+-    // (Local_74 = `Bind` de IDA RenderCharacter: arma a la espalda.)
+-    // +0x34E es SafeZone (NO dead_flag — el dead real es +0x2FD). Sólo se
+-    // renombró la variable; la lógica queda tal cual el decompile.
+-    {
+-        bool bSafeZone = *(char *)&((CHARACTER*)(uintptr_t)(param_1))->SafeZone != '\0';
+-        BYTE bAnim = *(BYTE *)&((OBJECT*)(uintptr_t)(puVar13))->CurrentAction;
+-        local_74 = (bSafeZone || (bAnim >= 0x5d && bAnim <= 0x7c)) ? 0 : 1;
 -        if (gMapManager.IsSwimmable(gMapManager.GetCurrentMap()) && (bAnim == 0x15 || bAnim == 0x1d))   // IDA: World == 7
 -            local_74 = 1;
 -        if (gMapManager.GetCurrentMap() > MAP_ICARUS && gMapManager.GetCurrentMap() < 0x11)
 -            local_74 = 0;
-     }
- 
+-    }
+-
      // ── Tinte de PK / de zona (IDA RenderCharacter L2310-2317) ──────────────
-@@ -709,12 +470,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+     //
+     // SEGUNDA escritura de la luz del cuerpo.  Va aca a proposito: el cuerpo y
+@@ -707,14 +307,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+             // el CUERPO (L1020, antes) lo tiene y las ALAS (L1239, despues) no.
+             // Sacarlo hace que el Ale tina tambien las alas.
              SetBodyLight(param_1, puVar13, light);
- 
-             // Override de escala por zona (World - 9 en [1..7])
+-
+-            // Override de escala por zona (World - 9 en [1..7])
 -            const int iSub = (int)gMapManager.GetCurrentMap() - 9;
 -            const bool bInRange = HasZoneTint(*(BYTE *)&((CHARACTER*)(uintptr_t)(param_1))->MonsterIndex);
 -            if ((0 < iSub) && (iSub < 8) && bInRange && ((iSub / 3) != 0)) {
@@ -6070,7 +6556,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
          } else {
              *(float *)((int*)&AsCharacter((char *)param_1)->Light[0]) = 1.0f;   // PKLVL_KILLER: rojo
              bTint = true;
-@@ -728,36 +483,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -728,36 +320,6 @@ void Equipment_Tick(intptr_t entity, int highlighted)
      bool bSkipWeaponLoop = false;
      if (sVar2 == 0x186) {
          // Equipped back items are rendered once by RenderCharacterBackItem below.
@@ -6107,7 +6593,13 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8c8e3d91524a398f473bbea6925546bd
  
          // Alas (c + 0x2A0).  DESVIACION (DLL WeaponView.cpp): se pueden ocultar.
          // DESVIACION (0.97.20): un ala con modelo del catálogo se dibuja después
-@@ -788,11 +513,9 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+@@ -782,17 +344,12 @@ void Equipment_Tick(intptr_t entity, int highlighted)
+         bSkipWeaponLoop = bBindBack != 0;
+     }
+ 
+-    // IDA LABEL_330 is reached by every entity. Only the back-item/wing/helper
+-    // block above is player-specific; ordinary monster weapons continue through
+-    // the shared two-slot renderer.
      if (!bSkipWeaponLoop)
          Render_PlayerWeaponLoop((intptr_t)param_1, (intptr_t)puVar13);
  
@@ -6241,7 +6733,7 @@ index 1218989cbe3d2f4d505040e1f90af2bc8c9eafd2..adc2435775ed72f46305da8e8987b614
  // Player_Render @ 0x00475110 (18 lines)
  // Iterates player entity table (base DAT_07c74f54 − 0xbc, stride 0x6f×4),
 diff --git a/client/src/render/entity/RenderLinkObject.cpp b/client/src/render/entity/RenderLinkObject.cpp
-index b896cafd9729ce67913d75bd2e9ecaff8c49432c..38cbc49d5c895099e2a83ee6c1a823f4e293d98d 100644
+index b896cafd9729ce67913d75bd2e9ecaff8c49432c..45f7a14b095cf22a93d488180c92d8b46a79d179 100644
 --- a/client/src/render/entity/RenderLinkObject.cpp
 +++ b/client/src/render/entity/RenderLinkObject.cpp
 @@ -45,9 +45,8 @@
@@ -6255,7 +6747,15 @@ index b896cafd9729ce67913d75bd2e9ecaff8c49432c..38cbc49d5c895099e2a83ee6c1a823f4
  #include "globals.h"
  #include "functions.h"
  #include <math.h>   // fsin
-@@ -128,21 +127,6 @@ void __cdecl RenderLinkObject(float param_1, float param_2, float param_3,
+@@ -101,7 +100,6 @@ void __cdecl RenderLinkObject(float param_1, float param_2, float param_3,
+     // de la pila de la pasada de dibujo anterior.
+     float afStack_1dc[3] = {};
+ 
+-    float local_1c8;         // boss-head BoneHead flag
+ 
+     intptr_t local_22c;         // cached model pointer = DAT_05828d58 + param_6* BMD_STRIDE
+     intptr_t   iVar7;             // model pointer (same as local_22c for most of fn)
+@@ -128,21 +126,6 @@ void __cdecl RenderLinkObject(float param_1, float param_2, float param_3,
      // It sets LightEnable, reads item attributes.
      ItemObjectAttribute(AsObject(local_1ec));
  
@@ -6277,12 +6777,278 @@ index b896cafd9729ce67913d75bd2e9ecaff8c49432c..38cbc49d5c895099e2a83ee6c1a823f4
      AsModel(iVar7)->LightEnable = 0;  // LightEnable = false
  
      // ── 2. bone position resolution ───────────────────────────────────────────
-@@ -718,7 +702,7 @@ void __cdecl RenderLinkObject(float param_1, float param_2, float param_3,
+@@ -176,143 +159,112 @@ void __cdecl RenderLinkObject(float param_1, float param_2, float param_3,
+     else
+     {
+         // ── Linked path: build angle matrix based on weapon type ──────────────
+-        // Check magic-channel / cloaking flag: byte at param_4+0x2eb
+-        unsigned char magicFlag = AsCharacter(param_4)->MonsterIndex;
+-        bool isMagicChannel = (magicFlag >= 0x84) && (magicFlag <= 0x86);
+-
+-        if (!isMagicChannel)
++        // Weapon type range dispatch for angle setup
++        if ((param_6 >= 0x218 && param_6 <= 0x21e) ||
++            (param_6 == 0x220) || (param_6 == 0x222))
+         {
+-            // Weapon type range dispatch for angle setup
+-            if ((param_6 >= 0x218 && param_6 <= 0x21e) ||
+-                (param_6 == 0x220) || (param_6 == 0x222))
+-            {
+-                // BOW range 0x218-0x21e / 0x220 / 0x222
+-                afStack_264[3] = 0.0f;  // 0.0f
+-                afStack_264[4] = 20.0f;
+-                afStack_264[5] = 180.0f;
+-                Matrix_BuildFromEuler(afStack_264 + 3, local_228);
+-                local_21c = -10.0f;
+-                local_20c =   8.0f;
+-                local_1fc =  40.0f;
+-            }
+-            else if (param_6 == 0x239)
++            // BOW range 0x218-0x21e / 0x220 / 0x222
++            afStack_264[3] = 0.0f;  // 0.0f
++            afStack_264[4] = 20.0f;
++            afStack_264[5] = 180.0f;
++            Matrix_BuildFromEuler(afStack_264 + 3, local_228);
++            local_21c = -10.0f;
++            local_20c =   8.0f;
++            local_1fc =  40.0f;
++        }
++        else if (param_6 == 0x239)
++        {
++            // Special case 0x239
++            afStack_264[3] = 110.0f;
++            afStack_264[4] = 180.0f;
++            afStack_264[5] =  90.0f;
++            Matrix_BuildFromEuler(afStack_264 + 3, local_228);
++            local_21c = -10.0f;
++            local_20c =   5.0f;
++            local_1fc = -10.0f;
++        }
++        else
++        {
++            // General weapon / staff / shield path
++            afStack_264[4] = 0.0f;  // 0.0f
++            afStack_264[3] = 70.0f;
++            afStack_264[5] = 90.0f;
++            Matrix_BuildFromEuler(afStack_264 + 3, local_228);
++
++            if ((param_6 >= 0x210 && param_6 <= 0x22f) || param_6 == 0x238)
+             {
+-                // Special case 0x239
+-                afStack_264[3] = 110.0f;
+-                afStack_264[4] = 180.0f;
+-                afStack_264[5] =  90.0f;
+-                Matrix_BuildFromEuler(afStack_264 + 3, local_228);
++                // BOW sub-range
+                 local_21c = -10.0f;
+                 local_20c =   5.0f;
+-                local_1fc = -10.0f;
++                local_1fc =  10.0f;
+             }
+-            else
++        else
++        {
++            // ── Tabla de poses de escudo / segundo item ─────────────────
++            // PORT DEL DLL (CWeaponView::SecondWeaponViewFix).
++            // El DLL engancha en 0x0045568B (la rama generica de abajo, que
++            // vanilla resuelve con trans (-20, 5, 40)) y salta de vuelta a
++            // 0x004556AA.  Constantes decodificadas de su bloque _asm:
++            //   0xC20C0000=-35  0x41200000=10   0x41F00000=30  0xC1200000=-10
++            //   0x43070000=135  0x42B40000=90   0xC1A00000=-20 0x42480000=50
++            //   0xC1E00000=-28  0xC1C80000=-25  0xC2DC0000=-110 0x43340000=180
++            //   0x41A00000=20   0x41700000=15   0x42200000=40  0x40A00000=5
++            // Sin esto un escudo cae en la pose generica de arma
++            // (Angle 70,0,90 / trans -20,5,40) y queda flotando por encima
++            // de la cabeza.
++            bool poseSet = false;
++
++            if (param_6 >= 592 && param_6 < 624)     // GET_ITEM_MODEL(6,0)..(7,0)
+             {
+-                // General weapon / staff / shield path
+-                afStack_264[4] = 0.0f;  // 0.0f
+-                afStack_264[3] = 70.0f;
+-                afStack_264[5] = 90.0f;
+-                Matrix_BuildFromEuler(afStack_264 + 3, local_228);
+-
+-                if ((param_6 >= 0x210 && param_6 <= 0x22f) || param_6 == 0x238)
+-                {
+-                    // BOW sub-range
+-                    local_21c = -10.0f;
+-                    local_20c =   5.0f;
+-                    local_1fc =  10.0f;
++                poseSet = true;
++                if (param_6 == 598) {                // Skull Shield
++                    // sin AngleMatrix: conserva el angulo generico (70,0,90)
++                    local_21c = -35.0f; local_20c = 10.0f; local_1fc = 0.0f;
+                 }
+-            else
+-            {
+-                // ── Tabla de poses de escudo / segundo item ─────────────────
+-                // PORT DEL DLL (CWeaponView::SecondWeaponViewFix).
+-                // El DLL engancha en 0x0045568B (la rama generica de abajo, que
+-                // vanilla resuelve con trans (-20, 5, 40)) y salta de vuelta a
+-                // 0x004556AA.  Constantes decodificadas de su bloque _asm:
+-                //   0xC20C0000=-35  0x41200000=10   0x41F00000=30  0xC1200000=-10
+-                //   0x43070000=135  0x42B40000=90   0xC1A00000=-20 0x42480000=50
+-                //   0xC1E00000=-28  0xC1C80000=-25  0xC2DC0000=-110 0x43340000=180
+-                //   0x41A00000=20   0x41700000=15   0x42200000=40  0x40A00000=5
+-                // Sin esto un escudo cae en la pose generica de arma
+-                // (Angle 70,0,90 / trans -20,5,40) y queda flotando por encima
+-                // de la cabeza.
+-                bool poseSet = false;
+-
+-                if (param_6 >= 592 && param_6 < 624)     // GET_ITEM_MODEL(6,0)..(7,0)
+-                {
+-                    poseSet = true;
+-                    if (param_6 == 598) {                // Skull Shield
+-                        // sin AngleMatrix: conserva el angulo generico (70,0,90)
+-                        local_21c = -35.0f; local_20c = 10.0f; local_1fc = 0.0f;
+-                    }
+-                    else if (param_6 == 605) {           // Dragon Shield
+-                        afStack_264[3] =  30.0f;
+-                        afStack_264[4] = -10.0f;
+-                        afStack_264[5] = 135.0f;
+-                        Matrix_BuildFromEuler(afStack_264 + 3, local_228);
+-                        local_21c = -10.0f; local_20c = 10.0f; local_1fc = 0.0f;
+-                    }
+-                    else if (param_6 == 608) {           // Elemental Shield
+-                        afStack_264[3] = 30.0f;
+-                        afStack_264[4] =  0.0f;
+-                        afStack_264[5] = 90.0f;
+-                        Matrix_BuildFromEuler(afStack_264 + 3, local_228);
+-                        local_21c = -20.0f; local_20c = 0.0f; local_1fc = -20.0f;
+-                    }
+-                    else if (param_6 == 607 || param_6 == 606) {  // Grand Soul / Legendary
+-                        afStack_264[3] = 50.0f;
+-                        afStack_264[4] =  0.0f;
+-                        afStack_264[5] = 90.0f;
+-                        Matrix_BuildFromEuler(afStack_264 + 3, local_228);
+-                        local_21c = -28.0f; local_20c = 10.0f; local_1fc = -25.0f;
+-                    }
+-                    else {                               // resto de escudos
+-                        local_21c = -10.0f; local_20c = 10.0f; local_1fc = 0.0f;
+-                    }
++                else if (param_6 == 605) {           // Dragon Shield
++                    afStack_264[3] =  30.0f;
++                    afStack_264[4] = -10.0f;
++                    afStack_264[5] = 135.0f;
++                    Matrix_BuildFromEuler(afStack_264 + 3, local_228);
++                    local_21c = -10.0f; local_20c = 10.0f; local_1fc = 0.0f;
+                 }
+-                else if (g_BackItemHand != 0)            // = SecondWeaponFixVal
+-                {
+-                    poseSet = true;
+-                    afStack_264[3] = -110.0f;
+-                    afStack_264[4] =  180.0f;
+-                    afStack_264[5] =   90.0f;
++                else if (param_6 == 608) {           // Elemental Shield
++                    afStack_264[3] = 30.0f;
++                    afStack_264[4] =  0.0f;
++                    afStack_264[5] = 90.0f;
+                     Matrix_BuildFromEuler(afStack_264 + 3, local_228);
+-                    local_21c = 20.0f; local_20c = 15.0f; local_1fc = 40.0f;
++                    local_21c = -20.0f; local_20c = 0.0f; local_1fc = -20.0f;
+                 }
+-
+-                if (!poseSet)
+-                {
+-                    // Vanilla (0x0045568B): arma en la mano 0.
+-                    local_21c = -20.0f;
+-                    local_20c =   5.0f;
+-                    local_1fc =  40.0f;
++                else if (param_6 == 607 || param_6 == 606) {  // Grand Soul / Legendary
++                    afStack_264[3] = 50.0f;
++                    afStack_264[4] =  0.0f;
++                    afStack_264[5] = 90.0f;
++                    Matrix_BuildFromEuler(afStack_264 + 3, local_228);
++                    local_21c = -28.0f; local_20c = 10.0f; local_1fc = -25.0f;
++                }
++                else {                               // resto de escudos
++                    local_21c = -10.0f; local_20c = 10.0f; local_1fc = 0.0f;
+                 }
+             }
++            else if (g_BackItemHand != 0)            // = SecondWeaponFixVal
++            {
++                poseSet = true;
++                afStack_264[3] = -110.0f;
++                afStack_264[4] =  180.0f;
++                afStack_264[5] =   90.0f;
++                Matrix_BuildFromEuler(afStack_264 + 3, local_228);
++                local_21c = 20.0f; local_20c = 15.0f; local_1fc = 40.0f;
++            }
++
++            if (!poseSet)
++            {
++                // Vanilla (0x0045568B): arma en la mano 0.
++                local_21c = -20.0f;
++                local_20c =   5.0f;
++                local_1fc =  40.0f;
+             }
+         }
+-        else if ((param_6 == 0x23a) || (param_6 == 0x1a3))
+-        {
+-            // Cloaking/magic channel special types
+-            afStack_264[4] = 0.0f;  // 0.0f
+-            afStack_264[3] = 90.0f;
+-            afStack_264[5] = 90.0f;
+-            Matrix_BuildFromEuler(afStack_264 + 3, local_228);
+-            local_21c =   0.0f;
+-            local_20c =  80.0f;
+-            local_1fc = 120.0f;
+-        }
+-        else if (param_6 == 0x222)
+-        {
+-            afStack_264[4] = 0.0f;
+-            afStack_264[5] = 0.0f;
+-            afStack_264[3] = 10.0f;
+-            Matrix_BuildFromEuler(afStack_264 + 3, local_228);
+-            local_21c =   0.0f;
+-            local_20c = 110.0f;
+-            local_1fc =  80.0f;
+         }
+-        // else: local_228 (and offsets) left uninitialized — matches decompile
+-        // (the isMagicChannel path falls through without angle init for other types)
+-
+         // Translation column already written via local_21c/20c/1fc macros, which
+         // alias local_228[3]/[7]/[11] (see decl block).
+         // R_ConcatTransforms takes: (bone_mat, angle_mat_12, out_parentmat)
+@@ -330,17 +282,6 @@ void __cdecl RenderLinkObject(float param_1, float param_2, float param_3,
+         *(unsigned int *)&AsModel(iVar7)->BodyOrigin[2] = *(unsigned int *)&AsCharacter(param_4)->Object.Position[2];
+     }
+ 
+-    // ── 3. Boss-head special case (TYPE == 0xea = MODEL_BOSS_HEAD) ────────────
+-    local_1c8 = 0.0f;
+-    if (param_6 == 0xea)
+-    {
+-        AsModel(iVar7)->BodyOrigin[0] += _DAT_07abf5c4;
+-        AsModel(iVar7)->BodyOrigin[1] += _DAT_07abf5c8;
+-        AsModel(iVar7)->BodyOrigin[2] += _DAT_07abf5cc;
+-        *(unsigned int *)&AsModel(iVar7)->BoneHead = 0;      // BoneHead = 0
+-        local_1c8 = (float)WorldTime;         // spinning angle = g_AnimTick
+-    }
+-
+     // ── 4. Hash-table ref-count block on param_4+0x302 (anti-tamper) ─────────
+     // This is the obfuscation pattern. It manipulates a reference
+     // count stored at param_4+0x302 via a hash table keyed on the pointer.
+@@ -636,11 +577,10 @@ void __cdecl RenderLinkObject(float param_1, float param_2, float param_3,
+ 
+     // Se conserva el contexto de esta pieza: los siguientes links reutilizan
+     // el BMD, el scratch de huesos y a veces el PART del ala.
+-    const unsigned int flags = AsCharacter(param_4)->MonsterIndex == 67 ? 0x102u : 0x2u;
+     const float attachmentOffset[3]={param_1,param_2,param_3};
+     Equipment_AddMesh(drawModel, local_1ec, (float*)&AsCharacter(param_4)->Light[0],
+         AsCharacter(param_4)->Object.Alpha, 8u * (unsigned char)param_7,
+-        (unsigned char)param_8, flags | param_11, param_10, param_5, param_9, attachmentOffset);
++        (unsigned char)param_8, 0x2u | param_11, param_10, param_5, param_9, attachmentOffset);
+     if (drawModel == 790) {
+         // El objeto mínimo aporta el ángulo original; el dueño persistente es
+         // el personaje, nunca la dirección de ese temporal de la pila.
+@@ -718,7 +658,7 @@ void __cdecl RenderLinkObject(float param_1, float param_2, float param_3,
  
      case 0x1af:  // MODEL_BOW+18 equivalent — wing trail particles
      {
 -        if ((*(char *)&AsCharacter(param_4)->Object.CurrentAction == 'P') && (gMapManager.GetCurrentMap() != MAP_ICARUS))
-+        if ((*(char *)&AsCharacter(param_4)->Object.CurrentAction == 'P'))
++        if (AsCharacter(param_4)->Object.CurrentAction == 'P')
          {
              unsigned int uv = (unsigned int)rand() & 0x80000001u;
              bool bEven = (uv == 0);
@@ -7343,10 +8109,15 @@ index 4c15d74e60e061de126800adce522ab7fc318ee8..846c13fd47d37d9ee37f44a1601a5614
  #include <vector>
  
 diff --git a/client/src/render/model/SMD_Parser.cpp b/client/src/render/model/SMD_Parser.cpp
-index 9a701099a9883ba560fa49703bc1bdd5647a783f..d75c1d3df42fa07fb4fe0d81d1fb9bde559e6a19 100644
+index 9a701099a9883ba560fa49703bc1bdd5647a783f..a64fa41f9aa95f5a1034d21faed1375a983c99bc 100644
 --- a/client/src/render/model/SMD_Parser.cpp
 +++ b/client/src/render/model/SMD_Parser.cpp
-@@ -6,10 +6,9 @@
+@@ -2,14 +2,13 @@
+ //
+ // Módulo heterogéneo: puente OpenSMDFile, OpenModels y helpers de render/red.
+ // El importador y los conversores SMD viven en SMD_Legacy.cpp.
+-// (ClearCharacters, Effect_CollisionCheck, AddTerrainLight, Joint_SegmentTick,
++// (ClearCharacters, Effect_CollisionCheck, Joint_SegmentTick,
  // MoveHumming, BMD__RenderBody, CheckAttack, Net_Connect, ...).
  
  #include "stdafx.h"
@@ -7452,7 +8223,68 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..d75c1d3df42fa07fb4fe0d81d1fb9bde
      char* butterflesEnd = (char*)&Butterfles[10];
      for (int i = 0; i < 400 * CHARACTER_STRIDE; i += CHARACTER_STRIDE) {
          char* puVar1 = (char*)(i + CharactersClient);
-@@ -829,9 +775,6 @@ void __cdecl Model_SetAnimationSlots(int param_1, int param_2, int param_3, int
+@@ -485,47 +431,6 @@ void __cdecl Joint_BoneOffsetApply(BYTE* param_1, int param_2) {
+     }
+ }
+ 
+-// AddTerrainLight @ 0x004F76C0 — suma una esfera de luz al buffer de luz del
+-// terreno.  dst se indexa como [(row & 0xff) * 0x100 + (col & 0xff)] * 3 floats.
+-//
+-// A diferencia de AddTerrainLightClip (0x004F7800) esta NO clampea a 1.0: solo
+-// evita valores negativos, que es lo que produce el resplandor del fuego.
+-void __cdecl AddTerrainLight(float xf, float yf, float *Light, int Range, float *Buffer) {
+-    // DESVIACION (DLL Antilag, ret en 0x004F76C0): sin luces de skills sobre el terreno.
+-    if (gUserSettings.GetAntilag(ANTILAG_SKILLS)) return;
+-    // DESVIACION (iluminación mejorada, WebGPU): las luces que suman (no las
+-    // sombras de algunos efectos) van también a la luz por píxel. En el modo
+-    // contrastado van sólo ahí: la grilla queda con la luz fija del mapa.
+-    const int dynamicLights = Gfx::SceneEffectsSupported() ? gUserSettings.GetDynamicLights() : 0;
+-    if (dynamicLights > 0 && Range > 0 && Buffer == &DAT_081cb608[0] &&
+-        Light[0] >= 0.0f && Light[1] >= 0.0f && Light[2] >= 0.0f && Light[0] + Light[1] + Light[2] > 0.01f) {
+-        const float position[3] = {xf, yf, RequestTerrainHeight(xf, yf) + 90.0f};
+-        Gfx::DynamicLight(position, Light, ((float)Range + 0.5f) * 100.0f);
+-        if (dynamicLights == 2) return;
+-    }
+-    float cx   = xf * 0.01f;
+-    float cy   = yf * 0.01f;
+-    int   icx  = (int)cx;
+-    int   icy  = (int)cy;
+-    int   rMin = icy - Range,  rMax = icy + Range;
+-    if (rMin > rMax) return;
+-    unsigned int uRow = (unsigned int)rMin;
+-    for (int row = rMin; row <= rMax; row++, uRow++) {
+-        float fRow = (float)row;
+-        float fDy  = cy - fRow;
+-        int   cMin = icx - Range, cMax = Range + icx;
+-        for (int col = cMin; col <= cMax; col++) {
+-            float fDx  = cx - (float)col;
+-            float fVal = ((float)Range - sqrtf(fDx * fDx + fDy * fDy)) / (float)Range;
+-            if (0.0f >= fVal) continue;
+-            float *dst = Buffer + ((uRow & 0xff) * 0x100 + ((unsigned int)col & 0xff)) * 3;
+-            for (int k = 0; k < 3; k++) {
+-                float fv = fVal * Light[k] + dst[k];
+-                dst[k] = (fv < 0.0f) ? 0.0f : fv;
+-            }
+-        }
+-    }
+-}
+ // Entity_FindNearby_SendPacket @ 0x0045FEC0 — Entity_FindNearby_SendPacket
+ // Scans up to 400 entities for those within radius param_3 of world pos param_2.
+ // Collects up to kMaxMultiSkillTargets entity IDs matching type/team filter (IDA: 5).
+@@ -588,11 +493,7 @@ float* __cdecl Entity_FindNearby_SendPacket(unsigned int param_1, float* param_2
+ 
+         // IDA L173-180: marca de AOE para los grupos de skill 8 y 9.
+         if ((uVar19 == 8) || (uVar19 == 9)) {
+-            char monsterType = *(char *)&AsCharacter(pcEnt)->MonsterIndex;                 // IDA: *v16
+-            if (monsterType != 77 && monsterType != 75 && monsterType != 73 &&
+-                monsterType != (char)-125 && monsterType != (char)-124 &&
+-                monsterType != (char)-123 && monsterType != (char)-122)
+-                FieldAs(pcEnt, AsCharacter(pcEnt)->StormTime) = '\n';                         // IDA: v16[25] = 10
++            FieldAs(pcEnt, AsCharacter(pcEnt)->StormTime) = 10;
+         }
+ 
+         nearbyIds[count++] = sKey;                         // IDA L181
+@@ -829,9 +730,6 @@ void __cdecl Model_SetAnimationSlots(int param_1, int param_2, int param_3, int
  // This is deliberately a boolean predicate, despite the historical unsigned
  // return type in functions.h.  Every caller uses it as one: the combat paths
  // decide whether to retain a target key, and Cursor_Render selects the attack
@@ -7462,7 +8294,7 @@ index 9a701099a9883ba560fa49703bc1bdd5647a783f..d75c1d3df42fa07fb4fe0d81d1fb9bde
  unsigned int __cdecl CheckAttack(void) {
      if (SelectedCharacter == -1) {
          return 0;
-@@ -847,35 +790,11 @@ unsigned int __cdecl CheckAttack(void) {
+@@ -847,35 +745,11 @@ unsigned int __cdecl CheckAttack(void) {
      }
  
      const BYTE targetPkLevel = AsCharacter(target)->PK;
@@ -7634,10 +8466,10 @@ index 288ee80bfc378fab579a4336b47960b932a99149..8992b68c1aeb1fd0ffb0a65270adfe26
  using Reference=void(*)(const Tile&,const FrameData&,bool draw);
  struct Result { bool drawn=false;std::uint64_t draws=0,referenceTiles=0,composedTiles=0,splitTiles=0,splitAlpha=0,splitFace=0,splitState=0,rejectedTiles=0,geometryBytes=0,lightBytes=0,dataBytes=0;const char* reason=""; };
 diff --git a/client/src/render/terrain/TerrainFrame.cpp b/client/src/render/terrain/TerrainFrame.cpp
-index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..a8602faf27bca905cf58bb64f580397ac4940cd6 100644
+index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..e60ab10e25b6b982f79a450793547897d59351cb 100644
 --- a/client/src/render/terrain/TerrainFrame.cpp
 +++ b/client/src/render/terrain/TerrainFrame.cpp
-@@ -1,121 +1,28 @@
+@@ -1,121 +1,30 @@
 -// Terrain_Water.cpp
 -// IDA: Terrain_Water (0x004F95E0)
 -//
@@ -7671,6 +8503,7 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..a8602faf27bca905cf58bb64f580397a
 -
  #include "stdafx.h"
 -#include <vector>
++#include "game/terrain/TowerGrid.h"
 +#include "render/terrain/TerrainDraw.h"
  #include <cstring>
  
@@ -7684,7 +8517,9 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..a8602faf27bca905cf58bb64f580397a
 -    float10 fVar11;
 -    float10 fVar12, fVar13;
 -    long long uVar14;
--
++namespace TerrainDraw {
++float flowByColumn[256] = {};
+ 
 -    // ── 1) Copy lighting data into live buffer for viewport rect ──────────────
 -    int rowMax = FrustrumBoundMaxY_1 + 3;
 -    uVar8 = FrustrumBoundMinY_1;  // viewport start row
@@ -7727,18 +8562,9 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..a8602faf27bca905cf58bb64f580397a
 -        iVar4  = (int)((long long)uVar14 / 36000);
 -        fVar11 = (float10)(int)((long long)uVar14 % 36000) * (float10)0.01f;
 -    }
-+namespace TerrainDraw {
-+float flowByColumn[256] = {};
- 
+-
 -    int iVar2b = gMapManager.GetCurrentMap();
-+void UpdateFrame()
-+{
-+    // Both camera paths clamp block origins to [0,251]. Include the last
-+    // three tiles of the final block, with the original 256-tile stride.
-+    const int firstX = FrustrumBoundMinX_1, lastX = FrustrumBoundMaxX_1 + 3;
-+    const int firstY = FrustrumBoundMinY_1, lastY = FrustrumBoundMaxY_1 + 3;
-+    if (firstX > lastX || firstY > lastY) return;
- 
+-
 -    // ── 3) Fill water height table with sine wave ─────────────────────────────
 -    if ((int)uVar8 <= rowMax) {
 -        int iVar9 = (int)uVar8 << 8;   // row * 256
@@ -7764,11 +8590,19 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..a8602faf27bca905cf58bb64f580397a
 -                iVar9+=0x100;
 -            } while(--rowCount!=0);
 -            iVar4=0; // el contador de columnas original termina en cero.
--        }
-+    const auto bytes = (lastX - firstX + 1) * 3 * sizeof(float);
-+    for (int y = firstY; y <= lastY; ++y) {
-+        const int start = (y * 256 + firstX) * 3;
-+        std::memcpy(DAT_081cb608 + start, BackTerrainLight + start, bytes);
++void UpdateFrame()
++{
++    // Bounds are inclusive block origins. Restore only the visible rows.
++    const int firstX = FrustrumBoundMinX_1, lastX = FrustrumBoundMaxX_1 + 3;
++    const int firstY = FrustrumBoundMinY_1, lastY = FrustrumBoundMaxY_1 + 3;
++    if (firstX > lastX || firstY > lastY) return;
++    const int startX = firstX < TowerGrid::Left ? TowerGrid::Left : firstX;
++    if (startX <= lastX) {
++        const auto bytes = (lastX - startX + 1) * 3 * sizeof(float);
++        for (int y = firstY; y <= lastY && y < TowerGrid::Height; ++y) {
++            const int offset = 3 * TowerGrid::Index(startX, y);
++            std::memcpy(TowerGrid::floor.light + offset, TowerGrid::floor.ambient + offset, bytes);
+         }
      }
  
 -    return iVar4;
@@ -7780,10 +8614,14 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..a8602faf27bca905cf58bb64f580397a
 +}
  }
 diff --git a/client/src/render/terrain/Terrain_LegacyRender.cpp b/client/src/render/terrain/Terrain_LegacyRender.cpp
-index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..f55c394d03036f3d53fca81ddddde9bb4796d725 100644
+index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..2544cd978517706aa5477bb265cd5243aa3be05f 100644
 --- a/client/src/render/terrain/Terrain_LegacyRender.cpp
 +++ b/client/src/render/terrain/Terrain_LegacyRender.cpp
-@@ -4,17 +4,6 @@
+@@ -1,20 +1,10 @@
+ #include "stdafx.h"
++#include "game/terrain/TowerGrid.h"
+ #include "render/BufferedDraw.h"
+ #include "globals.h"
  #include "functions.h"
  #include "structs.h"
  
@@ -7801,16 +8639,49 @@ index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..f55c394d03036f3d53fca81ddddde9bb
  // Terrain_RenderQuad @ 0x004F8740 (79 lines) — Terrain_RenderTileQuad
  // Renders a single terrain quad as GL_TRIANGLE_FAN with per-vertex lighting.
  // p1/p2 = grid X/Y, p3 = tile size, p4 = index step, p5 = texcoord array ptr,
-@@ -48,7 +37,7 @@ void __cdecl Terrain_RenderQuad(float p1, float p2, float p3, int p4, const floa
+@@ -24,33 +14,28 @@ void __cdecl Terrain_RenderQuad(float p1, float p2, float p3, int p4, const floa
+     int iY = (int)p2;
+     if (iX < 0 || iY < 0 || iX >= 0xff || iY >= 0xff) return;
+ 
+-    int idx0 = iY * 0x100 + iX;
+-    int idx1 = idx0 + p4;
+-    int idx3 = iX + (iY + p4) * 0x100;
+-    int idx2 = p4 + idx3;
++    const int xs[]{iX, iX + p4, iX + p4, iX};
++    const int ys[]{iY, iY, iY + p4, iY + p4};
+ 
+     float scale = 100.0f;
+     float verts[4][3];
+     verts[0][0] = p1 * scale;
+     verts[0][1] = p2 * scale;
+-    verts[0][2] = BackTerrainHeight[idx0]; // IDA: BackTerrainHeight (0x080CB2CC)
++    verts[0][2] = TowerGrid::HeightAt(xs[0], ys[0]);
+     verts[1][0] = verts[0][0] + p3 * scale;
+     verts[1][1] = verts[0][1];
+-    verts[1][2] = BackTerrainHeight[idx1];
++    verts[1][2] = TowerGrid::HeightAt(xs[1], ys[1]);
+     verts[2][0] = verts[1][0];
+     verts[2][1] = verts[0][1] + p3 * scale;
+-    verts[2][2] = BackTerrainHeight[idx2];
++    verts[2][2] = TowerGrid::HeightAt(xs[2], ys[2]);
+     verts[3][0] = verts[0][0];
+     verts[3][1] = verts[2][1];
+-    verts[3][2] = BackTerrainHeight[idx3];
++    verts[3][2] = TowerGrid::HeightAt(xs[3], ys[3]);
+ 
+     float light[4][3];
      if (p6 != '\0') {
-         int indices[4] = { idx0, idx1, idx2, idx3 };
-         for (int v = 0; v < 4; v++) {
+-        int indices[4] = { idx0, idx1, idx2, idx3 };
+-        for (int v = 0; v < 4; v++) {
 -            // PrimaryTerrainLight es DAT_081cb608, el mismo buffer que Terrain_Water
-+            // PrimaryTerrainLight es DAT_081cb608, el mismo buffer que TerrainDraw::UpdateFrame
-             // resetea por frame; DAT_07eab250 es un DWORD muerto.
-             float *src = &DAT_081cb608[indices[v] * 3];
+-            // resetea por frame; DAT_07eab250 es un DWORD muerto.
+-            float *src = &DAT_081cb608[indices[v] * 3];
++        for (int v = 0; v < 4; ++v) {
++            const float* src = TowerGrid::LightAt(xs[v], ys[v]);
              light[v][0] = src[0]; light[v][1] = src[1]; light[v][2] = src[2];
-@@ -65,76 +54,11 @@ void __cdecl Terrain_RenderQuad(float p1, float p2, float p3, int p4, const floa
+         }
+     }
+@@ -65,76 +50,11 @@ void __cdecl Terrain_RenderQuad(float p1, float p2, float p3, int p4, const floa
              }
          }
          // IDA 0x004F8740 walks `a5` as 4 records of 3 floats each (stride 12),
@@ -7952,23 +8823,95 @@ index ccd02e3e9965d6219c0133e6507f4fd24d287bdc..51619069e54d050b3d6a6a21e80a2371
 -
 -void Terrain_TickRenderWater();
 diff --git a/client/src/render/terrain/Terrain_RenderBlocks.cpp b/client/src/render/terrain/Terrain_RenderBlocks.cpp
-index d37c0a68ab3cf871ab3ce7edc900d7c7bff77dcf..f4392245b65100cbf3cdad8915de84281d8bac17 100644
+index d37c0a68ab3cf871ab3ce7edc900d7c7bff77dcf..0ce2467a59f380625b6f7d7a53543ab204992f50 100644
 --- a/client/src/render/terrain/Terrain_RenderBlocks.cpp
 +++ b/client/src/render/terrain/Terrain_RenderBlocks.cpp
-@@ -3,7 +3,7 @@
- // Culling/render de bloques de terreno y la variante de luz dinámica clampeada.
+@@ -1,78 +1,11 @@
+ // Terrain_RenderBlocks.cpp
+ //
+-// Culling/render de bloques de terreno y la variante de luz dinámica clampeada.
++// Terrain block visibility and rendering.
  
  #include "stdafx.h"
 -#include "render/DrawDistance.h"
 +#include "render/camera/DrawDistance.h"
  #include "globals.h"
  #include "functions.h"
- // AddTerrainLightClip @ 0x004F7800 (~74 lines) — adds clamped light to terrain buffer
+-// AddTerrainLightClip @ 0x004F7800 (~74 lines) — adds clamped light to terrain buffer
+-// Iterates a square region around (xf,yf). Per cell: falloff = (Range-dist)/Range.
+-// Adds Light * falloff to Buffer, clamps to [0.0, 1.0].
+-// AddTerrainLightClip (0x004F7800).
+-//
+-// No tiene callers en nuestro árbol y no es código muerto: en el binario la
+-// llama 0x4C0E59, dentro de una función todavía no portada; cuando se porte,
+-// debe llamar a esta y no a AddTerrainLight.
+-//
+-// Diferencia entre las dos: esta clampea a [0, 1]; 0x4F76C0 solo evita negativos
+-// y deja que la luz supere 1.0 (que es lo que produce el resplandor del fuego).
+-void __cdecl AddTerrainLightClip(float xf, float yf, float Light[3], int Range, float Buffer[3]) {
+-    // 0x004F7800 — Add clamped light to terrain light buffer.
+-    // Iterates a square region of radius Range around (xf,yf) in grid coords.
+-    // Per cell: falloff = (Range - dist) / Range. Adds Light * falloff to Buffer, clamps [0,1].
+-    // Buffer is a 256x256 grid of float[3] (RGB), stride 0xC per cell.
+-    // _DAT_00552594 = world-to-grid scale factor.
+-
+-    float gridX = xf * 0.01f;
+-    float gridY = yf * 0.01f;
+-    int centerX = (int)gridX;
+-    int centerY = (int)gridY;
+-
+-    int yStart = centerY - Range;
+-    int yEnd   = centerY + Range;
+-
+-    if (yStart > yEnd) return;
+-
+-    float fY = (float)yStart;
+-    int iy = yStart;
+-    do {
+-        int xStart = centerX - Range;
+-        int xEnd   = centerX + Range;
+-        float fX = (float)xStart;
+-        if (xStart <= xEnd) {
+-            int ix = xStart;
+-            do {
+-                float dx = gridX - fX;
+-                float dy = gridY - fY;
+-                float dist = (float)sqrt(dx * dx + dy * dy);
+-                float falloff = ((float)Range - dist) / (float)Range;
+-
+-                if (0.0f < falloff) {
+-                    // Index into 256x256 terrain light buffer
+-                    int cellIdx = ((unsigned int)(iy) & 0xFF) * 0x100 + ((unsigned int)(ix) & 0xFF);
+-                    float* pCell = Buffer + cellIdx * 3;
+-
+-                    for (int ch = 0; ch < 3; ch++) {
+-                        float val = falloff * Light[ch] + pCell[ch];
+-                        pCell[ch] = val;
+-                        if (val < 0.0f) {
+-                            pCell[ch] = 0.0f;
+-                        } else if (val > 1.0f) {
+-                            pCell[ch] = 1.0f;
+-                        }
+-                    }
+-                }
+-
+-                ix++;
+-                fX += 1.0f;  // 1.0f
+-            } while (ix <= xEnd);
+-        }
+-        fY += 1.0f;  // 1.0f
+-        iy++;
+-    } while (iy <= yEnd);
+-}
+-
+ // RenderTerrainBlock @ 0x004F9720 (~33 lines) — renders a 4x4 terrain tile block
+ void __cdecl RenderTerrainBlock(float xf, float yf, int xi, int yi, bool EditFlag) {
+     // 0x004F9720 — renders a 4x4 terrain tile block
 diff --git a/client/src/render/terrain/Terrain_RenderFace.cpp b/client/src/render/terrain/Terrain_RenderFace.cpp
-index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..b02adb7a4c83e1f0eb26bf2e479d3158ea867535 100644
+index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..fc6155f13c54be7986c92ca884066f4eb95ee75c 100644
 --- a/client/src/render/terrain/Terrain_RenderFace.cpp
 +++ b/client/src/render/terrain/Terrain_RenderFace.cpp
-@@ -1,41 +1,15 @@
+@@ -1,52 +1,18 @@
 -// Terrain_RenderFace.cpp — port 1:1 desde IDA
 -// Cadena de dibujo de tiles texturados del terreno (eslabón #4-#5 de RenderTerrain):
 -//   RenderTerrainTile → RenderTerrainFace (RenderTerrainFace) →
@@ -7997,6 +8940,7 @@ index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..b02adb7a4c83e1f0eb26bf2e479d3158
  
  #include "stdafx.h"
 -#include "render/WaterProfiles.h"
++#include "game/terrain/TowerGrid.h"
  #include "render/BufferedDraw.h"
 -#include "render/TerrainDraw.h"
 -#include "render/Materials.h"
@@ -8010,18 +8954,21 @@ index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..b02adb7a4c83e1f0eb26bf2e479d3158
  
  // ── Aliases locales que mapean los nombres IDA a nuestros globals ────────────
 -#define TER_FLAG    TerrainFlag
- #define TER_IDX1    TerrainIndex1
- #define TER_IDX2    TerrainIndex2
- #define TER_IDX3    TerrainIndex3
-@@ -43,7 +17,6 @@
- #define TER_ALPHA   TerrainMappingAlpha                          // TerrainMappingAlpha (float)
- #define TER_L1      TerrainMappingLayer1                           // TerrainMappingLayer1 (BYTE)
- #define TER_L2      TerrainMappingLayer2                           // TerrainMappingLayer2 (BYTE)
+-#define TER_IDX1    TerrainIndex1
+-#define TER_IDX2    TerrainIndex2
+-#define TER_IDX3    TerrainIndex3
+-#define TER_IDX4    TerrainIndex4
+-#define TER_ALPHA   TerrainMappingAlpha                          // TerrainMappingAlpha (float)
+-#define TER_L1      TerrainMappingLayer1                           // TerrainMappingLayer1 (BYTE)
+-#define TER_L2      TerrainMappingLayer2                           // TerrainMappingLayer2 (BYTE)
 -#define TER_WIND    TerrainGrassWind                           // TerrainGrassWind (float)
  #define TER_VERT    ((float(*)[3])&g_TilePickBuf[0])       // TerrainVertex[4][3]
  #define TER_TEX     ((float(*)[2])&g_TerrainTexCoord[0])   // TerrainTextureCoord[4][2]
- #define TER_LIGHT   ((float(*)[3])&DAT_081cb608[0])        // PrimaryTerrainLight[N][3]
-@@ -71,9 +44,7 @@ static void SelectTerrainMaterial(Materials::Preset preset,int slot) {
+-#define TER_LIGHT   ((float(*)[3])&DAT_081cb608[0])        // PrimaryTerrainLight[N][3]
+ #define TER_NODRAW  DAT_0839bc86                           // unk_839BC86 (skip-draw flag)
+ 
+ // DESVIACION R3a: replay de atributos/material final, sin tocar picking, RNG
+@@ -71,9 +37,7 @@ static void SelectTerrainMaterial(Materials::Preset preset,int slot) {
  // DESVIACION: agrupar los quads del terreno por capa y textura. El 0.97k
  // cambia de textura en casi cada tile y cada cambio corta el lote: con la
  // distancia de dibujado ampliada eran ~19.000 envíos por cuadro. Las capas son
@@ -8032,7 +8979,7 @@ index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..b02adb7a4c83e1f0eb26bf2e479d3158
  namespace {
  struct TerrainBatch {
      bool active=false;
-@@ -96,52 +67,49 @@ void Terrain_EndBatch() {
+@@ -96,52 +60,50 @@ void Terrain_EndBatch() {
      for(auto& [key,quads]:batch.buckets) {
          if(quads.empty())continue;
          const int mode=key.first,slot=key.second;
@@ -8066,16 +9013,18 @@ index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..b02adb7a4c83e1f0eb26bf2e479d3158
  void Terrain_BeginBufferedPass() {
      TerrainDraw::FrameData f;
 -    f.map=gMapManager.GetCurrentMap();f.scale=100.0f;
-+    f.map=Tower::CurrentId();f.scale=100.0f;
-     f.heights=(const float*)&BackTerrainHeight[0];f.light=(const float*)&DAT_081cb608[0];
+-    f.heights=(const float*)&BackTerrainHeight[0];f.light=(const float*)&DAT_081cb608[0];
 -    f.alpha=TerrainMappingAlpha;f.fogPolicy=FogEnable!=0;
-+    f.alpha=TerrainMappingAlpha;
++    f.map=Tower::CurrentId();f.scale=100.0f;
++    f.heights=TowerGrid::floor.height;
++    f.light=TowerGrid::floor.light;
++    f.alpha=TowerGrid::floor.alpha;
      TerrainDraw::Begin(f,ReplayTerrain);
  }
  
  // ── FaceTexture (FUN_004F7DF0) — computa UVs del tile en TerrainTextureCoord ──
 -void __cdecl FaceTexture(int Texture, float xf, float yf, char Water, char Scale)
-+static void FaceTexture(int Texture, float xf, float yf, bool scrolling)
++static void FaceTexture(int Texture, float xf, float yf, int column, bool scrolling)
  {
      BITMAP_t* bmp = &Bitmaps[Texture + 35];
 -    float Width, dHeight;
@@ -8094,15 +9043,57 @@ index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..b02adb7a4c83e1f0eb26bf2e479d3158
 -        float w4 = TER_WIND[TER_IDX2] * k;
 +    if (scrolling) {
 +        constexpr float k = 0.0020000001f;
-+        float w3 = TerrainDraw::FlowOffset(TER_IDX1) * k;
-+        float w4 = TerrainDraw::FlowOffset(TER_IDX2) * k;
++        float w3 = TerrainDraw::FlowOffset(column) * k;
++        float w4 = TerrainDraw::FlowOffset(column + 1) * k;
          float yfa = w3 + svf;
          float xfb = WaterMove + suf;          // WaterMove + suf
          tc[0][0] = xfb;          tc[0][1] = yfa;
-@@ -197,98 +165,18 @@ void __cdecl RenderFaceAlpha(int Texture)
-     if(!Batched(1,Texture + 35,corners))BufferedDraw::Quad(corners,true);
+@@ -159,164 +121,61 @@ void __cdecl FaceTexture(int Texture, float xf, float yf, char Water, char Scale
+     }
  }
  
+-// ── RenderFace (FUN_004F7A90) — quad opaco (base) ────────────────────────────
+-void __cdecl RenderFace(int Texture)
++static void DrawLayer(int texture, const unsigned* ids, bool overlay)
+ {
+-    if(!batch.active)SelectTerrainMaterial(Materials::Preset::Opaque,Texture + 35);
++    const int slot = texture + 35;
++    if (!batch.active)
++        SelectTerrainMaterial(overlay ? Materials::Preset::Alpha : Materials::Preset::Opaque, slot);
+     if (TER_NODRAW) return;
+-    float (*v)[3]  = TER_VERT;
+-    float (*tc)[2] = TER_TEX;
+-    float (*L)[3]  = TER_LIGHT;
+-    // DESVIACION: envío directo con los mismos atributos y orden de esquinas.
+-    const int indices[4]{(int)TER_IDX1,(int)TER_IDX2,(int)TER_IDX3,(int)TER_IDX4};
+-    BufferedDraw::Vertex corners[4];
+-    for (int i=0;i<4;++i) {
+-        const int index=indices[i];
+-        corners[i]={{v[i][0],v[i][1],v[i][2]},
+-            {L[index][0],L[index][1],L[index][2],1},{tc[i][0],tc[i][1],0,1}};
+-    }
+-    if(!Batched(0,Texture + 35,corners))BufferedDraw::Quad(corners,true);
+-}
+-
+-// ── RenderFaceAlpha (FUN_004F7B80) — overlay capa2 con alpha por vértice ──────
+-void __cdecl RenderFaceAlpha(int Texture)
+-{
+-    if(!batch.active)SelectTerrainMaterial(Materials::Preset::Alpha,Texture + 35);
+-    if (TER_NODRAW) return;
+-    float (*v)[3]  = TER_VERT;
+-    float (*tc)[2] = TER_TEX;
+-    float (*L)[3]  = TER_LIGHT;
+-    // DESVIACION: envío directo con los mismos atributos y orden de esquinas.
+-    const int indices[4]{(int)TER_IDX1,(int)TER_IDX2,(int)TER_IDX3,(int)TER_IDX4};
+-    BufferedDraw::Vertex corners[4];
+-    for (int i=0;i<4;++i) {
+-        const int index=indices[i];
+-        corners[i]={{v[i][0],v[i][1],v[i][2]},
+-            {L[index][0],L[index][1],L[index][2],TER_ALPHA[index]},{tc[i][0],tc[i][1],0,1}};
+-    }
+-    if(!Batched(1,Texture + 35,corners))BufferedDraw::Quad(corners,true);
+-}
+-
 -// ── RenderFaceBlend (FUN_004F7CE0) — overlay de agua (modula por alpha gris) ──
 -void __cdecl RenderFaceBlend(int Texture)
 -{
@@ -8112,15 +9103,23 @@ index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..b02adb7a4c83e1f0eb26bf2e479d3158
 -    float (*tc)[2] = TER_TEX;
 -    // DESVIACION: envío directo con los mismos atributos y orden de esquinas.
 -    const int indices[4]{(int)TER_IDX1,(int)TER_IDX2,(int)TER_IDX3,(int)TER_IDX4};
--    BufferedDraw::Vertex corners[4];
+     BufferedDraw::Vertex corners[4];
 -    for (int i=0;i<4;++i) {
 -        const int index=indices[i];
 -        const float a=TER_ALPHA[index];
 -        corners[i]={{v[i][0],v[i][1],v[i][2]},{a,a,a,1},{tc[i][0],tc[i][1],0,1}};
--    }
++    for (int i = 0; i < 4; ++i) {
++        const auto index = ids[i];
++        const float* rgb = TowerGrid::floor.light + 3 * index;
++        const float* v = TER_VERT[i];
++        const float* uv = TER_TEX[i];
++        const float alpha = overlay ? TowerGrid::floor.alpha[index] : 1.f;
++        corners[i] = {{v[0],v[1],v[2]}, {rgb[0],rgb[1],rgb[2],alpha}, {uv[0],uv[1],0,1}};
+     }
 -    if(!Batched(2,Texture + 35,corners))BufferedDraw::Quad(corners,true);
--}
--
++    if (!Batched(overlay ? 1 : 0, slot, corners)) BufferedDraw::Quad(corners, true);
+ }
+ 
 -// ── RenderTerrainFace (FUN_004F7FB0) — dispatcher de capas/overlays ──────────
  void __cdecl RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
  {
@@ -8193,24 +9192,42 @@ index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..b02adb7a4c83e1f0eb26bf2e479d3158
 -        if (const unsigned char* wall = WaterProfiles::WallTexture()) {
 -            if (wall[TER_IDX1] != 255) { tex = wall[TER_IDX1]; water = 0; }
 -        }
--    }
--    FaceTexture(tex, xf, yf, water, 0);     // FaceTexture
 +    (void)lodf;
-+    // Alpha is shared at tile corners. Even non-zero corner alpha does not
-+    // imply an overlay on this tile. 255 would select UI slot 290.
-+    const int overlay = TER_L2[TER_IDX1];
-+    const bool opaqueOverlay = overlay != 255 &&
-+        TER_ALPHA[TER_IDX1] >= 1.0f && TER_ALPHA[TER_IDX2] >= 1.0f &&
-+        TER_ALPHA[TER_IDX3] >= 1.0f && TER_ALPHA[TER_IDX4] >= 1.0f;
-+    const int tex = opaqueOverlay ? overlay : TER_L1[TER_IDX1];
-+    const bool scrolling = !opaqueOverlay && tex == 5;
-+    FaceTexture(tex, xf, yf, scrolling);
-     const bool capture=TerrainDraw::Collecting() && !TER_NODRAW;
++    if (!TowerGrid::Contains(xi, yi) || !TowerGrid::Contains(xi + 1, yi + 1)) return;
++    const unsigned a = TowerGrid::Index(xi, yi), b = a + TowerGrid::Width;
++    const unsigned ids[]{a, a + 1, b + 1, b};
++    const auto& floor = TowerGrid::floor;
++    const int overlay = floor.overlay[a];
++    // Alpha is shared at corners. A missing overlay (255) must never select UI slot 290.
++    bool opaque = overlay != 255, visible = false;
++    for (auto index : ids) {
++        opaque &= floor.alpha[index] >= 1.f;
++        visible |= floor.alpha[index] > 0.f;
+     }
+-    FaceTexture(tex, xf, yf, water, 0);     // FaceTexture
+-    const bool capture=TerrainDraw::Collecting() && !TER_NODRAW;
++    const int tex = opaque ? overlay : floor.base[a];
++    const bool scrolling = !opaque && tex == 5;
++    FaceTexture(tex, xf, yf, xi, scrolling);
      std::optional<TerrainDraw::Tile> captured;
-     if(capture) {
-@@ -299,24 +187,13 @@ void __cdecl RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf)
-         CaptureUV(tile,false);
-     } else RenderFace(tex);                // RenderFace
+-    if(capture) {
+-        auto& tile=captured.emplace();
+-        tile.x=xi;tile.y=yi;tile.base=CaptureTexture(tex);
+-        const int ids[]{(int)TER_IDX1,(int)TER_IDX2,(int)TER_IDX3,(int)TER_IDX4};
+-        for(int c=0;c<4;++c){tile.indices[c]=ids[c];for(int j=0;j<3;++j)tile.positions[c][j]=TER_VERT[c][j];}
+-        CaptureUV(tile,false);
+-    } else RenderFace(tex);                // RenderFace
++    if (TerrainDraw::Collecting() && !TER_NODRAW) {
++        auto& tile = captured.emplace();
++        tile.x = xi;
++        tile.y = yi;
++        tile.base = CaptureTexture(tex);
++        for (int c = 0; c < 4; ++c) {
++            tile.indices[c] = ids[c];
++            for (int j = 0; j < 3; ++j) tile.positions[c][j] = TER_VERT[c][j];
++        }
++        CaptureUV(tile, false);
++    } else DrawLayer(tex, ids, false);
  
 -    if (gMapManager.GetCurrentMap() == MAP_ATLANS && (unsigned char)TER_L2[TER_IDX1] == 5 &&
 -        (TER_ALPHA[TER_IDX1] > 0.0f || TER_ALPHA[TER_IDX2] > 0.0f ||
@@ -8222,20 +9239,24 @@ index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..b02adb7a4c83e1f0eb26bf2e479d3158
 -        else RenderFaceBlend(t);                // RenderFaceBlend
 -    }
 -    else if (hasL2 &&
-+    if (overlay != 255 && !opaqueOverlay &&
-              (TER_ALPHA[TER_IDX1] > 0.0f || TER_ALPHA[TER_IDX2] > 0.0f ||
-               TER_ALPHA[TER_IDX3] > 0.0f || TER_ALPHA[TER_IDX4] > 0.0f))
-     {
+-             (TER_ALPHA[TER_IDX1] > 0.0f || TER_ALPHA[TER_IDX2] > 0.0f ||
+-              TER_ALPHA[TER_IDX3] > 0.0f || TER_ALPHA[TER_IDX4] > 0.0f))
+-    {
 -        int t2 = (unsigned char)TER_L2[TER_IDX1];
 -        if (t2 != 5) water = 0;
 -        FaceTexture(t2, xf, yf, water, 0);  // FaceTexture
 -        if(capture){captured->upper=CaptureTexture(t2);captured->layer=TerrainDraw::Layer::Alpha;CaptureUV(*captured,true);}
 -        else RenderFaceAlpha(t2);               // RenderFaceAlpha
-+        FaceTexture(overlay, xf, yf, scrolling && overlay == 5);
-+        if(capture){captured->upper=CaptureTexture(overlay);captured->layer=TerrainDraw::Layer::Alpha;CaptureUV(*captured,true);}
-+        else RenderFaceAlpha(overlay);
++    if (overlay != 255 && !opaque && visible) {
++        FaceTexture(overlay, xf, yf, xi, scrolling && overlay == 5);
++        if (captured) {
++            captured->upper = CaptureTexture(overlay);
++            captured->layer = TerrainDraw::Layer::Alpha;
++            CaptureUV(*captured, true);
++        } else DrawLayer(overlay, ids, true);
      }
-     if(capture)TerrainDraw::Submit(*captured);
+-    if(capture)TerrainDraw::Submit(*captured);
++    if (captured) TerrainDraw::Submit(*captured);
  }
 diff --git a/client/src/render/terrain/Terrain_RenderTerrain.cpp b/client/src/render/terrain/Terrain_RenderTerrain.cpp
 index cff96cba1e73cd954b428fca2dd4f7e14979ef99..87b6ef351482c21bad830d3efa97348d1f7f3a62 100644
@@ -9225,7 +10246,7 @@ index 77f6e9e55dd61e00ffdff80e85998955ad8fd587..4aa19c3292a4c31fb893f5ae8a27d74a
 +inline constexpr Look Tower{};
  }
 diff --git a/client/src/render/world/Render_WorldHelpers.cpp b/client/src/render/world/Render_WorldHelpers.cpp
-index 17f616ba617a06033c58c2f5631f43572020bc91..0b4ddbbceb79b0918ff2850055eb7c6469ec767e 100644
+index 17f616ba617a06033c58c2f5631f43572020bc91..de662365c189b62c0b9af8aea0d49195e4a5fdd6 100644
 --- a/client/src/render/world/Render_WorldHelpers.cpp
 +++ b/client/src/render/world/Render_WorldHelpers.cpp
 @@ -9,151 +9,55 @@
@@ -9896,6 +10917,15 @@ index 17f616ba617a06033c58c2f5631f43572020bc91..0b4ddbbceb79b0918ff2850055eb7c64
      if (gUserSettings.GetAntilag(ANTILAG_SKILLS) || !Models) return;
      for (int i = 0; i < kEffectPoolSize; ++i) {
          OBJECT &o = *(OBJECT *)((char *)&Effects[i]);
+@@ -1258,7 +887,7 @@ void EffectPool_TickRenderState() {
+             const float *velocity = (const float *)((BYTE *)&o + 192);
+             for (int n = 0; n < 30; ++n) {
+                 x += velocity[0]; y += velocity[1];
+-                AddTerrainLight(x, y, o.Light, 2, (float *)PrimaryTerrainLight[0]);
++                AddTerrainLight(x, y, o.Light, 2);
+             }
+         }
+     }
 diff --git a/client/src/render/world/ShadowLight.cpp b/client/src/render/world/ShadowLight.cpp
 index 15ed8ef43dbf0323feb305745af9b25fe1aa33f3..08ca73f5e78a09aa2dd66d330348661d3693d306 100644
 --- a/client/src/render/world/ShadowLight.cpp

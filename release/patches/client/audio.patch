@@ -1,8 +1,8 @@
 diff --git a/client/src/audio/GameSounds.cpp b/client/src/audio/GameSounds.cpp
-index a944e1ad00ba19aa8267ca69816797261cab8f0e..7b5a0253496f8af0e84eba2ad5c1d2f23a6b40be 100644
+index a944e1ad00ba19aa8267ca69816797261cab8f0e..aa2a934222d9c497fca561acf4f6be1cba2db0b2 100644
 --- a/client/src/audio/GameSounds.cpp
 +++ b/client/src/audio/GameSounds.cpp
-@@ -1,25 +1,57 @@
+@@ -1,25 +1,63 @@
 -// IDA: OpenSounds @ 0x0050F030 — Sound_LoadGameSamples
 -//
 -// Precarga los sonidos globales del juego. La lista (id, archivo, canales,
@@ -44,7 +44,7 @@ index a944e1ad00ba19aa8267ca69816797261cab8f0e..7b5a0253496f8af0e84eba2ad5c1d2f2
 +    DbgLogPublic(("SoundTable: " + message).c_str());
 +}
 +
-+// Formato de cada línea:  id = ["archivo.wav", canales]  o  [..., canales, true]
++// Formato de cada línea:  id = ["archivo", canales]  o  [..., canales, true]
 +bool ParseEntry(const TomlLines::Line& line, SoundEntry& entry)
 +{
 +    std::vector<std::string> items;
@@ -76,9 +76,28 @@ index a944e1ad00ba19aa8267ca69816797261cab8f0e..7b5a0253496f8af0e84eba2ad5c1d2f2
 +            continue;
 +        }
 +        const std::string path = "Data\\Sound\\" + entry.file;
++        if (entry.id < 0 || entry.id >= 420 || entry.channels > 4) {
++            Warn("invalid slot or channel count: " + entry.file);
++            continue;
++        }
 +        LoadWaveFile(entry.id, path.c_str(), entry.channels, entry.spatial ? '\x01' : '\0');
++        if (g_EnableSound && !MaxBufferChannel[entry.id])
++            Warn("could not load " + entry.file);
 +    }
  }
+diff --git a/client/src/audio/Sound.cpp b/client/src/audio/Sound.cpp
+index 3bfe5b39c5cc29e97e44583df5ec528546b22e5e..ec2040212bc2dbe5042f12819736f6ef69042c40 100644
+--- a/client/src/audio/Sound.cpp
++++ b/client/src/audio/Sound.cpp
+@@ -47,8 +47,6 @@ void __cdecl LoadWaveFile(int Buffer, const char* strFileName,
+     BufferChannel[Buffer]    = 0;
+     MaxBufferChannel[Buffer] = MaxChannel;
+     Enable3DSound[Buffer]    = Enable;
+-    strncpy(BufferName[Buffer], strFileName, 0x3F);
+-    BufferName[Buffer][0x3F] = 0;
+     ++SoundLoadCount;
+ 
+     // DESVIACION (DLL): volumen de efectos de Config.ini [Sound] SoundLevel.
 diff --git a/client/src/audio/SoundManager.cpp b/client/src/audio/SoundManager.cpp
 index 97b474801ff58b8205f9101f116ab12100cf5306..af01adf5b500e04f5c25c7830677b32dd049421c 100644
 --- a/client/src/audio/SoundManager.cpp

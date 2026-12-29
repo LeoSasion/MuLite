@@ -687,6 +687,154 @@ index 01a8164cad0654f3ffd16c3d6ce797970a16f284..0e953d80a52d8657407bcfcf5dff9da3
 -if(EMSCRIPTEN)
 -    target_sources(mu_platform_sdl PRIVATE ../Web/WebFiles.cpp)
 -endif()
+diff --git a/client/src/platform/SDL3/SDLAudio.cpp b/client/src/platform/SDL3/SDLAudio.cpp
+index ff0c1e26f90fdbe1dc9a62be8ca76e9c24de3d73..d8fe11aac279574bd8a1a4701dc00d1f3df4dd0f 100644
+--- a/client/src/platform/SDL3/SDLAudio.cpp
++++ b/client/src/platform/SDL3/SDLAudio.cpp
+@@ -5,7 +5,9 @@
+ #include <vector>
+ #include <cmath>
+ #include <cstring>
+-#include <limits>
++#include <memory>
++#include <new>
++#include <utility>
+ 
+ namespace Platform {
+ namespace {
+@@ -15,11 +17,9 @@ struct Buffer {
+     std::vector<unsigned char> bytes;
+     ma_decoder decoder{};
+     ma_sound sound{};
+-    bool decoded = false;
+-    bool ready = false;
+ };
+-// Sólo PCM WAV, como CWaveFile_Open (0x00404E90); DS3D requiere mono.
+-bool IsPCM(const std::vector<unsigned char>& bytes, bool spatial) {
++// The original WAV assets use PCM without compression.
++bool IsPCM(const std::vector<unsigned char>& bytes) {
+     if (bytes.size() < 12 || std::memcmp(bytes.data(), "RIFF", 4) || std::memcmp(bytes.data()+8, "WAVE", 4)) return false;
+     for (size_t offset = 12; offset + 8 <= bytes.size();) {
+         const auto* p = bytes.data()+offset;
+@@ -29,7 +29,7 @@ bool IsPCM(const std::vector<unsigned char>& bytes, bool spatial) {
+             if (length < 16) return false;
+             const unsigned format = p[8] | unsigned(p[9])<<8;
+             const unsigned channels = p[10] | unsigned(p[11])<<8;
+-            return format == 1 && channels > 0 && (!spatial || channels == 1);
++            return format == 1 && channels > 0;
+         }
+         offset += 8 + size_t(length);
+         if (length & 1) ++offset;
+@@ -39,7 +39,9 @@ bool IsPCM(const std::vector<unsigned char>& bytes, bool spatial) {
+ class SDLAudio final : public IAudio {
+     ma_engine engine{};
+     bool initialized = false;
+-    std::array<Buffer, kSlots> buffers{};
++    // Most legacy IDs are unused. Keep the data source at a stable address
++    // for the lifetime of its sound and publish only fully initialized slots.
++    std::array<std::unique_ptr<Buffer>, kSlots> buffers{};
+ public:
+     int32_t Initialize(void*) override {
+         if (initialized) return 0;
+@@ -53,8 +55,10 @@ public:
+         return 0;
+     }
+     int32_t CreateBuffer(int slot, const char* path, int, bool spatial) override {
+-        if (!initialized || slot < 0 || slot >= kSlots || buffers[slot].ready) return kFailure;
+-        auto& buffer = buffers[slot];
++        if (!initialized || slot < 0 || slot >= kSlots || buffers[slot]) return kFailure;
++        std::unique_ptr<Buffer> pending(new (std::nothrow) Buffer);
++        if (!pending) return kFailure;
++        auto& buffer = *pending;
+         FILE* file = GetFileSystem().Open(path, "rb");
+         if (!file) return kFailure;
+         if (std::fseek(file, 0, SEEK_END) != 0) { std::fclose(file); return kFailure; }
+@@ -64,17 +68,19 @@ public:
+         catch (...) { std::fclose(file); return kFailure; }
+         const bool read = std::fread(buffer.bytes.data(), 1, buffer.bytes.size(), file) == buffer.bytes.size();
+         std::fclose(file);
+-        if (!read || !IsPCM(buffer.bytes, spatial)) { ReleaseBuffer(slot); return kFailure; }
++        if (!read || buffer.bytes.size() < 4) return kFailure;
++        const bool flac = std::memcmp(buffer.bytes.data(), "fLaC", 4) == 0;
++        if (!flac && !IsPCM(buffer.bytes)) return kFailure;
+         auto config = ma_decoder_config_init(ma_format_f32, 0, 0);
+-        if (ma_decoder_init_memory(buffer.bytes.data(), buffer.bytes.size(), &config, &buffer.decoder) != MA_SUCCESS) {
+-            ReleaseBuffer(slot); return kFailure;
+-        }
+-        buffer.decoded = true;
++        config.encodingFormat = flac ? ma_encoding_format_flac : ma_encoding_format_wav;
++        if (ma_decoder_init_memory(buffer.bytes.data(), buffer.bytes.size(), &config, &buffer.decoder) != MA_SUCCESS)
++            return kFailure;
+         const ma_uint32 flags = spatial ? 0 : MA_SOUND_FLAG_NO_SPATIALIZATION;
+-        if (ma_sound_init_from_data_source(&engine, &buffer.decoder, flags, nullptr, &buffer.sound) != MA_SUCCESS) {
+-            ReleaseBuffer(slot); return kFailure;
++        if ((spatial && buffer.decoder.outputChannels != 1) ||
++            ma_sound_init_from_data_source(&engine, &buffer.decoder, flags, nullptr, &buffer.sound) != MA_SUCCESS) {
++            ma_decoder_uninit(&buffer.decoder);
++            return kFailure;
+         }
+-        buffer.ready = true;
+         if (spatial) {
+             ma_sound_set_positioning(&buffer.sound, ma_positioning_relative);
+             ma_sound_set_attenuation_model(&buffer.sound, ma_attenuation_model_inverse);
+@@ -83,20 +89,21 @@ public:
+             ma_sound_set_rolloff(&buffer.sound, 1.0f);
+             ma_sound_set_doppler_factor(&buffer.sound, 0.0f); // El original no asigna velocidades.
+             // IDA: CreateStaticBuffer (0x00404650), posición inicial inmediata.
+-            SetPosition(slot, 0, -2.0f, 0.0f, 2.0f);
++            ma_sound_set_position(&buffer.sound, -2.0f, 0.0f, -2.0f);
+         }
++        buffers[slot] = std::move(pending);
+         return 0;
+     }
+     int32_t Play(int slot, uint32_t channel, bool loop) override {
+         // IDA: FillBuffer (0x00404A00) es vacío; sólo existe el canal 0.
+-        if (slot < 0 || slot >= kSlots || channel != 0 || !buffers[slot].ready) return kFailure;
+-        auto& sound = buffers[slot].sound;
++        if (slot < 0 || slot >= kSlots || channel != 0 || !buffers[slot]) return kFailure;
++        auto& sound = buffers[slot]->sound;
+         ma_sound_set_looping(&sound, loop);
+         return ma_sound_start(&sound) == MA_SUCCESS ? 0 : kFailure;
+     }
+     void Stop(int slot) override {
+-        if (slot < 0 || slot >= kSlots || !buffers[slot].ready) return;
+-        auto& sound = buffers[slot].sound;
++        if (slot < 0 || slot >= kSlots || !buffers[slot]) return;
++        auto& sound = buffers[slot]->sound;
+         ma_sound_stop(&sound);
+         // IDA: Sound_StopBuffer (0x00404C60), el slot 0 conserva el cursor.
+         if (slot != 0) ma_sound_seek_to_pcm_frame(&sound, 0);
+@@ -104,21 +111,23 @@ public:
+     int32_t ReleaseBuffer(int slot) override {
+         if (slot < 0 || slot >= kSlots) return 0;
+         auto& buffer = buffers[slot];
+-        if (buffer.ready) { ma_sound_uninit(&buffer.sound); buffer.ready = false; }
+-        if (buffer.decoded) { ma_decoder_uninit(&buffer.decoder); buffer.decoded = false; }
+-        std::vector<unsigned char>().swap(buffer.bytes);
++        if (!buffer) return 0;
++        // Detach from the mixer before releasing the decoder and its bytes.
++        ma_sound_uninit(&buffer->sound);
++        ma_decoder_uninit(&buffer->decoder);
++        buffer.reset();
+         return 0;
+     }
+     void SetVolume(int slot, int channel, int32_t hundredthsDb) override {
+-        if (slot < 0 || slot >= kSlots || channel != 0 || !buffers[slot].ready) return;
++        if (slot < 0 || slot >= kSlots || channel != 0 || !buffers[slot]) return;
+         if (hundredthsDb < -10000 || hundredthsDb > 0) return;
+         const float gain = hundredthsDb == -10000 ? 0.0f : std::pow(10.0f, hundredthsDb / 2000.0f);
+-        ma_sound_set_volume(&buffers[slot].sound, gain);
++        ma_sound_set_volume(&buffers[slot]->sound, gain);
+     }
+     void SetPosition(int slot, int channel, float x, float y, float z) override {
+-        if (slot < 0 || slot >= kSlots || channel != 0 || !buffers[slot].ready) return;
++        if (slot < 0 || slot >= kSlots || channel != 0 || !buffers[slot]) return;
+         // IAudio usa +Z hacia delante (DirectSound); miniaudio usa -Z. Sin diferir.
+-        ma_sound_set_position(&buffers[slot].sound, x, y, -z);
++        ma_sound_set_position(&buffers[slot]->sound, x, y, -z);
+     }
+     void Shutdown() override {
+         if (!initialized) return;
 diff --git a/client/src/platform/SDL3/SDLFileSystem.cpp b/client/src/platform/SDL3/SDLFileSystem.cpp
 index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..abee504d5d4a1c5c984af43ba13e0a44fb9b7b4d 100644
 --- a/client/src/platform/SDL3/SDLFileSystem.cpp
@@ -2199,10 +2347,10 @@ index 412ef16739decbd6eb7053afdbaa2a26c9378a96..f779996048d499e030d4902cf6887e2a
 -    return true;
 -}
 diff --git a/client/src/platform/input/Mouse_Hover.cpp b/client/src/platform/input/Mouse_Hover.cpp
-index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067fafdbe9d 100644
+index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e6e9d7a71 100644
 --- a/client/src/platform/input/Mouse_Hover.cpp
 +++ b/client/src/platform/input/Mouse_Hover.cpp
-@@ -5,46 +5,27 @@
+@@ -5,46 +5,28 @@
  //   1. Render the cursor as a 2D billboard sprite.
  //   2. Determine which entity/item is under the cursor and store hover targets.
  //
@@ -2238,6 +2386,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
  //   calls FUN_004afb00() to process the pending click action.
  
  #include "stdafx.h"
++#include "game/terrain/TowerGrid.h"
 +#include "game/terrain/TowerConfig.h"
  #include <algorithm>
  #include "game/party/Party.h"
@@ -2252,7 +2401,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
  #include "globals.h"
  #include "functions.h"
  #include "platform/PlatformHeaders.h"
-@@ -65,7 +46,7 @@ void Mouse_UpdateHoverTargets(void)
+@@ -65,7 +47,7 @@ void Mouse_UpdateHoverTargets(void)
      // ── 2. Reset hover targets ────────────────────────────────────────────────
  
      // `SelectedCharacter >= 0` evita leer entity[+0x2fd] con indice -1 (estado inicial).
@@ -2261,7 +2410,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
          // Cursor disabled or spectator state
          SelectedCharacter = -1;
          Attacking = -1;
-@@ -111,7 +92,6 @@ void Mouse_UpdateHoverTargets(void)
+@@ -111,7 +93,6 @@ void Mouse_UpdateHoverTargets(void)
  
      SelectedItem = -1;
      SelectedNpc = -1;
@@ -2269,7 +2418,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
  
      // ── 3. Hover target detection ─────────────────────────────────────────────
  
-@@ -131,32 +111,15 @@ void Mouse_UpdateHoverTargets(void)
+@@ -131,32 +112,15 @@ void Mouse_UpdateHoverTargets(void)
                      if (SelectedCharacter != -1) goto done;
                      SelectedCharacter = Entity_SelectNearest(1);
                      if (SelectedCharacter != -1) goto done;
@@ -2303,7 +2452,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
              // item solo se elige si el cursor no esta sobre ningun personaje ni NPC.
              // No adelantar el item: con un item debajo del monstruo el cursor mostraria el
              // de levantar en vez del de ataque (RenderCursor le da prioridad a
-@@ -178,12 +141,8 @@ void Mouse_UpdateHoverTargets(void)
+@@ -178,12 +142,8 @@ void Mouse_UpdateHoverTargets(void)
                      SelectedCharacter = Entity_SelectNearest(secondKind);
                      if (SelectedCharacter != -1) goto done;
                      SelectedNpc = Entity_SelectNearest(4);  // NPC
@@ -2318,7 +2467,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
                      goto check_click;
                  }
              }
-@@ -206,7 +165,7 @@ done:
+@@ -206,7 +166,7 @@ done:
      // el cursor; el objetivo es el monstruo más cercano.
      if (PadControls_ActionHeld()) {
          SelectedCharacter = PadControls_Target();
@@ -2327,7 +2476,28 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
      }
      if (SelectedCharacter == -1)
          Attacking = -1;
-@@ -239,23 +198,6 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
+@@ -224,54 +184,25 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
+     float param_2 = *(float*)&iparam_2;
+     *(float*)&DAT_07feb258 = param_1 * 100.0f;
+     *(float*)&DAT_07feb25c = param_2 * 100.0f;
+-    TerrainIndex1 = param_4 * 0x100 + param_3;
+-    TerrainIndex2 = TerrainIndex1 + param_6;
+-    *(float*)&DAT_07feb260 = (float)BackTerrainHeight[TerrainIndex1];
++    const int wallIndex = param_4 * 256 + param_3;
++    const int x = param_3, y = param_4;
++    *(float*)&DAT_07feb260 = TowerGrid::HeightAt(x, y);
+     _DAT_07feb264 = *(float*)&DAT_07feb258 + 100.0f;
+-    TerrainIndex4 = (param_4 + param_6) * 0x100 + param_3;
+-    TerrainIndex3 = param_6 + TerrainIndex4;
+-    _DAT_07feb26c = (float)BackTerrainHeight[TerrainIndex2];
++    _DAT_07feb26c = TowerGrid::HeightAt(x + param_6, y);
+     _DAT_07feb274 = *(float*)&DAT_07feb25c + 100.0f;
+-    _DAT_07feb278 = (float)BackTerrainHeight[TerrainIndex3];
+-    _DAT_07feb284 = (float)BackTerrainHeight[TerrainIndex4];
++    _DAT_07feb278 = TowerGrid::HeightAt(x + param_6, y + param_6);
++    _DAT_07feb284 = TowerGrid::HeightAt(x, y + param_6);
+     _DAT_07feb268 = *(float*)&DAT_07feb25c;
+     _DAT_07feb270 = _DAT_07feb264;
      _DAT_07feb27c = *(float*)&DAT_07feb258;
      _DAT_07feb280 = _DAT_07feb274;
      if (param_7 == 0) {
@@ -2348,10 +2518,39 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
 -            for (float* height : { (float*)&DAT_07feb260, &_DAT_07feb26c, &_DAT_07feb278, &_DAT_07feb284 })
 -                *height = (std::min)(*height, Floor);
 -        }
-         if (((unsigned char)TerrainWall[TerrainIndex1] & 8) != 8)
+-        if (((unsigned char)TerrainWall[TerrainIndex1] & 8) != 8)
++        if (((unsigned char)TerrainWall[wallIndex] & 8) != 8)
              RenderTerrainFace(param_1, param_2, param_3, param_4, param_5);   // RenderTerrainFace(xf,yf,xi,yi,lodf)
          return 0;
-@@ -345,7 +287,6 @@ void Map_InitRayCast()
+     }
+     char cVar1 = '\0';
+ 
+-    // [DIAG] one-shot per ~half second to see camera/ray
+-    {
+-        static DWORD s_lastTilePick = 0;
+-        DWORD now = Platform::GetTimer().Ticks();
+-        if (now - s_lastTilePick > 500) {
+-            s_lastTilePick = now;
+-            float* eye = (float*)&CameraRayOriginX_arr[0];
+-            float* tgt = (float*)&DAT_083a4110_arr[0];
+-        }
+-    }
+     if (EditFlag != 5) {
+         GL_SetAlphaTest('\0');
+         BufferedDraw::Color3f(0.0f, 0.0f, 0.0f);
+@@ -304,9 +235,9 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
+     if (EditFlag == 3) {
+         bool draw = false;
+         if (SelectWall == 0) {
+-            if (((unsigned char)TerrainWall[TerrainIndex1] & 4) == 4) draw = true;
++            if (((unsigned char)TerrainWall[wallIndex] & 4) == 4) draw = true;
+         } else if (SelectWall == 2) {
+-            if (((unsigned char)TerrainWall[TerrainIndex1] & 1) == 1) draw = true;
++            if (((unsigned char)TerrainWall[wallIndex] & 1) == 1) draw = true;
+         }
+         if (draw) {
+             GL_DisableDepthTest();
+@@ -345,7 +276,6 @@ void Map_InitRayCast()
  int __cdecl Entity_SelectNearest(int param_1_int)
  {
      byte param_1 = (byte)param_1_int;
@@ -2359,7 +2558,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
  
      // Pass 1: set highlight flags and color tints for visible entities
      byte *pbVar4 = (byte *)(CharactersClient + 0x84);
-@@ -374,18 +315,8 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+@@ -374,18 +304,8 @@ int __cdecl Entity_SelectNearest(int param_1_int)
      float best_perp = 1e12f;
      int   best_idx  = -1;
      int   ent_idx   = 0;
@@ -2378,7 +2577,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
          if ((*ent == '\0') || (*(char *)&AsObject(ent)->Visible == '\0') ||
              (!(0.0f < AsObject(ent)->Alpha)) || (FieldAs(ent, AsCharacter(ent)->Dead) != '\0'))
              continue;
-@@ -412,7 +343,7 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+@@ -412,7 +332,7 @@ int __cdecl Entity_SelectNearest(int param_1_int)
          }
  
          // Visibility + nearest check
@@ -2387,7 +2586,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
          if ((*(char *)&AsObject(ent)->Kind & param_1) != *(char *)&AsObject(ent)->Kind) continue;
  
          // IDA sub_4AFDC0 L38-52: test del RAYO del mouse contra la OBB de la
-@@ -430,21 +361,6 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+@@ -430,21 +350,6 @@ int __cdecl Entity_SelectNearest(int param_1_int)
              const float d2 = dz * dz + dy * dy + dx * dx;
              if (!(d2 < best_perp)) continue;
  
@@ -2409,7 +2608,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
              best_perp = d2;
          }
  
-@@ -525,56 +441,7 @@ int __cdecl ItemOnGround_HoverTest(void)
+@@ -525,56 +430,7 @@ int __cdecl ItemOnGround_HoverTest(void)
      return best;
  }
  
@@ -2467,7 +2666,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..e8752120c0a1593c796cd31802867067
  // Party_HPBar_HoverCheck @ 0x004E5980 — Party_HPBar_HoverCheck(void)
  // Iterates the party HP bar array (DAT_07e11e9c, stride 0x24 = 9 uints) and checks
  // if the mouse cursor (MouseX, MouseY) is within any party member's
-@@ -634,4 +501,4 @@ char __cdecl Party_HPBar_HoverCheck(void)
+@@ -634,4 +490,4 @@ char __cdecl Party_HPBar_HoverCheck(void)
      }
      return result;
  }

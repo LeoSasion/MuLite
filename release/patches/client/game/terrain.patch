@@ -47,10 +47,10 @@ index 0000000000000000000000000000000000000000..e250f093f6b026b94b68a42c68211391
 +}
 +} // namespace LiteMaps
 diff --git a/client/src/game/terrain/Terrain.cpp b/client/src/game/terrain/Terrain.cpp
-index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb0259ed68b2 100644
+index cf11ee4019ace6c97a863f026ce739e1a823776a..640b7b56d4fd645ada444671e43b5adb0ecd1f71 100644
 --- a/client/src/game/terrain/Terrain.cpp
 +++ b/client/src/game/terrain/Terrain.cpp
-@@ -1,419 +1,12 @@
+@@ -1,564 +1,50 @@
 -// Terrain.cpp
 -// Sistema de carga y renderizado de terreno — mapas del mundo
 -//
@@ -443,11 +443,13 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb02
 -//   Game_RenderTick        @ 0x00525A00  (llama Terrain_Render)
 -
  #include "stdafx.h"
- #include "render/BufferedDraw.h"
+-#include "render/BufferedDraw.h"
 -#include "render/Texture/ImageCodec.h"
 -#include "platform/IWindow.h"
 -#include "platform/IFileSystem.h"
 -#include "game/terrain/Terrain.h"
++#include "game/terrain/TowerFloor.h"
++#include "game/terrain/TowerGrid.h"
 +#include <cstring>
  
 -// InitTerrainMappingLayer @ 0x004F6C60 — Terrain_Clear: resets tile/height/noise arrays.
@@ -460,8 +462,7 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb02
 -//   TerrainMappingAlpha[i] = 0.0f  (TerrainHeight)
 -//   TerrainGrassTexture[i] = (rand() & 3) * scale  (TerrainNoise per-tile UV jitter)
 -// IDA: FUN_004F6C60
-+// Floor1.mlt covers only the tower rectangle. Other tiles have no overlay.
- void __cdecl Terrain_Clear(void) {
+-void __cdecl Terrain_Clear(void) {
 -    for (int i = 0; i < 0x10000; ++i) {
 -        TerrainMappingLayer1[i] = 0;
 -        TerrainMappingLayer2[i] = 0xff;
@@ -469,16 +470,76 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb02
 -        unsigned int uVar1 = (unsigned int)rand() & 3u;     // 0..3
 -        TerrainGrassTexture[i]   = (float)(int)uVar1 * 0.25f;
 -    }
-+    std::memset(TerrainMappingLayer1, 0, sizeof(TerrainMappingLayer1));
-+    std::memset(TerrainMappingLayer2, 0xff, sizeof(TerrainMappingLayer2));
-+    std::memset(TerrainMappingAlpha, 0, sizeof(TerrainMappingAlpha));
- }
+-}
++namespace TowerGrid {
++Surface floor{};
  
- // FUN_004f70b0 @ 0x004F70B0 — CreateTerrainNormal (per IDA decomp).
-@@ -482,84 +75,6 @@ void __cdecl CreateTerrainLight(void) {
-     } while (iVar4 < 0xc0000);
- }
- 
+-// FUN_004f70b0 @ 0x004F70B0 — CreateTerrainNormal (per IDA decomp).
+-// Computes per-vertex normals for a 256x256 terrain grid using face-cross of
+-// 3 adjacent height samples; output is DAT_07feb288 (TerrainNormal, vec3 per
+-// vertex, 65536 vertices).
+-//
+-// Desviaciones del decomp: los 9 locals sueltos son arrays vec3 (MSVC no
+-// garantiza contigüidad en el stack) y el loop cuenta 256×256 vértices en vez de
+-// comparar contra la dirección absoluta 0x80ab288 (&SelectXF en el binario).
+-// IDA: FUN_004F70B0
+-void __cdecl CreateTerrainNormal(void) {
+-    float *pfVar5 = DAT_07feb288;
+-    for (unsigned int yRow = 0; yRow < 256; ++yRow) {
+-        unsigned int yNext = yRow + 1;
+-        float fVar3 = (float)(int)yRow  * 100.0f;
+-        float fVar4 = (float)(int)yNext * 100.0f;
+-        int iVar6 = (int)(yNext & 0xffu) * 0x100;
+-        for (unsigned int xCol = 1; xCol <= 256; ++xCol) {
+-            float p1[3], p2[3], p3[3];
+-            // p2 = (x_curr, y_curr, height@(x_curr, y_curr))
+-            p2[0] = (float)(int)xCol * 100.0f;
+-            p2[1] = fVar4;
+-            p2[2] = BackTerrainHeight[(xCol & 0xffu) + iVar6];
+-            // p1 = (x_curr, y_prev, height@(x_curr, y_prev))
+-            p1[0] = p2[0];
+-            p1[1] = fVar3;
+-            p1[2] = BackTerrainHeight[(xCol & 0xffu) + (yRow & 0xffu) * 0x100];
+-            // p3 = (x_prev, y_curr, height@(x_prev, y_curr))
+-            p3[0] = (float)(int)(xCol - 1) * 100.0f;
+-            p3[1] = fVar4;
+-            p3[2] = BackTerrainHeight[((xCol - 1) & 0xffu) + iVar6];
+-            Triangle_ComputeNormal(p1, p2, p3, pfVar5);
+-            pfVar5 += 3;
+-        }
+-    }
+-}
+-
+-// IDA: CreateTerrainLight (0x004F71C0)
+-// by lightmap (TerrainLight) and clamps into DAT_0828b608.
+-// IDA: FUN_004F71C0
+-void __cdecl CreateTerrainLight(void) {
+-    int iVar4 = 0;
+-    do {
+-        int iVar6 = 0x100;
+-        do {
+-            // DAT_07feb288 is float[3*n]: [0]=x,[4]=y(+4),[8]=z(+8) per vertex
+-            // Ghidra offsets: +0=x, +4=y (DAT_07feb28c), +8=z (DAT_07feb290)
+-            float fVar1 = ((*(float*)((char*)&DAT_07feb288 + iVar4) + *(float*)((char*)&DAT_07feb288 + iVar4 + 8)) *
+-                           0.5f - *(float*)((char*)&DAT_07feb288 + iVar4 + 4) * 0.5f) + 0.5f;
+-            float fVar2 = 0.0f;
+-            if (0.0f <= fVar1) {
+-                fVar2 = fVar1;
+-                if (1.0f < fVar1) fVar2 = 1.0f;
+-            }
+-            int iVar5 = 3;
+-            int iVar3 = iVar4;
+-            do {
+-                iVar4 = iVar3 + 4;
+-                iVar5--;
+-                *(float*)((char*)&BackTerrainLight + iVar3) = fVar2 * *(float*)((char*)&TerrainLight + iVar3);
+-                iVar3 = iVar4;
+-            } while (iVar5 != 0);
+-            iVar6--;
+-        } while (iVar6 != 0);
+-    } while (iVar4 < 0xc0000);
+-}
+-
 -// FUN_004f7290 @ 0x004F7290 — OpenTerrainHeight(filename)
 -// Per IDA decomp (611 bytes).
 -//
@@ -491,7 +552,8 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb02
 -//   - DAT_0055a7c4 != 0 (compressed): "Data/<name_no_ext>.ozb"
 -// IDA: FUN_004F7290
 -uint __cdecl OpenTerrainHeight(char *filename)
--{
++void Load(const TowerFloor::Data& source)
+ {
 -    char FileName[256];
 -    char Text[256];
 -
@@ -512,8 +574,23 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb02
 -        // plain mode: "Data2\\<filename>"
 -        strcpy(FileName, "Data2\\");
 -        strcat(FileName, filename);
--    }
--
++    static_assert(Contains(TowerFloor::Left, TowerFloor::Top) &&
++                  Contains(TowerFloor::Right + 1, TowerFloor::Bottom + 1));
++    std::memset(&floor, 0, sizeof(floor));
++    std::memset(floor.overlay, 255, sizeof(floor.overlay));
++    std::memset(TerrainWall, LiteMaps::Blocked, sizeof(TerrainWall));
++    for (int j = 0; j < TowerFloor::TileCount; ++j) {
++        const int x = TowerFloor::Left + j % TowerFloor::Width;
++        const int y = TowerFloor::Top + j / TowerFloor::Width;
++        const int i = Index(x, y);
++        const auto& tile = source.tiles[j];
++        TerrainWall[y * 256 + x] = tile.wall;
++        floor.base[i] = tile.base;
++        floor.overlay[i] = tile.overlay;
++        floor.alpha[i] = tile.alpha * (1.f / 255.f);
++        floor.height[i] = tile.height * 1.5f;
+     }
+ 
 -    FILE *fp = Platform::GetFileSystem().Open(FileName, "rb");
 -    if (!fp) {
 -        crt_sprintf(Text, "%s file not found.", FileName);
@@ -521,9 +598,25 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb02
 -        if (gWindow.GetHwnd()) {
 -            Platform::GetWindow().ShowError(Text, nullptr, true, false);
 -            gWindow.RequestCloseApplication();
--        }
++    // All neighbours are now loaded. Consume each normal immediately instead
++    // of retaining separate normal and unshaded RGB grids for the entire map.
++    for (int j = 0; j < TowerFloor::TileCount; ++j) {
++        const int x = TowerFloor::Left + j % TowerFloor::Width;
++        const int y = TowerFloor::Top + j / TowerFloor::Width;
++        const int i = Index(x, y);
++        float p1[]{(x + 1) * 100.f, y * 100.f, floor.height[i + 1]};
++        float p2[]{p1[0], (y + 1) * 100.f, floor.height[i + Width + 1]};
++        float p3[]{x * 100.f, p2[1], floor.height[i + Width]};
++        float n[3];
++        Triangle_ComputeNormal(p1, p2, p3, n);
++        const float diffuse = (n[0] + n[2]) * .5f - n[1] * .5f + .5f;
++        const float shade = diffuse < 0 ? 0 : diffuse > 1 ? 1 : diffuse;
++        for (int c = 0; c < 3; ++c) {
++            const float channel = source.tiles[j].rgb[c] * (1.f / 255.f);
++            floor.ambient[3 * i + c] = shade * channel;
+         }
 -        return 0;
--    }
+     }
 -    if (DAT_0055a7c4 != '\0') {
 -        fseek(fp, 4, SEEK_SET);  // skip 4-byte ozb header
 -    }
@@ -555,12 +648,12 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb02
 -void __cdecl SaveImage(int mode, int ext, int path, int buf)
 -{
 -    (void)mode; (void)ext; (void)path; (void)buf;
--}
--
+ }
++} // namespace TowerGrid
+ 
  // Terrain_SetupCulling @ 0x004F9C20 — Terrain_SetupCulling: initialises raycast/frustum globals.
  void __cdecl Terrain_SetupCulling(void) {
-     _DAT_0838b60a = 0x47e;                  // short: horizon value
-@@ -567,60 +82,6 @@ void __cdecl Terrain_SetupCulling(void) {
+@@ -567,60 +53,6 @@ void __cdecl Terrain_SetupCulling(void) {
      *(DWORD*)&_DAT_0838b710 = 0x3f800000u;  // float bits: 1.0f
  }
  
@@ -621,7 +714,7 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb02
  // CharacterMoveSpeed @ 0x00454B00 — Entity_GetMoveRate(entity_ptr) → float10
  // Returns movement speed rate based on entity state (+0x300 stamina, +0x2b8 class, +0x84 flag).
  // IDA: CharacterMoveSpeed (0x00454B00)
-@@ -661,93 +122,3 @@ LABEL_12:
+@@ -661,93 +93,3 @@ LABEL_12:
    }
    return result;
  }
@@ -716,21 +809,137 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..a91ee041a654713ed812f4804f0aeb02
 -}
 -
 diff --git a/client/src/game/terrain/Terrain_Light.cpp b/client/src/game/terrain/Terrain_Light.cpp
-index a8060d16ab357f9e5c2597f16a0eee666d452e06..e250f1f4346d40953361aa8b1f3d631c6ad8a4c0 100644
+index a8060d16ab357f9e5c2597f16a0eee666d452e06..3c817aa0d18d8e194b2b941d684212fcdf733f41 100644
 --- a/client/src/game/terrain/Terrain_Light.cpp
 +++ b/client/src/game/terrain/Terrain_Light.cpp
-@@ -4,10 +4,8 @@
- //
- // RequestTerrainLight @ 0x004f7960 — Terrain_GetLightColor
- // Entity_GetLightScale @ 0x004fa930 — Entity_GetLightScale
+@@ -1,85 +1,63 @@
+-#include <cstdint>
+-// Terrain_Light.cpp
+-// Terrain light map computation and per-entity light colour lookup.
+-//
+-// RequestTerrainLight @ 0x004f7960 — Terrain_GetLightColor
+-// Entity_GetLightScale @ 0x004fa930 — Entity_GetLightScale
 -// Terrain_Water @ 0x004f95e0 — Terrain_ComputeLightMap
- //
- // Terrain light map:
+-//
+-// Terrain light map:
 -//   TerrainGrassWind — float[256][256] per-tile brightness (wave-modulated)
- //   DAT_081cb608 — float[256][256][3] per-tile RGB light colour (bilinear)
- //   DAT_0828b608 — source RGB light colour table (read-only)
- //   ActiveTerrain — flag: light map enabled
-@@ -79,7 +77,6 @@ void __cdecl RequestTerrainLight(float param_1,float param_2,float *param_3)
+-//   DAT_081cb608 — float[256][256][3] per-tile RGB light colour (bilinear)
+-//   DAT_0828b608 — source RGB light colour table (read-only)
+-//   ActiveTerrain — flag: light map enabled
+-//   FrustrumBoundMinX_1/94 — current dirty rect corners
+-
+ #include "stdafx.h"
++#include "game/terrain/TowerGrid.h"
++#include "app/config/UserSettings.h"
++#include "render/Gfx.h"
++#include <cstdint>
+ 
+-
+-// IDA: RequestTerrainLight (0x004F7960)
+-// Samples the light colour at world position (param_1, param_2) using
+-// bilinear interpolation over the 256x256 tile RGB map at DAT_081cb608.
+-// Requires map mode 5 (SceneFlag==5) and ActiveTerrain != 0.
+-// param_1: world X  param_2: world Y  param_3: output float[3] RGB
+-// On failure (out-of-bounds or wrong mode), writes (0,0,0).
+-void __cdecl RequestTerrainLight(float param_1,float param_2,float *param_3)
++void __cdecl RequestTerrainLight(float xf, float yf, float* rgb)
+ {
+-  float fVar1;
+-  float fVar2;
+-  float fVar3;
+-  int iVar4;
+-  float *pfVar5;
+-  int iVar6;
+-  float *pfVar7;
+-  float *pfVar8;
+-  int iVar9;
+-  float *pfVar10;
+-  longlong lVar11;
+-
+-  if ((SceneFlag == 5) && (ActiveTerrain != '\0')) {
+-    fVar3 = param_1 * 0.01f;
+-    fVar2 = param_2 * 0.01f;
+-    lVar11 = (longlong)fVar3;   // IDA RequestTerrainLight: v3 = (std::int64_t)xfa  (xf*0.01)
+-    iVar4 = (int)lVar11;
+-    lVar11 = (longlong)fVar2;   // IDA RequestTerrainLight: v4 = (std::int64_t)yfa  (yf*0.01)
+-    iVar9 = (int)lVar11;
+-    if ((-1 < iVar4) && (((-1 < iVar9 && (iVar4 < 0xff)) && (iVar9 < 0xff)))) {
+-      iVar6 = iVar9 * 0x100 + iVar4;
+-      fVar2 = fVar2 - (float)iVar9;
+-      // DAT_081cb608 es DWORD: la aritmética va sobre char* para que el offset sea en
+-      // bytes (idx*3*4; disasm @ 0x004f7a13-28).
+-      pfVar5 = (float *)((char*)&DAT_081cb608 + ((iVar9 + 1) * 0x100 + iVar4) * 0xc);
+-      iVar9 = 3;
+-      pfVar7 = (float *)((char*)&DAT_081cb608 + iVar6 * 0xc);
+-      pfVar8 = (float *)((char*)&DAT_081cb608 + (iVar6 * 3 + 3) * 4);
+-      pfVar10 = (float *)((char*)&DAT_081cb608 + (iVar6 * 3 + 0x303) * 4);
+-      do {
+-        fVar1 = *pfVar5;
+-        pfVar5 = pfVar5 + 1;
+-        iVar9 = iVar9 + -1;
+-        fVar1 = (fVar1 - *pfVar7) * fVar2 + *pfVar7;
+-        *param_3 = (((*pfVar10 - *pfVar8) * fVar2 + *pfVar8) - fVar1) * (fVar3 - (float)iVar4) +
+-                   fVar1;
+-        pfVar7 = pfVar7 + 1;
+-        pfVar8 = pfVar8 + 1;
+-        pfVar10 = pfVar10 + 1;
+-        param_3 = param_3 + 1;
+-      } while (iVar9 != 0);
+-      return;
++    const float gx = xf * .01f, gy = yf * .01f;
++    if (SceneFlag != 5 || !ActiveTerrain || !(gx > -1 && gy > -1 && gx < 255 && gy < 255)) {
++        rgb[0] = rgb[1] = rgb[2] = 0;
++        return;
++    }
++    const int x = (int)gx, y = (int)gy;
++    const float* nw = TowerGrid::LightAt(x, y);
++    const float* ne = TowerGrid::LightAt(x + 1, y);
++    const float* sw = TowerGrid::LightAt(x, y + 1);
++    const float* se = TowerGrid::LightAt(x + 1, y + 1);
++    for (int c = 0; c < 3; ++c) {
++        const float a = (sw[c] - nw[c]) * (gy - y) + nw[c];
++        const float b = (se[c] - ne[c]) * (gy - y) + ne[c];
++        rgb[c] = (b - a) * (gx - x) + a;
+     }
+-  }
+-  *param_3 = 0.0;
+-  param_3[1] = 0.0;
+-  param_3[2] = 0.0;
+-  return;
+ }
+ 
++// A single light grid is shared by effects, entities and the terrain pass.
++// Keep intensities above one for fire and weapon glow.
++void __cdecl AddTerrainLight(float xf, float yf, const float* rgb, int range)
++{
++    if (range <= 0 || gUserSettings.GetAntilag(ANTILAG_SKILLS)) return;
++    const int dynamic = Gfx::SceneEffectsSupported() ? gUserSettings.GetDynamicLights() : 0;
++    if (dynamic > 0 && rgb[0] >= 0 && rgb[1] >= 0 && rgb[2] >= 0 &&
++        rgb[0] + rgb[1] + rgb[2] > .01f) {
++        const float position[3] = {xf, yf, RequestTerrainHeight(xf, yf) + 90.f};
++        Gfx::DynamicLight(position, rgb, (range + .5f) * 100.f);
++        if (dynamic == 2) return;
++    }
++    const float cx = xf * .01f, cy = yf * .01f;
++    const int ix = (int)cx, iy = (int)cy;
++    for (int row = iy - range; row <= iy + range; ++row) {
++        const float dy = cy - row;
++        for (int col = ix - range; col <= ix + range; ++col) {
++            const int x = col & 255, y = row & 255;
++            if (!TowerGrid::Contains(x, y)) continue;
++            const float dx = cx - col;
++            const float falloff = (range - sqrtf(dx * dx + dy * dy)) / range;
++            if (falloff <= 0) continue;
++            float* dst = TowerGrid::floor.light + 3 * TowerGrid::Index(x, y);
++            for (int c = 0; c < 3; ++c) {
++                const float v = falloff * rgb[c] + dst[c];
++                dst[c] = v < 0 ? 0 : v;
++            }
++        }
++    }
++}
+ 
+ // Entity_GetLightScale — Entity_GetLightScale
  // Reads the terrain light at entity param_1's world position and writes the
  // RGB scale into render object param_2 at offsets +0x48/+0x4c/+0x50.
  // Special cases:
@@ -738,7 +947,7 @@ index a8060d16ab357f9e5c2597f16a0eee666d452e06..e250f1f4346d40953361aa8b1f3d631c
  //   type 0xe1 with flag 0x200 → animated sine wave brightness
  //   dark-map flag at param_1+0xdc → full light from map
  //   otherwise → map light * 0.2 scale
-@@ -96,12 +93,6 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+@@ -96,12 +74,6 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
    float &local_8 = rgb[1];
    float &local_4 = rgb[2];
  
@@ -751,7 +960,7 @@ index a8060d16ab357f9e5c2597f16a0eee666d452e06..e250f1f4346d40953361aa8b1f3d631c
    // El DWORD opaco +0x78 precede a los punteros: conservar su contrato de bytes.
    static_assert(offsetof(OBJECT, Teleport) == 0x7c);
    std::uint32_t ownerFlags = 0;
-@@ -118,26 +109,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+@@ -118,26 +90,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
    model->LightEnable = object->LightEnable;
    if (object->LightEnable != '\0') {
      RequestTerrainLight(object->Position[0],object->Position[1],rgb);
@@ -779,7 +988,7 @@ index a8060d16ab357f9e5c2597f16a0eee666d452e06..e250f1f4346d40953361aa8b1f3d631c
          rgb[0] = rgb[1] = rgb[2] = 1.0f;
      }
      model->BodyLight[0] = local_c + object->Light[0];
-@@ -146,13 +118,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+@@ -146,13 +99,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
      return;
    }
    RequestTerrainLight(object->Position[0],object->Position[1],rgb);
@@ -794,7 +1003,7 @@ index a8060d16ab357f9e5c2597f16a0eee666d452e06..e250f1f4346d40953361aa8b1f3d631c
      rgb[0] = rgb[1] = rgb[2] = 1.0f;
    }
    local_8 = local_8 * 0.1f;
-@@ -162,7 +128,3 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+@@ -162,7 +109,3 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
    model->BodyLight[2] = local_4 + object->Light[2];
    return;
  }
@@ -843,18 +1052,64 @@ index 2db217a912f84dcc4f473e1e4872d4a527e2043b..e69e72f04fa4629ac37ef8f92105dc0c
    return;
  }
 diff --git a/client/src/game/terrain/Terrain_Utils.cpp b/client/src/game/terrain/Terrain_Utils.cpp
-index 09a69e292748cc3b44602f4c4946d5e495e33689..21afd4314cab7eadd9aee4b0662ebb90d04caf61 100644
+index 09a69e292748cc3b44602f4c4946d5e495e33689..218e651e5a749af8a317bed8f4b6dd6103f75dff 100644
 --- a/client/src/game/terrain/Terrain_Utils.cpp
 +++ b/client/src/game/terrain/Terrain_Utils.cpp
-@@ -35,7 +35,7 @@ float __cdecl RequestTerrainHeight(float xf, float yf)
-     // Desviación: IDA retorna si SceneFlag != 5, pero Recv_JoinMapServer llama a
-     // CreateCharacterPointer antes de que la escena pase a 5. Acá alcanza con que
-     // el mundo esté cargado (World válido y BackTerrainHeight con el height map).
+@@ -1,25 +1,5 @@
+-// Terrain_Utils.cpp
+-// IDA: Terrain_GetTileIndex (0x004F6C40)
+-// RequestTerrainHeight @ 0x004f7500  — Terrain_HeightAt
+-//
+-// Grid_TileIndex:
+-//   Converts (x, y) grid coordinates to a flat tile index:
+-//   index = (y & 0xFF) * 256 + (x & 0xFF)
+-//
+-// Terrain_HeightAt:
+-//   Bilinear-interpolates the terrain height at a given (x, y) position.
+-//   Height map is a 256x256 float array at BackTerrainHeight.
+-//   Only active in game state 5 (in-game); returns 0.0 otherwise.
+-//   Parameters arrive on the x87 FPU stack (extraout_ST0 = x frac,
+-//   extraout_ST1 = y frac); Ghidra cannot represent this in the
+-//   function signature.
+-//
+-// Globals:
+-//   SceneFlag — current game state (5 = in-game)
+-//   BackTerrainHeight — terrain height map float[256][256]
+-//   _DAT_00552580 — float constant 0.0
+-
+ #include "stdafx.h"
++#include "game/terrain/TowerGrid.h"
+ 
+ int __cdecl Terrain_GetTileIndex(uint param_1,uint param_2)
+ 
+@@ -32,10 +12,8 @@ int __cdecl Terrain_GetTileIndex(uint param_1,uint param_2)
+ // Bilinear interpolation of terrain height at world (xf, yf).
+ float __cdecl RequestTerrainHeight(float xf, float yf)
+ {
+-    // Desviación: IDA retorna si SceneFlag != 5, pero Recv_JoinMapServer llama a
+-    // CreateCharacterPointer antes de que la escena pase a 5. Acá alcanza con que
+-    // el mundo esté cargado (World válido y BackTerrainHeight con el height map).
 -    if ((int)gMapManager.GetCurrentMap() < 0) return 0.0f;
++    // Spawn can query loaded height data before the scene enters state 5.
 +    if ((int)Tower::CurrentId() < 0) return 0.0f;
  
      float gx = xf * 0.01f;
      float gy = yf * 0.01f;
+@@ -49,10 +27,10 @@ float __cdecl RequestTerrainHeight(float xf, float yf)
+     float fy = gy - (float)iy;
+ 
+     // Bilinear: lerp(lerp(h00, h01, fy), lerp(h10, h11, fy), fx)
+-    float h00 = BackTerrainHeight[iy0 * 0x100 + ix0];
+-    float h10 = BackTerrainHeight[iy0 * 0x100 + ix1];
+-    float h01 = BackTerrainHeight[iy1 * 0x100 + ix0];
+-    float h11 = BackTerrainHeight[iy1 * 0x100 + ix1];
++    float h00 = TowerGrid::HeightAt(ix0, iy0);
++    float h10 = TowerGrid::HeightAt(ix1, iy0);
++    float h01 = TowerGrid::HeightAt(ix0, iy1);
++    float h11 = TowerGrid::HeightAt(ix1, iy1);
+ 
+     float a = (h01 - h00) * fy + h00;
+     float b = (h11 - h10) * fy + h10;
 diff --git a/client/src/game/terrain/Tower.h b/client/src/game/terrain/Tower.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..29f1338c65ce105b4b4aa8dd4779165403a1ec05
@@ -1087,6 +1342,46 @@ index 0000000000000000000000000000000000000000..7ba828e91708d813613cfc241bfbc218
 +           Parse(bytes.data(), bytes.size(), data);
 +}
 +} // namespace TowerFloor
+diff --git a/client/src/game/terrain/TowerGrid.h b/client/src/game/terrain/TowerGrid.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a77b6e6c4d3124d0f93329af5e99d902176876f
+--- /dev/null
++++ b/client/src/game/terrain/TowerGrid.h
+@@ -0,0 +1,34 @@
++#pragma once
++
++// World-space positions and the collision grid keep the original wire coordinates.
++// Include props outside the 90 x 141 floor, a vertex border and complete 4x4
++// blocks for the instanced renderer. No camera or protocol offset is applied.
++namespace TowerFloor { struct Data; }
++namespace TowerGrid {
++constexpr int Left = 148, Width = 108, Height = 152;
++constexpr int Count = Width * Height;
++static_assert(Left % 4 == 0 && Width % 4 == 0 && Height % 4 == 0);
++
++constexpr bool Contains(int x, int y) {
++    return x >= Left && x < Left + Width && y >= 0 && y < Height;
++}
++constexpr int Index(int x, int y) {
++    return y * Width + x - Left;
++}
++
++struct Surface {
++    unsigned char base[Count], overlay[Count];
++    float height[Count], alpha[Count];
++    float ambient[Count * 3], light[Count * 3];
++};
++extern Surface floor;
++
++inline float HeightAt(int x, int y) {
++    return Contains(x, y) ? floor.height[Index(x, y)] : 0.f;
++}
++inline const float* LightAt(int x, int y) {
++    static constexpr float dark[3]{};
++    return Contains(x, y) ? floor.light + 3 * Index(x, y) : dark;
++}
++void Load(const TowerFloor::Data& source);
++}
 diff --git a/client/src/game/terrain/TowerModels.cpp b/client/src/game/terrain/TowerModels.cpp
 index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..f3e45f8e722d4df506896b3c611d0f0e61bb663c 100644
 --- a/client/src/game/terrain/TowerModels.cpp

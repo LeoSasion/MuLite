@@ -12,6 +12,7 @@ import tempfile
 
 from check_items import verify_items
 from compact_ozj import compact_ozj
+from compact_audio import compact_audio
 from stage_client import load_manifest, verify_client
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -175,6 +176,7 @@ def apply_fresh(game):
             dest = game / p
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(game / src, dest)
+        compact_audio(game / ASSETS / "Content/audio/sound")
         generate_text(game / ASSETS / "Content/text/eng/Text.bmd")
         generate_player(game, work)
         generate_floor(game, work)
