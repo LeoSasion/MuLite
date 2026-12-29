@@ -48,14 +48,31 @@ def verify_items(root):
                  "item/unused/RedDragonT.OZJ", "item/unused/EventBloodCastle04.bmd"):
         if not (content / name).is_file():
             raise ValueError(f"缺少角色卡或共享资源 {name}")
-    for name in ("ChaosMix", "Shop", "ShopManager.txt", "EventItemBag", "EventItemBagManager.txt", "Move/Move.txt"):
+    for name in ("ChaosMix", "Shop", "ShopManager.txt", "EventItemBag", "EventItemBagManager.txt", "Move/Move.txt",
+                 "Item/ItemOptionRate.txt", "Util/GameMaster.txt", "Text/Reference/Eng/GlobalText.txt"):
         if (data / name).exists():
             raise ValueError(f"旧系统仍在安装目录中 {name}")
-    # The server uses position in Command.txt as the dispatch index.
-    commands = re.findall(r'^\s*"(/\w+)"', (data / "Command.txt").read_text("utf-8-sig"), re.M)
-    if commands != ["/move", "/post", "/str", "/agi", "/vit", "/ene", "/pkclear", "/onlines",
-                    "/re", "/global", "/gmove", "/gmoveall", "/chase", "/bring", "/disconnect"]:
-        raise ValueError("Command.txt 与命令分发表顺序不符")
+    # The command index follows file order. Reject obsolete GM and price columns.
+    commands = [line.split("//")[0].split() for line in
+                (data / "Command.txt").read_text("utf-8-sig").splitlines()]
+    commands = [row for row in commands if row and row != ["end"]]
+    names = ["move", "post", "str", "agi", "vit", "ene", "pkclear", "onlines", "re"]
+    if ([row[0] for row in commands] != [f'"/{name}"' for name in names]
+            or any(len(row) != 3 or row[1] not in ("0", "1") or not row[2].isdigit() for row in commands)):
+        raise ValueError("Command.txt 的命令顺序或字段错误")
+    for line in (data / "Item/ItemMove.txt").read_text("utf-8-sig").splitlines():
+        rule = line.split("//")[0].strip()
+        if rule and rule != "end" and not re.fullmatch(r"[0-9]+,[0-9]+\s+[01]", rule):
+            raise ValueError(f"丢弃权限只接受物品编号和开关 {rule}")
+    audio = content / "audio/sound"
+    sounds = tomllib.loads((audio / "sounds.toml").read_text("utf-8-sig"))["sound"]
+    gem = audio / "effect/eGem.wav"
+    if sounds.get("49") != ["eGem.wav", 1] or not gem.is_file() or gem.read_bytes()[:4] != b"RIFF":
+        raise ValueError("缺少宝石音效 eGem.wav 或 49 号映射")
+    retired = {"pDropMoney.wav", "eFirecracker1.wav", "eFirecracker2.wav", "eMedal.wav"}
+    if ({"31", "68", "69", "70"} & sounds.keys()
+            or retired.intersection(f.name for f in audio.rglob("*.wav"))):
+        raise ValueError("旧金币、烟花或奖章音效仍在发布目录")
     spawn = tomllib.loads((root / "Content/npc/spawn.toml").read_text("utf-8-sig"))
     for npc, settings in spawn["spawn"].items():
         for hand in ("left", "right"):
