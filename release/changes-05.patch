@@ -1,8 +1,3056 @@
+diff --git a/server/Source/MuServer/GameServer/ServerInfo.cpp b/server/Source/MuServer/GameServer/ServerInfo.cpp
+index 85e46b7426df9092af52b921f08c9d6b10052451..bac71fd5d74f2cd4faec6f587ef4e23d9b3f5ef0 100644
+--- a/server/Source/MuServer/GameServer/ServerInfo.cpp
++++ b/server/Source/MuServer/GameServer/ServerInfo.cpp
+@@ -1,29 +1,18 @@
+ #include "stdafx.h"
++#include "Arena.h"
+ #include "ContentCatalog.h"
+ #include "CustomPet.h"
+ #include "ServerInfo.h"
+-#include "SkinSystem.h"
+ #include "Blacklist.h"
+-#include "BloodCastle.h"
+-#include "BonusManager.h"
+ #include "CommandManager.h"
+-#include "CustomNpcMove.h"
+ #include "CustomPkFree.h"
+ #include "CustomSafeZone.h"
+ #include "CustomWing.h"
+ #include "DefaultClassInfo.h"
+-#include "DevilSquare.h"
+ #include "EffectManager.h"
+-#include "EventSpawnMonster.h"
+-#include "ExperienceTable.h"
+ #include "GameMaster.h"
+ #include "Gate.h"
+-#include "GoldenArcher.h"
+-#include "GoldenArcherBingo.h"
+ #include "HackPacketCheck.h"
+-#include "InvasionManager.h"
+-#include "ItemBagManager.h"
+-#include "ItemDrop.h"
+ #include "ItemMove.h"
+ #include "ItemOption.h"
+ #include "ItemOptionRate.h"
+@@ -32,15 +21,12 @@
+ #include "Map.h"
+ #include "MapManager.h"
+ #include "Message.h"
+-#include "MonsterManager.h"
+-#include "MonsterSetBase.h"
+-#include "Monster.h"
+-#include "EventInvasions.h"
+-#include "MinotaurEvent.h"
++#include "NpcRegistry.h"
++#include "NpcPlacements.h"
++#include "NpcEntity.h"
+ #include "Utf8Path.h"
+ #include "MapSpawns.h"
+ #include "MapInfo.h"
+-#include "ItemDrops.h"
+ #include "ItemExtras.h"
+ #include "MapGates.h"
+ #include "MapZones.h"
+@@ -48,14 +34,7 @@
+ #include "Notice.h"
+ #include "PacketManager.h"
+ #include "ServerIdentity.h"
+-#include "ChaosBox.h"
+ #include "Path.h"
+-#include "Quest.h"
+-#include "QuestObjective.h"
+-#include "QuestReward.h"
+-#include "ResetTable.h"
+-#include "ShopManager.h"
+-#include "SkillHitBox.h"
+ #include "SkillManager.h"
+ #include "Util.h"
+ 
+@@ -91,7 +70,6 @@ void CServerInfo::ReadInit()
+ 	gPath.SetMainPath(MAIN_PATH);
+ #endif
+ 
+-	this->ReadChaosMixInfo();
+ 
+ 	this->ReadCharacterInfo();
+ 
+@@ -101,9 +79,6 @@ void CServerInfo::ReadInit()
+ 
+ 	this->ReadCustomInfo();
+ 
+-	this->ReadEventInfo();
+-
+-	this->ReadEventItemBagInfo();
+ 
+ 	this->ReadHackInfo();
+ 
+@@ -111,13 +86,10 @@ void CServerInfo::ReadInit()
+ 
+ 	this->ReadMapInfo();
+ 
+-	this->ReadMonsterInfo();
++	this->ReadNpcInfo();
+ 
+ 	this->ReadMoveInfo();
+ 
+-	this->ReadQuestInfo();
+-
+-	this->ReadShopInfo();
+ 
+ 	this->ReadSkillInfo();
+ 
+@@ -126,7 +98,6 @@ void CServerInfo::ReadInit()
+ 
+ void CServerInfo::ReloadAll()
+ {
+-	this->ReadChaosMixInfo();
+ 
+ 	this->ReadCharacterInfo();
+ 
+@@ -136,41 +107,24 @@ void CServerInfo::ReloadAll()
+ 
+ 	this->ReadCustomInfo();
+ 
+-	this->ReadEventInfo();
+-
+-	this->ReadEventItemBagInfo();
+ 
+ 	this->ReadHackInfo();
+ 
+ 	this->ReadItemInfo();
+ 
+-	this->ReadMonsterInfo();
++	this->ReadNpcInfo();
+ 
+ 	this->ReadMoveInfo();
+ 
+-	this->ReadQuestInfo();
+-
+-	this->ReadShopInfo();
+ 
+ 	this->ReadSkillInfo();
+ 
+ 	this->ReadUtilInfo();
+ }
+ 
+-void CServerInfo::ReadChaosMixInfo()
+-{
+-	this->ReadChaosMixInfo("GameServerInfo", ".\\Data\\GameServerInfo - ChaosMix.dat");
+-
+-	// Mezclas agregadas: Data/ChaosMix/Recipes.toml y Npcs.toml.  Al arrancar todavía no
+-	// está Item.txt: ReadItemInfo las vuelve a cargar y revisa sus items.
+-	gChaosBox.LoadRecipes(gPath.GetFullPath(""));
+-
+-	LogAdd(LOG_BLUE, "[ServerInfo] ChaosMix loaded successfully");
+-}
+-
+ void CServerInfo::ReadCharacterInfo()
+ {
+-	this->ReadCharacterInfo("GameServerInfo", ".\\Data\\GameServerInfo - Character.dat");
++	this->ReadCharacterInfo("GameServerInfo", ".\\DATA\\GameServerInfo - Character.dat");
+ 
+ 	gDefaultClassInfo.Load(gPath.GetFullPath("Character\\DefaultClassInfo.txt"));
+ 
+@@ -179,7 +133,7 @@ void CServerInfo::ReadCharacterInfo()
+ 
+ void CServerInfo::ReadCommandInfo()
+ {
+-	this->ReadCommandInfo("GameServerInfo", ".\\Data\\GameServerInfo - Command.dat");
++	this->ReadCommandInfo("GameServerInfo", ".\\DATA\\GameServerInfo - Command.dat");
+ 
+ 	gCommandManager.Load(gPath.GetFullPath("Command.txt"));
+ 
+@@ -188,15 +142,14 @@ void CServerInfo::ReadCommandInfo()
+ 
+ void CServerInfo::ReadCommonInfo()
+ {
+-	this->ReadCommonInfo("GameServerInfo", ".\\Data\\GameServerInfo - Common.dat");
++	this->ReadCommonInfo("GameServerInfo", ".\\DATA\\GameServerInfo - Common.dat");
+ 
+ 	gEffectManager.Load(gPath.GetFullPath("Effect.txt"));
+ 
+ 	this->ReadMapManagerInfo();
+ 
+ 	gMessage.Load(gPath.GetFullPath("Message_Eng.txt"), LANGUAGE_ENGLISH);
+-	gMessage.Load(gPath.GetFullPath("Message_Spn.txt"), LANGUAGE_SPANISH);
+-	gMessage.Load(gPath.GetFullPath("Message_Por.txt"), LANGUAGE_PORTUGUESE);
++	gMessage.Load(gPath.GetFullPath("Message_Chs.txt"), LANGUAGE_CHINESE);
+ 
+ 	gObjSetExperienceTable(gServerInfo.m_ExperienceExponent);
+ 
+@@ -205,97 +158,36 @@ void CServerInfo::ReadCommonInfo()
+ 
+ void CServerInfo::ReadCustomInfo()
+ {
+-	// Fase 5: si hay Data/Maps/NN-Nombre/Zones.toml mandan ellos para las tres
+-	// cosas; si no, los .txt de Data/Custom como siempre.
+-	if (MapZones_HasData(gPath.GetFullPath("")))
+-	{
+-		static bool loaded = false;
+-
+-		MapZonesData zones;
+-
+-		std::string error;
+-
+-		if (!MapZones_Load(gPath.GetFullPath(""), zones, error))
+-		{
+-			// Al arrancar es fatal, como el resto de los datos; en una recarga
+-			// quedan las zonas de antes.
+-			if (!loaded)
+-			{
+-				ErrorMessageBox("[Zones] %s", error.c_str());
+-			}
+-
+-			LogAdd(LOG_RED, "[Zones] Recarga cancelada, quedan las zonas de antes: %s", error.c_str());
+-
+-			return;
+-		}
+-
+-		gCustomNpcMove.SetMoves(zones.NpcMove);
+-
+-		gPKFree.SetRects(zones.PkFree);
+-
+-		gSafeZone.SetRects(zones.Safe);
+-
+-		loaded = true;
+-
+-		LogAdd(LOG_BLUE, "[Zones] %d zonas seguras, %d sin PK y %d NPCs que mueven desde Maps/", (int)zones.Safe.size(), (int)zones.PkFree.size(), (int)zones.NpcMove.size());
+-	}
+-	else
+-	{
+-		gCustomNpcMove.Load(gPath.GetFullPath("Custom\\CustomNpcMove.txt"));
+-
+-		gPKFree.Load(gPath.GetFullPath("Custom\\CustomPkFree.txt"));
+-
+-		gSafeZone.Load(gPath.GetFullPath("Custom\\CustomSafeZone.txt"));
+-	}
+-
+-	LogAdd(LOG_BLUE, "[ServerInfo] Custom loaded successfully");
+-}
+-
+-void CServerInfo::ReadEventInfo()
+-{
+-	this->ReadEventInfo("GameServerInfo", ".\\Data\\GameServerInfo - Event.dat");
+-
+-	gGoldenArcher.ReadArcherInfo("GameServerInfo", ".\\Data\\GameServerInfo - Event.dat");
+-
+-	gEventSpawnMonster.Load(gPath.GetFullPath("Event\\EventSpawnMonster.dat"));
+-
+-	gBloodCastle.Load(gPath.GetFullPath("Event\\BloodCastle.dat"));
+-
+-	gBonusManager.Load(gPath.GetFullPath("Event\\BonusManager.dat"));
+-
+-	gDevilSquare.Load(gPath.GetFullPath("Event\\DevilSquare.dat"));
+-
+-	// Fase 5: si existe Data/Events/Invasions/Invasions.toml manda él; si no,
+-	// InvasionManager.dat como siempre.
+-	if (EventInvasions_HasData(gPath.GetFullPath("")))
++	static bool loaded = false;
++	MapZonesData zones;
++	std::string error;
++	bool ok = MapZones_Load(gPath.GetFullPath(""), zones, error);
++	auto valid = [](const ZoneRect& r) {
++		return LiteMaps::Playable(r.Map, r.X, r.Y) && LiteMaps::Playable(r.Map, r.TX, r.TY);
++	};
++	if (ok && (!zones.NpcMove.empty() ||
++		!std::all_of(zones.Safe.begin(), zones.Safe.end(), valid) ||
++		!std::all_of(zones.PkFree.begin(), zones.PkFree.end(), valid)))
+ 	{
+-		gInvasionManager.LoadToml(EventInvasions_Path(gPath.GetFullPath("")).c_str());
++		ok = false;
++		error = "Unsupported NPC destination or zone outside MuLite maps";
+ 	}
+-	else
++	if (!ok)
+ 	{
+-		gInvasionManager.Load(gPath.GetFullPath("Event\\InvasionManager.dat"));
++		if (!loaded) ErrorMessageBox("[Zones] %s", error.c_str());
++		LogAdd(LOG_RED, "[Zones] Reload cancelled: %s", error.c_str());
++		return;
+ 	}
+-
+-	gGoldenArcherBingo.Load(gPath.GetFullPath("Event\\GoldenArcherBingo.dat"));
+-
+-	// 0.97.57: Laberinto del Minotauro (Exile).
+-	gMinotaurEvent.Load(PathToUtf8(Utf8Path(gPath.GetFullPath("")) / "Events" / "Minotaur" / "Minotaur.toml").c_str());
+-
+-	LogAdd(LOG_BLUE, "[ServerInfo] Event loaded successfully");
++	gPKFree.SetRects(zones.PkFree);
++	gSafeZone.SetRects(zones.Safe);
++	loaded = true;
++	LogAdd(LOG_BLUE, "[Zones] %d safe zones, %d non-PK zones", (int)zones.Safe.size(), (int)zones.PkFree.size());
+ }
+ 
+-void CServerInfo::ReadEventItemBagInfo()
+-{
+-	gItemBagManager.Load(gPath.GetFullPath("EventItemBagManager.txt"));
+-
+-	gItemBagManager.LoadEventItemBag();
+-
+-	LogAdd(LOG_BLUE, "[ServerInfo] EventItemBag loaded successfully");
+-}
+ 
+ void CServerInfo::ReadHackInfo()
+ {
+-	this->ReadHackInfo("GameServerInfo", ".\\Data\\GameServerInfo - Common.dat");
++	this->ReadHackInfo("GameServerInfo", ".\\DATA\\GameServerInfo - Common.dat");
+ 
+ 	gHackPacketCheck.Load(gPath.GetFullPath("Hack\\HackPacketCheck.txt"));
+ 
+@@ -309,27 +201,13 @@ void CServerInfo::ReadItemInfo()
+ {
+ 	gItemManager.Load(gPath.GetFullPath("Item\\Item.txt"));
+ 
+-	// Fase 5: si hay Data/Items/Drops.toml o algún Data/Maps/NN-Nombre/Drops.toml
+-	// mandan ellos; si no, ItemDrop.txt como siempre.
+-	if (ItemDrops_HasData(gPath.GetFullPath("")))
+-	{
+-		gItemDrop.LoadToml(gPath.GetFullPath(""));
+-	}
+-	else
+-	{
+-		gItemDrop.Load(gPath.GetFullPath("Item\\ItemDrop.txt"));
+-	}
+-
+ 	gItemMove.Load(gPath.GetFullPath("Item\\ItemMove.txt"));
+ 
+ 	gItemOption.Load(gPath.GetFullPath("Item\\ItemOption.txt"));
+ 
+ 	gItemOptionRate.Load(gPath.GetFullPath("Item\\ItemOptionRate.txt"));
+ 
+-	// Fase 5: si hay algún Data/Items/NN-nombre.toml mandan ellos (modelo,
+-	// glow, arco, ala, pose, efectos, tooltip, pet, apilado y precio); si no,
+-	// los archivos de siempre. La fog sigue en MapFog.txt del Encoder.
+-	if (ItemExtras_HasData(gPath.GetFullPath("")))
++	// Group TOML files are the sole source of extended item metadata.
+ 	{
+ 		std::vector<ItemExtraDef> items;
+ 
+@@ -337,9 +215,8 @@ void CServerInfo::ReadItemInfo()
+ 
+ 		if (!ItemExtras_Load(gPath.GetFullPath(""), items, error))
+ 		{
+-			LogAdd(LOG_RED, "[ServerInfo] Data/Items: %s (los datos extra de los items no se aplican)", error.c_str());
+-
+-			items.clear();
++			ErrorMessageBox("[ServerInfo] Data/Items: %s", error.c_str());
++			return;
+ 		}
+ 
+ 		gItemStack.SetInfo(items);
+@@ -358,30 +235,6 @@ void CServerInfo::ReadItemInfo()
+ 
+ 		gCustomPet.SetInfo(items);
+ 	}
+-	else
+-	{
+-		gItemStack.Load(gPath.GetFullPath("Item\\ItemStack.txt"));
+-
+-		gItemValue.Load(gPath.GetFullPath("Item\\ItemValue.txt"));
+-
+-		gItemManager.SetLevelInfo({});
+-
+-		gCustomWing.Load(gPath.GetFullPath("Item\\CustomWing.txt"));
+-
+-		gContentCatalog.LoadLegacyItems(gPath.GetFullPath("Custom\\Encoder\\"));
+-
+-		gContentCatalog.LoadItemJson(gPath.GetFullPath("Custom\\Items\\"));
+-
+-		gContentCatalog.LoadTexts(gPath.GetFullPath("Text\\"));
+-
+-		gCustomPet.Load(gPath.GetFullPath("Custom\\Pets\\"));
+-	}
+-
+-	// Las recetas del Chaos se revisan contra los items que acaban de cargarse.
+-	gChaosBox.LoadRecipes(gPath.GetFullPath(""));
+-
+-	// Skins (0.97.51): Data/Skins/Skins.toml.
+-	gSkinSystem.Load(gPath.GetFullPath(""));
+ 
+ 	// El apilado y los precios viajan en el catálogo (F3:F8 y F3:F9).
+ 	gContentCatalog.Invalidate();
+@@ -399,140 +252,35 @@ void CServerInfo::ReadItemInfo()
+ 
+ void CServerInfo::ReadMapManagerInfo()
+ {
+-	// Fase 5: si hay Data/Maps/NN-Nombre/Map.toml mandan ellos; si no,
+-	// MapManager.txt como siempre.
+-	if (MapInfo_HasData(gPath.GetFullPath("")))
+-	{
+-		gMapManager.LoadMaps(gPath.GetFullPath(""));
+-	}
+-	else
+-	{
+-		gMapManager.Load(gPath.GetFullPath("MapManager.txt"));
+-	}
+-
+-	// La música por mapa viaja en el catálogo (F3:F7): a los conectados se les
+-	// manda sólo esa sección.
+-	gContentCatalog.Invalidate();
+-
+-	for (int n = OBJECT_START_USER; n < MAX_OBJECT; n++)
+-	{
+-		if (gObjIsConnectedGP(n) != 0)
+-		{
+-			gContentCatalog.SendMapMusic(gObj[n].Index);
+-		}
+-	}
++	gMapManager.LoadMaps(gPath.GetFullPath(""));
+ }
+ 
+ void CServerInfo::ReadMapInfo()
+ {
+-	FILE* file;
+-
+-	char path[256] = { 0 };
+-
+-	char temp[256] = { 0 };
+-
+-	for (int n = 0; n < MAX_MAP; n++)
+-	{
+-		wsprintf(temp, "Terrain\\Terrain%d.att", (n + 1));
+-
+-		if (fopen_s(&file, gPath.GetFullPath(temp), "r") == 0)
+-		{
+-			strcpy_s(path, temp);
+-
+-			fclose(file);
+-		}
+-
+-		gMap[n].Load(gPath.GetFullPath(path), n);
+-	}
++	gMap[MAP_LOST_TOWER].Load(gPath.GetFullPath("Terrain/LostTower1.lt1"), MAP_LOST_TOWER);
+ }
+ 
+-void CServerInfo::ReadMonsterInfo()
++void CServerInfo::ReadNpcInfo()
+ {
+-	gMonsterManager.Load(gPath.GetFullPath("Monster\\Monster.txt"));
++	gNpcRegistry.Load(gPath.GetFullPath("Npc\\Npc.txt"));
+ 
+-	gContentCatalog.LoadLegacyMonsters(gPath.GetFullPath("Custom\\Encoder\\"));
++	gContentCatalog.LoadNpcModels(gPath.GetFullPath("Npc\\"));
+ 
+-	// Fase 5: si hay spawns por carpeta de mapa (Data/Maps/NN-Nombre/Spawns.toml,
+-	// y las invasiones en Data/Events/Invasions/Spawns.toml)
+-	// mandan ellos; si no, MonsterSetBase.txt como siempre.
+-	std::string data = gPath.GetFullPath("");
++	gNpcPlacements.LoadMaps(gPath.GetFullPath(""));
+ 
+-	if (MapSpawns_HasData(data))
+-	{
+-		gMonsterSetBase.LoadMaps(data.c_str());
+-	}
+-	else
+-	{
+-		gMonsterSetBase.Load(gPath.GetFullPath("Monster\\MonsterSetBase.txt"));
+-	}
+-
+-	LogAdd(LOG_BLUE, "[ServerInfo] Monster loaded successfully");
++	LogAdd(LOG_BLUE, "[ServerInfo] NPCs loaded successfully");
+ }
+ 
+ void CServerInfo::ReadMoveInfo()
+ {
+-	// Fase 5: si hay Data/Maps/NN-Nombre/Gates.toml mandan ellos; si no,
+-	// Gate.txt como siempre.
+-	if (MapGates_HasData(gPath.GetFullPath("")))
+-	{
+-		gGate.LoadToml(gPath.GetFullPath(""));
+-	}
+-	else
+-	{
+-		gGate.Load(gPath.GetFullPath("Move\\Gate.txt"));
+-	}
+-
+-	gMove.Load(gPath.GetFullPath("Move\\Move.txt"));
+-
+-	gMove.ReloadMoveList();
+-
+-	// El cliente detecta las entradas con la tabla del catálogo (F3:F3): los
+-	// que entren desde ahora la reciben con el resto, y a los conectados se les
+-	// mandan sólo las gates.
+-	gContentCatalog.Invalidate();
+-
+-	for (int n = OBJECT_START_USER; n < MAX_OBJECT; n++)
+-	{
+-		if (gObjIsConnectedGP(n) != 0)
+-		{
+-			gContentCatalog.SendGates(gObj[n].Index);
+-		}
+-	}
++	gGate.LoadToml(gPath.GetFullPath(""));
+ 
+ 	LogAdd(LOG_BLUE, "[ServerInfo] Move loaded successfully");
+ }
+ 
+-void CServerInfo::ReadQuestInfo()
+-{
+-	gQuest.Load(gPath.GetFullPath("Quest\\Quest.txt"));
+-
+-	gQuestObjective.Load(gPath.GetFullPath("Quest\\QuestObjective.txt"));
+-
+-	gQuestReward.Load(gPath.GetFullPath("Quest\\QuestReward.txt"));
+-
+-	// Lo que piden las quests viaja en el catálogo (F3:E4): lo reciben los que
+-	// entren desde ahora.
+-	gContentCatalog.Invalidate();
+-
+-	LogAdd(LOG_BLUE, "[ServerInfo] Quest loaded successfully");
+-}
+-
+-void CServerInfo::ReadShopInfo()
+-{
+-	gShopManager.Load(gPath.GetFullPath("ShopManager.txt"));
+-
+-	gShopManager.LoadShop();
+-
+-	gShopManager.ReloadShopInterface();
+-
+-	LogAdd(LOG_BLUE, "[ServerInfo] Shop loaded successfully");
+-}
+-
+ void CServerInfo::ReadSkillInfo()
+ {
+-	this->ReadSkillInfo("GameServerInfo", ".\\Data\\GameServerInfo - Skill.dat");
+-
+-	gSkillHitBox.Load(gPath.GetFullPath("Skill\\SkillElect.hit"));
++	this->ReadSkillInfo("GameServerInfo", ".\\DATA\\GameServerInfo - Skill.dat");
+ 
+ 	gSkillManager.Load(gPath.GetFullPath("Skill\\Skill.txt"));
+ 
+@@ -553,24 +301,21 @@ void CServerInfo::ReadSkillInfo()
+ 
+ void CServerInfo::ReadUtilInfo()
+ {
+-	gExperienceTable.Load(gPath.GetFullPath("Util\\ExperienceTable.txt"));
+ 
+ 	gGameMaster.Load(gPath.GetFullPath("Util\\GameMaster.txt"));
+ 
+ 	gNotice.Load(gPath.GetFullPath("Util\\Notice.txt"));
+ 
+-	gResetTable.Load(gPath.GetFullPath("Util\\ResetTable.txt"));
+-
+ 	gBlackList.Load(gPath.GetFullPath("Util\\Blacklist.dat"));
+ 
+ 	LogAdd(LOG_BLUE, "[ServerInfo] Util loaded successfully");
+ }
+ 
+-void CServerInfo::ReloadMonsterInfo()
++void CServerInfo::ReloadNpcInfo()
+ {
+-	for (int n = 0; n < MAX_OBJECT_MONSTER; n++)
++	for (int n = 0; n < MAX_OBJECT_NPC; n++)
+ 	{
+-		if (gObj[n].Type != OBJECT_MONSTER && gObj[n].Type != OBJECT_NPC)
++		if (gObj[n].Type != OBJECT_NPC)
+ 		{
+ 			continue;
+ 		}
+@@ -578,32 +323,24 @@ void CServerInfo::ReloadMonsterInfo()
+ 		gObjDel(n);
+ 	}
+ 
+-	gObjMonCount = 0;
++	gNpcCursor = 0;
+ 
+-	this->ReadMonsterInfo();
++	this->ReadNpcInfo();
+ 
+-	gMonsterManager.SetMonsterData();
++	gNpcRegistry.PlaceNpcs();
+ }
+ 
+ void CServerInfo::ReloadSpawns()
+ {
+ 	std::string data = gPath.GetFullPath("");
+ 
+-	if (!MapSpawns_HasData(data) || gMonsterSetBase.m_Groups.empty())
++	if (gNpcPlacements.m_Groups.empty())
+ 	{
+-		this->ReloadMonsterInfo();
++		this->ReloadNpcInfo();
+ 
+ 		return;
+ 	}
+ 
+-	// El tipo de cada fila vieja, para saber qué hacer con sus monstruos.
+-	std::vector<int> oldType(gMonsterSetBase.m_count);
+-
+-	for (int n = 0; n < gMonsterSetBase.m_count; n++)
+-	{
+-		oldType[n] = gMonsterSetBase.m_MonsterSetBaseInfo[n].Type;
+-	}
+-
+ 	std::vector<int> remap;
+ 
+ 	std::vector<std::pair<int, int>> changed;
+@@ -612,45 +349,45 @@ void CServerInfo::ReloadSpawns()
+ 
+ 	std::string error;
+ 
+-	if (!gMonsterSetBase.ReloadMaps(data.c_str(), remap, changed, files, error))
++	if (!gNpcPlacements.ReloadMaps(data.c_str(), remap, changed, files, error))
+ 	{
+-		LogAdd(LOG_RED, "[MonsterSetBase] Recarga cancelada, quedan los spawns de antes: %s", error.c_str());
++		LogAdd(LOG_RED, "[NpcPlacements] Recarga cancelada, quedan los spawns de antes: %s", error.c_str());
+ 
+ 		return;
+ 	}
+ 
+ 	if (files.empty())
+ 	{
+-		LogAdd(LOG_BLUE, "[MonsterSetBase] Recarga: los spawns no cambiaron");
++		LogAdd(LOG_BLUE, "[NpcPlacements] Recarga: los spawns no cambiaron");
+ 
+ 		return;
+ 	}
+ 
+-	int removed = 0, released = 0, created = 0, mismatched = 0;
++	int removed = 0, created = 0, mismatched = 0;
+ 
+-	for (int n = 0; n < MAX_OBJECT_MONSTER; n++)
++	for (int n = 0; n < MAX_OBJECT_NPC; n++)
+ 	{
+ 		LPOBJ lpObj = &gObj[n];
+ 
+-		if (lpObj->Connected == OBJECT_OFFLINE || (lpObj->Type != OBJECT_MONSTER && lpObj->Type != OBJECT_NPC))
++		if (lpObj->Connected == OBJECT_OFFLINE || (lpObj->Type != OBJECT_NPC))
+ 		{
+ 			continue;
+ 		}
+ 
+ 		if (lpObj->PosNum < 0 || lpObj->PosNum >= (int)remap.size())
+ 		{
+-			continue; // /makemob y los que crean los eventos sin punto de spawn
++			continue;
+ 		}
+ 
+ 		if (remap[lpObj->PosNum] >= 0)
+ 		{
+ 			lpObj->PosNum = remap[lpObj->PosNum];
+ 
+-			// La fila movida tiene que seguir siendo la de este monstruo (Class es
++			// La fila movida tiene que seguir siendo la de este NPC (Class es
+ 			// un BYTE: se compara truncado).
+-			const MONSTER_SET_BASE_INFO* lpInfo = &gMonsterSetBase.m_MonsterSetBaseInfo[lpObj->PosNum];
++			const NPC_PLACEMENT* lpInfo = &gNpcPlacements.m_NpcPlacementsInfo[lpObj->PosNum];
+ 
+-			if (lpInfo->Map != lpObj->Map || (BYTE)lpInfo->MonsterClass != lpObj->Class)
++			if (lpInfo->Map != lpObj->Map || (BYTE)lpInfo->NpcClass != lpObj->Class)
+ 			{
+ 				mismatched++;
+ 			}
+@@ -658,43 +395,26 @@ void CServerInfo::ReloadSpawns()
+ 			continue;
+ 		}
+ 
+-		if (oldType[lpObj->PosNum] == MAP_SPAWN_EVENT_AREA || oldType[lpObj->PosNum] == MAP_SPAWN_EVENT)
+-		{
+-			// De una invasión o un evento en curso: siguen hasta que termine,
+-			// pero ya sin su fila (si reaparecen, lo hacen cerca de donde están).
+-			lpObj->PosNum = -1;
+-
+-			released++;
+-
+-			continue;
+-		}
+-
+ 		gObjDel(n);
+ 
+ 		removed++;
+ 	}
+ 
+-	// Las filas nuevas se crean igual que en CMonsterManager::SetMonsterData;
+-	// las de invasión y evento las crea su evento cuando arranca.
++	// Las filas nuevas se crean igual que en CNpcRegistry::PlaceNpcs;
+ 	for (const std::pair<int, int>& range : changed)
+ 	{
+ 		for (int n = range.first; n < range.second; n++)
+ 		{
+-			MONSTER_SET_BASE_INFO* lpInfo = &gMonsterSetBase.m_MonsterSetBaseInfo[n];
+-
+-			if (lpInfo->Type == MAP_SPAWN_EVENT_AREA || lpInfo->Type == MAP_SPAWN_EVENT)
+-			{
+-				continue;
+-			}
++			NPC_PLACEMENT* lpInfo = &gNpcPlacements.m_NpcPlacementsInfo[n];
+ 
+-			int index = gObjAddMonster(lpInfo->Map);
++			int index = gObjAddNpc(lpInfo->Map);
+ 
+ 			if (OBJECT_RANGE(index) == false)
+ 			{
+ 				continue;
+ 			}
+ 
+-			if (gObjSetPosMonster(index, n) == 0 || gObjSetMonster(index, lpInfo->MonsterClass) == 0)
++			if (gObjSetPosNpc(index, n) == 0 || gObjSetNpc(index, lpInfo->NpcClass) == 0)
+ 			{
+ 				gObjDel(index);
+ 
+@@ -707,14 +427,14 @@ void CServerInfo::ReloadSpawns()
+ 
+ 	for (const std::string& file : files)
+ 	{
+-		LogAdd(LOG_BLUE, "[MonsterSetBase] Recargado: %s", file.c_str());
++		LogAdd(LOG_BLUE, "[NpcPlacements] Recargado: %s", file.c_str());
+ 	}
+ 
+-	LogAdd(LOG_BLUE, "[MonsterSetBase] Recarga: %d monstruos borrados, %d creados, %d de eventos en curso quedan sin punto de spawn", removed, created, released);
++	LogAdd(LOG_BLUE, "[NpcPlacements] Recarga: %d NPCs borrados, %d creados", removed, created);
+ 
+ 	if (mismatched > 0)
+ 	{
+-		LogAdd(LOG_RED, "[MonsterSetBase] Recarga: %d monstruos quedaron apuntando a una fila de otro mapa o monstruo", mismatched);
++		LogAdd(LOG_RED, "[NpcPlacements] Recarga: %d NPCs quedaron apuntando a una fila de otro mapa o NPC", mismatched);
+ 	}
+ }
+ 
+@@ -756,374 +476,24 @@ void CServerInfo::ReadStartupInfo(const char* section, const char* path)
+ 
+ 	this->m_ServerMaxUserNumber = ((this->m_ServerMaxUserNumber > MAX_OBJECT_USER) ? MAX_OBJECT_USER : this->m_ServerMaxUserNumber);
+ 
+-	GetPrivateProfileString(section, "DataServerAddress", "", this->m_DataServerAddress, sizeof(this->m_DataServerAddress), path);
+-
+-	this->m_DataServerPort = GetPrivateProfileInt(section, "DataServerPort", 0, path);
+-
+-	GetPrivateProfileString(section, "JoinServerAddress", "", this->m_JoinServerAddress, sizeof(this->m_JoinServerAddress), path);
+-
+-	this->m_JoinServerPort = GetPrivateProfileInt(section, "JoinServerPort", 0, path);
+-
+-	GetPrivateProfileString(section, "ConnectServerAddress", "", this->m_ConnectServerAddress, sizeof(this->m_ConnectServerAddress), path);
+-
+-	this->m_ConnectServerPort = GetPrivateProfileInt(section, "ConnectServerPort", 0, path);
+-
+ 	this->m_WriteGeneralLog = (GetPrivateProfileInt(section, "WriteGeneralLog", 0, path) != 0);
+ 
+-	this->m_WriteChatLog = (GetPrivateProfileInt(section, "WriteChatLog", 0, path) != 0);
+-
+-	this->m_WriteCommandLog = (GetPrivateProfileInt(section, "WriteCommandLog", 0, path) != 0);
+-
+-	this->m_WriteTradeLog = (GetPrivateProfileInt(section, "WriteTradeLog", 0, path) != 0);
+-
+-	this->m_WriteConnectLog = (GetPrivateProfileInt(section, "WriteConnectLog", 0, path) != 0);
+-
+-	this->m_WriteHackLog = (GetPrivateProfileInt(section, "WriteHackLog", 0, path) != 0);
+-
+-	this->m_WriteChaosMixLog = (GetPrivateProfileInt(section, "WriteChaosMixLog", 0, path) != 0);
+-}
+-
+-void CServerInfo::ReadChaosMixInfo(const char* section, const char* path)
+-{
+-	this->m_ChaosItemMixRate[0] = GetPrivateProfileInt(section, "ChaosItemMixRate_AL0", 0, path);
+-
+-	this->m_ChaosItemMixRate[1] = GetPrivateProfileInt(section, "ChaosItemMixRate_AL1", 0, path);
+-
+-	this->m_ChaosItemMixRate[2] = GetPrivateProfileInt(section, "ChaosItemMixRate_AL2", 0, path);
+-
+-	this->m_ChaosItemMixRate[3] = GetPrivateProfileInt(section, "ChaosItemMixRate_AL3", 0, path);
+-
+-	this->m_ChaosItemMixCost[0] = GetPrivateProfileInt(section, "ChaosItemMixCost_AL0", 0, path);
+-
+-	this->m_ChaosItemMixCost[1] = GetPrivateProfileInt(section, "ChaosItemMixCost_AL1", 0, path);
+-
+-	this->m_ChaosItemMixCost[2] = GetPrivateProfileInt(section, "ChaosItemMixCost_AL2", 0, path);
+-
+-	this->m_ChaosItemMixCost[3] = GetPrivateProfileInt(section, "ChaosItemMixCost_AL3", 0, path);
+-
+-	this->m_ChaosItemMixAddItemRate[0] = GetPrivateProfileInt(section, "ChaosItemMixAddItemRate_AL0", 0, path);
+-
+-	this->m_ChaosItemMixAddItemRate[1] = GetPrivateProfileInt(section, "ChaosItemMixAddItemRate_AL1", 0, path);
+-
+-	this->m_ChaosItemMixAddItemRate[2] = GetPrivateProfileInt(section, "ChaosItemMixAddItemRate_AL2", 0, path);
+-
+-	this->m_ChaosItemMixAddItemRate[3] = GetPrivateProfileInt(section, "ChaosItemMixAddItemRate_AL3", 0, path);
+-
+-	this->m_ChaosItemMixAddJewelRate[0] = GetPrivateProfileInt(section, "ChaosItemMixAddJewelRate_AL0", 0, path);
+-
+-	this->m_ChaosItemMixAddJewelRate[1] = GetPrivateProfileInt(section, "ChaosItemMixAddJewelRate_AL1", 0, path);
+-
+-	this->m_ChaosItemMixAddJewelRate[2] = GetPrivateProfileInt(section, "ChaosItemMixAddJewelRate_AL2", 0, path);
+-
+-	this->m_ChaosItemMixAddJewelRate[3] = GetPrivateProfileInt(section, "ChaosItemMixAddJewelRate_AL3", 0, path);
+-
+-	this->m_DevilSquareMixRate1[0] = GetPrivateProfileInt(section, "DevilSquareMixRate1_AL0", 0, path);
+-
+-	this->m_DevilSquareMixRate1[1] = GetPrivateProfileInt(section, "DevilSquareMixRate1_AL1", 0, path);
+-
+-	this->m_DevilSquareMixRate1[2] = GetPrivateProfileInt(section, "DevilSquareMixRate1_AL2", 0, path);
+-
+-	this->m_DevilSquareMixRate1[3] = GetPrivateProfileInt(section, "DevilSquareMixRate1_AL3", 0, path);
+-
+-	this->m_DevilSquareMixRate2[0] = GetPrivateProfileInt(section, "DevilSquareMixRate2_AL0", 0, path);
+-
+-	this->m_DevilSquareMixRate2[1] = GetPrivateProfileInt(section, "DevilSquareMixRate2_AL1", 0, path);
+-
+-	this->m_DevilSquareMixRate2[2] = GetPrivateProfileInt(section, "DevilSquareMixRate2_AL2", 0, path);
+-
+-	this->m_DevilSquareMixRate2[3] = GetPrivateProfileInt(section, "DevilSquareMixRate2_AL3", 0, path);
+-
+-	this->m_DevilSquareMixRate3[0] = GetPrivateProfileInt(section, "DevilSquareMixRate3_AL0", 0, path);
+-
+-	this->m_DevilSquareMixRate3[1] = GetPrivateProfileInt(section, "DevilSquareMixRate3_AL1", 0, path);
+-
+-	this->m_DevilSquareMixRate3[2] = GetPrivateProfileInt(section, "DevilSquareMixRate3_AL2", 0, path);
+-
+-	this->m_DevilSquareMixRate3[3] = GetPrivateProfileInt(section, "DevilSquareMixRate3_AL3", 0, path);
+-
+-	this->m_DevilSquareMixRate4[0] = GetPrivateProfileInt(section, "DevilSquareMixRate4_AL0", 0, path);
+-
+-	this->m_DevilSquareMixRate4[1] = GetPrivateProfileInt(section, "DevilSquareMixRate4_AL1", 0, path);
+-
+-	this->m_DevilSquareMixRate4[2] = GetPrivateProfileInt(section, "DevilSquareMixRate4_AL2", 0, path);
+-
+-	this->m_DevilSquareMixRate4[3] = GetPrivateProfileInt(section, "DevilSquareMixRate4_AL3", 0, path);
+-
+-	this->m_DevilSquareMixCost1[0] = GetPrivateProfileInt(section, "DevilSquareMixCost1_AL0", 0, path);
+-
+-	this->m_DevilSquareMixCost1[1] = GetPrivateProfileInt(section, "DevilSquareMixCost1_AL1", 0, path);
+-
+-	this->m_DevilSquareMixCost1[2] = GetPrivateProfileInt(section, "DevilSquareMixCost1_AL2", 0, path);
+-
+-	this->m_DevilSquareMixCost1[3] = GetPrivateProfileInt(section, "DevilSquareMixCost1_AL3", 0, path);
+-
+-	this->m_DevilSquareMixCost2[0] = GetPrivateProfileInt(section, "DevilSquareMixCost2_AL0", 0, path);
+-
+-	this->m_DevilSquareMixCost2[1] = GetPrivateProfileInt(section, "DevilSquareMixCost2_AL1", 0, path);
+-
+-	this->m_DevilSquareMixCost2[2] = GetPrivateProfileInt(section, "DevilSquareMixCost2_AL2", 0, path);
+-
+-	this->m_DevilSquareMixCost2[3] = GetPrivateProfileInt(section, "DevilSquareMixCost2_AL3", 0, path);
+-
+-	this->m_DevilSquareMixCost3[0] = GetPrivateProfileInt(section, "DevilSquareMixCost3_AL0", 0, path);
+-
+-	this->m_DevilSquareMixCost3[1] = GetPrivateProfileInt(section, "DevilSquareMixCost3_AL1", 0, path);
+-
+-	this->m_DevilSquareMixCost3[2] = GetPrivateProfileInt(section, "DevilSquareMixCost3_AL2", 0, path);
+-
+-	this->m_DevilSquareMixCost3[3] = GetPrivateProfileInt(section, "DevilSquareMixCost3_AL3", 0, path);
+-
+-	this->m_DevilSquareMixCost4[0] = GetPrivateProfileInt(section, "DevilSquareMixCost4_AL0", 0, path);
+-
+-	this->m_DevilSquareMixCost4[1] = GetPrivateProfileInt(section, "DevilSquareMixCost4_AL1", 0, path);
+-
+-	this->m_DevilSquareMixCost4[2] = GetPrivateProfileInt(section, "DevilSquareMixCost4_AL2", 0, path);
+-
+-	this->m_DevilSquareMixCost4[3] = GetPrivateProfileInt(section, "DevilSquareMixCost4_AL3", 0, path);
+-
+-	this->m_PlusItemLevelMixRate1[0] = GetPrivateProfileInt(section, "PlusItemLevelMixRate1_AL0", 0, path);
+-
+-	this->m_PlusItemLevelMixRate1[1] = GetPrivateProfileInt(section, "PlusItemLevelMixRate1_AL1", 0, path);
+-
+-	this->m_PlusItemLevelMixRate1[2] = GetPrivateProfileInt(section, "PlusItemLevelMixRate1_AL2", 0, path);
+-
+-	this->m_PlusItemLevelMixRate1[3] = GetPrivateProfileInt(section, "PlusItemLevelMixRate1_AL3", 0, path);
+-
+-	this->m_PlusItemLevelMixRate2[0] = GetPrivateProfileInt(section, "PlusItemLevelMixRate2_AL0", 0, path);
+-
+-	this->m_PlusItemLevelMixRate2[1] = GetPrivateProfileInt(section, "PlusItemLevelMixRate2_AL1", 0, path);
+-
+-	this->m_PlusItemLevelMixRate2[2] = GetPrivateProfileInt(section, "PlusItemLevelMixRate2_AL2", 0, path);
+-
+-	this->m_PlusItemLevelMixRate2[3] = GetPrivateProfileInt(section, "PlusItemLevelMixRate2_AL3", 0, path);
+-
+-	this->m_PlusItemLevelMixCost1[0] = GetPrivateProfileInt(section, "PlusItemLevelMixCost1_AL0", 0, path);
+-
+-	this->m_PlusItemLevelMixCost1[1] = GetPrivateProfileInt(section, "PlusItemLevelMixCost1_AL1", 0, path);
+-
+-	this->m_PlusItemLevelMixCost1[2] = GetPrivateProfileInt(section, "PlusItemLevelMixCost1_AL2", 0, path);
+-
+-	this->m_PlusItemLevelMixCost1[3] = GetPrivateProfileInt(section, "PlusItemLevelMixCost1_AL3", 0, path);
+-
+-	this->m_PlusItemLevelMixCost2[0] = GetPrivateProfileInt(section, "PlusItemLevelMixCost2_AL0", 0, path);
+-
+-	this->m_PlusItemLevelMixCost2[1] = GetPrivateProfileInt(section, "PlusItemLevelMixCost2_AL1", 0, path);
+-
+-	this->m_PlusItemLevelMixCost2[2] = GetPrivateProfileInt(section, "PlusItemLevelMixCost2_AL2", 0, path);
+-
+-	this->m_PlusItemLevelMixCost2[3] = GetPrivateProfileInt(section, "PlusItemLevelMixCost2_AL3", 0, path);
+-
+-	this->m_PlusItemLevelAddLuckRate[0] = GetPrivateProfileInt(section, "PlusItemLevelAddLuckRate_AL0", 0, path);
+-
+-	this->m_PlusItemLevelAddLuckRate[1] = GetPrivateProfileInt(section, "PlusItemLevelAddLuckRate_AL1", 0, path);
+-
+-	this->m_PlusItemLevelAddLuckRate[2] = GetPrivateProfileInt(section, "PlusItemLevelAddLuckRate_AL2", 0, path);
+-
+-	this->m_PlusItemLevelAddLuckRate[3] = GetPrivateProfileInt(section, "PlusItemLevelAddLuckRate_AL3", 0, path);
+-
+-	this->m_DinorantMixRate[0] = GetPrivateProfileInt(section, "DinorantMixRate_AL0", 0, path);
+-
+-	this->m_DinorantMixRate[1] = GetPrivateProfileInt(section, "DinorantMixRate_AL1", 0, path);
+-
+-	this->m_DinorantMixRate[2] = GetPrivateProfileInt(section, "DinorantMixRate_AL2", 0, path);
+-
+-	this->m_DinorantMixRate[3] = GetPrivateProfileInt(section, "DinorantMixRate_AL3", 0, path);
+-
+-	this->m_DinorantMixCost[0] = GetPrivateProfileInt(section, "DinorantMixCost_AL0", 0, path);
+-
+-	this->m_DinorantMixCost[1] = GetPrivateProfileInt(section, "DinorantMixCost_AL1", 0, path);
+-
+-	this->m_DinorantMixCost[2] = GetPrivateProfileInt(section, "DinorantMixCost_AL2", 0, path);
+-
+-	this->m_DinorantMixCost[3] = GetPrivateProfileInt(section, "DinorantMixCost_AL3", 0, path);
+-
+-	this->m_FruitMixRate[0] = GetPrivateProfileInt(section, "FruitMixRate_AL0", 0, path);
+-
+-	this->m_FruitMixRate[1] = GetPrivateProfileInt(section, "FruitMixRate_AL1", 0, path);
+-
+-	this->m_FruitMixRate[2] = GetPrivateProfileInt(section, "FruitMixRate_AL2", 0, path);
+-
+-	this->m_FruitMixRate[3] = GetPrivateProfileInt(section, "FruitMixRate_AL3", 0, path);
+-
+-	this->m_FruitMixCost[0] = GetPrivateProfileInt(section, "FruitMixCost_AL0", 0, path);
+-
+-	this->m_FruitMixCost[1] = GetPrivateProfileInt(section, "FruitMixCost_AL1", 0, path);
+-
+-	this->m_FruitMixCost[2] = GetPrivateProfileInt(section, "FruitMixCost_AL2", 0, path);
+-
+-	this->m_FruitMixCost[3] = GetPrivateProfileInt(section, "FruitMixCost_AL3", 0, path);
+-
+-	this->m_Wing1MixRate[0] = GetPrivateProfileInt(section, "Wing1MixRate_AL0", 0, path);
+-
+-	this->m_Wing1MixRate[1] = GetPrivateProfileInt(section, "Wing1MixRate_AL1", 0, path);
+-
+-	this->m_Wing1MixRate[2] = GetPrivateProfileInt(section, "Wing1MixRate_AL2", 0, path);
+-
+-	this->m_Wing1MixRate[3] = GetPrivateProfileInt(section, "Wing1MixRate_AL3", 0, path);
+-
+-	this->m_Wing1MixCost[0] = GetPrivateProfileInt(section, "Wing1MixCost_AL0", 0, path);
+-
+-	this->m_Wing1MixCost[1] = GetPrivateProfileInt(section, "Wing1MixCost_AL1", 0, path);
+-
+-	this->m_Wing1MixCost[2] = GetPrivateProfileInt(section, "Wing1MixCost_AL2", 0, path);
+-
+-	this->m_Wing1MixCost[3] = GetPrivateProfileInt(section, "Wing1MixCost_AL3", 0, path);
+-
+-	this->m_Wing1MixAddItemRate[0] = GetPrivateProfileInt(section, "Wing1MixAddItemRate_AL0", 0, path);
+-
+-	this->m_Wing1MixAddItemRate[1] = GetPrivateProfileInt(section, "Wing1MixAddItemRate_AL1", 0, path);
+-
+-	this->m_Wing1MixAddItemRate[2] = GetPrivateProfileInt(section, "Wing1MixAddItemRate_AL2", 0, path);
+-
+-	this->m_Wing1MixAddItemRate[3] = GetPrivateProfileInt(section, "Wing1MixAddItemRate_AL3", 0, path);
+-
+-	this->m_Wing1MixAddJewelRate[0] = GetPrivateProfileInt(section, "Wing1MixAddJewelRate_AL0", 0, path);
+-
+-	this->m_Wing1MixAddJewelRate[1] = GetPrivateProfileInt(section, "Wing1MixAddJewelRate_AL1", 0, path);
+-
+-	this->m_Wing1MixAddJewelRate[2] = GetPrivateProfileInt(section, "Wing1MixAddJewelRate_AL2", 0, path);
+-
+-	this->m_Wing1MixAddJewelRate[3] = GetPrivateProfileInt(section, "Wing1MixAddJewelRate_AL3", 0, path);
+-
+-	this->m_BloodCastleMixRate1[0] = GetPrivateProfileInt(section, "BloodCastleMixRate1_AL0", 0, path);
+-
+-	this->m_BloodCastleMixRate1[1] = GetPrivateProfileInt(section, "BloodCastleMixRate1_AL1", 0, path);
+-
+-	this->m_BloodCastleMixRate1[2] = GetPrivateProfileInt(section, "BloodCastleMixRate1_AL2", 0, path);
+-
+-	this->m_BloodCastleMixRate1[3] = GetPrivateProfileInt(section, "BloodCastleMixRate1_AL3", 0, path);
+-
+-	this->m_BloodCastleMixRate2[0] = GetPrivateProfileInt(section, "BloodCastleMixRate2_AL0", 0, path);
+-
+-	this->m_BloodCastleMixRate2[1] = GetPrivateProfileInt(section, "BloodCastleMixRate2_AL1", 0, path);
+-
+-	this->m_BloodCastleMixRate2[2] = GetPrivateProfileInt(section, "BloodCastleMixRate2_AL2", 0, path);
+-
+-	this->m_BloodCastleMixRate2[3] = GetPrivateProfileInt(section, "BloodCastleMixRate2_AL3", 0, path);
+-
+-	this->m_BloodCastleMixRate3[0] = GetPrivateProfileInt(section, "BloodCastleMixRate3_AL0", 0, path);
+-
+-	this->m_BloodCastleMixRate3[1] = GetPrivateProfileInt(section, "BloodCastleMixRate3_AL1", 0, path);
+-
+-	this->m_BloodCastleMixRate3[2] = GetPrivateProfileInt(section, "BloodCastleMixRate3_AL2", 0, path);
+-
+-	this->m_BloodCastleMixRate3[3] = GetPrivateProfileInt(section, "BloodCastleMixRate3_AL3", 0, path);
+-
+-	this->m_BloodCastleMixRate4[0] = GetPrivateProfileInt(section, "BloodCastleMixRate4_AL0", 0, path);
+-
+-	this->m_BloodCastleMixRate4[1] = GetPrivateProfileInt(section, "BloodCastleMixRate4_AL1", 0, path);
+-
+-	this->m_BloodCastleMixRate4[2] = GetPrivateProfileInt(section, "BloodCastleMixRate4_AL2", 0, path);
+-
+-	this->m_BloodCastleMixRate4[3] = GetPrivateProfileInt(section, "BloodCastleMixRate4_AL3", 0, path);
+-
+-	this->m_BloodCastleMixRate5[0] = GetPrivateProfileInt(section, "BloodCastleMixRate5_AL0", 0, path);
+-
+-	this->m_BloodCastleMixRate5[1] = GetPrivateProfileInt(section, "BloodCastleMixRate5_AL1", 0, path);
+-
+-	this->m_BloodCastleMixRate5[2] = GetPrivateProfileInt(section, "BloodCastleMixRate5_AL2", 0, path);
+-
+-	this->m_BloodCastleMixRate5[3] = GetPrivateProfileInt(section, "BloodCastleMixRate5_AL3", 0, path);
+-
+-	this->m_BloodCastleMixRate6[0] = GetPrivateProfileInt(section, "BloodCastleMixRate6_AL0", 0, path);
+-
+-	this->m_BloodCastleMixRate6[1] = GetPrivateProfileInt(section, "BloodCastleMixRate6_AL1", 0, path);
+-
+-	this->m_BloodCastleMixRate6[2] = GetPrivateProfileInt(section, "BloodCastleMixRate6_AL2", 0, path);
+-
+-	this->m_BloodCastleMixRate6[3] = GetPrivateProfileInt(section, "BloodCastleMixRate6_AL3", 0, path);
+-
+-	this->m_BloodCastleMixCost1[0] = GetPrivateProfileInt(section, "BloodCastleMixCost1_AL0", 0, path);
+-
+-	this->m_BloodCastleMixCost1[1] = GetPrivateProfileInt(section, "BloodCastleMixCost1_AL1", 0, path);
+-
+-	this->m_BloodCastleMixCost1[2] = GetPrivateProfileInt(section, "BloodCastleMixCost1_AL2", 0, path);
+-
+-	this->m_BloodCastleMixCost1[3] = GetPrivateProfileInt(section, "BloodCastleMixCost1_AL3", 0, path);
+-
+-	this->m_BloodCastleMixCost2[0] = GetPrivateProfileInt(section, "BloodCastleMixCost2_AL0", 0, path);
+-
+-	this->m_BloodCastleMixCost2[1] = GetPrivateProfileInt(section, "BloodCastleMixCost2_AL1", 0, path);
+-
+-	this->m_BloodCastleMixCost2[2] = GetPrivateProfileInt(section, "BloodCastleMixCost2_AL2", 0, path);
+-
+-	this->m_BloodCastleMixCost2[3] = GetPrivateProfileInt(section, "BloodCastleMixCost2_AL3", 0, path);
+-
+-	this->m_BloodCastleMixCost3[0] = GetPrivateProfileInt(section, "BloodCastleMixCost3_AL0", 0, path);
+-
+-	this->m_BloodCastleMixCost3[1] = GetPrivateProfileInt(section, "BloodCastleMixCost3_AL1", 0, path);
+-
+-	this->m_BloodCastleMixCost3[2] = GetPrivateProfileInt(section, "BloodCastleMixCost3_AL2", 0, path);
+-
+-	this->m_BloodCastleMixCost3[3] = GetPrivateProfileInt(section, "BloodCastleMixCost3_AL3", 0, path);
+-
+-	this->m_BloodCastleMixCost4[0] = GetPrivateProfileInt(section, "BloodCastleMixCost4_AL0", 0, path);
+-
+-	this->m_BloodCastleMixCost4[1] = GetPrivateProfileInt(section, "BloodCastleMixCost4_AL1", 0, path);
+-
+-	this->m_BloodCastleMixCost4[2] = GetPrivateProfileInt(section, "BloodCastleMixCost4_AL2", 0, path);
+-
+-	this->m_BloodCastleMixCost4[3] = GetPrivateProfileInt(section, "BloodCastleMixCost4_AL3", 0, path);
+-
+-	this->m_BloodCastleMixCost5[0] = GetPrivateProfileInt(section, "BloodCastleMixCost5_AL0", 0, path);
+-
+-	this->m_BloodCastleMixCost5[1] = GetPrivateProfileInt(section, "BloodCastleMixCost5_AL1", 0, path);
+-
+-	this->m_BloodCastleMixCost5[2] = GetPrivateProfileInt(section, "BloodCastleMixCost5_AL2", 0, path);
+-
+-	this->m_BloodCastleMixCost5[3] = GetPrivateProfileInt(section, "BloodCastleMixCost5_AL3", 0, path);
+-
+-	this->m_BloodCastleMixCost6[0] = GetPrivateProfileInt(section, "BloodCastleMixCost6_AL0", 0, path);
+-
+-	this->m_BloodCastleMixCost6[1] = GetPrivateProfileInt(section, "BloodCastleMixCost6_AL1", 0, path);
+-
+-	this->m_BloodCastleMixCost6[2] = GetPrivateProfileInt(section, "BloodCastleMixCost6_AL2", 0, path);
+-
+-	this->m_BloodCastleMixCost6[3] = GetPrivateProfileInt(section, "BloodCastleMixCost6_AL3", 0, path);
+-
+-	this->m_Wing2MixRate[0] = GetPrivateProfileInt(section, "Wing2MixRate_AL0", 0, path);
+-
+-	this->m_Wing2MixRate[1] = GetPrivateProfileInt(section, "Wing2MixRate_AL1", 0, path);
+-
+-	this->m_Wing2MixRate[2] = GetPrivateProfileInt(section, "Wing2MixRate_AL2", 0, path);
+-
+-	this->m_Wing2MixRate[3] = GetPrivateProfileInt(section, "Wing2MixRate_AL3", 0, path);
+-
+-	this->m_Wing2MixCost[0] = GetPrivateProfileInt(section, "Wing2MixCost_AL0", 0, path);
+-
+-	this->m_Wing2MixCost[1] = GetPrivateProfileInt(section, "Wing2MixCost_AL1", 0, path);
+-
+-	this->m_Wing2MixCost[2] = GetPrivateProfileInt(section, "Wing2MixCost_AL2", 0, path);
+-
+-	this->m_Wing2MixCost[3] = GetPrivateProfileInt(section, "Wing2MixCost_AL3", 0, path);
+-
+-	this->m_Wing2MixAddItemRate[0] = GetPrivateProfileInt(section, "Wing2MixAddItemRate_AL0", 0, path);
+-
+-	this->m_Wing2MixAddItemRate[1] = GetPrivateProfileInt(section, "Wing2MixAddItemRate_AL1", 0, path);
+-
+-	this->m_Wing2MixAddItemRate[2] = GetPrivateProfileInt(section, "Wing2MixAddItemRate_AL2", 0, path);
+-
+-	this->m_Wing2MixAddItemRate[3] = GetPrivateProfileInt(section, "Wing2MixAddItemRate_AL3", 0, path);
++	this->m_WriteChatLog = (GetPrivateProfileInt(section, "WriteChatLog", 0, path) != 0);
+ 
+-	this->m_Wing2CustomMixRate[0] = GetPrivateProfileInt(section, "Wing2CustomMixRate_AL0", 0, path);
++	this->m_WriteCommandLog = (GetPrivateProfileInt(section, "WriteCommandLog", 0, path) != 0);
+ 
+-	this->m_Wing2CustomMixRate[1] = GetPrivateProfileInt(section, "Wing2CustomMixRate_AL1", 0, path);
++	this->m_WriteConnectLog = (GetPrivateProfileInt(section, "WriteConnectLog", 0, path) != 0);
+ 
+-	this->m_Wing2CustomMixRate[2] = GetPrivateProfileInt(section, "Wing2CustomMixRate_AL2", 0, path);
++	this->m_WriteHackLog = (GetPrivateProfileInt(section, "WriteHackLog", 0, path) != 0);
+ 
+-	this->m_Wing2CustomMixRate[3] = GetPrivateProfileInt(section, "Wing2CustomMixRate_AL3", 0, path);
+ }
+ 
+ void CServerInfo::ReadCharacterInfo(const char* section, const char* path)
+ {
+ 	this->m_GeneralDamageRatePvP = GetPrivateProfileInt(section, "GeneralDamageRatePvP", 0, path);
+ 
+-	this->m_GeneralDamageRatePvM = GetPrivateProfileInt(section, "GeneralDamageRatePvM", 0, path);
+-
+ 	this->m_ReflectDamageRatePvP = GetPrivateProfileInt(section, "ReflectDamageRatePvP", 0, path);
+ 
+-	this->m_ReflectDamageRatePvM = GetPrivateProfileInt(section, "ReflectDamageRatePvM", 0, path);
+-
+ 	this->m_DamageRatePvP[0] = GetPrivateProfileInt(section, "DWDamageRatePvP", 0, path);
+ 
+ 	this->m_DamageRatePvP[1] = GetPrivateProfileInt(section, "DKDamageRatePvP", 0, path);
+@@ -1132,14 +502,6 @@ void CServerInfo::ReadCharacterInfo(const char* section, const char* path)
+ 
+ 	this->m_DamageRatePvP[3] = GetPrivateProfileInt(section, "MGDamageRatePvP", 0, path);
+ 
+-	this->m_DamageRatePvM[0] = GetPrivateProfileInt(section, "DWDamageRatePvM", 0, path);
+-
+-	this->m_DamageRatePvM[1] = GetPrivateProfileInt(section, "DKDamageRatePvM", 0, path);
+-
+-	this->m_DamageRatePvM[2] = GetPrivateProfileInt(section, "FEDamageRatePvM", 0, path);
+-
+-	this->m_DamageRatePvM[3] = GetPrivateProfileInt(section, "MGDamageRatePvM", 0, path);
+-
+ 	this->m_DamageRateTo[0][0] = GetPrivateProfileInt(section, "DWDamageRateToDW", 0, path);
+ 
+ 	this->m_DamageRateTo[0][1] = GetPrivateProfileInt(section, "DWDamageRateToDK", 0, path);
+@@ -1355,277 +717,6 @@ void CServerInfo::ReadCommandInfo(const char* section, const char* path)
+ 
+ 	this->m_CommandAddPointAutoEnable[3] = GetPrivateProfileInt(section, "CommandAddPointAutoEnable_AL3", 0, path);
+ 
+-	this->m_CommandResetAutoEnable[0] = GetPrivateProfileInt(section, "CommandResetAutoEnable_AL0", 0, path);
+-
+-	this->m_CommandResetAutoEnable[1] = GetPrivateProfileInt(section, "CommandResetAutoEnable_AL1", 0, path);
+-
+-	this->m_CommandResetAutoEnable[2] = GetPrivateProfileInt(section, "CommandResetAutoEnable_AL2", 0, path);
+-
+-	this->m_CommandResetAutoEnable[3] = GetPrivateProfileInt(section, "CommandResetAutoEnable_AL3", 0, path);
+-
+-	this->m_CommandResetLevel[0] = GetPrivateProfileInt(section, "CommandResetLevel_AL0", 0, path);
+-
+-	this->m_CommandResetLevel[1] = GetPrivateProfileInt(section, "CommandResetLevel_AL1", 0, path);
+-
+-	this->m_CommandResetLevel[2] = GetPrivateProfileInt(section, "CommandResetLevel_AL2", 0, path);
+-
+-	this->m_CommandResetLevel[3] = GetPrivateProfileInt(section, "CommandResetLevel_AL3", 0, path);
+-
+-	this->m_CommandResetStartLevel[0] = GetPrivateProfileInt(section, "CommandResetStartLevel_AL0", 0, path);
+-
+-	this->m_CommandResetStartLevel[1] = GetPrivateProfileInt(section, "CommandResetStartLevel_AL1", 0, path);
+-
+-	this->m_CommandResetStartLevel[2] = GetPrivateProfileInt(section, "CommandResetStartLevel_AL2", 0, path);
+-
+-	this->m_CommandResetStartLevel[3] = GetPrivateProfileInt(section, "CommandResetStartLevel_AL3", 0, path);
+-
+-	this->m_CommandResetMoney[0] = GetPrivateProfileInt(section, "CommandResetMoney_AL0", 0, path);
+-
+-	this->m_CommandResetMoney[1] = GetPrivateProfileInt(section, "CommandResetMoney_AL1", 0, path);
+-
+-	this->m_CommandResetMoney[2] = GetPrivateProfileInt(section, "CommandResetMoney_AL2", 0, path);
+-
+-	this->m_CommandResetMoney[3] = GetPrivateProfileInt(section, "CommandResetMoney_AL3", 0, path);
+-
+-	this->m_CommandResetPoint[0] = GetPrivateProfileInt(section, "CommandResetPoint_AL0", 0, path);
+-
+-	this->m_CommandResetPoint[1] = GetPrivateProfileInt(section, "CommandResetPoint_AL1", 0, path);
+-
+-	this->m_CommandResetPoint[2] = GetPrivateProfileInt(section, "CommandResetPoint_AL2", 0, path);
+-
+-	this->m_CommandResetPoint[3] = GetPrivateProfileInt(section, "CommandResetPoint_AL3", 0, path);
+-
+-	this->m_CommandResetPointRate[0] = GetPrivateProfileInt(section, "CommandResetPointRateDW", 0, path);
+-
+-	this->m_CommandResetPointRate[1] = GetPrivateProfileInt(section, "CommandResetPointRateDK", 0, path);
+-
+-	this->m_CommandResetPointRate[2] = GetPrivateProfileInt(section, "CommandResetPointRateFE", 0, path);
+-
+-	this->m_CommandResetPointRate[3] = GetPrivateProfileInt(section, "CommandResetPointRateMG", 0, path);
+-
+-	this->m_CommandResetCount[0] = GetPrivateProfileInt(section, "CommandResetCount_AL0", 0, path);
+-
+-	this->m_CommandResetCount[1] = GetPrivateProfileInt(section, "CommandResetCount_AL1", 0, path);
+-
+-	this->m_CommandResetCount[2] = GetPrivateProfileInt(section, "CommandResetCount_AL2", 0, path);
+-
+-	this->m_CommandResetCount[3] = GetPrivateProfileInt(section, "CommandResetCount_AL3", 0, path);
+-
+-	this->m_CommandResetCheckItem[0] = GetPrivateProfileInt(section, "CommandResetCheckItem_AL0", 0, path);
+-
+-	this->m_CommandResetCheckItem[1] = GetPrivateProfileInt(section, "CommandResetCheckItem_AL1", 0, path);
+-
+-	this->m_CommandResetCheckItem[2] = GetPrivateProfileInt(section, "CommandResetCheckItem_AL2", 0, path);
+-
+-	this->m_CommandResetCheckItem[3] = GetPrivateProfileInt(section, "CommandResetCheckItem_AL3", 0, path);
+-
+-	this->m_CommandResetStats[0] = GetPrivateProfileInt(section, "CommandResetStat_AL0", 0, path);
+-
+-	this->m_CommandResetStats[1] = GetPrivateProfileInt(section, "CommandResetStat_AL1", 0, path);
+-
+-	this->m_CommandResetStats[2] = GetPrivateProfileInt(section, "CommandResetStat_AL2", 0, path);
+-
+-	this->m_CommandResetStats[3] = GetPrivateProfileInt(section, "CommandResetStat_AL3", 0, path);
+-
+-	this->m_CommandResetQuest[0] = GetPrivateProfileInt(section, "CommandResetQuest_AL0", 0, path);
+-
+-	this->m_CommandResetQuest[1] = GetPrivateProfileInt(section, "CommandResetQuest_AL1", 0, path);
+-
+-	this->m_CommandResetQuest[2] = GetPrivateProfileInt(section, "CommandResetQuest_AL2", 0, path);
+-
+-	this->m_CommandResetQuest[3] = GetPrivateProfileInt(section, "CommandResetQuest_AL3", 0, path);
+-
+-	this->m_CommandResetSkill[0] = GetPrivateProfileInt(section, "CommandResetSkill_AL0", 0, path);
+-
+-	this->m_CommandResetSkill[1] = GetPrivateProfileInt(section, "CommandResetSkill_AL1", 0, path);
+-
+-	this->m_CommandResetSkill[2] = GetPrivateProfileInt(section, "CommandResetSkill_AL2", 0, path);
+-
+-	this->m_CommandResetSkill[3] = GetPrivateProfileInt(section, "CommandResetSkill_AL3", 0, path);
+-
+-	this->m_CommandResetMove[0] = GetPrivateProfileInt(section, "CommandResetMove_AL0", 0, path);
+-
+-	this->m_CommandResetMove[1] = GetPrivateProfileInt(section, "CommandResetMove_AL1", 0, path);
+-
+-	this->m_CommandResetMove[2] = GetPrivateProfileInt(section, "CommandResetMove_AL2", 0, path);
+-
+-	this->m_CommandResetMove[3] = GetPrivateProfileInt(section, "CommandResetMove_AL3", 0, path);
+-
+-	this->m_CommandResetLimit[0] = GetPrivateProfileInt(section, "CommandResetLimit_AL0", 0, path);
+-
+-	this->m_CommandResetLimit[1] = GetPrivateProfileInt(section, "CommandResetLimit_AL1", 0, path);
+-
+-	this->m_CommandResetLimit[2] = GetPrivateProfileInt(section, "CommandResetLimit_AL2", 0, path);
+-
+-	this->m_CommandResetLimit[3] = GetPrivateProfileInt(section, "CommandResetLimit_AL3", 0, path);
+-
+-	this->m_CommandResetLimitDay[0] = GetPrivateProfileInt(section, "CommandResetLimitDay_AL0", 0, path);
+-
+-	this->m_CommandResetLimitDay[1] = GetPrivateProfileInt(section, "CommandResetLimitDay_AL1", 0, path);
+-
+-	this->m_CommandResetLimitDay[2] = GetPrivateProfileInt(section, "CommandResetLimitDay_AL2", 0, path);
+-
+-	this->m_CommandResetLimitDay[3] = GetPrivateProfileInt(section, "CommandResetLimitDay_AL3", 0, path);
+-
+-	this->m_CommandResetLimitWek[0] = GetPrivateProfileInt(section, "CommandResetLimitWek_AL0", 0, path);
+-
+-	this->m_CommandResetLimitWek[1] = GetPrivateProfileInt(section, "CommandResetLimitWek_AL1", 0, path);
+-
+-	this->m_CommandResetLimitWek[2] = GetPrivateProfileInt(section, "CommandResetLimitWek_AL2", 0, path);
+-
+-	this->m_CommandResetLimitWek[3] = GetPrivateProfileInt(section, "CommandResetLimitWek_AL3", 0, path);
+-
+-	this->m_CommandResetLimitMon[0] = GetPrivateProfileInt(section, "CommandResetLimitMon_AL0", 0, path);
+-
+-	this->m_CommandResetLimitMon[1] = GetPrivateProfileInt(section, "CommandResetLimitMon_AL1", 0, path);
+-
+-	this->m_CommandResetLimitMon[2] = GetPrivateProfileInt(section, "CommandResetLimitMon_AL2", 0, path);
+-
+-	this->m_CommandResetLimitMon[3] = GetPrivateProfileInt(section, "CommandResetLimitMon_AL3", 0, path);
+-
+-	this->m_CommandGrandResetLevel[0] = GetPrivateProfileInt(section, "CommandGrandResetLevel_AL0", 0, path);
+-
+-	this->m_CommandGrandResetLevel[1] = GetPrivateProfileInt(section, "CommandGrandResetLevel_AL1", 0, path);
+-
+-	this->m_CommandGrandResetLevel[2] = GetPrivateProfileInt(section, "CommandGrandResetLevel_AL2", 0, path);
+-
+-	this->m_CommandGrandResetLevel[3] = GetPrivateProfileInt(section, "CommandGrandResetLevel_AL3", 0, path);
+-
+-	this->m_CommandGrandResetStartLevel[0] = GetPrivateProfileInt(section, "CommandGrandResetStartLevel_AL0", 0, path);
+-
+-	this->m_CommandGrandResetStartLevel[1] = GetPrivateProfileInt(section, "CommandGrandResetStartLevel_AL1", 0, path);
+-
+-	this->m_CommandGrandResetStartLevel[2] = GetPrivateProfileInt(section, "CommandGrandResetStartLevel_AL2", 0, path);
+-
+-	this->m_CommandGrandResetStartLevel[3] = GetPrivateProfileInt(section, "CommandGrandResetStartLevel_AL3", 0, path);
+-
+-	this->m_CommandGrandResetReset[0] = GetPrivateProfileInt(section, "CommandGrandResetReset_AL0", 0, path);
+-
+-	this->m_CommandGrandResetReset[1] = GetPrivateProfileInt(section, "CommandGrandResetReset_AL1", 0, path);
+-
+-	this->m_CommandGrandResetReset[2] = GetPrivateProfileInt(section, "CommandGrandResetReset_AL2", 0, path);
+-
+-	this->m_CommandGrandResetReset[3] = GetPrivateProfileInt(section, "CommandGrandResetReset_AL3", 0, path);
+-
+-	this->m_CommandGrandResetStartReset[0] = GetPrivateProfileInt(section, "CommandGrandResetStartReset_AL0", 0, path);
+-
+-	this->m_CommandGrandResetStartReset[1] = GetPrivateProfileInt(section, "CommandGrandResetStartReset_AL1", 0, path);
+-
+-	this->m_CommandGrandResetStartReset[2] = GetPrivateProfileInt(section, "CommandGrandResetStartReset_AL2", 0, path);
+-
+-	this->m_CommandGrandResetStartReset[3] = GetPrivateProfileInt(section, "CommandGrandResetStartReset_AL3", 0, path);
+-
+-	this->m_CommandGrandResetMoney[0] = GetPrivateProfileInt(section, "CommandGrandResetMoney_AL0", 0, path);
+-
+-	this->m_CommandGrandResetMoney[1] = GetPrivateProfileInt(section, "CommandGrandResetMoney_AL1", 0, path);
+-
+-	this->m_CommandGrandResetMoney[2] = GetPrivateProfileInt(section, "CommandGrandResetMoney_AL2", 0, path);
+-
+-	this->m_CommandGrandResetMoney[3] = GetPrivateProfileInt(section, "CommandGrandResetMoney_AL3", 0, path);
+-
+-	this->m_CommandGrandResetPoint[0] = GetPrivateProfileInt(section, "CommandGrandResetPoint_AL0", 0, path);
+-
+-	this->m_CommandGrandResetPoint[1] = GetPrivateProfileInt(section, "CommandGrandResetPoint_AL1", 0, path);
+-
+-	this->m_CommandGrandResetPoint[2] = GetPrivateProfileInt(section, "CommandGrandResetPoint_AL2", 0, path);
+-
+-	this->m_CommandGrandResetPoint[3] = GetPrivateProfileInt(section, "CommandGrandResetPoint_AL3", 0, path);
+-
+-	this->m_CommandGrandResetPointRate[0] = GetPrivateProfileInt(section, "CommandGrandResetPointRateDW", 0, path);
+-
+-	this->m_CommandGrandResetPointRate[1] = GetPrivateProfileInt(section, "CommandGrandResetPointRateDK", 0, path);
+-
+-	this->m_CommandGrandResetPointRate[2] = GetPrivateProfileInt(section, "CommandGrandResetPointRateFE", 0, path);
+-
+-	this->m_CommandGrandResetPointRate[3] = GetPrivateProfileInt(section, "CommandGrandResetPointRateMG", 0, path);
+-
+-	this->m_CommandGrandResetCount[0] = GetPrivateProfileInt(section, "CommandGrandResetCount_AL0", 0, path);
+-
+-	this->m_CommandGrandResetCount[1] = GetPrivateProfileInt(section, "CommandGrandResetCount_AL1", 0, path);
+-
+-	this->m_CommandGrandResetCount[2] = GetPrivateProfileInt(section, "CommandGrandResetCount_AL2", 0, path);
+-
+-	this->m_CommandGrandResetCount[3] = GetPrivateProfileInt(section, "CommandGrandResetCount_AL3", 0, path);
+-
+-	this->m_CommandGrandResetCheckItem[0] = GetPrivateProfileInt(section, "CommandGrandResetCheckItem_AL0", 0, path);
+-
+-	this->m_CommandGrandResetCheckItem[1] = GetPrivateProfileInt(section, "CommandGrandResetCheckItem_AL1", 0, path);
+-
+-	this->m_CommandGrandResetCheckItem[2] = GetPrivateProfileInt(section, "CommandGrandResetCheckItem_AL2", 0, path);
+-
+-	this->m_CommandGrandResetCheckItem[3] = GetPrivateProfileInt(section, "CommandGrandResetCheckItem_AL3", 0, path);
+-
+-	this->m_CommandGrandResetStats[0] = GetPrivateProfileInt(section, "CommandGrandResetStat_AL0", 0, path);
+-
+-	this->m_CommandGrandResetStats[1] = GetPrivateProfileInt(section, "CommandGrandResetStat_AL1", 0, path);
+-
+-	this->m_CommandGrandResetStats[2] = GetPrivateProfileInt(section, "CommandGrandResetStat_AL2", 0, path);
+-
+-	this->m_CommandGrandResetStats[3] = GetPrivateProfileInt(section, "CommandGrandResetStat_AL3", 0, path);
+-
+-	this->m_CommandGrandResetQuest[0] = GetPrivateProfileInt(section, "CommandGrandResetQuest_AL0", 0, path);
+-
+-	this->m_CommandGrandResetQuest[1] = GetPrivateProfileInt(section, "CommandGrandResetQuest_AL1", 0, path);
+-
+-	this->m_CommandGrandResetQuest[2] = GetPrivateProfileInt(section, "CommandGrandResetQuest_AL2", 0, path);
+-
+-	this->m_CommandGrandResetQuest[3] = GetPrivateProfileInt(section, "CommandGrandResetQuest_AL3", 0, path);
+-
+-	this->m_CommandGrandResetSkill[0] = GetPrivateProfileInt(section, "CommandGrandResetSkill_AL0", 0, path);
+-
+-	this->m_CommandGrandResetSkill[1] = GetPrivateProfileInt(section, "CommandGrandResetSkill_AL1", 0, path);
+-
+-	this->m_CommandGrandResetSkill[2] = GetPrivateProfileInt(section, "CommandGrandResetSkill_AL2", 0, path);
+-
+-	this->m_CommandGrandResetSkill[3] = GetPrivateProfileInt(section, "CommandGrandResetSkill_AL3", 0, path);
+-
+-	this->m_CommandGrandResetMove[0] = GetPrivateProfileInt(section, "CommandGrandResetMove_AL0", 0, path);
+-
+-	this->m_CommandGrandResetMove[1] = GetPrivateProfileInt(section, "CommandGrandResetMove_AL1", 0, path);
+-
+-	this->m_CommandGrandResetMove[2] = GetPrivateProfileInt(section, "CommandGrandResetMove_AL2", 0, path);
+-
+-	this->m_CommandGrandResetMove[3] = GetPrivateProfileInt(section, "CommandGrandResetMove_AL3", 0, path);
+-
+-	this->m_CommandGrandResetLimit[0] = GetPrivateProfileInt(section, "CommandGrandResetLimit_AL0", 0, path);
+-
+-	this->m_CommandGrandResetLimit[1] = GetPrivateProfileInt(section, "CommandGrandResetLimit_AL1", 0, path);
+-
+-	this->m_CommandGrandResetLimit[2] = GetPrivateProfileInt(section, "CommandGrandResetLimit_AL2", 0, path);
+-
+-	this->m_CommandGrandResetLimit[3] = GetPrivateProfileInt(section, "CommandGrandResetLimit_AL3", 0, path);
+-
+-	this->m_CommandGrandResetLimitDay[0] = GetPrivateProfileInt(section, "CommandGrandResetLimitDay_AL0", 0, path);
+-
+-	this->m_CommandGrandResetLimitDay[1] = GetPrivateProfileInt(section, "CommandGrandResetLimitDay_AL1", 0, path);
+-
+-	this->m_CommandGrandResetLimitDay[2] = GetPrivateProfileInt(section, "CommandGrandResetLimitDay_AL2", 0, path);
+-
+-	this->m_CommandGrandResetLimitDay[3] = GetPrivateProfileInt(section, "CommandGrandResetLimitDay_AL3", 0, path);
+-
+-	this->m_CommandGrandResetLimitWek[0] = GetPrivateProfileInt(section, "CommandGrandResetLimitWek_AL0", 0, path);
+-
+-	this->m_CommandGrandResetLimitWek[1] = GetPrivateProfileInt(section, "CommandGrandResetLimitWek_AL1", 0, path);
+-
+-	this->m_CommandGrandResetLimitWek[2] = GetPrivateProfileInt(section, "CommandGrandResetLimitWek_AL2", 0, path);
+-
+-	this->m_CommandGrandResetLimitWek[3] = GetPrivateProfileInt(section, "CommandGrandResetLimitWek_AL3", 0, path);
+-
+-	this->m_CommandGrandResetLimitMon[0] = GetPrivateProfileInt(section, "CommandGrandResetLimitMon_AL0", 0, path);
+-
+-	this->m_CommandGrandResetLimitMon[1] = GetPrivateProfileInt(section, "CommandGrandResetLimitMon_AL1", 0, path);
+-
+-	this->m_CommandGrandResetLimitMon[2] = GetPrivateProfileInt(section, "CommandGrandResetLimitMon_AL2", 0, path);
+-
+-	this->m_CommandGrandResetLimitMon[3] = GetPrivateProfileInt(section, "CommandGrandResetLimitMon_AL3", 0, path);
+-
+-	this->m_CommandWareNumber[0] = GetPrivateProfileInt(section, "CommandWareNumber_AL0", 0, path);
+-
+-	this->m_CommandWareNumber[1] = GetPrivateProfileInt(section, "CommandWareNumber_AL1", 0, path);
+-
+-	this->m_CommandWareNumber[2] = GetPrivateProfileInt(section, "CommandWareNumber_AL2", 0, path);
+-
+-	this->m_CommandWareNumber[3] = GetPrivateProfileInt(section, "CommandWareNumber_AL3", 0, path);
+ }
+ 
+ void CServerInfo::ReadCommonInfo(const char* section, const char* path)
+@@ -1640,14 +731,10 @@ void CServerInfo::ReadCommonInfo(const char* section, const char* path)
+ 
+ 	this->m_PersonalCodeCheck = GetPrivateProfileInt(section, "PersonalCodeCheck", 0, path);
+ 
+-	this->m_MonsterLifeRate = GetPrivateProfileInt(section, "MonsterLifeRate", 0, path);
+-
+ 	this->m_ArmorSetExcellentDefense = GetPrivateProfileInt(section, "ArmorSetExcellentDefense", 0, path);
+ 
+ 	this->m_ArmorSetExcellentDefenseRate = GetPrivateProfileInt(section, "ArmorSetExcellentDefenseRate", 0, path);
+ 
+-	this->m_MonsterHealthBarSwitch = GetPrivateProfileInt(section, "MonsterHealthBarSwitch", 0, path);
+-
+ 	this->m_NonPK = GetPrivateProfileInt(section, "NonPK", 0, path);
+ 
+ 	this->m_PKLimitFree = GetPrivateProfileInt(section, "PKLimitFree", 0, path);
+@@ -1656,72 +743,11 @@ void CServerInfo::ReadCommonInfo(const char* section, const char* path)
+ 
+ 	this->m_PKDownTime2 = GetPrivateProfileInt(section, "PKDownTime2", 0, path);
+ 
+-	this->m_TradeSwitch = GetPrivateProfileInt(section, "TradeSwitch", 0, path);
+-
+-	this->m_GuildCreateSwitch = GetPrivateProfileInt(section, "GuildCreateSwitch", 0, path);
+-
+-	this->m_GuildDeleteSwitch = GetPrivateProfileInt(section, "GuildDeleteSwitch", 0, path);
+-
+-	this->m_GuildCreateMinLevel = GetPrivateProfileInt(section, "GuildCreateMinLevel", 0, path);
+-
+-	this->m_GuildCreateMinReset = GetPrivateProfileInt(section, "GuildCreateMinReset", 0, path);
+-
+-	this->m_GuildInsertMaxUser[0] = GetPrivateProfileInt(section, "GuildInsertMaxUser_AL0", 0, path);
+-
+-	this->m_GuildInsertMaxUser[1] = GetPrivateProfileInt(section, "GuildInsertMaxUser_AL1", 0, path);
+-
+-	this->m_GuildInsertMaxUser[2] = GetPrivateProfileInt(section, "GuildInsertMaxUser_AL2", 0, path);
+-
+-	this->m_GuildInsertMaxUser[3] = GetPrivateProfileInt(section, "GuildInsertMaxUser_AL3", 0, path);
+-
+-	this->m_GuildWarWinScore = GetPrivateProfileInt(section, "GuildWarWinScore", 0, path);
+-
+-	this->m_GuildWarSoccerWinScore = GetPrivateProfileInt(section, "GuildWarSoccerWinScore", 0, path);
+-
+-	this->m_GuildWarWinPointsGain_Max = GetPrivateProfileInt(section, "GuildWarWinPointsGain_Max", 0, path);
+-
+-	this->m_GuildWarWinPointsGain_Half = GetPrivateProfileInt(section, "GuildWarWinPointsGain_Half", 0, path);
+-
+-	this->m_GuildWarWinPointsGain_Normal = GetPrivateProfileInt(section, "GuildWarWinPointsGain_Normal", 0, path);
+-
+-	this->m_AddExperienceRate[0] = GetPrivateProfileInt(section, "AddExperienceRate_AL0", 0, path);
+-
+-	this->m_AddExperienceRate[1] = GetPrivateProfileInt(section, "AddExperienceRate_AL1", 0, path);
+-
+-	this->m_AddExperienceRate[2] = GetPrivateProfileInt(section, "AddExperienceRate_AL2", 0, path);
+-
+-	this->m_AddExperienceRate[3] = GetPrivateProfileInt(section, "AddExperienceRate_AL3", 0, path);
+-
+-	this->m_AddEventExperienceRate[0] = GetPrivateProfileInt(section, "AddEventExperienceRate_AL0", 0, path);
+-
+-	this->m_AddEventExperienceRate[1] = GetPrivateProfileInt(section, "AddEventExperienceRate_AL1", 0, path);
+-
+-	this->m_AddEventExperienceRate[2] = GetPrivateProfileInt(section, "AddEventExperienceRate_AL2", 0, path);
+-
+-	this->m_AddEventExperienceRate[3] = GetPrivateProfileInt(section, "AddEventExperienceRate_AL3", 0, path);
+-
++	Arena::ReadRules(section, path);
+ 	this->m_ItemDropTime = GetPrivateProfileInt(section, "ItemDropTime", 0, path);
+ 
+-	this->m_ItemDropRate[0] = GetPrivateProfileInt(section, "ItemDropRate_AL0", 0, path);
+-
+-	this->m_ItemDropRate[1] = GetPrivateProfileInt(section, "ItemDropRate_AL1", 0, path);
+-
+-	this->m_ItemDropRate[2] = GetPrivateProfileInt(section, "ItemDropRate_AL2", 0, path);
+-
+-	this->m_ItemDropRate[3] = GetPrivateProfileInt(section, "ItemDropRate_AL3", 0, path);
+-
+ 	this->m_MoneyDropTime = GetPrivateProfileInt(section, "MoneyDropTime", 0, path);
+ 
+-	this->m_MoneyAmountDropRate[0] = GetPrivateProfileInt(section, "MoneyAmountDropRate_AL0", 0, path);
+-
+-	this->m_MoneyAmountDropRate[1] = GetPrivateProfileInt(section, "MoneyAmountDropRate_AL1", 0, path);
+-
+-	this->m_MoneyAmountDropRate[2] = GetPrivateProfileInt(section, "MoneyAmountDropRate_AL2", 0, path);
+-
+-	this->m_MoneyAmountDropRate[3] = GetPrivateProfileInt(section, "MoneyAmountDropRate_AL3", 0, path);
+-
+-	this->m_ArrowsInfiniteDurability = (GetPrivateProfileInt(section, "ArrowsInfiniteDurability", 0, path) != 0);
+-
+ 	this->m_WeaponDurabilityRate = GetPrivateProfileInt(section, "WeaponDurabilityRate", 0, path);
+ 
+ 	this->m_ArmorDurabilityRate = GetPrivateProfileInt(section, "ArmorDurabilityRate", 0, path);
+@@ -1734,16 +760,7 @@ void CServerInfo::ReadCommonInfo(const char* section, const char* path)
+ 
+ 	this->m_RingDurabilityRate = GetPrivateProfileInt(section, "RingDurabilityRate", 0, path);
+ 
+-	this->m_TradeItemBlockExc = GetPrivateProfileInt(section, "TradeItemBlockExc", 0, path);
+-
+-	this->m_ShopItemBlockSellOnMaxMoney = GetPrivateProfileInt(section, "ShopItemBlockSellOnMaxMoney", 0, path);
+-
+-	this->m_ShopItemBlockExc = GetPrivateProfileInt(section, "ShopItemBlockExc", 0, path);
+-
+ 	// Sin las claves queda el impuesto del 0.97k.
+-	this->m_WarehouseTaxRate = GetPrivateProfileInt(section, "WarehouseTaxRate", 40, path);
+-
+-	this->m_WarehouseLockTax = GetPrivateProfileInt(section, "WarehouseLockTax", 2, path);
+ 
+ 	this->m_MaxCharacterLevel = GetPrivateProfileInt(section, "MaxCharacterLevel", 400, path);
+ 
+@@ -1753,10 +770,6 @@ void CServerInfo::ReadCommonInfo(const char* section, const char* path)
+ 
+ 	this->m_ExperienceExponent = ((this->m_ExperienceExponent < 1.0) ? 1.0 : ((this->m_ExperienceExponent > 3.0) ? 3.0 : this->m_ExperienceExponent));
+ 
+-	this->m_MaxLevelUp = GetPrivateProfileInt(section, "MaxLevelUp", 0, path);
+-
+-	this->m_MaxLevelUpEvent = GetPrivateProfileInt(section, "MaxLevelUpEvent", 0, path);
+-
+ 	this->m_MaxStatPoint[0] = GetPrivateProfileInt(section, "MaxStatPoint_AL0", 0, path);
+ 
+ 	this->m_MaxStatPoint[1] = GetPrivateProfileInt(section, "MaxStatPoint_AL1", 0, path);
+@@ -1773,78 +786,8 @@ void CServerInfo::ReadCommonInfo(const char* section, const char* path)
+ 
+ 	this->m_LevelUpPoint[3] = GetPrivateProfileInt(section, "MGLevelUpPoint", 0, path);
+ 
+-	this->m_PlusStatPoint = GetPrivateProfileInt(section, "PlusStatPoint", 0, path);
+-
+-	this->m_CharacterCreateSwitch = GetPrivateProfileInt(section, "CharacterCreateSwitch", 0, path);
+-
+-	this->m_MGCreateLevel[0] = GetPrivateProfileInt(section, "MGCreateLevel_AL0", 0, path);
+-
+-	this->m_MGCreateLevel[1] = GetPrivateProfileInt(section, "MGCreateLevel_AL1", 0, path);
+-
+-	this->m_MGCreateLevel[2] = GetPrivateProfileInt(section, "MGCreateLevel_AL2", 0, path);
+-
+-	this->m_MGCreateLevel[3] = GetPrivateProfileInt(section, "MGCreateLevel_AL3", 0, path);
+-
+-	this->m_CharacterDeleteSwitch = GetPrivateProfileInt(section, "CharacterDeleteSwitch", 0, path);
+-
+-	this->m_CharacterDeleteMaxLevel[0] = GetPrivateProfileInt(section, "CharacterDeleteMaxLevel_AL0", 0, path);
+-
+-	this->m_CharacterDeleteMaxLevel[1] = GetPrivateProfileInt(section, "CharacterDeleteMaxLevel_AL1", 0, path);
+-
+-	this->m_CharacterDeleteMaxLevel[2] = GetPrivateProfileInt(section, "CharacterDeleteMaxLevel_AL2", 0, path);
+-
+-	this->m_CharacterDeleteMaxLevel[3] = GetPrivateProfileInt(section, "CharacterDeleteMaxLevel_AL3", 0, path);
+-
+ 	this->m_PartyLevelDifference = GetPrivateProfileInt(section, "PartyLevelDifference", 0, path);
+ 
+-	this->m_PartyReconnectTime = GetPrivateProfileInt(section, "PartyReconnectTime", 0, path);
+-
+-	this->m_PartyGeneralExperience[0] = GetPrivateProfileInt(section, "PartyGeneralExperience1", 0, path);
+-
+-	this->m_PartyGeneralExperience[1] = GetPrivateProfileInt(section, "PartyGeneralExperience2", 0, path);
+-
+-	this->m_PartyGeneralExperience[2] = GetPrivateProfileInt(section, "PartyGeneralExperience3", 0, path);
+-
+-	this->m_PartyGeneralExperience[3] = GetPrivateProfileInt(section, "PartyGeneralExperience4", 0, path);
+-
+-	this->m_PartyGeneralExperience[4] = GetPrivateProfileInt(section, "PartyGeneralExperience5", 0, path);
+-
+-	this->m_PartySpecialExperience[0] = GetPrivateProfileInt(section, "PartySpecialExperience1", 0, path);
+-
+-	this->m_PartySpecialExperience[1] = GetPrivateProfileInt(section, "PartySpecialExperience2", 0, path);
+-
+-	this->m_PartySpecialExperience[2] = GetPrivateProfileInt(section, "PartySpecialExperience3", 0, path);
+-
+-	this->m_PartySpecialExperience[3] = GetPrivateProfileInt(section, "PartySpecialExperience4", 0, path);
+-
+-	this->m_PartySpecialExperience[4] = GetPrivateProfileInt(section, "PartySpecialExperience5", 0, path);
+-
+-	this->m_ApplePotionRate = GetPrivateProfileInt(section, "ApplePotionRate", 0, path);
+-
+-	this->m_SmallLifePotionRate = GetPrivateProfileInt(section, "SmallLifePotionRate", 0, path);
+-
+-	this->m_MidleLifePotionRate = GetPrivateProfileInt(section, "MidleLifePotionRate", 0, path);
+-
+-	this->m_LargeLifePotionRate = GetPrivateProfileInt(section, "LargeLifePotionRate", 0, path);
+-
+-	this->m_SmallManaPotionRate = GetPrivateProfileInt(section, "SmallManaPotionRate", 0, path);
+-
+-	this->m_MidleManaPotionRate = GetPrivateProfileInt(section, "MidleManaPotionRate", 0, path);
+-
+-	this->m_LargeManaPotionRate = GetPrivateProfileInt(section, "LargeManaPotionRate", 0, path);
+-
+-	this->m_TransformationRing1 = GetPrivateProfileInt(section, "TransformationRing1", 0, path);
+-
+-	this->m_TransformationRing2 = GetPrivateProfileInt(section, "TransformationRing2", 0, path);
+-
+-	this->m_TransformationRing3 = GetPrivateProfileInt(section, "TransformationRing3", 0, path);
+-
+-	this->m_TransformationRing4 = GetPrivateProfileInt(section, "TransformationRing4", 0, path);
+-
+-	this->m_TransformationRing5 = GetPrivateProfileInt(section, "TransformationRing5", 0, path);
+-
+-	this->m_TransformationRing6 = GetPrivateProfileInt(section, "TransformationRing6", 0, path);
+-
+ 	this->m_JewelOfSoulSuccessRate[0] = GetPrivateProfileInt(section, "JewelOfSoulSuccessRate_AL0", 0, path);
+ 
+ 	this->m_JewelOfSoulSuccessRate[1] = GetPrivateProfileInt(section, "JewelOfSoulSuccessRate_AL1", 0, path);
+@@ -1882,41 +825,6 @@ void CServerInfo::ReadCommonInfo(const char* section, const char* path)
+ 	this->m_FruitAddPointSuccessRate[3] = GetPrivateProfileInt(section, "FruitAddPointSuccessRate_AL3", 0, path);
+ }
+ 
+-void CServerInfo::ReadEventInfo(const char* section, const char* path)
+-{
+-	this->m_BloodCastleEvent = GetPrivateProfileInt(section, "BloodCastleEvent", 0, path);
+-
+-	this->m_BloodCastleMaxUser = GetPrivateProfileInt(section, "BloodCastleMaxUser", 0, path);
+-
+-	this->m_BloodCastleAllowPK = GetPrivateProfileInt(section, "BloodCastleAllowPK", 1, path);
+-
+-	this->m_BonusManagerSwitch = GetPrivateProfileInt(section, "BonusManagerSwitch", 0, path);
+-
+-	this->m_DevilSquareEvent = GetPrivateProfileInt(section, "DevilSquareEvent", 0, path);
+-
+-	this->m_DevilSquareMaxUser = GetPrivateProfileInt(section, "DevilSquareMaxUser", 0, path);
+-
+-	this->m_DevilSquareAllowPK = GetPrivateProfileInt(section, "DevilSquareAllowPK", 1, path);
+-
+-	this->m_InvasionManagerSwitch = GetPrivateProfileInt(section, "InvasionManagerSwitch", 0, path);
+-
+-	this->m_InvasionKillNotice = GetPrivateProfileInt(section, "InvasionKillNotice", 1, path);
+-
+-	this->m_InvasionEndWhenCleared = GetPrivateProfileInt(section, "InvasionEndWhenCleared", 1, path);
+-
+-	this->m_FlyingDragonsSwitch = GetPrivateProfileInt(section, "FlyingDragonsSwitch", 0, path);
+-
+-	this->m_FlyingDragonsOnlyBossMapSpawn = GetPrivateProfileInt(section, "FlyingDragonsOnlyBossMapSpawn", 0, path);
+-
+-	this->m_FlyingDragonsKillBossDisappear = GetPrivateProfileInt(section, "FlyingDragonsKillBossDisappear", 0, path);
+-
+-	this->m_GoldenArcherBingoEvent = GetPrivateProfileInt(section, "GoldenArcherBingoEvent", 0, path);
+-
+-	this->m_GoldenArcherWinnersAmount = GetPrivateProfileInt(section, "GoldenArcherWinnersAmount", 1, path);
+-
+-	this->m_GoldenArcherDeleteRegistered = GetPrivateProfileInt(section, "GoldenArcherDeleteRegistered", 1, path);
+-}
+-
+ void CServerInfo::ReadHackInfo(const char* section, const char* path)
+ {
+ 	this->m_CheckSpeedHack = GetPrivateProfileInt(section, "CheckSpeedHack", 0, path);
+@@ -1943,10 +851,6 @@ void CServerInfo::ReadHackInfo(const char* section, const char* path)
+ 		this->m_CheckClockHackWindow = 30;
+ 	}
+ 
+-	this->m_CheckAutoPotionHack = GetPrivateProfileInt(section, "CheckAutoPotionHack", 0, path);
+-
+-	this->m_CheckAutoPotionHackTolerance = GetPrivateProfileInt(section, "CheckAutoPotionHackTolerance", 0, path);
+-
+ 	this->m_MoveCheck = GetPrivateProfileInt(section, "MoveCheck", 1, path);
+ 
+ 	this->m_MoveCheckTolerance = GetPrivateProfileInt(section, "MoveCheckTolerance", 4, path);
+@@ -2022,38 +926,6 @@ void CServerInfo::ReadSkillInfo(const char* section, const char* path)
+ 
+ 	this->m_GreaterDamageTime = GetPrivateProfileInt(section, "GreaterDamageTime", 0, path);
+ 
+-	this->m_SummonMonster1 = GetPrivateProfileInt(section, "SummonMonster1", 0, path);
+-
+-	this->m_SummonMonster2 = GetPrivateProfileInt(section, "SummonMonster2", 0, path);
+-
+-	this->m_SummonMonster3 = GetPrivateProfileInt(section, "SummonMonster3", 0, path);
+-
+-	this->m_SummonMonster4 = GetPrivateProfileInt(section, "SummonMonster4", 0, path);
+-
+-	this->m_SummonMonster5 = GetPrivateProfileInt(section, "SummonMonster5", 0, path);
+-
+-	this->m_SummonMonster6 = GetPrivateProfileInt(section, "SummonMonster6", 0, path);
+-
+-	this->m_SummonMonster7 = GetPrivateProfileInt(section, "SummonMonster7", 0, path);
+-
+-	this->m_SummonMonster8 = GetPrivateProfileInt(section, "SummonMonster8", 52, path);
+-
+-	this->m_SummonMonster9 = GetPrivateProfileInt(section, "SummonMonster9", 48, path);
+-
+-	this->m_SummonMonster10 = GetPrivateProfileInt(section, "SummonMonster10", 58, path);
+-
+-	this->m_SummonMonster11 = GetPrivateProfileInt(section, "SummonMonster11", 61, path);
+-
+-	this->m_SummonConstA = GetPrivateProfileInt(section, "SummonConstA", 0, path);
+-
+-	this->m_SummonConstB = GetPrivateProfileInt(section, "SummonConstB", 20, path);
+-
+-	this->m_SummonConstC = GetPrivateProfileInt(section, "SummonConstC", 2, path);
+-
+-	this->m_SummonMaxRate = GetPrivateProfileInt(section, "SummonMaxRate", 300, path);
+-
+-	this->m_SummonResetRate = GetPrivateProfileInt(section, "SummonResetRate", 0, path);
+-
+ 	this->m_GreaterLifeConstA = GetPrivateProfileInt(section, "GreaterLifeConstA", 0, path);
+ 
+ 	this->m_GreaterLifeConstB = GetPrivateProfileInt(section, "GreaterLifeConstB", 0, path);
+@@ -2080,4 +952,3 @@ void CServerInfo::ReadSkillInfo(const char* section, const char* path)
+ 
+ 	this->m_FireSlashMaxRate = GetPrivateProfileInt(section, "FireSlashMaxRate", 0, path);
+ }
+-
+diff --git a/server/Source/MuServer/GameServer/ServerInfo.h b/server/Source/MuServer/GameServer/ServerInfo.h
+index 87be50b2e9a05c68b382a1d602621c5574324164..2a7a169eaf23ae0258f7b564070aa14658038d64 100644
+--- a/server/Source/MuServer/GameServer/ServerInfo.h
++++ b/server/Source/MuServer/GameServer/ServerInfo.h
+@@ -16,7 +16,6 @@ public:
+ 
+ 	void ReloadAll();
+ 
+-	void ReadChaosMixInfo();
+ 
+ 	void ReadCharacterInfo();
+ 
+@@ -26,9 +25,6 @@ public:
+ 
+ 	void ReadCustomInfo();
+ 
+-	void ReadEventInfo();
+-
+-	void ReadEventItemBagInfo();
+ 
+ 	void ReadHackInfo();
+ 
+@@ -36,24 +32,18 @@ public:
+ 
+ 	void ReadMapInfo();
+ 
+-	void ReadMonsterInfo();
++	void ReadNpcInfo();
+ 
+ 	void ReadMoveInfo();
+ 
+-	void ReadQuestInfo();
+-
+-	void ReadShopInfo();
+ 
+ 	void ReadSkillInfo();
+ 
+ 	void ReadUtilInfo();
+ 
+-	void ReloadMonsterInfo();
++	void ReloadNpcInfo();
+ 
+-	// Recarga sólo los spawns (Data/Maps y Data/Events/Invasions): borra y
+-	// vuelve a crear los monstruos de los archivos que cambiaron y deja vivos
+-	// los demás. Con un error en un TOML no toca nada. Sin Data/Maps hace lo
+-	// mismo que ReloadMonsterInfo.
++    // Validate all placements before replacing NPCs from edited files.
+ 	void ReloadSpawns();
+ 
+ 	// Reglas de los mapas: Data/Maps/NN-Nombre/Map.toml o MapManager.txt.
+@@ -61,7 +51,6 @@ public:
+ 
+ 	void ReadStartupInfo(const char* section, const char* path);
+ 
+-	void ReadChaosMixInfo(const char* section, const char* path);
+ 
+ 	void ReadCharacterInfo(const char* section, const char* path);
+ 
+@@ -69,8 +58,6 @@ public:
+ 
+ 	void ReadCommonInfo(const char* section, const char* path);
+ 
+-	void ReadEventInfo(const char* section, const char* path);
+-
+ 	void ReadHackInfo(const char* section, const char* path);
+ 
+ 	void ReadSkillInfo(const char* section, const char* path);
+@@ -87,19 +74,11 @@ public:
+ 	char m_ServerVersion[6];
+ 	char m_ServerSerial[17];
+ 	long m_ServerMaxUserNumber;
+-	char m_JoinServerAddress[16];
+-	long m_JoinServerPort;
+-	char m_DataServerAddress[16];
+-	long m_DataServerPort;
+-	char m_ConnectServerAddress[16];
+-	long m_ConnectServerPort;
+ 	bool m_WriteGeneralLog;
+ 	bool m_WriteChatLog;
+ 	bool m_WriteCommandLog;
+-	bool m_WriteTradeLog;
+ 	bool m_WriteConnectLog;
+ 	bool m_WriteHackLog;
+-	bool m_WriteChaosMixLog;
+ 	// Hack
+ 	int m_CheckSpeedHack;
+ 	int m_CheckSpeedHackTolerance;
+@@ -108,8 +87,6 @@ public:
+ 	int m_CheckClockHack;            // 0 no, 1 registra, 2 desconecta
+ 	int m_CheckClockHackTolerance;   // por mil de más en el reloj del cliente
+ 	int m_CheckClockHackWindow;      // segundos de cada medición
+-	int m_CheckAutoPotionHack;
+-	int m_CheckAutoPotionHackTolerance;
+ 	// Autoridad del server (Fase 5): 0 = apagado, 1 = observar, 2 = aplicar
+ 	int m_MoveCheck;
+ 	int m_MoveCheckTolerance;
+@@ -126,74 +103,28 @@ public:
+ 	int m_MaxIpConnection;
+ 	int m_DisconnectOnlineAccount;
+ 	int m_PersonalCodeCheck;
+-	int m_MonsterLifeRate;
+ 
+ 	// 0.97.51: extra del set completo con las cinco piezas excellent (%).
+ 	int m_ArmorSetExcellentDefense;
+ 
+ 	int m_ArmorSetExcellentDefenseRate;
+-	int m_MonsterHealthBarSwitch;
+ 	int m_NonPK;
+ 	int m_PKLimitFree;
+ 	int m_PKDownTime1;
+ 	int m_PKDownTime2;
+-	int m_GuildCreateSwitch;
+-	int m_GuildDeleteSwitch;
+-	int m_GuildCreateMinLevel;
+-	int m_GuildCreateMinReset;
+-	int m_GuildInsertMaxUser[MAX_ACCOUNT_LEVEL];
+-	int m_GuildWarWinScore;
+-	int m_GuildWarSoccerWinScore;
+-	int m_GuildWarWinPointsGain_Max;
+-	int m_GuildWarWinPointsGain_Half;
+-	int m_GuildWarWinPointsGain_Normal;
+-	int m_AddExperienceRate[MAX_ACCOUNT_LEVEL];
+-	int m_AddEventExperienceRate[MAX_ACCOUNT_LEVEL];
+ 	int m_ItemDropTime;
+-	int m_ItemDropRate[MAX_ACCOUNT_LEVEL];
+ 	int m_MoneyDropTime;
+-	int m_MoneyAmountDropRate[MAX_ACCOUNT_LEVEL];
+-	bool m_ArrowsInfiniteDurability;
+ 	int m_WeaponDurabilityRate;
+ 	int m_ArmorDurabilityRate;
+ 	int m_WingDurabilityRate;
+ 	int m_GuardianDurabilityRate;
+ 	int m_PendantDurabilityRate;
+ 	int m_RingDurabilityRate;
+-	int m_TradeSwitch;
+-	int m_TradeItemBlockExc;
+-	int m_ShopItemBlockExc;
+-	int m_ShopItemBlockSellOnMaxMoney;
+-	int m_WarehouseTaxRate;
+-	int m_WarehouseLockTax;
+ 	int m_MaxCharacterLevel;
+ 	double m_ExperienceExponent;
+-	int m_MaxLevelUp;
+-	int m_MaxLevelUpEvent;
+ 	int m_MaxStatPoint[MAX_ACCOUNT_LEVEL];
+ 	int m_LevelUpPoint[MAX_CLASS];
+-	int m_PlusStatPoint;
+-	int m_CharacterCreateSwitch;
+-	int m_MGCreateLevel[MAX_ACCOUNT_LEVEL];
+-	int m_CharacterDeleteSwitch;
+-	int m_CharacterDeleteMaxLevel[MAX_ACCOUNT_LEVEL];
+ 	int m_PartyLevelDifference;
+-	int m_PartyReconnectTime;
+-	int m_PartyGeneralExperience[MAX_PARTY_USER];
+-	int m_PartySpecialExperience[MAX_PARTY_USER];
+-	int m_ApplePotionRate;
+-	int m_SmallLifePotionRate;
+-	int m_MidleLifePotionRate;
+-	int m_LargeLifePotionRate;
+-	int m_SmallManaPotionRate;
+-	int m_MidleManaPotionRate;
+-	int m_LargeManaPotionRate;
+-	int m_TransformationRing1;
+-	int m_TransformationRing2;
+-	int m_TransformationRing3;
+-	int m_TransformationRing4;
+-	int m_TransformationRing5;
+-	int m_TransformationRing6;
+ 	int m_JewelOfSoulSuccessRate[MAX_ACCOUNT_LEVEL];
+ 	int m_JewelOfLifeSuccessRate[MAX_ACCOUNT_LEVEL];
+ 	int m_JewelOfSoulAddLuckRate[MAX_ACCOUNT_LEVEL];
+@@ -201,71 +132,10 @@ public:
+ 	int m_FruitAddPointMax;
+ 	int m_FruitAddPointSuccessRate[MAX_ACCOUNT_LEVEL];
+ 	// Event
+-	int m_BloodCastleEvent;
+-	int m_BloodCastleMaxUser;
+-	int m_BloodCastleAllowPK;
+-	int m_BonusManagerSwitch;
+-	int m_DevilSquareEvent;
+-	int m_DevilSquareMaxUser;
+-	int m_DevilSquareAllowPK;
+-	int m_InvasionManagerSwitch;
+-	int m_InvasionKillNotice;
+-	int m_InvasionEndWhenCleared;
+-	int m_FlyingDragonsSwitch;
+-	int m_FlyingDragonsOnlyBossMapSpawn;
+-	int m_FlyingDragonsKillBossDisappear;
+-	int m_GoldenArcherBingoEvent;
+-	int m_GoldenArcherWinnersAmount;
+-	int m_GoldenArcherDeleteRegistered;
+-	// Chaos Mix
+-	int m_ChaosItemMixRate[MAX_ACCOUNT_LEVEL];
+-	int m_ChaosItemMixCost[MAX_ACCOUNT_LEVEL];
+-	int m_ChaosItemMixAddItemRate[MAX_ACCOUNT_LEVEL];
+-	int m_ChaosItemMixAddJewelRate[MAX_ACCOUNT_LEVEL];
+-	int m_DevilSquareMixRate1[MAX_ACCOUNT_LEVEL];
+-	int m_DevilSquareMixRate2[MAX_ACCOUNT_LEVEL];
+-	int m_DevilSquareMixRate3[MAX_ACCOUNT_LEVEL];
+-	int m_DevilSquareMixRate4[MAX_ACCOUNT_LEVEL];
+-	int m_DevilSquareMixCost1[MAX_ACCOUNT_LEVEL];
+-	int m_DevilSquareMixCost2[MAX_ACCOUNT_LEVEL];
+-	int m_DevilSquareMixCost3[MAX_ACCOUNT_LEVEL];
+-	int m_DevilSquareMixCost4[MAX_ACCOUNT_LEVEL];
+-	int m_PlusItemLevelMixRate1[MAX_ACCOUNT_LEVEL];
+-	int m_PlusItemLevelMixRate2[MAX_ACCOUNT_LEVEL];
+-	int m_PlusItemLevelMixCost1[MAX_ACCOUNT_LEVEL];
+-	int m_PlusItemLevelMixCost2[MAX_ACCOUNT_LEVEL];
+-	int m_PlusItemLevelAddLuckRate[MAX_ACCOUNT_LEVEL];
+-	int m_DinorantMixRate[MAX_ACCOUNT_LEVEL];
+-	int m_DinorantMixCost[MAX_ACCOUNT_LEVEL];
+-	int m_FruitMixRate[MAX_ACCOUNT_LEVEL];
+-	int m_FruitMixCost[MAX_ACCOUNT_LEVEL];
+-	int m_Wing1MixRate[MAX_ACCOUNT_LEVEL];
+-	int m_Wing1MixCost[MAX_ACCOUNT_LEVEL];
+-	int m_Wing1MixAddItemRate[MAX_ACCOUNT_LEVEL];
+-	int m_Wing1MixAddJewelRate[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixRate1[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixRate2[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixRate3[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixRate4[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixRate5[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixRate6[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixCost1[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixCost2[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixCost3[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixCost4[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixCost5[MAX_ACCOUNT_LEVEL];
+-	int m_BloodCastleMixCost6[MAX_ACCOUNT_LEVEL];
+-	int m_Wing2MixRate[MAX_ACCOUNT_LEVEL];
+-	int m_Wing2CustomMixRate[MAX_ACCOUNT_LEVEL];
+-	int m_Wing2MixCost[MAX_ACCOUNT_LEVEL];
+-	int m_Wing2MixAddItemRate[MAX_ACCOUNT_LEVEL];
+ 	// Character
+ 	int m_GeneralDamageRatePvP;
+-	int m_GeneralDamageRatePvM;
+ 	int m_ReflectDamageRatePvP;
+-	int m_ReflectDamageRatePvM;
+ 	int m_DamageRatePvP[MAX_CLASS];
+-	int m_DamageRatePvM[MAX_CLASS];
+ 	int m_DamageRateTo[MAX_CLASS][MAX_CLASS];
+ 	int m_PetUniriaEnableStuck;
+ 	int m_PetDinorantEnableStuck;
+@@ -337,40 +207,6 @@ public:
+ 	// Command
+ 	int m_CommandPostType;
+ 	int m_CommandAddPointAutoEnable[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetAutoEnable[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetLevel[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetStartLevel[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetMoney[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetPoint[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetPointRate[MAX_CLASS];
+-	int m_CommandResetCount[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetCheckItem[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetStats[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetQuest[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetSkill[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetMove[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetLimit[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetLimitDay[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetLimitWek[MAX_ACCOUNT_LEVEL];
+-	int m_CommandResetLimitMon[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetLevel[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetStartLevel[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetReset[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetStartReset[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetMoney[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetPoint[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetPointRate[MAX_CLASS];
+-	int m_CommandGrandResetCount[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetCheckItem[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetStats[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetQuest[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetSkill[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetMove[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetLimit[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetLimitDay[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetLimitWek[MAX_ACCOUNT_LEVEL];
+-	int m_CommandGrandResetLimitMon[MAX_ACCOUNT_LEVEL];
+-	int m_CommandWareNumber[MAX_ACCOUNT_LEVEL];
+ 	// Skill
+ 	int m_ManaShieldConstA;
+ 	int m_ManaShieldConstB;
+@@ -390,23 +226,7 @@ public:
+ 	int m_GreaterDamageConstB;
+ 	int m_GreaterDamageRate[MAX_CLASS];
+ 	int m_GreaterDamageTime;
+-	int m_SummonMonster1;
+-	int m_SummonMonster2;
+-	int m_SummonMonster3;
+-	int m_SummonMonster4;
+-	int m_SummonMonster5;
+-	int m_SummonMonster6;
+-	int m_SummonMonster7;
+ 	// Mu-Linux: invocaciones del orbe +7..+10 y escalado por stats de la elfa.
+-	int m_SummonMonster8;
+-	int m_SummonMonster9;
+-	int m_SummonMonster10;
+-	int m_SummonMonster11;
+-	int m_SummonConstA;
+-	int m_SummonConstB;
+-	int m_SummonConstC;
+-	int m_SummonMaxRate;
+-	int m_SummonResetRate;
+ 	int m_GreaterLifeConstA;
+ 	int m_GreaterLifeConstB;
+ 	int m_GreaterLifeConstC;
+diff --git a/server/Source/MuServer/GameServer/SkillManager.cpp b/server/Source/MuServer/GameServer/SkillManager.cpp
+index db23ddb534243926c027d6e1ce0f7c732da3e389..bb5e023f9f5529e7589e2fcc8cff2d0d8876485d 100644
+--- a/server/Source/MuServer/GameServer/SkillManager.cpp
++++ b/server/Source/MuServer/GameServer/SkillManager.cpp
+@@ -1,24 +1,21 @@
+ #include "stdafx.h"
++#include "ArenaSupplies.h"
+ #include "SkillManager.h"
+ #include "GameMath.h"
+ #include "Attack.h"
+ #include "EffectManager.h"
+ #include "Fruit.h"
+-#include "Guild.h"
+ #include "ItemManager.h"
+ #include "Log.h"
+ #include "Map.h"
+ #include "ReadScript.h"
+ #include "Message.h"
+-#include "Monster.h"
+ #include "Move.h"
+ #include "Notice.h"
+ #include "ObjectManager.h"
+ #include "Party.h"
+-#include "Quest.h"
+ #include "ServerInfo.h"
+ #include "PacketTrace.h"
+-#include "SkillHitBox.h"
+ #include "Util.h"
+ #include "Viewport.h"
+ 
+@@ -100,6 +97,7 @@ void CSkillManager::Load(const char* path)
+ 				info.RequireClass[n] = lpReadScript->GetAsNumber();
+ 			}
+ 
++			if (RetiredSkill(info.Index)) continue;
+ 			this->m_SkillInfo.insert(std::pair<int, SKILL_INFO>(info.Index, info));
+ 		}
+ 	}
+@@ -289,11 +287,6 @@ int CSkillManager::GetSkillNumber(int index, int level)
+ 			return SKILL_GREATER_DAMAGE;
+ 		}
+ 
+-		case GET_ITEM(12, 11):
+-		{
+-			return (SKILL_SUMMON1 + level);
+-		}
+-
+ 		case GET_ITEM(12, 12):
+ 		{
+ 			return SKILL_RAGEFUL_BLOW;
+@@ -465,51 +458,13 @@ bool CSkillManager::CheckSkillTarget(LPOBJ lpObj, int aIndex, int bIndex, int ty
+ 		return false;
+ 	}
+ 
+-	if (type == OBJECT_NPC)
+-	{
++	if (type != OBJECT_USER || gObj[aIndex].Type != OBJECT_USER || lpObj->Type != OBJECT_USER)
+ 		return false;
+-	}
+ 
+ 	if (gObj[aIndex].Live == 0 || gObj[aIndex].State != OBJECT_PLAYING || gObj[aIndex].Teleport != 0)
+-	{
+ 		return false;
+-	}
+-
+-	if (lpObj->Type == OBJECT_MONSTER && type == OBJECT_USER)
+-	{
+-		return true;
+-	}
+-
+-	if (aIndex == bIndex)
+-	{
+-		return true;
+-	}
+-
+-	int SummonIndex = aIndex;
+-
+-	if (type == OBJECT_MONSTER)
+-	{
+-		if ((gObj[aIndex].Class >= 100 && gObj[aIndex].Class <= 110)) // Trap
+-		{
+-			return false;
+-		}
+ 
+-		if (OBJECT_RANGE(gObj[aIndex].SummonIndex) == false)
+-		{
+-			return true;
+-		}
+-		else
+-		{
+-			SummonIndex = gObj[aIndex].SummonIndex;
+-		}
+-	}
+-
+-	if (gGuild.GuildWarStateCheck(lpObj, &gObj[SummonIndex]) != false)
+-	{
+-		return true;
+-	}
+-
+-	return false;
++	return aIndex == bIndex;
+ }
+ 
+ bool CSkillManager::CheckSkillRequireLevel(LPOBJ lpObj, int index)
+@@ -579,9 +534,64 @@ bool CSkillManager::CheckSkillRequireClass(LPOBJ lpObj, int index)
+ 	}
+ }
+ 
++// Learned at login under the normal class rules. The weapon gates their use,
++// not their presence in the skill list.
++static bool IsMeleeTechnique(int index)
++{
++	return index == SKILL_LUNGE || index == SKILL_UPPERCUT;
++}
++
++static bool IsEquipmentSkill(int index)
++{
++	if (IsMeleeTechnique(index)) return false;
++	return (index >= SKILL_DEFENSE && index <= SKILL_TRIPLE_SHOT) ||
++	       index == SKILL_FIRE_BREATH || index == SKILL_POWER_SLASH;
++}
++
++void CSkillManager::LoadPvpSkills(LPOBJ player, BYTE saved[][3])
++{
++	// gObjCharZeroSet cleared the list. Keep saved learned skills in order
++	// and retired slots byte-compatible. InventoryAddItem restores the
++	// equipment skills from the actual worn items immediately afterwards.
++	for (int n = 0; n < MAX_SKILL_LIST; ++n)
++	{
++		CSkill skill;
++		if (!ConvertSkillByte(&skill, saved[n])) continue;
++		if (RetiredSkill(skill.m_index))
++			player->Skill[n] = skill;
++		else if (!IsEquipmentSkill(skill.m_index))
++			AddSkill(player, skill.m_index, skill.m_level);
++	}
++
++	// AddSkill enforces the configured class, advancement, energy, level
++	// and uniqueness. Never hand out an equipment skill as a permanent one.
++	for (const auto& entry : m_SkillInfo)
++	{
++		const int index = entry.first;
++		if (index > SKILL_NONE && index < MAX_SKILL && !IsEquipmentSkill(index))
++			AddSkill(player, index, 0);
++	}
++}
++
+ bool CSkillManager::CheckSkillRequireWeapon(LPOBJ lpObj, int index)
+ {
+-	if (index != SKILL_DEFENSE && index != SKILL_FALLING_SLASH && index != SKILL_LUNGE && index != SKILL_UPPERCUT && index != SKILL_CYCLONE && index != SKILL_SLASH && index != SKILL_TRIPLE_SHOT && index != SKILL_FIRE_BREATH && index != SKILL_POWER_SLASH)
++    if (index == SKILL_TRIPLE_SHOT || index == SKILL_ICE_ARROW || index == SKILL_PENETRATION) {
++        if (lpObj->Class != CLASS_FE || !ArenaSupplies::Equipped(lpObj->Inventory)) return false;
++    }
++	if (IsMeleeTechnique(index))
++	{
++		if (lpObj->Class != CLASS_DK && lpObj->Class != CLASS_MG) return false;
++		for (int hand = 0; hand < 2; ++hand)
++		{
++			CItem& item = lpObj->Inventory[hand];
++			if (!item.IsItem() || !item.m_IsValidItem || item.m_Durability <= 0) continue;
++			const int kind = item.GetKind();
++			if (kind >= 0 && kind < GET_ITEM(4, 0) && gItemManager.GetInfoPtr(kind)) return true;
++		}
++		return false;
++	}
++
++	if (!IsEquipmentSkill(index))
+ 	{
+ 		return true;
+ 	}
+@@ -605,6 +615,7 @@ bool CSkillManager::CheckSkillRequireWeapon(LPOBJ lpObj, int index)
+ 
+ int CSkillManager::AddSkillWeapon(LPOBJ lpObj, int index, int level)
+ {
++	if (IsMeleeTechnique(index)) return 0;
+ 	int slot = 0;
+ 
+ 	if ((slot = this->AddSkill(lpObj, index, level)) >= 0)
+@@ -621,6 +632,7 @@ int CSkillManager::AddSkillWeapon(LPOBJ lpObj, int index, int level)
+ 
+ int CSkillManager::DelSkillWeapon(LPOBJ lpObj, int index, int level)
+ {
++	if (IsMeleeTechnique(index)) return 0;
+ 	int slot = 0, count = 0;
+ 
+ 	for (int n = 0; n < INVENTORY_WEAR_SIZE; n++)
+@@ -651,6 +663,7 @@ int CSkillManager::DelSkillWeapon(LPOBJ lpObj, int index, int level)
+ 
+ int CSkillManager::AddSkill(LPOBJ lpObj, int index, int level)
+ {
++	if (RetiredSkill(index) || lpObj->Type != OBJECT_USER) return -1;
+ 	if (lpObj->Type == OBJECT_USER && (!this->CheckSkillRequireLevel(lpObj, index) || !this->CheckSkillRequireEnergy(lpObj, index) || !this->CheckSkillRequireClass(lpObj, index)))
+ 	{
+ 		return -1;
+@@ -692,6 +705,7 @@ int CSkillManager::DelSkill(LPOBJ lpObj, int index)
+ 
+ CSkill* CSkillManager::GetSkill(LPOBJ lpObj, int index)
+ {
++	if (RetiredSkill(index)) return nullptr;
+ 	for (int n = 0; n < MAX_SKILL_LIST; n++)
+ 	{
+ 		if (lpObj->Skill[n].IsSkill() != 0)
+@@ -708,14 +722,14 @@ CSkill* CSkillManager::GetSkill(LPOBJ lpObj, int index)
+ 
+ bool CSkillManager::ConvertSkillByte(CSkill* lpSkill, BYTE* lpMsg)
+ {
+-	BYTE index = (((lpMsg[0] == 0xFF && lpMsg[2] == 0x00) ? 0xFF : lpMsg[2]), lpMsg[0]);
++	const BYTE index = lpMsg[0];
+ 
+ 	if (index == 0xFF)
+ 	{
+ 		return 0;
+ 	}
+ 
+-	lpSkill->m_level = lpMsg[1];
++	lpSkill->m_level = RetiredSkill(index) ? lpMsg[1] : (lpMsg[1] >> 3);
+ 
+ 	lpSkill->m_skill = index;
+ 
+@@ -728,7 +742,7 @@ void CSkillManager::SkillByteConvert(BYTE* lpMsg, CSkill* lpSkill)
+ {
+ 	lpMsg[0] = lpSkill->m_skill;
+ 
+-	lpMsg[1] = lpSkill->m_level << 3;
++	lpMsg[1] = RetiredSkill(lpSkill->m_skill) ? lpSkill->m_level : (lpSkill->m_level << 3);
+ 
+ 	lpMsg[2] = 0;
+ }
+@@ -737,7 +751,7 @@ void CSkillManager::UseAttackSkill(int aIndex, int bIndex, CSkill* lpSkill)
+ {
+ 	LPOBJ lpObj = &gObj[aIndex];
+ 
+-	if (lpObj->Type == OBJECT_USER && !this->CheckSkillRequireWeapon(lpObj, lpSkill->m_skill))
++	if (lpObj->Type != OBJECT_USER || !this->CheckSkillRequireWeapon(lpObj, lpSkill->m_skill))
+ 	{
+ 		return;
+ 	}
+@@ -747,7 +761,7 @@ void CSkillManager::UseAttackSkill(int aIndex, int bIndex, CSkill* lpSkill)
+ 		return;
+ 	}
+ 
+-	if (lpObj->Type != OBJECT_USER || (this->CheckSkillMana(lpObj, lpSkill->m_index) && this->CheckSkillBP(lpObj, lpSkill->m_index)))
++	if (this->CheckSkillMana(lpObj, lpSkill->m_index) && this->CheckSkillBP(lpObj, lpSkill->m_index))
+ 	{
+ 		if (this->RunningSkill(aIndex, bIndex, lpSkill, (BYTE)lpObj->X, (BYTE)lpObj->Y, 0) && lpObj->Type == OBJECT_USER)
+ 		{
+@@ -764,7 +778,7 @@ void CSkillManager::UseDurationSkillAttack(int aIndex, int bIndex, CSkill* lpSki
+ {
+ 	LPOBJ lpObj = &gObj[aIndex];
+ 
+-	if (lpObj->Type == OBJECT_USER && !this->CheckSkillRequireWeapon(lpObj, lpSkill->m_skill))
++	if (lpObj->Type != OBJECT_USER || !this->CheckSkillRequireWeapon(lpObj, lpSkill->m_skill))
+ 	{
+ 		return;
+ 	}
+@@ -776,7 +790,7 @@ void CSkillManager::UseDurationSkillAttack(int aIndex, int bIndex, CSkill* lpSki
+ 
+ 	this->GCDurationSkillAttackSend(lpObj, lpSkill->m_index, x, y, dir);
+ 
+-	if (lpObj->Type != OBJECT_USER || (this->CheckSkillMana(lpObj, lpSkill->m_index) && this->CheckSkillBP(lpObj, lpSkill->m_index)))
++	if (this->CheckSkillMana(lpObj, lpSkill->m_index) && this->CheckSkillBP(lpObj, lpSkill->m_index))
+ 	{
+ 		if (this->RunningSkill(aIndex, bIndex, lpSkill, x, y, angle) && lpObj->Type == OBJECT_USER)
+ 		{
+@@ -791,6 +805,7 @@ void CSkillManager::UseDurationSkillAttack(int aIndex, int bIndex, CSkill* lpSki
+ 
+ bool CSkillManager::RunningSkill(int aIndex, int bIndex, CSkill* lpSkill, BYTE x, BYTE y, BYTE angle)
+ {
++	if (RetiredSkill(lpSkill->m_skill) || gObj[aIndex].Type != OBJECT_USER) return false;
+ 	LPOBJ lpObj = &gObj[aIndex];
+ 
+ 	lpObj->ShieldDamageReductionTime = 0;
+@@ -862,61 +877,6 @@ bool CSkillManager::RunningSkill(int aIndex, int bIndex, CSkill* lpSkill, BYTE x
+ 			return this->SkillGreaterDamage(aIndex, bIndex, lpSkill);
+ 		}
+ 
+-		case SKILL_SUMMON1:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON2:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON3:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON4:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON5:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON6:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON7:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON8:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON9:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON10:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+-		case SKILL_SUMMON11:
+-		{
+-			return this->SkillSummon(aIndex, bIndex, lpSkill);
+-		}
+-
+ 		case SKILL_TWISTING_SLASH:
+ 		{
+ 			return this->SkillTwistingSlash(aIndex, bIndex, lpSkill);
+@@ -942,11 +902,6 @@ bool CSkillManager::RunningSkill(int aIndex, int bIndex, CSkill* lpSkill, BYTE x
+ 			return this->SkillGreaterLife(aIndex, bIndex, lpSkill);
+ 		}
+ 
+-		case SKILL_MONSTER_AREA_ATTACK:
+-		{
+-			return this->SkillMonsterAreaAttack(aIndex, bIndex, lpSkill);
+-		}
+-
+ 		case SKILL_PENETRATION:
+ 		{
+ 			return this->MultiSkillAttack(aIndex, bIndex, lpSkill);
+@@ -1050,131 +1005,6 @@ bool CSkillManager::MultiSkillAttack(int aIndex, int bIndex, CSkill* lpSkill)
+ 			}
+ 		}
+ 	}
+-	else
+-	{
+-		switch (lpSkill->m_skill)
+-		{
+-			case SKILL_EVIL_SPIRIT:
+-			{
+-				this->SkillEvilSpirit(aIndex, bIndex, lpSkill);
+-
+-				break;
+-			}
+-		}
+-	}
+-
+-	return true;
+-}
+-
+-bool CSkillManager::SkillChangeUse(int aIndex)
+-{
+-	LPOBJ lpObj = &gObj[aIndex];
+-
+-	if (lpObj->Type != OBJECT_USER)
+-	{
+-		return false;
+-	}
+-
+-	int change = -1;
+-
+-	for (int n = 0; n < 2; n++)
+-	{
+-		CItem* Ring = &lpObj->Inventory[10 + n];
+-
+-		if (Ring->IsItem() == 0 || Ring->m_Durability == 0 || change != -1)
+-		{
+-			continue;
+-		}
+-
+-		if (Ring->GetKind() == GET_ITEM(13, 10)) // Transformation Ring
+-		{
+-			change = Ring->m_Level;
+-		}
+-	}
+-
+-	switch (change)
+-	{
+-		case 0:
+-		{
+-			change = gServerInfo.m_TransformationRing1;
+-
+-			break;
+-		}
+-
+-		case 1:
+-		{
+-			change = gServerInfo.m_TransformationRing2;
+-
+-			break;
+-		}
+-
+-		case 2:
+-		{
+-			change = gServerInfo.m_TransformationRing3;
+-
+-			break;
+-		}
+-
+-		case 3:
+-		{
+-			change = gServerInfo.m_TransformationRing4;
+-
+-			break;
+-		}
+-
+-		case 4:
+-		{
+-			change = gServerInfo.m_TransformationRing5;
+-
+-			break;
+-		}
+-
+-		case 5:
+-		{
+-			change = gServerInfo.m_TransformationRing6;
+-
+-			break;
+-		}
+-	}
+-
+-	if (lpObj->Change == change)
+-	{
+-		return false;
+-	}
+-	else
+-	{
+-		lpObj->Change = change;
+-
+-		return true;
+-	}
+-}
+-
+-bool CSkillManager::SkillEvilSpirit(int aIndex, int bIndex, CSkill* lpSkill)
+-{
+-	LPOBJ lpObj = &gObj[aIndex];
+-
+-	for (int n = 0; n < MAX_VIEWPORT; n++)
+-	{
+-		if (lpObj->VpPlayer2[n].state == VIEWPORT_NONE)
+-		{
+-			continue;
+-		}
+-
+-		int index = lpObj->VpPlayer2[n].index;
+-
+-		if (!this->CheckSkillTarget(lpObj, index, bIndex, lpObj->VpPlayer2[n].type))
+-		{
+-			continue;
+-		}
+-
+-		if (!this->CheckSkillRadio(lpSkill->m_index, lpObj->X, lpObj->Y, gObj[index].X, gObj[index].Y))
+-		{
+-			continue;
+-		}
+-
+-		gAttack.Attack(lpObj, &gObj[index], lpSkill, false, 0, 0);
+-	}
+-
+ 	return true;
+ }
+ 
+@@ -1182,7 +1012,7 @@ bool CSkillManager::SkillManaShield(int aIndex, int bIndex, CSkill* lpSkill)
+ {
+ 	LPOBJ lpTarget = &gObj[bIndex];
+ 
+-	if (lpTarget->Type != OBJECT_USER && OBJECT_RANGE(lpTarget->SummonIndex) == false)
++	if (lpTarget->Type != OBJECT_USER)
+ 	{
+ 		return false;
+ 	}
+@@ -1287,7 +1117,7 @@ bool CSkillManager::SkillHeal(int aIndex, int bIndex, CSkill* lpSkill)
+ {
+ 	LPOBJ lpTarget = &gObj[bIndex];
+ 
+-	if (lpTarget->Type != OBJECT_USER && OBJECT_RANGE(lpTarget->SummonIndex) == false)
++	if (lpTarget->Type != OBJECT_USER)
+ 	{
+ 		return false;
+ 	}
+@@ -1315,11 +1145,6 @@ bool CSkillManager::SkillHeal(int aIndex, int bIndex, CSkill* lpSkill)
+ 		GCLifeSend(bIndex, 0xFF, (int)lpTarget->Life);
+ 	}
+ 
+-	if (lpTarget->Type == OBJECT_MONSTER && OBJECT_RANGE(lpTarget->SummonIndex) != false)
+-	{
+-		GCSummonLifeSend(lpTarget->SummonIndex, (int)lpTarget->Life, (int)lpTarget->MaxLife);
+-	}
+-
+ 	this->GCSkillAttackSend(lpObj, lpSkill->m_index, bIndex, 1);
+ 
+ 	return true;
+@@ -1329,7 +1154,7 @@ bool CSkillManager::SkillGreaterDefense(int aIndex, int bIndex, CSkill* lpSkill)
+ {
+ 	LPOBJ lpTarget = &gObj[bIndex];
+ 
+-	if (lpTarget->Type != OBJECT_USER && OBJECT_RANGE(lpTarget->SummonIndex) == false)
++	if (lpTarget->Type != OBJECT_USER)
+ 	{
+ 		return false;
+ 	}
+@@ -1358,7 +1183,7 @@ bool CSkillManager::SkillGreaterDamage(int aIndex, int bIndex, CSkill* lpSkill)
+ {
+ 	LPOBJ lpTarget = &gObj[bIndex];
+ 
+-	if (lpTarget->Type != OBJECT_USER && OBJECT_RANGE(lpTarget->SummonIndex) == false)
++	if (lpTarget->Type != OBJECT_USER)
+ 	{
+ 		return false;
+ 	}
+@@ -1383,133 +1208,6 @@ bool CSkillManager::SkillGreaterDamage(int aIndex, int bIndex, CSkill* lpSkill)
+ 	return true;
+ }
+ 
+-bool CSkillManager::SkillSummon(int aIndex, int bIndex, CSkill* lpSkill)
+-{
+-	LPOBJ lpObj = &gObj[aIndex];
+-
+-	if (lpObj->Map == MAP_ICARUS)
+-	{
+-		return false;
+-	}
+-
+-	// Mu-Linux: el monstruo sale de una tabla (orbe +0..+10 = skills 30..40).
+-	const int monsters[] = {
+-		gServerInfo.m_SummonMonster1, gServerInfo.m_SummonMonster2, gServerInfo.m_SummonMonster3,
+-		gServerInfo.m_SummonMonster4, gServerInfo.m_SummonMonster5, gServerInfo.m_SummonMonster6,
+-		gServerInfo.m_SummonMonster7, gServerInfo.m_SummonMonster8, gServerInfo.m_SummonMonster9,
+-		gServerInfo.m_SummonMonster10, gServerInfo.m_SummonMonster11,
+-	};
+-
+-	const int slot = lpSkill->m_index - SKILL_SUMMON1;
+-
+-	if (slot < 0 || slot >= (int)(sizeof(monsters) / sizeof(monsters[0])) || monsters[slot] <= 0)
+-	{
+-		return false;
+-	}
+-
+-	int monster = monsters[slot];
+-
+-	if (OBJECT_RANGE(lpObj->SummonIndex) != 0)
+-	{
+-		gObjSummonKill(aIndex);
+-
+-		GCSummonLifeSend(aIndex, 0, 1);
+-
+-		return false;
+-	}
+-
+-	int index = gObjAddSummon();
+-
+-	if (OBJECT_RANGE(index) == 0)
+-	{
+-		return false;
+-	}
+-
+-	lpObj->SummonIndex = index;
+-
+-	LPOBJ lpSummon = &gObj[index];
+-
+-	lpSummon->X = lpObj->X - 1;
+-
+-	lpSummon->Y = lpObj->Y + 1;
+-
+-	lpSummon->MTX = lpSummon->X;
+-
+-	lpSummon->MTY = lpSummon->Y;
+-
+-	lpSummon->Dir = 2;
+-
+-	lpSummon->Map = lpObj->Map;
+-
+-	gObjSetMonster(index, monster);
+-
+-	lpSummon->SummonIndex = aIndex;
+-
+-	lpSummon->Attribute = 100;
+-
+-	lpSummon->TargetNumber = -1;
+-
+-	lpSummon->ActionState.Attack = 0;
+-
+-	lpSummon->ActionState.Emotion = 0;
+-
+-	lpSummon->ActionState.EmotionCount = 0;
+-
+-	lpSummon->PathCount = 0;
+-
+-	lpSummon->MoveRange = 15;
+-
+-	// Mu-Linux: la invocación escala con la elfa.  En el original quedaba con
+-	// los stats planos de Monster.txt y a nivel alto no servía.
+-	// Rate = SummonConstA + Energy / SummonConstB + Level / SummonConstC
+-	//      + Reset * SummonResetRate (%), con tope SummonMaxRate.  El término de
+-	// resets compensa que el nivel vuelve a 1 al resetear.  Sube vida, daño, defensas y tasas de ataque y
+-	// defensa en ese porcentaje.
+-	int rate = gServerInfo.m_SummonConstA;
+-
+-	if (gServerInfo.m_SummonConstB > 0)
+-	{
+-		rate += lpObj->Energy / gServerInfo.m_SummonConstB;
+-	}
+-
+-	if (gServerInfo.m_SummonConstC > 0)
+-	{
+-		rate += lpObj->Level / gServerInfo.m_SummonConstC;
+-	}
+-
+-	if (gServerInfo.m_SummonResetRate > 0 && lpObj->Reset > 0)
+-	{
+-		rate += lpObj->Reset * gServerInfo.m_SummonResetRate;
+-	}
+-
+-	rate = ((rate > gServerInfo.m_SummonMaxRate) ? gServerInfo.m_SummonMaxRate : rate);
+-
+-	if (rate > 0)
+-	{
+-		lpSummon->MaxLife += (lpSummon->MaxLife * rate) / 100;
+-
+-		lpSummon->Life = lpSummon->MaxLife;
+-
+-		lpSummon->ScriptMaxLife += (lpSummon->ScriptMaxLife * rate) / 100;
+-
+-		lpSummon->PhysiDamageMin += (lpSummon->PhysiDamageMin * rate) / 100;
+-
+-		lpSummon->PhysiDamageMax += (lpSummon->PhysiDamageMax * rate) / 100;
+-
+-		lpSummon->Defense += (lpSummon->Defense * rate) / 100;
+-
+-		lpSummon->MagicDefense += (lpSummon->MagicDefense * rate) / 100;
+-
+-		lpSummon->AttackSuccessRate += (lpSummon->AttackSuccessRate * rate) / 100;
+-
+-		lpSummon->DefenseSuccessRate += (lpSummon->DefenseSuccessRate * rate) / 100;
+-	}
+-
+-	GCSummonLifeSend(lpSummon->SummonIndex, (int)lpSummon->Life, (int)lpSummon->MaxLife);
+-
+-	return true;
+-}
+-
+ bool CSkillManager::SkillTwistingSlash(int aIndex, int bIndex, CSkill* lpSkill)
+ {
+ 	LPOBJ lpObj = &gObj[aIndex];
+@@ -1685,42 +1383,6 @@ bool CSkillManager::SkillGreaterLife(int aIndex, int bIndex, CSkill* lpSkill)
+ 	return true;
+ }
+ 
+-bool CSkillManager::SkillMonsterAreaAttack(int aIndex, int bIndex, CSkill* lpSkill)
+-{
+-	LPOBJ lpObj = &gObj[aIndex];
+-
+-	int count = 0;
+-
+-	for (int n = 0; n < MAX_VIEWPORT; n++)
+-	{
+-		if (lpObj->VpPlayer2[n].state == VIEWPORT_NONE)
+-		{
+-			continue;
+-		}
+-
+-		int index = lpObj->VpPlayer2[n].index;
+-
+-		if (!this->CheckSkillTarget(lpObj, index, bIndex, lpObj->VpPlayer2[n].type))
+-		{
+-			continue;
+-		}
+-
+-		if (!this->CheckSkillRadio(lpSkill->m_index, lpObj->X, lpObj->Y, gObj[index].X, gObj[index].Y))
+-		{
+-			continue;
+-		}
+-
+-		gAttack.Attack(lpObj, &gObj[index], lpSkill, false, 0, 0);
+-
+-		if (CHECK_SKILL_ATTACK_EXTENDED_COUNT(count) == 0)
+-		{
+-			break;
+-		}
+-	}
+-
+-	return true;
+-}
+-
+ bool CSkillManager::SkillFireSlash(int aIndex, int bIndex, CSkill* lpSkill)
+ {
+ 	LPOBJ lpObj = &gObj[aIndex];
+@@ -1815,7 +1477,7 @@ void CSkillManager::CGMultiSkillAttackRecv(PMSG_MULTI_SKILL_ATTACK_RECV* lpMsg,
+ {
+ 	LPOBJ lpObj = &gObj[aIndex];
+ 
+-	if (gObjIsConnectedGS(aIndex) == 0)
++	if (gObjIsConnectedGP(aIndex) == 0)
+ 	{
+ 		return;
+ 	}
+@@ -1863,17 +1525,8 @@ void CSkillManager::CGMultiSkillAttackRecv(PMSG_MULTI_SKILL_ATTACK_RECV* lpMsg,
+ 			return;
+ 		}
+ 	}
+-	else
+-	{
+-		lpSkill = &lpObj->Skill[skill];
+-
+-		if (lpSkill->IsSkill() == 0)
+-		{
+-			return;
+-		}
+-	}
+ 
+-	if (lpSkill->m_skill != SKILL_FLAME && lpSkill->m_skill != SKILL_TWISTER && lpSkill->m_skill != SKILL_EVIL_SPIRIT && lpSkill->m_skill != SKILL_HELL_FIRE && lpSkill->m_skill != SKILL_AQUA_BEAM && lpSkill->m_skill != SKILL_BLAST && lpSkill->m_skill != SKILL_INFERNO && lpSkill->m_skill != SKILL_TRIPLE_SHOT && lpSkill->m_skill != SKILL_TWISTING_SLASH && lpSkill->m_skill != SKILL_RAGEFUL_BLOW && lpSkill->m_skill != SKILL_DEATH_STAB && lpSkill->m_skill != SKILL_IMPALE && lpSkill->m_skill != SKILL_MONSTER_AREA_ATTACK && lpSkill->m_skill != SKILL_PENETRATION && lpSkill->m_skill != SKILL_FIRE_SLASH)
++	if (lpSkill->m_skill != SKILL_FLAME && lpSkill->m_skill != SKILL_TWISTER && lpSkill->m_skill != SKILL_EVIL_SPIRIT && lpSkill->m_skill != SKILL_HELL_FIRE && lpSkill->m_skill != SKILL_AQUA_BEAM && lpSkill->m_skill != SKILL_BLAST && lpSkill->m_skill != SKILL_INFERNO && lpSkill->m_skill != SKILL_TRIPLE_SHOT && lpSkill->m_skill != SKILL_TWISTING_SLASH && lpSkill->m_skill != SKILL_RAGEFUL_BLOW && lpSkill->m_skill != SKILL_DEATH_STAB && lpSkill->m_skill != SKILL_IMPALE && lpSkill->m_skill != SKILL_PENETRATION && lpSkill->m_skill != SKILL_FIRE_SLASH)
+ 	{
+ 		TRACE_REJECT(aIndex, 0x1D, -1, "skill %d: no es un skill de área", lpSkill->m_skill);
+ 		return;
+@@ -1907,25 +1560,7 @@ void CSkillManager::CGMultiSkillAttackRecv(PMSG_MULTI_SKILL_ATTACK_RECV* lpMsg,
+ 		lpObj->MultiSkillCount--;
+ 	}
+ 
+-	if (lpObj->Type == OBJECT_USER && lpSkill->m_skill == SKILL_TRIPLE_SHOT)
+-	{
+-		if (lpObj->Inventory[0].IsItem() == 0 || lpObj->Inventory[1].IsItem() == 0)
+-		{
+-			TRACE_REJECT(aIndex, 0x1D, -1, "Triple Shot: faltan arco o flechas");
+-			GCRejectSend(aIndex, 0x1D, REJECT_SKILL_NO_ARROWS);
+-			return;
+-		}
+-
+-		if (lpObj->Inventory[0].GetKind() < GET_ITEM(4, 0) || lpObj->Inventory[0].GetKind() >= GET_ITEM(5, 0))
+-		{
+-			return;
+-		}
+-
+-		if (lpObj->Inventory[1].GetKind() < GET_ITEM(4, 0) || lpObj->Inventory[1].GetKind() >= GET_ITEM(5, 0))
+-		{
+-			return;
+-		}
+-	}
++    if (!this->CheckSkillRequireWeapon(lpObj, lpSkill->m_skill)) return;
+ 
+ 	// Sin tope de 5 blancos por paquete: el cliente manda todos los que alcanzó
+ 	// el skill. Sólo se acota a lo que realmente trae el paquete, y se descartan
+@@ -2007,7 +1642,7 @@ void CSkillManager::CGMultiSkillAttackRecv(PMSG_MULTI_SKILL_ATTACK_RECV* lpMsg,
+ 
+ void CSkillManager::CGSkillAttackRecv(PMSG_SKILL_ATTACK_RECV* lpMsg, int aIndex)
+ {
+-	if (gObjIsConnectedGS(aIndex) == 0)
++	if (gObjIsConnectedGP(aIndex) == 0)
+ 	{
+ 		return;
+ 	}
+@@ -2028,7 +1663,7 @@ void CSkillManager::CGSkillAttackRecv(PMSG_SKILL_ATTACK_RECV* lpMsg, int aIndex)
+ 
+ 	LPOBJ lpTarget = &gObj[bIndex];
+ 
+-	if (gObjIsConnectedGS(bIndex) == 0)
++	if (gObjIsConnectedGP(bIndex) == 0)
+ 	{
+ 		return;
+ 	}
+@@ -2038,11 +1673,7 @@ void CSkillManager::CGSkillAttackRecv(PMSG_SKILL_ATTACK_RECV* lpMsg, int aIndex)
+ 		return;
+ 	}
+ 
+-	if (BC_MAP_RANGE(lpObj->Map) != 0 || DS_MAP_RANGE(lpObj->Map) != 0)
+-	{
+-		//Enable buff skills in event maps
+-	}
+-	else if (gMap[lpObj->Map].CheckAttr(lpObj->X, lpObj->Y, 1) != 0 || gMap[lpTarget->Map].CheckAttr(lpTarget->X, lpTarget->Y, 1) != 0)
++	if (gMap[lpObj->Map].CheckAttr(lpObj->X, lpObj->Y, 1) != 0 || gMap[lpTarget->Map].CheckAttr(lpTarget->X, lpTarget->Y, 1) != 0)
+ 	{
+ 		return;
+ 	}
+@@ -2070,15 +1701,6 @@ void CSkillManager::CGSkillAttackRecv(PMSG_SKILL_ATTACK_RECV* lpMsg, int aIndex)
+ 			return;
+ 		}
+ 	}
+-	else
+-	{
+-		lpSkill = &lpObj->Skill[skill];
+-
+-		if (lpSkill->IsSkill() == 0)
+-		{
+-			return;
+-		}
+-	}
+ 
+ 	// No se toca el cupo de impactos del skill de área anterior: sus proyectiles
+ 	// siguen en el aire y lo acota la ventana MULTI_SKILL_HIT_WINDOW.
+@@ -2089,7 +1711,7 @@ void CSkillManager::CGDurationSkillAttackRecv(PMSG_DURATION_SKILL_ATTACK_RECV* l
+ {
+ 	LPOBJ lpObj = &gObj[aIndex];
+ 
+-	if (gObjIsConnectedGS(aIndex) == 0)
++	if (gObjIsConnectedGP(aIndex) == 0)
+ 	{
+ 		return;
+ 	}
+@@ -2131,15 +1753,6 @@ void CSkillManager::CGDurationSkillAttackRecv(PMSG_DURATION_SKILL_ATTACK_RECV* l
+ 			return;
+ 		}
+ 	}
+-	else
+-	{
+-		lpSkill = &lpObj->Skill[skill];
+-
+-		if (lpSkill->IsSkill() == 0)
+-		{
+-			return;
+-		}
+-	}
+ 
+ 	// Mismo skill de área que el casteo anterior: el cupo de impactos se
+ 	// conserva y MultiSkillAttack le suma el de este casteo.  Otro skill
+@@ -2300,6 +1913,16 @@ void CSkillManager::GCDurationSkillAttackSend(LPOBJ lpObj, int skill, BYTE x, BY
+ 	MsgSendV2(lpObj, (BYTE*)&pMsg, pMsg.header.size);
+ }
+ 
++// F3:11 uses the full 60-slot skill array. Hidden legacy summons keep their
++// original database positions without displacing visible or swapped skills.
++static BYTE ClientSkillSlot(LPOBJ player, int slot)
++{
++	int visible = slot;
++	for (int i = 0; i < slot; ++i)
++		if (RetiredSkill(player->Skill[i].m_index)) --visible;
++	return static_cast<BYTE>(visible);
++}
++
+ void CSkillManager::GCSkillAddSend(int aIndex, BYTE slot, int skill, BYTE level)
+ {
+ 	BYTE send[256];
+@@ -2314,7 +1937,7 @@ void CSkillManager::GCSkillAddSend(int aIndex, BYTE slot, int skill, BYTE level)
+ 
+ 	PMSG_SKILL_LIST info;
+ 
+-	info.slot = slot;
++	info.slot = ClientSkillSlot(&gObj[aIndex], slot);
+ 
+ 	info.skill = skill;
+ 
+@@ -2345,7 +1968,7 @@ void CSkillManager::GCSkillDelSend(int aIndex, BYTE slot, int skill, BYTE level)
+ 
+ 	PMSG_SKILL_LIST info;
+ 
+-	info.slot = slot;
++	info.slot = ClientSkillSlot(&gObj[aIndex], slot);
+ 
+ 	info.skill = skill;
+ 
+@@ -2378,12 +2001,12 @@ void CSkillManager::GCSkillListSend(LPOBJ lpObj)
+ 
+ 	for (int n = 0; n < MAX_SKILL_LIST; n++)
+ 	{
+-		if (lpObj->Skill[n].IsSkill() == 0)
++		if (lpObj->Skill[n].IsSkill() == 0 || RetiredSkill(lpObj->Skill[n].m_index))
+ 		{
+ 			continue;
+ 		}
+ 
+-		info.slot = n;
++		info.slot = ClientSkillSlot(lpObj, n);
+ 
+ 		info.skill = (BYTE)lpObj->Skill[n].m_index;
+ 
+diff --git a/server/Source/MuServer/GameServer/SkillManager.h b/server/Source/MuServer/GameServer/SkillManager.h
+index adcae4f2e37c6511a63b5ec6bdefa0f1bdc26993..1e091f0dc13d4467709da9a5eb9adc768045e7a5 100644
+--- a/server/Source/MuServer/GameServer/SkillManager.h
++++ b/server/Source/MuServer/GameServer/SkillManager.h
+@@ -5,6 +5,9 @@
+ #include "ProtocolDefines.h"
+ #include "User.h"
+ 
++// Reserved database slots for skills that no longer have a runtime implementation.
++constexpr bool RetiredSkill(int id) { return (id >= 30 && id <= 40) || id == 50; }
++
+ #define MAX_SKILL 57
+ #define MAX_SKILL_LIST 60
+ // Cupo de reportes de impacto (0x1D) de los skills de área: cada casteo (0x1E)
+@@ -47,25 +50,12 @@ enum eSkillNumber
+ 	SKILL_HEAL = 26,
+ 	SKILL_GREATER_DEFENSE = 27,
+ 	SKILL_GREATER_DAMAGE = 28,
+-	SKILL_SUMMON1 = 30,
+-	SKILL_SUMMON2 = 31,
+-	SKILL_SUMMON3 = 32,
+-	SKILL_SUMMON4 = 33,
+-	SKILL_SUMMON5 = 34,
+-	SKILL_SUMMON6 = 35,
+-	SKILL_SUMMON7 = 36,
+-	// Mu-Linux: orbe de invocación +7..+10 (las skills 37..40 estaban libres).
+-	SKILL_SUMMON8 = 37,
+-	SKILL_SUMMON9 = 38,
+-	SKILL_SUMMON10 = 39,
+-	SKILL_SUMMON11 = 40,
+ 	SKILL_TWISTING_SLASH = 41,
+ 	SKILL_RAGEFUL_BLOW = 42,
+ 	SKILL_DEATH_STAB = 43,
+ 	SKILL_IMPALE = 47,
+ 	SKILL_GREATER_LIFE = 48,
+ 	SKILL_FIRE_BREATH = 49,
+-	SKILL_MONSTER_AREA_ATTACK = 50,
+ 	SKILL_ICE_ARROW = 51,
+ 	SKILL_PENETRATION = 52,
+ 	SKILL_FIRE_SLASH = 55,
+@@ -272,6 +262,8 @@ public:
+ 
+ 	int DelSkillWeapon(LPOBJ lpObj, int index, int level);
+ 
++	void LoadPvpSkills(LPOBJ player, BYTE saved[][3]);
++
+ 	int AddSkill(LPOBJ lpObj, int index, int level);
+ 
+ 	int DelSkill(LPOBJ lpObj, int index);
+@@ -292,10 +284,6 @@ public:
+ 
+ 	bool MultiSkillAttack(int aIndex, int bIndex, CSkill* lpSkill);
+ 
+-	bool SkillChangeUse(int aIndex);
+-
+-	bool SkillEvilSpirit(int aIndex, int bIndex, CSkill* lpSkill);
+-
+ 	bool SkillManaShield(int aIndex, int bIndex, CSkill* lpSkill);
+ 
+ 	bool SkillDefense(int aIndex, int bIndex, CSkill* lpSkill);
+@@ -308,8 +296,6 @@ public:
+ 
+ 	bool SkillGreaterDamage(int aIndex, int bIndex, CSkill* lpSkill);
+ 
+-	bool SkillSummon(int aIndex, int bIndex, CSkill* lpSkill);
+-
+ 	bool SkillTwistingSlash(int aIndex, int bIndex, CSkill* lpSkill);
+ 
+ 	bool SkillRagefulBlow(int aIndex, int bIndex, CSkill* lpSkill);
+@@ -318,8 +304,6 @@ public:
+ 
+ 	bool SkillGreaterLife(int aIndex, int bIndex, CSkill* lpSkill);
+ 
+-	bool SkillMonsterAreaAttack(int aIndex, int bIndex, CSkill* lpSkill);
+-
+ 	bool SkillFireSlash(int aIndex, int bIndex, CSkill* lpSkill);
+ 
+ 	bool SkillPowerSlash(int aIndex, int bIndex, CSkill* lpSkill, BYTE angle);
+diff --git a/server/Source/MuServer/GameServer/SocketManager.h b/server/Source/MuServer/GameServer/SocketManager.h
+index bcb8ed146979834dbd1e65aabbc0366c9f2c7524..cf79ebd04a11057f7c48fa9407c0d4c362bd2b29 100644
+--- a/server/Source/MuServer/GameServer/SocketManager.h
++++ b/server/Source/MuServer/GameServer/SocketManager.h
+@@ -137,8 +137,6 @@ private:
+ 	CCriticalSection m_critical;
+ 
+ #ifndef _WIN32
+-	// Puerto de los clientes web (Common/WebGateway.h); INVALID_SOCKET si no hay.
+-	SOCKET m_webListen;
+ 	int m_epollFd;
+ 	std::atomic<bool> m_running;
+ 	std::thread m_acceptThread;
+diff --git a/server/Source/MuServer/GameServer/SocketManagerLinux.cpp b/server/Source/MuServer/GameServer/SocketManagerLinux.cpp
+index ecaf26d1ca38bf763e318515b4ea349016e0996a..a7183925a72bd665e25fef15a553ab9223b3fff4 100644
+--- a/server/Source/MuServer/GameServer/SocketManagerLinux.cpp
++++ b/server/Source/MuServer/GameServer/SocketManagerLinux.cpp
+@@ -1,6 +1,5 @@
+ #include "stdafx.h"
+ #include "SocketManager.h"
+-#include "WebGateway.h"
+ #include "HackCheck.h"
+ #include "IpManager.h"
+ #include "Log.h"
+@@ -38,7 +37,6 @@ CSocketManager::CSocketManager()
+ 	this->m_ServerWorkerThreadCount = 0;
+ 	this->m_ServerQueueSemaphore = 0;
+ 	this->m_ServerQueueThread = 0;
+-	this->m_webListen = INVALID_SOCKET;
+ 	this->m_epollFd = -1;
+ 	this->m_running = false;
+ 	this->m_queueStop = false;
+@@ -61,16 +59,6 @@ bool CSocketManager::Start(WORD port)
+ 		return false;
+ 	}
+ 
+-	if (WebGateway::Enabled())
+-	{
+-		const WORD webPort = WebGateway::Port(this->m_port);
+-		this->m_webListen = WebGateway::Listen(webPort);
+-		if (this->m_webListen == INVALID_SOCKET)
+-			gLog.Output(LOG_CONNECT, "[SocketManager] No se pudo abrir el puerto web [%d]", webPort);
+-		else
+-			gLog.Output(LOG_CONNECT, "[SocketManager] Clientes web por el puerto [%d]", webPort);
+-	}
+-
+ 	if (!this->CreateCompletionPort())
+ 	{
+ 		this->Clean();
+@@ -115,11 +103,6 @@ void CSocketManager::Clean()
+ 		this->m_listen = INVALID_SOCKET;
+ 	}
+ 
+-	if (this->m_webListen != INVALID_SOCKET)
+-	{
+-		closesocket(this->m_webListen);
+-		this->m_webListen = INVALID_SOCKET;
+-	}
+ 
+ 	if (this->m_epollFd != -1)
+ 	{
+@@ -748,19 +731,13 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
+ 		socklen_t SocketAddrSize = sizeof(SocketAddr);
+ 		SOCKET socket = accept(lpSocketManager->m_listen, (sockaddr*)&SocketAddr, &SocketAddrSize);
+ 		char IPAddress[INET_ADDRSTRLEN];
+-		bool web = false;
+ 
+ 		if (socket == SOCKET_ERROR)
+ 		{
+ 			if (errno == EAGAIN || errno == EWOULDBLOCK)
+ 			{
+-				socket = WebGateway::Accept(lpSocketManager->m_webListen, IPAddress, sizeof(IPAddress));
+-				if (socket == INVALID_SOCKET)
+-				{
+-					Sleep(1);
+-					continue;
+-				}
+-				web = true;
++				Sleep(1);
++				continue;
+ 			}
+ 			else
+ 			{
+@@ -771,13 +748,13 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
+ 			}
+ 		}
+ 
+-		if (!web && !SetNonBlocking(socket))
++		if (!SetNonBlocking(socket))
+ 		{
+ 			closesocket(socket);
+ 			continue;
+ 		}
+ 
+-		if (!web && inet_ntop(AF_INET, &SocketAddr.sin_addr, IPAddress, INET_ADDRSTRLEN) == NULL)
++		if (inet_ntop(AF_INET, &SocketAddr.sin_addr, IPAddress, INET_ADDRSTRLEN) == NULL)
+ 		{
+ 			closesocket(socket);
+ 			continue;
+@@ -807,7 +784,6 @@ DWORD CSocketManager::ServerAcceptThread(CSocketManager* lpSocketManager)
+ 		}
+ 
+ 		LPOBJ lpObj = &gObj[index];
+-		lpObj->WebClient = web;
+ 		lpObj->PerSocketContext->Socket = socket;
+ 		lpObj->PerSocketContext->Index = index;
+ 
 diff --git a/server/Source/MuServer/GameServer/User.cpp b/server/Source/MuServer/GameServer/User.cpp
-index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202cf9ccbcc3 100644
+index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..e483e0e93ad3b62f4424dfe62a619023f1d85b43 100644
 --- a/server/Source/MuServer/GameServer/User.cpp
 +++ b/server/Source/MuServer/GameServer/User.cpp
-@@ -1,61 +1,42 @@
+@@ -1,61 +1,41 @@
  #include "stdafx.h"
 -#include "CustomPet.h"
 +#include "GuestSession.h"
@@ -15,7 +3063,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
 -#include "BattleSoccerManager.h"
 -#include "BloodCastle.h"
 -#include "BonusManager.h"
- #include "ChaosBox.h"
+-#include "ChaosBox.h"
  #include "CommandManager.h"
  #include "CustomPkFree.h"
  #include "DefaultClassInfo.h"
@@ -69,7 +3117,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  int gCloseMsg;
  
-@@ -114,43 +95,24 @@ bool gObjMoveBudgetCharge(LPOBJ lpObj, int cost)
+@@ -114,43 +94,24 @@ bool gObjMoveBudgetCharge(LPOBJ lpObj, int cost)
  	return true;
  }
  
@@ -117,7 +3165,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	{
  		gObjViewportListProtocol(n);
  	}
-@@ -160,7 +122,7 @@ void gObjViewportProc()
+@@ -160,7 +121,7 @@ void gObjViewportProc()
  
  void gObjFirstProc()
  {
@@ -126,7 +3174,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	{
  		gMap[n].WeatherVariationProcess();
  	}
-@@ -173,7 +135,6 @@ void gObjFirstProc()
+@@ -173,7 +134,6 @@ void gObjFirstProc()
  
  	gNotice.MainProc();
  
@@ -134,7 +3182,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  }
  
  void gObjCloseProc()
-@@ -210,34 +171,17 @@ void gObjCloseProc()
+@@ -210,34 +170,17 @@ void gObjCloseProc()
  	}
  }
  
@@ -171,7 +3219,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	memset(gObj.CommonStruct, 0, sizeof(OBJECTSTRUCT));
  
-@@ -294,10 +238,6 @@ void gObjCharZeroSet(int aIndex)
+@@ -294,10 +237,6 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->CloseCount = -1;
  
@@ -182,7 +3230,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->TimeCount = 0;
  
  	lpObj->PKTickCount = 0;
-@@ -334,8 +274,6 @@ void gObjCharZeroSet(int aIndex)
+@@ -334,8 +273,6 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->AddLife = 0;
  
@@ -191,7 +3239,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->Mana = 0;
  
  	lpObj->MaxMana = 0;
-@@ -380,7 +318,7 @@ void gObjCharZeroSet(int aIndex)
+@@ -380,7 +317,7 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->Dir = 0;
  
@@ -200,7 +3248,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	lpObj->PathCount = 0;
  
-@@ -413,7 +351,7 @@ void gObjCharZeroSet(int aIndex)
+@@ -413,7 +350,7 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->RegenOk = 0;
  
@@ -209,7 +3257,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	lpObj->RegenMapX = 0;
  
-@@ -431,12 +369,8 @@ void gObjCharZeroSet(int aIndex)
+@@ -431,12 +368,8 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->SentMagicSpeed = -1;
  
@@ -222,7 +3270,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->AttackObj = 0;
  
  	lpObj->AttackerKilled = 0;
-@@ -448,32 +382,18 @@ void gObjCharZeroSet(int aIndex)
+@@ -448,32 +381,17 @@ void gObjCharZeroSet(int aIndex)
  
  	memset(lpObj->SelfDefenseTime, 0, sizeof(lpObj->SelfDefenseTime));
  
@@ -246,7 +3294,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
 -
  	lpObj->TargetNumber = -1;
  
- 	lpObj->TargetShopNumber = -1;
+-	lpObj->TargetShopNumber = -1;
  
  	lpObj->InterfaceNpc = -1;
  
@@ -255,7 +3303,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->MagicDefense = 0;
  
  	lpObj->Attribute = 0;
-@@ -497,8 +417,6 @@ void gObjCharZeroSet(int aIndex)
+@@ -497,8 +415,6 @@ void gObjCharZeroSet(int aIndex)
  
  	gObjClearViewport(lpObj);
  
@@ -264,7 +3312,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->Interface.use = 0;
  
  	lpObj->Interface.type = INTERFACE_NONE;
-@@ -507,26 +425,10 @@ void gObjCharZeroSet(int aIndex)
+@@ -507,49 +423,18 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->InterfaceTime = 0;
  
@@ -288,11 +3336,12 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
 -
 -	lpObj->WarehouseSave = 0;
 -
- 	lpObj->ChaosMoney = 0;
- 
- 	lpObj->ChaosSuccessRate = 0;
-@@ -535,20 +437,12 @@ void gObjCharZeroSet(int aIndex)
- 
+-	lpObj->ChaosMoney = 0;
+-
+-	lpObj->ChaosSuccessRate = 0;
+-
+-	lpObj->ChaosLock = 0;
+-
  	lpObj->Option = 3;
  
 -	lpObj->IsInBattleGround = 0;
@@ -309,10 +3358,11 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
 -	lpObj->ReqWarehouseOpen = 0;
 -
- 	lpObj->IsChaosMixCompleted = 0;
+-	lpObj->IsChaosMixCompleted = 0;
  
  	lpObj->CharSaveTime = 0;
-@@ -558,24 +452,12 @@ void gObjCharZeroSet(int aIndex)
+ 
+@@ -558,24 +443,12 @@ void gObjCharZeroSet(int aIndex)
  		lpObj->Effect[n].Clear();
  	}
  
@@ -337,7 +3387,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->HPAutoRecuperationTime = 0;
  
  	lpObj->MPAutoRecuperationTime = 0;
-@@ -596,26 +478,18 @@ void gObjCharZeroSet(int aIndex)
+@@ -596,26 +469,18 @@ void gObjCharZeroSet(int aIndex)
  
  	lpObj->BPRecoveryCount = 0;
  
@@ -366,7 +3416,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	{
  		gSMAttackProcMsg[aIndex][n].Clear();
  	}
-@@ -633,35 +507,9 @@ void gObjClearPlayerOption(LPOBJ lpObj)
+@@ -633,35 +498,9 @@ void gObjClearPlayerOption(LPOBJ lpObj)
  		return;
  	}
  
@@ -405,7 +3455,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	for (int n = 0; n < MAX_SKILL; n++)
  	{
-@@ -711,10 +559,6 @@ void gObjClearSpecialOption(LPOBJ lpObj)
+@@ -711,10 +550,6 @@ void gObjClearSpecialOption(LPOBJ lpObj)
  
  	lpObj->ResistStunRate = 0;
  
@@ -416,7 +3466,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->MoneyAmountDropRate = 100;
  
  	lpObj->HPRecovery = 0;
-@@ -779,31 +623,6 @@ void gObjCalcExperience(LPOBJ lpObj)
+@@ -779,31 +614,6 @@ void gObjCalcExperience(LPOBJ lpObj)
  	lpObj->NextExperience = gLevelExperience[((lpObj->Level >= MAX_CHARACTER_LEVEL) ? MAX_CHARACTER_LEVEL : lpObj->Level)];
  }
  
@@ -448,24 +3498,24 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  bool gObjAllocData(int aIndex)
  {
  	CMemoryAllocatorInfo MemoryAllocatorInfo;
-@@ -826,14 +645,9 @@ bool gObjAllocData(int aIndex)
+@@ -826,14 +636,9 @@ bool gObjAllocData(int aIndex)
  
  		gMemoryAllocator.BindMemoryAllocatorInfo(aIndex, MemoryAllocatorInfo);
  
 -		if (OBJECT_MONSTER_RANGE(aIndex) != 0)
--		{
++		if (OBJECT_NPC_RANGE(aIndex) != 0)
+ 		{
 -			gObjMonCount = (((++gObjMonCount) >= MAX_OBJECT_MONSTER) ? OBJECT_START_MONSTER : gObjMonCount);
 -		}
 -
 -		if (OBJECT_SUMMON_RANGE(aIndex) != 0)
-+		if (OBJECT_NPC_RANGE(aIndex) != 0)
- 		{
+-		{
 -			gObjCallMonCount = (((++gObjCallMonCount) >= OBJECT_START_USER) ? MAX_OBJECT_MONSTER : gObjCallMonCount);
 +			gNpcCursor = (((++gNpcCursor) >= MAX_OBJECT_NPC) ? OBJECT_START_NPC : gNpcCursor);
  		}
  
  		if (OBJECT_USER_RANGE(aIndex) != 0)
-@@ -947,20 +761,10 @@ short gObjAdd(SOCKET socket, char* IpAddress, int aIndex)
+@@ -947,20 +752,10 @@ short gObjAdd(SOCKET socket, char* IpAddress, int aIndex)
  
  	lpObj->Connected = OBJECT_CONNECTED;
  
@@ -486,7 +3536,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->ConnectTickCount = GetTickCount();
  
  	lpObj->Type = OBJECT_USER;
-@@ -1000,8 +804,6 @@ short gObjDel(int aIndex)
+@@ -1000,8 +795,6 @@ short gObjDel(int aIndex)
  		return -1;
  	}
  
@@ -495,7 +3545,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	if (MAP_RANGE(lpObj->Map) != 0)
  	{
  		gMap[lpObj->Map].DelStandAttr(lpObj->X, lpObj->Y);
-@@ -1017,13 +819,13 @@ short gObjDel(int aIndex)
+@@ -1017,13 +810,13 @@ short gObjDel(int aIndex)
  
  		gObjectManager.CharacterGameClose(aIndex);
  
@@ -512,7 +3562,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  		}
  
  		//LogAdd(LOG_USER, "[ObjectManager][%d] DelClient (%s)", aIndex, lpObj->IpAddr);
-@@ -1041,9 +843,9 @@ short gObjDel(int aIndex)
+@@ -1041,9 +834,9 @@ short gObjDel(int aIndex)
  		gServerDisplayer.SetWindowName();
  	}
  
@@ -524,7 +3574,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  		gServerDisplayer.SetWindowName();
  	}
-@@ -1192,21 +994,6 @@ bool gObjIsAccountValid(int aIndex, char* account)
+@@ -1192,21 +985,6 @@ bool gObjIsAccountValid(int aIndex, char* account)
  	return 1;
  }
  
@@ -546,7 +3596,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  bool gObjCheckMaxMoney(int aIndex, DWORD AddMoney)
  {
  	if (OBJECT_RANGE(aIndex) == 0)
-@@ -1273,7 +1060,9 @@ bool gObjCheckTeleportArea(int aIndex, int x, int y)
+@@ -1273,7 +1051,9 @@ bool gObjCheckTeleportArea(int aIndex, int x, int y)
  		return 0;
  	}
  
@@ -557,7 +3607,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	{
  		return 0;
  	}
-@@ -1299,36 +1088,7 @@ bool gObjCheckMapTile(LPOBJ lpObj, int type)
+@@ -1299,36 +1079,7 @@ bool gObjCheckMapTile(LPOBJ lpObj, int type)
  		}
  	}
  
@@ -595,7 +3645,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	return 1;
  }
-@@ -1337,40 +1097,6 @@ bool gObjCheckMapTile(LPOBJ lpObj, int type)
+@@ -1337,40 +1088,6 @@ bool gObjCheckMapTile(LPOBJ lpObj, int type)
  // ITEM TRANSACTION FUNCTIONS **********************************************//
  //**************************************************************************//
  
@@ -636,7 +3686,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  void gObjSetInventory1Pointer(LPOBJ lpObj)
  {
  	lpObj->Inventory = lpObj->Inventory1;
-@@ -1378,105 +1104,6 @@ void gObjSetInventory1Pointer(LPOBJ lpObj)
+@@ -1378,105 +1095,6 @@ void gObjSetInventory1Pointer(LPOBJ lpObj)
  	lpObj->InventoryMap = lpObj->InventoryMap1;
  }
  
@@ -742,7 +3792,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  //**************************************************************************//
  // VIEWPORT FUNCTIONS ******************************************************//
  //**************************************************************************//
-@@ -1572,17 +1199,11 @@ void gObjViewportListProtocolCreate(LPOBJ lpObj)
+@@ -1572,17 +1190,11 @@ void gObjViewportListProtocolCreate(LPOBJ lpObj)
  	{
  		gViewport.GCViewportSimplePlayerSend(lpObj);
  
@@ -761,7 +3811,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	}
  }
  
-@@ -1608,17 +1229,10 @@ void gObjViewportListProtocol(int aIndex)
+@@ -1608,17 +1220,10 @@ void gObjViewportListProtocol(int aIndex)
  	{
  		gViewport.GCViewportPlayerSend(aIndex);
  
@@ -780,7 +3830,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	}
  
  	gObjSetViewport(aIndex, VIEWPORT_SEND);
-@@ -1635,9 +1249,9 @@ void gObjViewportListDestroy(int aIndex)
+@@ -1635,9 +1240,9 @@ void gObjViewportListDestroy(int aIndex)
  
  	gViewport.DestroyViewportPlayer2(aIndex);
  
@@ -792,7 +3842,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	gViewport.DestroyViewportItem(aIndex);
  }
-@@ -1656,7 +1270,7 @@ void gObjViewportListCreate(int aIndex)
+@@ -1656,7 +1261,7 @@ void gObjViewportListCreate(int aIndex)
  
  	gViewport.CreateViewportPlayer(aIndex);
  
@@ -801,7 +3851,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	gViewport.CreateViewportItem(aIndex);
  }
-@@ -1669,10 +1283,11 @@ void gObjTeleportMagicUse(int aIndex, int x, int y)
+@@ -1669,10 +1274,11 @@ void gObjTeleportMagicUse(int aIndex, int x, int y)
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
@@ -817,7 +3867,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	lpObj->TeleportTime = GetTickCount();
  
-@@ -1713,35 +1328,6 @@ void gObjInterfaceCheckTime(LPOBJ lpObj)
+@@ -1713,35 +1319,6 @@ void gObjInterfaceCheckTime(LPOBJ lpObj)
  		return;
  	}
  
@@ -853,7 +3903,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	if (lpObj->Interface.type == INTERFACE_PARTY)
  	{
  		if (lpObj->Interface.state == 0)
-@@ -1832,37 +1418,6 @@ void gObjPKDownCheckTime(LPOBJ lpObj, int TargetLevel)
+@@ -1832,37 +1409,6 @@ void gObjPKDownCheckTime(LPOBJ lpObj, int TargetLevel)
  	}
  }
  
@@ -891,7 +3941,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  void gObjPlayerKiller(LPOBJ lpObj, LPOBJ lpTarget)
  {
  	if (lpObj->Type != OBJECT_USER || lpTarget->Type != OBJECT_USER)
-@@ -1875,21 +1430,11 @@ void gObjPlayerKiller(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -1875,21 +1421,11 @@ void gObjPlayerKiller(LPOBJ lpObj, LPOBJ lpTarget)
  		return;
  	}
  
@@ -913,7 +3963,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	for (int n = 0; n < MAX_SELF_DEFENSE; n++)
  	{
  		if (OBJECT_RANGE(lpTarget->SelfDefense[n]) != 0)
-@@ -1960,18 +1505,6 @@ BOOL gObjMoveGate(int aIndex, int gate)
+@@ -1960,18 +1496,6 @@ BOOL gObjMoveGate(int aIndex, int gate)
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
@@ -932,7 +3982,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	if (lpObj->RegenOk != 0 || gGate.IsGate(gate) == 0)
  	{
  		goto ERROR_JUMP;
-@@ -1984,27 +1517,6 @@ BOOL gObjMoveGate(int aIndex, int gate)
+@@ -1984,27 +1508,6 @@ BOOL gObjMoveGate(int aIndex, int gate)
  		goto ERROR_JUMP;
  	}
  
@@ -960,7 +4010,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	if (lpObj->Interface.use != 0 || lpObj->DieRegen != 0)
  	{
  		lpObj->State = OBJECT_DELCMD;
-@@ -2044,10 +1556,6 @@ BOOL gObjMoveGate(int aIndex, int gate)
+@@ -2044,10 +1547,6 @@ BOOL gObjMoveGate(int aIndex, int gate)
  
  	gObjClearViewport(lpObj);
  
@@ -971,7 +4021,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->RegenMapNumber = lpObj->Map;
  
  	lpObj->RegenMapX = (BYTE)lpObj->X;
-@@ -2073,8 +1581,6 @@ ERROR_JUMP:
+@@ -2073,8 +1572,6 @@ ERROR_JUMP:
  
  	gObjClearViewport(lpObj);
  
@@ -980,7 +4030,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->RegenMapNumber = lpObj->Map;
  
  	lpObj->RegenMapX = (BYTE)lpObj->X;
-@@ -2093,7 +1599,7 @@ void gObjTeleport(int aIndex, int map, int x, int y)
+@@ -2093,7 +1590,7 @@ void gObjTeleport(int aIndex, int map, int x, int y)
  		return;
  	}
  
@@ -989,7 +4039,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	{
  		return;
  	}
-@@ -2102,16 +1608,6 @@ void gObjTeleport(int aIndex, int map, int x, int y)
+@@ -2102,16 +1599,6 @@ void gObjTeleport(int aIndex, int map, int x, int y)
  
  	lpObj->State = OBJECT_DELCMD;
  
@@ -1006,7 +4056,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->X = x;
  
  	lpObj->Y = y;
-@@ -2134,8 +1630,6 @@ void gObjTeleport(int aIndex, int map, int x, int y)
+@@ -2134,8 +1621,6 @@ void gObjTeleport(int aIndex, int map, int x, int y)
  
  	gObjViewportListProtocolCreate(lpObj);
  
@@ -1015,7 +4065,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	lpObj->RegenMapNumber = lpObj->Map;
  
  	lpObj->RegenMapX = (BYTE)lpObj->X;
-@@ -2166,7 +1660,6 @@ void gObjUserKill(int aIndex)
+@@ -2166,7 +1651,6 @@ void gObjUserKill(int aIndex)
  
  	if (lpObj->CloseCount <= 0)
  	{
@@ -1023,7 +4073,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  		lpObj->CloseCount = 1;
  	}
-@@ -2191,28 +1684,9 @@ bool gObjInventorySearchSerialNumber(LPOBJ lpObj, DWORD serial)
+@@ -2191,28 +1675,9 @@ bool gObjInventorySearchSerialNumber(LPOBJ lpObj, DWORD serial)
  	return 1;
  }
  
@@ -1053,7 +4103,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	{
  		if (gSMMsg[lpObj->Index][n].MsgCode == -1)
  		{
-@@ -2241,7 +1715,7 @@ void gObjAddMsgSend(LPOBJ lpObj, int MsgCode, int SendUser, int SubCode)
+@@ -2241,7 +1706,7 @@ void gObjAddMsgSend(LPOBJ lpObj, int MsgCode, int SendUser, int SubCode)
  
  void gObjAddMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int MsgTimeDelay, int SubCode)
  {
@@ -1062,7 +4112,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	{
  		if (gSMMsg[lpObj->Index][n].MsgCode == -1)
  		{
-@@ -2270,7 +1744,7 @@ void gObjAddMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int MsgTimeDela
+@@ -2270,7 +1735,7 @@ void gObjAddMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int MsgTimeDela
  
  void gObjAddAttackProcMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int MsgTimeDelay, int SubCode, int SubCode2)
  {
@@ -1071,7 +4121,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	{
  		if (gSMAttackProcMsg[lpObj->Index][n].MsgCode == -1)
  		{
-@@ -2305,9 +1779,14 @@ void gObjAddAttackProcMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int M
+@@ -2305,9 +1770,14 @@ void gObjAddAttackProcMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int M
  
  void gObjSecondProc()
  {
@@ -1087,7 +4137,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  	{
  		lpObj = &gObj[n];
  
-@@ -2315,24 +1794,10 @@ void gObjSecondProc()
+@@ -2315,24 +1785,10 @@ void gObjSecondProc()
  		{
  			gObjSkillUseProc(lpObj);
  
@@ -1113,7 +4163,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  				if (lpObj->ChatLimitTime > 0)
  				{
-@@ -2353,8 +1818,6 @@ void gObjSecondProc()
+@@ -2353,8 +1809,6 @@ void gObjSecondProc()
  
  				gObjectManager.CharacterAutoRecuperation(lpObj);
  
@@ -1122,7 +4172,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  				if (lpObj->Type == OBJECT_USER && lpObj->LastTeleportTime > 0)
  				{
  					lpObj->LastTeleportTime--;
-@@ -2369,57 +1832,6 @@ void gObjSecondProc()
+@@ -2369,57 +1823,6 @@ void gObjSecondProc()
  					gParty.GCPartyLifeSend(lpObj->PartyNumber);
  				}
  
@@ -1180,7 +4230,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  			}
  		}
  
-@@ -2427,27 +1839,9 @@ void gObjSecondProc()
+@@ -2427,27 +1830,9 @@ void gObjSecondProc()
  		{
  			if (lpObj->CloseCount == 1)
  			{
@@ -1211,7 +4261,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  			}
  			else
  			{
-@@ -2459,13 +1853,6 @@ void gObjSecondProc()
+@@ -2459,13 +1844,6 @@ void gObjSecondProc()
  
  		if (lpObj->Connected > OBJECT_LOGGED && lpObj->Type == OBJECT_USER)
  		{
@@ -1225,7 +4275,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  			if (lpObj->CheckSumTime > 0 && GetTickCount() - lpObj->CheckSumTime > 5000)
  			{
  				LogAdd(LOG_BLACK, "[%s][%s] CheckSumTime Error", lpObj->Account, lpObj->Name);
-@@ -2551,10 +1938,7 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -2551,10 +1929,7 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
  		}
  	}
  
@@ -1237,7 +4287,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	if ((GetLargeRand() % 3) == 0)
  	{
-@@ -2623,109 +2007,6 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -2623,109 +1998,6 @@ BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget)
  	return TRUE;
  }
  
@@ -1347,7 +4397,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  bool gObjIsSelfDefense(LPOBJ lpObj, int aTargetIndex)
  {
  	if (!OBJECT_RANGE(aTargetIndex))
-@@ -2873,6 +2154,7 @@ void gObjTimeCheckSelfDefense(LPOBJ lpObj)
+@@ -2873,6 +2145,7 @@ void gObjTimeCheckSelfDefense(LPOBJ lpObj)
  void gObjSetPosition(int aIndex, int x, int y)
  {
  	LPOBJ lpObj = &gObj[aIndex];
@@ -1355,7 +4405,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
  
  	PMSG_POSITION_RECV pMove;
  
-@@ -3007,4 +2289,4 @@ bool gObjCheckAutoParty(LPOBJ lpObj, LPOBJ lpTarget)
+@@ -3007,4 +2280,4 @@ bool gObjCheckAutoParty(LPOBJ lpObj, LPOBJ lpTarget)
  	}
  
  	return 1;
@@ -1363,7 +4413,7 @@ index 76bbe6f5f3e1dcf8b8116c05cef385a554cf3d6f..0f7cabc293d55269bd75884b7daf202c
 \ No newline at end of file
 +}
 diff --git a/server/Source/MuServer/GameServer/User.h b/server/Source/MuServer/GameServer/User.h
-index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b866cc652 100644
+index b611369779602bfaf4e778ecad31a110c3f3e758..238ec54e3faf796d61b875813ec75a0ff6b83a38 100644
 --- a/server/Source/MuServer/GameServer/User.h
 +++ b/server/Source/MuServer/GameServer/User.h
 @@ -3,19 +3,23 @@
@@ -1419,17 +4469,17 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	OBJECT_NPC = 3,
  	OBJECT_ITEM = 5,
  };
-@@ -67,17 +69,10 @@ enum eObjectState
+@@ -67,17 +69,8 @@ enum eObjectState
  enum eInterfaceType
  {
  	INTERFACE_NONE = 0,
 -	INTERFACE_TRADE = 1,
  	INTERFACE_PARTY = 2,
- 	INTERFACE_SHOP = 3,
+-	INTERFACE_SHOP = 3,
 -	INTERFACE_GUILD = 4,
 -	INTERFACE_GUILD_CREATE = 5,
 -	INTERFACE_WAREHOUSE = 6,
- 	INTERFACE_CHAOS_BOX = 7,
+-	INTERFACE_CHAOS_BOX = 7,
 -	INTERFACE_GOLDEN_ARCHER = 9,
 -	INTERFACE_QUEST = 10,
 -	INTERFACE_TRANSFER = 11,
@@ -1438,7 +4488,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  };
  
  enum eActionType
-@@ -140,20 +135,10 @@ enum eDamageType
+@@ -140,20 +133,10 @@ enum eDamageType
  	DAMAGE_TYPE_CRITICAL = 0x80,
  };
  
@@ -1460,7 +4510,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  };
  
  struct MESSAGE_STATE_MACHINE
-@@ -183,7 +168,7 @@ struct MESSAGE_STATE_MACHINE_COMMON
+@@ -183,7 +166,7 @@ struct MESSAGE_STATE_MACHINE_COMMON
  	{
  		this->CommonStruct = new MESSAGE_STATE_MACHINE;
  
@@ -1469,7 +4519,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  		{
  			this->ObjectStruct[n] = this->CommonStruct;
  		}
-@@ -195,7 +180,7 @@ struct MESSAGE_STATE_MACHINE_COMMON
+@@ -195,7 +178,7 @@ struct MESSAGE_STATE_MACHINE_COMMON
  	}
  
  	MESSAGE_STATE_MACHINE* CommonStruct;
@@ -1478,7 +4528,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  };
  
  struct MESSAGE_STATE_MACHINE_HEADER
-@@ -248,7 +233,7 @@ struct MESSAGE_STATE_ATTACK_MACHINE_COMMON
+@@ -248,7 +231,7 @@ struct MESSAGE_STATE_ATTACK_MACHINE_COMMON
  	{
  		this->CommonStruct = new MESSAGE_STATE_ATTACK_MACHINE;
  
@@ -1487,7 +4537,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  		{
  			this->ObjectStruct[n] = this->CommonStruct;
  		}
-@@ -260,7 +245,7 @@ struct MESSAGE_STATE_ATTACK_MACHINE_COMMON
+@@ -260,7 +243,7 @@ struct MESSAGE_STATE_ATTACK_MACHINE_COMMON
  	}
  
  	MESSAGE_STATE_ATTACK_MACHINE* CommonStruct;
@@ -1496,7 +4546,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  };
  
  struct MESSAGE_STATE_ATTACK_MACHINE_HEADER
-@@ -295,16 +280,6 @@ struct EFFECT_OPTION
+@@ -295,16 +278,6 @@ struct EFFECT_OPTION
  	int DivDefense;
  };
  
@@ -1513,7 +4563,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  struct VIEWPORT_STRUCT
  {
  #pragma pack(1)
-@@ -314,13 +289,6 @@ struct VIEWPORT_STRUCT
+@@ -314,13 +287,6 @@ struct VIEWPORT_STRUCT
  #pragma pack()
  };
  
@@ -1527,7 +4577,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  struct INTERFACE_STATE
  {
  	DWORD use : 2;
-@@ -332,23 +300,16 @@ struct OBJECTSTRUCT
+@@ -332,23 +298,16 @@ struct OBJECTSTRUCT
  {
  	int Index;
  	int Connected;
@@ -1551,7 +4601,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	DWORD ConnectTickCount;
  	DWORD ClientTickCount;
  	DWORD ServerTickCount;
-@@ -380,7 +341,6 @@ struct OBJECTSTRUCT
+@@ -380,7 +339,6 @@ struct OBJECTSTRUCT
  	int Energy;
  	float Life;
  	float MaxLife;
@@ -1559,7 +4609,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	float Mana;
  	float MaxMana;
  	WORD ChatLimitTime;
-@@ -419,7 +379,6 @@ struct OBJECTSTRUCT
+@@ -419,7 +377,6 @@ struct OBJECTSTRUCT
  	DWORD AuthorityCode;
  	DWORD Penalty;
  	BYTE AccountItemBlock;
@@ -1567,7 +4617,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	BYTE ActionNumber;
  	DWORD State;
  	BYTE Rest;
-@@ -431,7 +390,6 @@ struct OBJECTSTRUCT
+@@ -431,7 +388,6 @@ struct OBJECTSTRUCT
  	DWORD MoveBudgetTime;
  	DWORD TeleportTime;
  	char Teleport;
@@ -1575,7 +4625,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	char DieRegen;
  	char RegenOk;
  	BYTE RegenMapNumber;
-@@ -440,13 +398,10 @@ struct OBJECTSTRUCT
+@@ -440,13 +396,10 @@ struct OBJECTSTRUCT
  	DWORD RegenTime;
  	DWORD MaxRegenTime;
  	short PosNum;
@@ -1589,7 +4639,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	OBJECTSTRUCT* AttackObj;
  	bool AttackerKilled;
  	int SelfDefense[MAX_SELF_DEFENSE];
-@@ -454,21 +409,10 @@ struct OBJECTSTRUCT
+@@ -454,21 +407,8 @@ struct OBJECTSTRUCT
  	DWORD MySelfDefenseTime;
  	int PartyNumber;
  	int PartyTargetUser;
@@ -1604,15 +4654,15 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
 -	int DuelRoom;
 -	int Change;
  	short TargetNumber;
- 	short TargetShopNumber;
+-	short TargetShopNumber;
 -	int InterfaceNpc; // NPC con el que se abrió la interfaz actual (tienda, baúl, chaos box); -1 = ninguno
-+	int InterfaceNpc; // NPC con el que se abrió la interfaz actual (tienda, chaos box); -1 = ninguno
- 	short ShopNumber;
+-	short ShopNumber;
 -	short LastAttackerID;
++	int InterfaceNpc; // Active tower service, -1 when closed
  	int PhysiDamageMin;
  	int PhysiDamageMax;
  	int MagicDamageMin;
-@@ -486,18 +430,11 @@ struct OBJECTSTRUCT
+@@ -486,18 +426,11 @@ struct OBJECTSTRUCT
  	int SentPhysiSpeed;
  	int SentMagicSpeed;
  	// % de vida que vieron por última vez los demás (F3:E2); -1 = ninguno.
@@ -1631,7 +4681,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	CSkill* SkillBackup;
  	CSkill* Skill;
  	WORD MultiSkillIndex;
-@@ -512,28 +449,12 @@ struct OBJECTSTRUCT
+@@ -512,45 +445,17 @@ struct OBJECTSTRUCT
  	int VPCount;
  	int VPCount2;
  	int VPCountItem;
@@ -1657,11 +4707,11 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
 -	BYTE WarehouseLock;
 -	int WarehouseMoney;
 -	int WarehouseSave;
- 	CItem* ChaosBox;
- 	BYTE* ChaosBoxMap;
- 	int ChaosMoney;
-@@ -541,16 +462,10 @@ struct OBJECTSTRUCT
- 	int ChaosLock;
+-	CItem* ChaosBox;
+-	BYTE* ChaosBoxMap;
+-	int ChaosMoney;
+-	int ChaosSuccessRate;
+-	int ChaosLock;
  	DWORD Option;
  	bool HaveWeaponInHand;
 -	int LoadWarehouse;
@@ -1671,14 +4721,14 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	int CheckLifeTime;
  	BYTE LastTeleportTime;
 -	BYTE ReqWarehouseOpen;
- 	bool IsChaosMixCompleted;
+-	bool IsChaosMixCompleted;
 -	int ArcherCoinCount[GOLDEN_ARCHER_MAX_COINS];
 -	char ArcherLuckyNumber[13];
 -	std::vector<std::string> RegisteredLuckyNumbers;
  	DWORD CharSaveTime;
  	CEffect* Effect;
  	DWORD* SkillDelay;
-@@ -560,18 +475,11 @@ struct OBJECTSTRUCT
+@@ -560,18 +465,11 @@ struct OBJECTSTRUCT
  	DWORD PacketRateCount; // paquetes recibidos en esa ventana
  	DWORD ClockServerStart; // CheckClockHack: comienzo de la medición en el server (0 = sin empezar)
  	DWORD ClockClientStart; // y el reloj del cliente en ese momento
@@ -1697,7 +4747,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	DWORD HPAutoRecuperationTime;
  	DWORD MPAutoRecuperationTime;
  	DWORD BPAutoRecuperationTime;
-@@ -589,8 +497,6 @@ struct OBJECTSTRUCT
+@@ -589,8 +487,6 @@ struct OBJECTSTRUCT
  	int ResistCriticalDamageRate;
  	int ResistExcellentDamageRate;
  	int ResistStunRate;
@@ -1706,7 +4756,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	int MoneyAmountDropRate;
  	int HPRecovery;
  	int MPRecovery;
-@@ -622,10 +528,6 @@ struct OBJECTSTRUCT
+@@ -622,10 +518,6 @@ struct OBJECTSTRUCT
  	int OffensiveFullHPRestoreRate;
  	int OffensiveFullMPRestoreRate;
  	int OffensiveFullBPRestoreRate;
@@ -1717,7 +4767,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  	int LastAutomataRuntime;
  	int LastAutomataDelay;
  	DWORD LastCheckTick;
-@@ -670,16 +572,12 @@ extern DWORD gLevelExperience[MAX_CHARACTER_LEVEL + 1];
+@@ -670,16 +562,12 @@ extern DWORD gLevelExperience[MAX_CHARACTER_LEVEL + 1];
  
  bool gObjMoveBudgetCharge(LPOBJ lpObj, int cost);
  
@@ -1734,7 +4784,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  //**************************************************************************//
  // OBJECT BASE FUNCTIONS ***************************************************//
  //**************************************************************************//
-@@ -700,8 +598,6 @@ void gObjClearSpecialOption(LPOBJ lpObj);
+@@ -700,8 +588,6 @@ void gObjClearSpecialOption(LPOBJ lpObj);
  
  void gObjCalcExperience(LPOBJ lpObj);
  
@@ -1743,7 +4793,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  bool gObjAllocData(int aIndex);
  
  void gObjFreeData(int aIndex);
-@@ -730,8 +626,6 @@ bool gObjIsNameValid(int aIndex, char* name);
+@@ -730,8 +616,6 @@ bool gObjIsNameValid(int aIndex, char* name);
  
  bool gObjIsAccountValid(int aIndex, char* account);
  
@@ -1752,7 +4802,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  bool gObjCheckMaxMoney(int aIndex, DWORD AddMoney);
  
  bool gObjCheckPersonalCode(int aIndex, char* PersonalCode);
-@@ -746,18 +640,8 @@ bool gObjCheckMapTile(LPOBJ lpObj, int type);
+@@ -746,18 +630,8 @@ bool gObjCheckMapTile(LPOBJ lpObj, int type);
  // ITEM TRANSACTION FUNCTIONS **********************************************//
  //**************************************************************************//
  
@@ -1771,7 +4821,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  //**************************************************************************//
  // VIEWPORT FUNCTIONS ******************************************************//
  //**************************************************************************//
-@@ -786,8 +670,6 @@ void gObjInterfaceCheckTime(LPOBJ lpObj);
+@@ -786,8 +660,6 @@ void gObjInterfaceCheckTime(LPOBJ lpObj);
  
  void gObjPKDownCheckTime(LPOBJ lpObj, int TargetLevel);
  
@@ -1780,7 +4830,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  void gObjPlayerKiller(LPOBJ lpObj, LPOBJ lpTarget);
  
  BOOL gObjMoveGate(int aIndex, int gate);
-@@ -800,8 +682,6 @@ void gObjUserKill(int aIndex);
+@@ -800,8 +672,6 @@ void gObjUserKill(int aIndex);
  
  bool gObjInventorySearchSerialNumber(LPOBJ lpObj, DWORD serial);
  
@@ -1789,7 +4839,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  void gObjAddMsgSend(LPOBJ lpObj, int MsgCode, int SendUser, int SubCode);
  
  void gObjAddMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int MsgTimeDelay, int SubCode);
-@@ -815,7 +695,6 @@ void gObjAddAttackProcMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int M
+@@ -815,7 +685,6 @@ void gObjAddAttackProcMsgSendDelay(LPOBJ lpObj, int MsgCode, int SendUser, int M
  void gObjSecondProc();
  void gObjDelayLifeCheck(int aIndex);
  BOOL gObjBackSpring(LPOBJ lpObj, LPOBJ lpTarget);
@@ -1797,7 +4847,7 @@ index b611369779602bfaf4e778ecad31a110c3f3e758..219aab74614add3f0a68caa1d356715b
  bool gObjIsSelfDefense(LPOBJ lpObj, int aTargetIndex);
  void gObjCheckSelfDefense(LPOBJ lpObj, int aTargetIndex);
  void gObjTimeCheckSelfDefense(LPOBJ lpObj);
-@@ -826,13 +705,11 @@ bool gObjCheckAutoParty(LPOBJ lpObj, LPOBJ lpTarget);
+@@ -826,13 +695,11 @@ bool gObjCheckAutoParty(LPOBJ lpObj, LPOBJ lpTarget);
  
  extern int gObjCount;
  
@@ -2834,22 +5884,27 @@ index 7f40282d508a47e8a896f00828ca07b48fa26815..844e0f30bf82bd11107a300d0ca1beb2
 \ No newline at end of file
 +extern CViewport gViewport;
 diff --git a/server/Source/MuServer/GameServer/resource.h b/server/Source/MuServer/GameServer/resource.h
-index 63f4f0098070f3e441033644df41af400a83d07f..e36f1decb31498562562c4e59588d47b46848449 100644
+index 63f4f0098070f3e441033644df41af400a83d07f..79b83e6a79c2f7c7221baa150a503974ea49d4b7 100644
 --- a/server/Source/MuServer/GameServer/resource.h
 +++ b/server/Source/MuServer/GameServer/resource.h
-@@ -28,22 +28,15 @@
+@@ -23,27 +23,17 @@
+ #define ID_FILE_3MINUTESERVERCLOSE      32704
+ #define ID_FILE_5MINUTESERVERCLOSE      32705
+ #define ID_EXIT                         32706
+-#define ID_RELOAD_RELOADCHAOSMIX        32707
+ #define ID_RELOAD_RELOADCHARACTER       32708
  #define ID_RELOAD_RELOADCOMMAND         32709
  #define ID_RELOAD_RELOADCOMMON          32710
  #define ID_RELOAD_RELOADCUSTOM          32711
 -#define ID_RELOAD_RELOADEVENT           32712
- #define ID_RELOAD_RELOADEVENTITEMBAG    32713
+-#define ID_RELOAD_RELOADEVENTITEMBAG    32713
  #define ID_RELOAD_RELOADHACK            32714
  #define ID_RELOAD_RELOADITEM            32715
 -#define ID_RELOAD_RELOADMONSTER         32716
 +#define ID_RELOAD_RELOADNPC         32716
  #define ID_RELOAD_RELOADMOVE            32717
 -#define ID_RELOAD_RELOADQUEST           32718
- #define ID_RELOAD_RELOADSHOP            32719
+-#define ID_RELOAD_RELOADSHOP            32719
  #define ID_RELOAD_RELOADSKILL           32720
  #define ID_RELOAD_RELOADUTIL            32721
  #define ID_RELOAD_RELOADALL             32722
@@ -2875,7 +5930,7 @@ index 5c215d3ccbea21cdae1dc1311ec3e1fce6a995b6..f82a454a0f85a8b1adbfc681c59ae561
  #define ENCRYPT_STATE 1
  
 diff --git a/server/Source/MuServer/MuData/mu-data.cpp b/server/Source/MuServer/MuData/mu-data.cpp
-index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e21f00c59 100644
+index 3cc74af77a0f0f77374fda35549e2338814037da..fbf10fea7dbb0610abeb98d29a6a246737228f4e 100644
 --- a/server/Source/MuServer/MuData/mu-data.cpp
 +++ b/server/Source/MuServer/MuData/mu-data.cpp
 @@ -1,21 +1,5 @@
@@ -2915,24 +5970,35 @@ index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e
  //   mu-data import-gates <Gate.txt> <Data> [--force]
  //       Pasa cada gate de Gate.txt al Gates.toml del mapa donde estÃ¡
  //       (<Data>/Maps/NN-Nombre/Gates.toml).
-@@ -56,14 +32,12 @@
- //       lista los archivos viejos que se pueden borrar.
+@@ -45,25 +21,12 @@
+ //   mu-data check-zones <CustomSafeZone.txt> <CustomPkFree.txt> <CustomNpcMove.txt> <Data>
+ //       Compara las zonas de las dos fuentes. Sale con 0 si son iguales.
  //
+-//   mu-data import-items <Data> [--force]
+-//       Junta los datos extra de los items (Custom/Encoder: CustomItem,
+-//       CustomGlow, CustomBow, ItemPosition; Item/CustomWing.txt,
+-//       Item/ItemStack.txt, Item/ItemValue.txt; Custom/Items y Custom/Pets) en
+-//       un archivo por sección: <Data>/Items/NN-nombre.toml.
+-//
+-//   mu-data check-items <Data>
+-//       Compara los datos de las dos fuentes. Sale con 0 si son iguales y
+-//       lista los archivos viejos que se pueden borrar.
+-//
  //   mu-data validate <Data>
 -//       Lee los Spawns.toml, los Map.toml, los Drops.toml, los Gates.toml, los
 -//       Zones.toml, el Invasions.toml y los ChaosMix/Recipes.toml y Npcs.toml y avisa del
 +//       Lee los Spawns.toml, los Map.toml, los Gates.toml, los
-+//       Zones.toml, los ChaosMix/Recipes.toml y Npcs.toml y avisa del
++//       Zones.toml y avisa del
  //       primer error, con archivo y
  //       lÃ­nea. TambiÃ©n avisa de las gates que llevan a una que no existe.
  
- #include "ChaosRecipes.h"
+-#include "ChaosRecipes.h"
 -#include "EventInvasions.h"
 -#include "ItemDrops.h"
  #include "ItemExtras.h"
  #include "MapGates.h"
  #include "MapZones.h"
-@@ -92,46 +66,6 @@ static int Fail(const std::string& message)
+@@ -92,46 +55,6 @@ static int Fail(const std::string& message)
  
  // Nombres de mapa de MapManager.txt: el Ã­ndice es la primera columna y el
  // nombre, el texto entre comillas.
@@ -2979,7 +6045,7 @@ index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e
  static bool PrepareOutput(const fs::path& file, bool force, std::string& error)
  {
  	std::error_code ec;
-@@ -155,203 +89,6 @@ static bool PrepareOutput(const fs::path& file, bool force, std::string& error)
+@@ -155,203 +78,6 @@ static bool PrepareOutput(const fs::path& file, bool force, std::string& error)
  	return true;
  }
  
@@ -3183,7 +6249,7 @@ index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e
  static int ImportMaps(const std::string& txt, const std::string& dataDir, bool force)
  {
  	std::string error;
-@@ -403,79 +140,6 @@ static int CheckMaps(const std::string& txt, const std::string& dataDir)
+@@ -403,79 +129,6 @@ static int CheckMaps(const std::string& txt, const std::string& dataDir)
  	return 0;
  }
  
@@ -3263,7 +6329,88 @@ index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e
  static int ImportGates(const std::string& txt, const std::string& dataDir, bool force)
  {
  	std::string error;
-@@ -714,18 +378,6 @@ static int Validate(const std::string& dataDir)
+@@ -615,80 +268,6 @@ static int CheckZones(const std::string& safe, const std::string& pkFree, const
+ 	return 0;
+ }
+ 
+-static int ImportItems(const std::string& dataDir, bool force)
+-{
+-	std::string error;
+-
+-	std::vector<ItemExtraDef> items;
+-
+-	if (!ItemExtras_LoadLegacy(dataDir, items, error))
+-	{
+-		return Fail(error);
+-	}
+-
+-	std::vector<std::string> names;
+-
+-	ItemExtras_ReadItemNames(PathToUtf8(Utf8Path(dataDir) / "Item" / "Item.txt"), names);
+-
+-	std::map<int, size_t> perSection;
+-
+-	for (const ItemExtraDef& d : items)
+-	{
+-		perSection[d.Section]++;
+-	}
+-
+-	for (const std::pair<const int, size_t>& section : perSection)
+-	{
+-		fs::path file = Utf8Path(ItemExtras_SectionPath(dataDir, section.first));
+-
+-		if (!PrepareOutput(file, force, error) || !ItemExtras_WriteSection(PathToUtf8(file), section.first, items, names, error))
+-		{
+-			return Fail(error);
+-		}
+-
+-		std::printf("%-48s %4zu items\n", PathToUtf8(file).c_str(), section.second);
+-	}
+-
+-	std::printf("%zu items\n", items.size());
+-
+-	return 0;
+-}
+-
+-static int CheckItems(const std::string& dataDir)
+-{
+-	std::string error;
+-
+-	std::vector<ItemExtraDef> legacy;
+-
+-	std::vector<ItemExtraDef> toml;
+-
+-	if (!ItemExtras_LoadLegacy(dataDir, legacy, error) || !ItemExtras_Load(dataDir, toml, error))
+-	{
+-		return Fail(error);
+-	}
+-
+-	if (!ItemExtras_Equal(legacy, toml, error))
+-	{
+-		return Fail("difieren: " + error);
+-	}
+-
+-	std::printf("Idénticos: %zu items\n", toml.size());
+-
+-	std::vector<std::string> files = ItemExtras_LegacyFiles(dataDir);
+-
+-	if (!files.empty())
+-	{
+-		std::printf("Se pueden borrar:\n");
+-
+-		for (const std::string& file : files)
+-		{
+-			std::printf("  %s\n", file.c_str());
+-		}
+-	}
+-
+-	return 0;
+-}
+-
+ static int Validate(const std::string& dataDir)
+ {
+ 	std::string error;
+@@ -714,18 +293,6 @@ static int Validate(const std::string& dataDir)
  
  	std::printf("OK: %zu entradas en %zu mapas\n", entries.size(), perMap.size());
  
@@ -3282,7 +6429,7 @@ index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e
  	if (MapInfo_HasData(dataDir))
  	{
  		std::vector<MapInfoDef> maps;
-@@ -738,18 +390,6 @@ static int Validate(const std::string& dataDir)
+@@ -738,19 +305,6 @@ static int Validate(const std::string& dataDir)
  		std::printf("OK: reglas de %zu mapas\n", maps.size());
  	}
  
@@ -3298,10 +6445,32 @@ index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e
 -		std::printf("OK: %zu drops\n", drops.size());
 -	}
 -
- 	if (ItemExtras_HasData(dataDir))
+-	if (ItemExtras_HasData(dataDir))
  	{
  		std::vector<ItemExtraDef> items;
-@@ -824,26 +464,6 @@ int main(int argc, char** argv)
+ 
+@@ -791,20 +345,6 @@ static int Validate(const std::string& dataDir)
+ 		std::printf("OK: %zu zonas seguras, %zu sin PK y %zu NPCs que mueven\n", zones.Safe.size(), zones.PkFree.size(), zones.NpcMove.size());
+ 	}
+ 
+-	{
+-		ChaosMixData mixes;
+-
+-		if (!ChaosRecipes_Load(dataDir, mixes, error))
+-		{
+-			return Fail(error);
+-		}
+-
+-		if (!mixes.Recipes.empty() || !mixes.Stations.empty())
+-		{
+-			std::printf("OK: %zu recetas del Chaos y %zu NPC de mezclas\n", mixes.Recipes.size(), mixes.Stations.size());
+-		}
+-	}
+-
+ 	return 0;
+ }
+ 
+@@ -824,26 +364,6 @@ int main(int argc, char** argv)
  		}
  	}
  
@@ -3328,7 +6497,7 @@ index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e
  	if (args.size() == 3 && args[0] == "import-maps")
  	{
  		return ImportMaps(args[1], args[2], force);
-@@ -854,16 +474,6 @@ int main(int argc, char** argv)
+@@ -854,16 +374,6 @@ int main(int argc, char** argv)
  		return CheckMaps(args[1], args[2]);
  	}
  
@@ -3345,7 +6514,24 @@ index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e
  	if (args.size() == 3 && args[0] == "import-gates")
  	{
  		return ImportGates(args[1], args[2], force);
-@@ -901,14 +511,8 @@ int main(int argc, char** argv)
+@@ -884,16 +394,6 @@ int main(int argc, char** argv)
+ 		return CheckZones(args[1], args[2], args[3], args[4]);
+ 	}
+ 
+-	if (args.size() == 2 && args[0] == "import-items")
+-	{
+-		return ImportItems(args[1], force);
+-	}
+-
+-	if (args.size() == 2 && args[0] == "check-items")
+-	{
+-		return CheckItems(args[1]);
+-	}
+-
+ 	if (args.size() == 2 && args[0] == "validate")
+ 	{
+ 		return Validate(args[1]);
+@@ -901,20 +401,12 @@ int main(int argc, char** argv)
  
  	std::fprintf(stderr,
  		"uso:\n"
@@ -3360,6 +6546,12 @@ index 3cc74af77a0f0f77374fda35549e2338814037da..33aff79a9f9b72c3bdbf34565700694e
  		"  mu-data import-gates <Gate.txt> <Data> [--force]\n"
  		"  mu-data check-gates <Gate.txt> <Data>\n"
  		"  mu-data import-zones <CustomSafeZone.txt> <CustomPkFree.txt> <CustomNpcMove.txt> <Data> [--force]\n"
+ 		"  mu-data check-zones <CustomSafeZone.txt> <CustomPkFree.txt> <CustomNpcMove.txt> <Data>\n"
+-		"  mu-data import-items <Data> [--force]\n"
+-		"  mu-data check-items <Data>\n"
+ 		"  mu-data validate <Data>\n");
+ 
+ 	return 2;
 diff --git a/server/Source/MuServer/MuGuard/GuardStore.cpp b/server/Source/MuServer/MuGuard/GuardStore.cpp
 index 5259cd1b367e15b9255e61b3648f7c008d06a36c..174915e670fea7d985e96860033346a2dfcafe51 100644
 --- a/server/Source/MuServer/MuGuard/GuardStore.cpp
@@ -4135,13 +7327,15 @@ index ab089e08cc37fcf40b0d11e8348b991886345c9c..c253c1ae8afab22aea3f9b5ba8f343f6
  		// Listas o textos nuevos: a todos los guardianes conectados.
  		const GuardRules rules = ReadGuardRules(this->m_Data);
 diff --git a/server/Source/MuServer/MuTrace/PacketNames.inc b/server/Source/MuServer/MuTrace/PacketNames.inc
-index 23201b2b32e09e177cdbff082afb59983f11d4e3..d9b43ee8d6778763ef2e5d247939e9fb885bf657 100644
+index 23201b2b32e09e177cdbff082afb59983f11d4e3..2ab2ea861f8f367c8e8e00870c01f2488aed2032 100644
 --- a/server/Source/MuServer/MuTrace/PacketNames.inc
 +++ b/server/Source/MuServer/MuTrace/PacketNames.inc
-@@ -25,51 +25,26 @@ static const PacketName kRecvNames[] = {
+@@ -23,53 +23,23 @@ static const PacketName kRecvNames[] = {
+ 	{ 0x2B, 1, "ItemStackStack" },
+ 	{ 0x30, -1, "NpcTalk" },
  	{ 0x31, -1, "NpcTalkClose" },
- 	{ 0x32, -1, "ItemBuy" },
- 	{ 0x33, -1, "ItemSell" },
+-	{ 0x32, -1, "ItemBuy" },
+-	{ 0x33, -1, "ItemSell" },
 -	{ 0x34, -1, "ItemRepair" },
 -	{ 0x36, -1, "TradeRequest" },
 -	{ 0x37, -1, "TradeResponse" },
@@ -4163,9 +7357,9 @@ index 23201b2b32e09e177cdbff082afb59983f11d4e3..d9b43ee8d6778763ef2e5d247939e9fb
 -	{ 0x81, -1, "WarehouseMoney" },
 -	{ 0x82, -1, "WarehouseClose" },
 -	{ 0x83, -1, "WarehousePassword" },
- 	{ 0x86, -1, "ChaosMix" },
- 	{ 0x87, -1, "ChaosMixClose" },
- 	{ 0x88, -1, "ChaosMixRate" },
+-	{ 0x86, -1, "ChaosMix" },
+-	{ 0x87, -1, "ChaosMixClose" },
+-	{ 0x88, -1, "ChaosMixRate" },
 -	{ 0x90, -1, "DevilSquareEnter" },
 -	{ 0x91, -1, "EventRemainTime" },
 -	{ 0x95, -1, "GoldenArcherRegister" },
@@ -4195,7 +7389,7 @@ index 23201b2b32e09e177cdbff082afb59983f11d4e3..d9b43ee8d6778763ef2e5d247939e9fb
  };
  
  static const PacketName kSendNames[] = {
-@@ -77,16 +52,15 @@ static const PacketName kSendNames[] = {
+@@ -77,16 +47,15 @@ static const PacketName kSendNames[] = {
  	{ 0x01, -1, "ChatTarget" },
  	{ 0x02, -1, "PostMessageGold+" },
  	{ 0x03, -1, "MainCheck" },
@@ -4215,7 +7409,7 @@ index 23201b2b32e09e177cdbff082afb59983f11d4e3..d9b43ee8d6778763ef2e5d247939e9fb
  	{ 0x14, -1, "ViewportDestroy+" },
  	{ 0x15, -1, "Damage" },
  	{ 0x17, -1, "UserDie" },
-@@ -95,11 +69,10 @@ static const PacketName kSendNames[] = {
+@@ -95,11 +64,10 @@ static const PacketName kSendNames[] = {
  	{ 0x1B, -1, "SkillCancel" },
  	{ 0x1C, -1, "Teleport" },
  	{ 0x1E, -1, "DurationSkillAttack" },
@@ -4229,15 +7423,14 @@ index 23201b2b32e09e177cdbff082afb59983f11d4e3..d9b43ee8d6778763ef2e5d247939e9fb
  	{ 0x24, -1, "ItemMove" },
  	{ 0x25, -1, "ItemChange" },
  	{ 0x26, -1, "Life" },
-@@ -108,100 +81,42 @@ static const PacketName kSendNames[] = {
+@@ -108,100 +76,32 @@ static const PacketName kSendNames[] = {
  	{ 0x29, -1, "ItemUseSpecialTime" },
  	{ 0x2A, -1, "ItemDur" },
  	{ 0x2C, -1, "UseFruit" },
 -	{ 0x30, -1, "NpcAngelMessenger+" },
-+	{ 0x30, -1, "ReloadShopInterface" },
- 	{ 0x31, -1, "ChaosBox+" },
- 	{ 0x32, -1, "ItemBuy" },
- 	{ 0x33, -1, "ItemSell" },
+-	{ 0x31, -1, "ChaosBox+" },
+-	{ 0x32, -1, "ItemBuy" },
+-	{ 0x33, -1, "ItemSell" },
 -	{ 0x34, -1, "ItemRepair" },
 -	{ 0x36, -1, "TradeRequest" },
 -	{ 0x37, -1, "TradeResponse" },
@@ -4273,9 +7466,9 @@ index 23201b2b32e09e177cdbff082afb59983f11d4e3..d9b43ee8d6778763ef2e5d247939e9fb
 -	{ 0x81, -1, "WarehouseMoney" },
 -	{ 0x82, -1, "WarehouseClose" },
 -	{ 0x83, -1, "WarehouseState" },
- 	{ 0x86, -1, "ChaosMix" },
- 	{ 0x87, -1, "ChaosMixClose" },
- 	{ 0x88, -1, "ChaosMixRate" },
+-	{ 0x86, -1, "ChaosMix" },
+-	{ 0x87, -1, "ChaosMixClose" },
+-	{ 0x88, -1, "ChaosMixRate" },
 -	{ 0x8E, -1, "RequiredLevels" },
 -	{ 0x8F, -1, "RequiredLevels" },
 -	{ 0x90, -1, "DevilSquareEnter" },
@@ -4321,7 +7514,7 @@ index 23201b2b32e09e177cdbff082afb59983f11d4e3..d9b43ee8d6778763ef2e5d247939e9fb
 -	{ 0xF3, 32, "SummonLife" },
 -	{ 0xF3, 34, "TimeView" },
 -	{ 0xF3, 48, "DGOptionData" },
- 	{ 0xF3, 64, "Fireworks+" },
+-	{ 0xF3, 64, "Fireworks+" },
 -	{ 0xF3, 224, "NewCharacterInfo" },
 -	{ 0xF3, 225, "NewCharacterCalc" },
 -	{ 0xF3, 226, "HealthBar" },
@@ -4333,8 +7526,6 @@ index 23201b2b32e09e177cdbff082afb59983f11d4e3..d9b43ee8d6778763ef2e5d247939e9fb
 -	{ 0xF3, 241, "EffectInfo" },
 +	{ 0xF3, 213, "CharacterCalcAttribute" },
 +	{ 0xF3, 218, "GlowViewport" },
-+	{ 0xF3, 220, "ChaosGuide" },
-+	{ 0xF3, 229, "ChaosStation" },
 +	{ 0xF3, 235, "ItemInfoQuery" },
 +	{ 0xF3, 246, "Send" },
 +	{ 0xF3, 250, "PlayerSpeed" },

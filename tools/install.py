@@ -64,7 +64,7 @@ def verify(game):
         subprocess.run([sys.executable, "-B", p], cwd=game, check=True)
     subprocess.run([sys.executable, "-B", "-c",
                     "import sys; from pathlib import Path; sys.path.insert(0,sys.argv[1]); "
-                    "from check_items import verify_items; verify_items(Path('client/bin/Client'),cards=True)",
+                    "from check_items import verify_items; verify_items(Path('client/bin/Client'))",
                     str(ROOT / "tools")], cwd=game, check=True)
     print(f"MuLite V{M['version']} 校验通过：{len(M['changes'])} 项源码/配置，"
           f"{len(M['remove'])} 项退役文件，{len(files)} 项资源，{sum(x[0] for x in files.values()):,} 字节。", flush=True)

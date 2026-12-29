@@ -5,7 +5,7 @@ import re
 import tomllib
 
 
-def verify_items(root, cards=False):
+def verify_items(root):
     data = Path("server/MuServer/Data")
     items, weapons = set(), {}
     section = None
@@ -23,32 +23,42 @@ def verify_items(root, cards=False):
         items.add(key)
         if section < 6 and key not in {(4, 7), (4, 15)}:
             weapons[key] = int(parts[9])
-    if cards != ((14, 31) in items):
+    if (14, 31) not in items:
         raise ValueError("角色卡定义与服务端版本不符")
-    if (len(items) != 223 + cards or len(weapons) != 28 or min(weapons.values()) != 56
+    if (len(items) != 224 or len(weapons) != 28 or min(weapons.values()) != 56
             or weapons.get((0, 12)) != 56):
         raise ValueError("武器表或物品总数异常")
     retired = {(2, 8), (13, 400)} | {(13, i) for i in range(16, 20)}
     retired.update((14, i) for i in (17, 18, 19, 23, 24, 25, 26))
     if retired & items or not {(4, 7), (4, 15)} <= items:
         raise ValueError("特殊物品或弹药异常")
-    for cfg in (data / "Items").glob("[0-9][0-9]-*.toml"):
+    configs = sorted((data / "Items").glob("[0-9][0-9]-*.toml"))
+    if [int(cfg.name[:2]) for cfg in configs] != [0, *range(2, 15)]:
+        raise ValueError("物品附加配置缺失或分组重复")
+    for cfg in configs:
         for idx in tomllib.loads(cfg.read_text("utf-8-sig")):
             if (int(cfg.name[:2]), int(idx)) not in items:
                 raise ValueError(f"额外配置未找到物品 {cfg} [{idx}]")
-    if cards:
-        folder = root / "Content/item/14-potions/031"
-        for name in ("RoleCard.bmd", "Ktext.OZJ"):
-            if not (folder / name).is_file():
-                raise ValueError(f"角色卡缺少资源 {name}")
-    recipes = tomllib.loads((data / "ChaosMix/Recipes.toml").read_text("utf-8-sig"))
-    for recipe in recipes["recipe"]:
-        for entry in [*recipe.get("ingredients", []), recipe.get("result", {})]:
-            if "item" in entry and tuple(entry["item"]) not in items:
-                raise ValueError(f"配方 {recipe['id']} 引用了已移除的物品 {entry['item']}")
+    content = root / "Content"
+    aliases = tomllib.loads((content / "alias.toml").read_text("utf-8-sig"))["alias"]
+    for key, target in aliases.items():
+        if not (content / target).exists():
+            raise ValueError(f"资源别名 {key} 缺少目标 {target}")
+    for name in ("item/14-potions/031/RoleCard.bmd", "item/14-potions/031/Ktext.OZJ",
+                 "item/unused/RedDragonT.OZJ", "item/unused/EventBloodCastle04.bmd"):
+        if not (content / name).is_file():
+            raise ValueError(f"缺少角色卡或共享资源 {name}")
+    for name in ("ChaosMix", "Shop", "ShopManager.txt", "EventItemBag", "EventItemBagManager.txt", "Move/Move.txt"):
+        if (data / name).exists():
+            raise ValueError(f"旧系统仍在安装目录中 {name}")
+    # The server uses position in Command.txt as the dispatch index.
+    commands = re.findall(r'^\s*"(/\w+)"', (data / "Command.txt").read_text("utf-8-sig"), re.M)
+    if commands != ["/move", "/post", "/str", "/agi", "/vit", "/ene", "/pkclear", "/onlines",
+                    "/re", "/global", "/gmove", "/gmoveall", "/chase", "/bring", "/disconnect"]:
+        raise ValueError("Command.txt 与命令分发表顺序不符")
     spawn = tomllib.loads((root / "Content/npc/spawn.toml").read_text("utf-8-sig"))
     for npc, settings in spawn["spawn"].items():
         for hand in ("left", "right"):
             if hand in settings and tuple(settings[hand]) not in items:
                 raise ValueError(f"NPC {npc} 使用了已移除的物品")
-    print(f"{len(items)} 项物品，28 件武器。弹药、NPC 手持和附加配置正常。")
+    print(f"{len(items)} 项物品，28 件武器。弹药、NPC 手持、别名和附加配置正常。")
