@@ -1,12 +1,13 @@
 diff --git a/client/src/game/combat/Combat.cpp b/client/src/game/combat/Combat.cpp
-index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1f8fcac78 100644
+index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..da4c0ee587db9122f2e9f0499ec59bd2e1d03e79 100644
 --- a/client/src/game/combat/Combat.cpp
 +++ b/client/src/game/combat/Combat.cpp
-@@ -415,19 +415,20 @@
+@@ -415,19 +415,21 @@
  //   CharData_RecalcStats @ 0x0047e3c0
  
  #include "stdafx.h"
 -#include "game/monster/MonsterSpawnTable.h"
++#include "game/entity/PaladinCast.h"
 +#include "game/terrain/TowerConfig.h"
 +#include "game/item/ArenaSupplies.h"
 +#include "game/combat/SkillSlots.h"
@@ -26,7 +27,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  static BYTE Combat_ResolveQueuedSkillId97k();
  static int Combat_GetSkillRange97k(int skillType);
  static void Combat_SeedRuntimeState97k(int skillType, int targetIdx);
-@@ -441,11 +442,9 @@ static void Combat_SendPartyRecall97k(char* entity, int targetIdx,
+@@ -441,11 +443,9 @@ static void Combat_SendPartyRecall97k(char* entity, int targetIdx,
  static void Combat_SendDuration1E_97k(char* entity, int skillType,
                                        BYTE field6, BYTE field7, BYTE field8,
                                        int packetX = -1, int packetY = -1);
@@ -39,7 +40,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  
  // IDA: SendMove @ 0x00491C40 — Send_MovePacket(entity_ptr, player_entity_ptr)
  // Sends opcode 0x10 movement packet: C1 len 10 wp_count target_x target_y facing path[wp_count]
-@@ -457,102 +456,6 @@ extern "C" BYTE OffsetInventoryItems[];
+@@ -457,102 +457,6 @@ extern "C" BYTE OffsetInventoryItems[];
  // Desviaciones del DLL aplicadas: sin el SetCursorPos de LABEL_168 (NOP en
  // 0x492EBD/0x492EDB, "Fix move cursor") y el 0x31 de la tienda lo manda
  // CloseInventoryRelatedWindows (FixShopNpcClose, hook en 0x4CBB15).
@@ -142,7 +143,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  
  void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* object)
  {
-@@ -562,12 +465,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
+@@ -562,12 +466,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
      if ((*(unsigned char*)(param_2 + 0x78) & 0x20) == 0x20)
          return;
  
@@ -155,7 +156,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
      unsigned char wpCount = AsCharacter(param_1)->PathNum;
      if (wpCount < 3)
          MouseUpdateTimeMax = 0;
-@@ -668,7 +565,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
+@@ -668,7 +566,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
      if (ErrorMessage != MESSAGE_SERVER_LOST)
          AsCharacter(param_1)->Movement = 1;
  
@@ -163,7 +164,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  }
  
  // ──────────────────────────────────────────────────────────────────────────
-@@ -791,7 +687,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
+@@ -791,7 +688,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
  static float g_RightButtonPressSeconds_Attack = 0.0f;
  static float g_RightButtonReleaseTime_Attack = 0.0f;
  
@@ -171,7 +172,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  // Correspondencia con el decompile de IDA (0049CBF0), para que los nombres
  // semanticos de abajo sigan siendo rastreables:
  //   entity        = c            (CHARACTER*, el heroe)
-@@ -817,7 +712,7 @@ static float g_RightButtonReleaseTime_Attack = 0.0f;
+@@ -817,7 +713,7 @@ static float g_RightButtonReleaseTime_Attack = 0.0f;
  enum Attack_Flow97k { AF_RETURN = 0, AF_LABEL_322 = 1 };
  
  static bool Attack_OutOfRange97k(const char* entity, int range);
@@ -180,7 +181,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  static Attack_Flow97k Attack_Label240_97k(char* entity, int iType);
  static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType);
  static void Attack_WarriorBranch97k(char* entity);
-@@ -839,32 +734,6 @@ static bool Attack_OutOfRange97k(const char* entity, int range)
+@@ -839,32 +735,6 @@ static bool Attack_OutOfRange97k(const char* entity, int range)
      return (dx * dx + dy * dy) > (maxDistance * maxDistance);
  }
  
@@ -213,7 +214,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  // Siembra que IDA repite en LABEL_240 (L1784-1789), case 16 (L7136-7141) y
  // LABEL_1158 (L7781-7787).  Ojo el orden: primero limpia, despues escribe.
  static void Attack_SeedSkillTarget97k()
-@@ -979,12 +848,7 @@ static Attack_Flow97k Attack_Label240_97k(char* entity, int iType)
+@@ -979,12 +849,7 @@ static Attack_Flow97k Attack_Label240_97k(char* entity, int iType)
          }
          if (CheckAttack() && iType == 51) {                  // IDA L1869: CheckAttack()
              if (*(WORD *)&AsCharacter(entity)->Object.Type == 390) {
@@ -227,7 +228,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
                      Combat_UseElfSkill((intptr_t)entity, (intptr_t)entity);
              }
              return AF_LABEL_322;                              // IDA L1881
-@@ -1008,7 +872,6 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
+@@ -1008,7 +873,6 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
      int piMana = 0, piSkillMana = 0;                          // IDA: piMana / piSkillMana
      GetSkillInformation(iType, 1, 0, &piMana, 0, &piSkillMana);   // IDA L1504
      if (piMana > (int)*(unsigned short*)(attr + 30)) {        // IDA L1505
@@ -235,7 +236,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
          return AF_RETURN;                                     // IDA LABEL_142
      }
      if (piSkillMana > (int)*(unsigned short*)(attr + 36))     // IDA L1753
-@@ -1019,9 +882,6 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
+@@ -1019,9 +883,6 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
      // DESVIACION (Mu-Linux): 37..40 son las invocaciones del orbe +7..+10; el
      // original llega hasta 36.
      if (iType >= 30 && iType <= 40) {
@@ -245,7 +246,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
          Attack_SendSkill19_97k(iType, (WORD)HeroKey);
          SetPlayerMagic(AsCharacter(entity));                 // IDA LABEL_1430
          return AF_RETURN;
-@@ -1030,13 +890,7 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
+@@ -1030,13 +891,7 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
      if (iType > 40) {                                         // IDA L2160 (36 en el original)
          // Solo 52 tiene rama propia; el resto cae en LABEL_240.
          if (iType == 52 && *(WORD *)&AsCharacter(entity)->Object.Type == 390) {     // IDA L2162
@@ -260,7 +261,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
                  const int range = Combat_GetSkillRange97k(52);   // IDA L2196
                  if (!Attack_OutOfRange97k(entity, range)) {   // IDA L2203
                      AsCharacter(entity)->Object.Angle[2] = CreateAngle(    // IDA L2207: CreateAngle
-@@ -1068,8 +922,9 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
+@@ -1068,8 +923,9 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
                          // `pLeft = *(short *)(CharacterMachine + 604)` (L67).
                          const BYTE queuedSkill = (BYTE)*(char *)&AsCharacter(entity)->Skill;   // IDA: c + 0x302
                          int skillIndex = 0;                   // IDA: v128 / v129
@@ -271,7 +272,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
                          CreateArrows((intptr_t)entity,
                                            (intptr_t)entity, 0,
                                            (WORD)skillIndex, 0, (WORD)queuedSkill);
-@@ -1105,7 +960,7 @@ static void Attack_WarriorBranch97k(char* entity)
+@@ -1105,7 +961,7 @@ static void Attack_WarriorBranch97k(char* entity)
      // IDA L2921-2929: mano izquierda vacia, o BACULO en cualquier mano, deja
      // pasar UNICAMENTE el skill 48.  El rango 560..591 son model ids = tipo+400,
      // o sea tipos 160..191 = seccion 5 del item.bmd = Staff (verificado
@@ -280,7 +281,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
      // Archangel).  Las LANZAS son 496..527 (tipos 96..127, seccion 3), que es
      // justo el rango que exige Impale en Item_Equip.
      const WORD leftWeapon  = *(WORD*)&((CHARACTER*)(uintptr_t)(Hero))->Weapon[0].Type;            // IDA: v220
-@@ -1125,7 +980,7 @@ static void Attack_WarriorBranch97k(char* entity)
+@@ -1125,11 +981,12 @@ static void Attack_WarriorBranch97k(char* entity)
          AsCharacter(entity)->Object.Angle[2] = CreateAngle(
              AsCharacter(entity)->Object.Position[0], AsCharacter(entity)->Object.Position[1],
              AsCharacter(entity)->TargetPosition[0], AsCharacter(entity)->TargetPosition[1]);
@@ -289,7 +290,12 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
          if (!hasAg) return;                                   // IDA L3163
          CurrentSkill = (DWORD)iType;                          // IDA L3197
          Combat_SendDuration1E_97k(entity, iType, 0, 0, 0);    // IDA: [41][gx][gy][0][0][0]
-@@ -1138,7 +993,7 @@ static void Attack_WarriorBranch97k(char* entity)
+         SetAttackSpeed();                                       // IDA LABEL_497: SetAttackSpeed
++        PaladinCast::Skill(AsCharacter(entity), 41);
+         SetAction(AsObject(entity), 61);
+         *(char *)&AsCharacter(entity)->Movement = 0;
+         return;
+@@ -1138,7 +995,7 @@ static void Attack_WarriorBranch97k(char* entity)
          AsCharacter(entity)->Object.Angle[2] = CreateAngle(
              AsCharacter(entity)->Object.Position[0], AsCharacter(entity)->Object.Position[1],
              AsCharacter(entity)->TargetPosition[0], AsCharacter(entity)->TargetPosition[1]);
@@ -298,7 +304,13 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
          if (!hasAg) return;                                   // IDA L3762
          if (Attack_OutOfRange97k(entity, Combat_GetSkillRange97k(iType)))
          {
-@@ -1155,7 +1010,7 @@ static void Attack_WarriorBranch97k(char* entity)
+@@ -1150,14 +1007,16 @@ static void Attack_WarriorBranch97k(char* entity)
+         }
+         CurrentSkill = (DWORD)iType;                          // IDA L3809
+         Combat_SendDuration1E_97k(entity, iType, 0, 0, 0);
++        PaladinCast::Skill(AsCharacter(entity), 42);
+         SetAction(AsObject(entity), 62);             // IDA LABEL_930 (sin SetAttackSpeed)
+         *(char *)&AsCharacter(entity)->Movement = 0;
          return;
      }
      case 48: {                                                // IDA L4177 — Greater Life
@@ -306,8 +318,11 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
 +        if (lowMana) return;
          if (!hasAg) return;                                   // IDA L4397
          Attack_SendSkill19_97k(iType, (WORD)HeroKey);
++        PaladinCast::Skill(AsCharacter(entity), 48);
          SetAction(AsObject(entity), 63);             // IDA LABEL_811
-@@ -1167,7 +1022,7 @@ static void Attack_WarriorBranch97k(char* entity)
+         *(char *)&AsCharacter(entity)->Movement = 0;
+         return;
+@@ -1167,7 +1026,7 @@ static void Attack_WarriorBranch97k(char* entity)
          AsCharacter(entity)->Object.Angle[2] = CreateAngle(
              AsCharacter(entity)->Object.Position[0], AsCharacter(entity)->Object.Position[1],
              AsCharacter(entity)->TargetPosition[0], AsCharacter(entity)->TargetPosition[1]);
@@ -316,7 +331,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
          if (!hasAg) return;                                   // IDA L4908 / L5522
          const BYTE packedOffset = Attack_PackDestination97k(entity);  // IDA L4914 / L5533, payload field 7
          if (Attack_OutOfRange97k(entity, Combat_GetSkillRange97k(iType)))
-@@ -1447,7 +1302,6 @@ static void Attack_WizardBranch97k(char* entity)
+@@ -1447,7 +1306,6 @@ static void Attack_WizardBranch97k(char* entity)
      int piMana = 0, piSkillMana = 0;                          // IDA: v1035 / v1033
      GetSkillInformation(iType, 1, 0, &piMana, 0, &piSkillMana);   // IDA L5951
      if (piMana > (int)*(unsigned short*)(attr + 30)) {        // IDA L5952
@@ -324,7 +339,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
          return;                                               // IDA LABEL_999
      }
      if (piSkillMana > (int)*(unsigned short*)(attr + 36))     // IDA L6212
-@@ -1513,9 +1367,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1513,9 +1371,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
          // 0049CBF0: la continuación automática sólo vale para el
          // Attacking==2 state.  Omitting that state turns any stale selected
          // entidad en un casteo perpetuo después de soltar el botón derecho.
@@ -334,7 +349,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
              && Attacking == 2                              // IDA: Attacking (0x00559C58)
              && SelectedCharacter != -1;                            // IDA: SelectedCharacter (0x00559C50)
          if (!autoAttackOK && !bSuccess) {
-@@ -1543,8 +1395,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1543,8 +1399,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
      // O sea: muerto, o parado en zona segura fuera de los mapas 11..16.
      if (*(char *)&AsCharacter(entity)->Dead != 0) return;
      if (*(char *)&AsCharacter(entity)->SafeZone != 0) {
@@ -344,7 +359,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
      }
  
      // 5) Resolve iType = equipped skill at slot Hero[+913] ────────────────────────────────────────────────────────────
-@@ -1569,7 +1420,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1569,7 +1424,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
      // Player_InputTick L942 (=1) y este Attack (=2/-1), y lo leen el gate de
      // auto-ataque de arriba y Player_InputTick L599.  En nuestro arbol esa
      // direccion es `Attacking`, que Mouse_Hover ya usa con esa semantica.
@@ -353,7 +368,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
          const BYTE movementState = *(char *)&AsCharacter(entity)->Class & 7;       // IDA: v16 = c[EntityOffset(444)] & 7 (clase)
          if ((movementState != 2 || iType == 24 || iType == 25 || iType == 52)
              && (movementState != 1 || iType != 48)) {
-@@ -1623,12 +1474,12 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1623,12 +1478,12 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
                      const WORD helper = *(WORD *)&AsCharacter(entity)->Helper.Type; // IDA: v22
                      bool handAllowed = true;                    // IDA: v23
                      if (helper == 818 || helper == 819) {
@@ -368,7 +383,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
                          }
                      }
                      if (handAllowed) {
-@@ -1674,34 +1525,19 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1674,34 +1529,19 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
      Attack_WizardBranch97k(entity);
  }
  
@@ -412,7 +427,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  static BYTE Combat_ResolveQueuedSkillId97k()
  {
      // Attack @ 0049CBF0 no usa acá el slot cacheado de MovementSkillTarget.
-@@ -1801,15 +1637,6 @@ static void Combat_SendDuration1E_97k(char* entity, int skillType,
+@@ -1801,15 +1641,6 @@ static void Combat_SendDuration1E_97k(char* entity, int skillType,
      gNetwork.Send(pkt, sizeof(pkt));
  }
  
@@ -428,7 +443,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  // ──────────────────────────────────────────────────────────────────────────
  // IDA: FUN_0048d640 @ 0x0048D640 — Action(intptr_t c, DWORD o)
  //
-@@ -1819,9 +1646,8 @@ static void Combat_SendPlainPacket97k(BYTE* pkt, int len)
+@@ -1819,9 +1650,8 @@ static void Combat_SendPlainPacket97k(BYTE* pkt, int len)
  // `*(c+749)` cuando el pathfind ha terminado o no hay distancia que recorrer.
  // Out queue values (1-based, decoded as `*(c+749) - 1`):
  //   1 — pickup ground item   (case 0)  — packet 0x22 (ground item request)
@@ -439,7 +454,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  //   5 — cast skill           (case 4)  — invokes UseSkillWarrior/UseSkillElf
  //
  // Anti-tamper skipped: hash table refcount ops alrededor de CharacterMachine
-@@ -1844,7 +1670,7 @@ static void Combat_SendPlainPacket97k(BYTE* pkt, int len)
+@@ -1844,7 +1674,7 @@ static void Combat_SendPlainPacket97k(BYTE* pkt, int len)
  //    desde DAT_07d78098 / DAT_07d7809c, llama UseSkillWarrior / UseSkillElf
  //    para los casos confirmados (47=warrior melee skill, 19-23/26-28/43/49/56=
  //    elf magic). Pathfind si fuera de rango.
@@ -448,7 +463,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  //    case 4 (the fifth 1-based queue action).
  //
  // Param semantics (per IDA):
-@@ -1938,7 +1764,7 @@ void __cdecl Combat_UseElfSkill(intptr_t c, intptr_t o) {
+@@ -1938,7 +1768,7 @@ void __cdecl Combat_UseElfSkill(intptr_t c, intptr_t o) {
          return;
      }
  
@@ -457,7 +472,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
          DWORD elapsed = now - g_dwLatestMagicTick;
          if (elapsed > 0x80000000u)
              elapsed = (DWORD)(-(int)elapsed);
-@@ -2012,7 +1838,7 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2012,7 +1842,7 @@ void __cdecl Action(intptr_t c, intptr_t o)
  
          MouseUpdateTimeMax = 6;                                      // IDA: MouseUpdateTimeMax
          const WORD itemType = *(const WORD*)(groundItem + 4);  // IDA: Items[ItemKey][4]
@@ -466,7 +481,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
              // 0x48F5B7-0x48F61B: report the full inventory and restart the
              // item's short fall animation.  `Items` is a 0x204-byte record
              // (ITEM_t): +0x58/+0x5c/+0x60 is Object.Position and +0x120 is
-@@ -2040,22 +1866,8 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2040,22 +1870,8 @@ void __cdecl Action(intptr_t c, intptr_t o)
      }
  
      // ──────────────────────────────────────────────────────────────────────────
@@ -490,7 +505,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
          MouseUpdateTimeMax = 12;                       // IDA L814: MouseUpdateTimeMax
          SetPlayerStop(AsCharacter(c));                    // IDA L815: SetPlayerStop
          AsCharacter(c)->Movement = 0;          // IDA L816
-@@ -2065,38 +1877,11 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2065,38 +1881,11 @@ void __cdecl Action(intptr_t c, intptr_t o)
              return;                                          // IDA L818-820
          char* const npcEnt = (char*)(uintptr_t)CharactersClient + npcSlotIdx * CHARACTER_STRIDE;
  
@@ -534,7 +549,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  
          // IDA LABEL_297 (L952-1189): PMSG_NPC_TALK_RECV
          // (GameServer/NpcTalk.h:10) = [C1][05][30][index[2] big-endian].
-@@ -2144,7 +1929,6 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2144,7 +1933,6 @@ void __cdecl Action(intptr_t c, intptr_t o)
               leftHandType == 146) Range = 6.0f;                           // IDA L1201-1204
          if ((rightHandType >= 128 && rightHandType < 135) ||
               rightHandType == 145) Range = 6.0f;                          // IDA L1205-1208
@@ -542,7 +557,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
  
          // Saltea si la animación de recuperación está activa
          unsigned char animPrev = *(unsigned char*)&((OBJECT*)(uintptr_t)(o))->CurrentAction;
-@@ -2277,127 +2061,6 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2277,127 +2065,6 @@ void __cdecl Action(intptr_t c, intptr_t o)
          return;
      }
  
@@ -670,7 +685,16 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..f483498c47c13112ca9ea855aeec4fa1
      // ──────────────────────────────────────────────────────────────────────────
      // CASE 4 (action_id=5) — Cast skill
      //
-@@ -2539,4 +2202,3 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2475,7 +2142,7 @@ void __cdecl Action(intptr_t c, intptr_t o)
+         case 19: case 20: case 21: case 22: case 23:
+         case 43: case 49: case 56:
+         case 47:
+-            if (skillType == 47 && *(unsigned short*)&((CHARACTER*)(uintptr_t)(ACTION_HERO))->Helper.Type != 818) {
++            if (skillType == 47 && !IsPaladin(AsCharacter(ACTION_HERO)) && *(unsigned short*)&((CHARACTER*)(uintptr_t)(ACTION_HERO))->Helper.Type != 818) {
+                 return;
+             }
+             if ((float)skillRange * 1.2f * 100.0f < (float)sqrt((double)dist) || forceWalk) {
+@@ -2539,4 +2206,3 @@ void __cdecl Action(intptr_t c, intptr_t o)
          return;
      }
  }
@@ -2860,7 +2884,7 @@ index 4e39cc5163be91a7d1f7d1a32eb2d1d09fb9e098..fb18cef32d5c65d4fc661ce924fe1037
 -#undef PlayBuffer
 -#undef CreateEffect
 diff --git a/client/src/game/combat/Combat_AttackStage.cpp b/client/src/game/combat/Combat_AttackStage.cpp
-index 49b6277bda9130d56e23dca0738159a8547dc103..f578924be72c706f0781e1757025f24756ba48c2 100644
+index 49b6277bda9130d56e23dca0738159a8547dc103..25e4d799de3b1c743d47531939b5e0e7b2278f32 100644
 --- a/client/src/game/combat/Combat_AttackStage.cpp
 +++ b/client/src/game/combat/Combat_AttackStage.cpp
 @@ -5,324 +5,7 @@
@@ -3189,7 +3213,43 @@ index 49b6277bda9130d56e23dca0738159a8547dc103..f578924be72c706f0781e1757025f247
  bool __cdecl AttackStage(intptr_t c, intptr_t o)
  {
      const int hand = GetHandOfWeapon((intptr_t)o);
-@@ -362,56 +45,14 @@ bool __cdecl AttackStage(intptr_t c, intptr_t o)
+@@ -330,6 +13,10 @@ bool __cdecl AttackStage(intptr_t c, intptr_t o)
+     const short type = AsObject(o)->Type;
+     const intptr_t model = Models + type * BMD_STRIDE;
+     g_iLimitAttackTime = 15;
++    // Weapon offsets and PART_t stride differ on native x64.
++    const auto& weapon=AsCharacter(c)->Weapon[hand];
++    if ((skill==43 || skill==47) && (!AsObject(o)->BoneMatrices || !Models ||
++        weapon.LinkBone>=AsModel(model)->NumBones || weapon.Type<0)) return true;
+     if (skill == 43) {
+         if (stage == 8) PlayBuffer(83, 0, 0);
+         if (stage >= 2 && stage <= 8) {
+@@ -341,77 +28,35 @@ bool __cdecl AttackStage(intptr_t c, intptr_t o)
+         }
+         if (stage <= 8) {
+             float z[3] = {};
+-            BMD_TransformPosition((void*)model, (float*)((intptr_t)AsObject(o)->BoneMatrices+48**(BYTE*)(c+24*hand+628)), z, (float*)&AsObject(o)->PosSword[0], 1);
++            BMD_TransformPosition((void*)model, (float*)((intptr_t)AsObject(o)->BoneMatrices+48*weapon.LinkBone), z, (float*)&AsObject(o)->PosSword[0], 1);
+             const float r = AsObject(o)->Angle[2]*0.017453292f; *(float*)&((OBJECT*)(uintptr_t)(o))->PosSword[0]+=sinf(r)*300.0f; *(float*)&((OBJECT*)(uintptr_t)(o))->PosSword[1]-=cosf(r)*300.0f;
+         }
+         if (stage >= 6 && stage <= 12) {
+             float z[3]={}, p[3], l[3]={1,1,1};
+-            BMD_TransformPosition((void*)model, (float*)((intptr_t)AsObject(o)->BoneMatrices+48**(BYTE*)(c+24*hand+628)), z, p, 1);
++            BMD_TransformPosition((void*)model, (float*)((intptr_t)AsObject(o)->BoneMatrices+48*weapon.LinkBone), z, p, 1);
+             const float r=AsObject(o)->Angle[2]*0.017453292f, d=(float)(stage-8)*10.0f+100.0f; p[0]+=sinf(r)*d; p[1]-=cosf(r)*d;
+             CreateEffect(496,p,(float*)(o+28),l,(float*)1,(float*)o,(float*)-1,nullptr,0); CreateEffect(496,p,(float*)(o+28),l,(float*)1,(float*)o,(float*)-1,nullptr,0);
+             const short target=AsCharacter(c)->TargetCharacter; if(target!=-1 && stage>=10) { BYTE* v=(BYTE*)(uintptr_t)CharactersClient+target* CHARACTER_STRIDE; if(*v) v[404]=35; }
+         }
+     } else if (skill == 47) {
+         if(stage==10) PlayBuffer(95,0,0);
+-        else if(stage==4) { float z[3]={},p[3],l[3]={1,1,0.5f}; BMD_TransformPosition((void*)model,(float*)((intptr_t)AsObject(o)->BoneMatrices+48**(BYTE*)(c+24*hand+628)),z,p,1); CreateEffect(497,p,(float*)(o+28),l,(float*)(intptr_t)*(short*)(c+8*(3*hand+78)),(float*)o,(float*)-1,nullptr,0); }
++        else if(stage==4) { float z[3]={},p[3],l[3]={1,1,0.5f}; BMD_TransformPosition((void*)model,(float*)((intptr_t)AsObject(o)->BoneMatrices+48*weapon.LinkBone),z,p,1); CreateEffect(497,p,(float*)(o+28),l,(float*)(intptr_t)weapon.Type,(float*)o,(float*)-1,nullptr,0); }
+         else if(stage==8) { const float r=AsObject(o)->Angle[2]*0.017453292f; float p[3]={AsObject(o)->Position[0]+sinf(r)*50.0f,AsObject(o)->Position[1]-cosf(r)*50.0f,AsObject(o)->Position[2]+110.0f},l[3]={1,1,1}; CreateEffect(496,p,(float*)(o+28),l,nullptr,(float*)o,(float*)-1,nullptr,0); CreateEffect(496,p,(float*)(o+28),l,nullptr,(float*)o,(float*)-1,nullptr,0); }
+-        if(stage>=13 && stage<=14) { const float r=AsObject(o)->Angle[2]*0.017453292f; for(int i=0;i<3;++i) { float p[3]={AsObject(o)->Position[0]+sinf(r)*145.0f+(float)(rand()%60-30),AsObject(o)->Position[1]-cosf(r)*145.0f+(float)(rand()%60-30),AsObject(o)->Position[2]+110.0f+(float)(rand()%60-30)},l[3]={0.3f,0.3f,0.3f}; CreateEffect(MODEL_SPEARSKILL,p,(float*)(o+28),l,(float*)(intptr_t)*(short*)(c+8*(3*hand+78)),(float*)o,(float*)-1,nullptr,0); } }
++        if(stage>=13 && stage<=14) { const float r=AsObject(o)->Angle[2]*0.017453292f; for(int i=0;i<3;++i) { float p[3]={AsObject(o)->Position[0]+sinf(r)*145.0f+(float)(rand()%60-30),AsObject(o)->Position[1]-cosf(r)*145.0f+(float)(rand()%60-30),AsObject(o)->Position[2]+110.0f+(float)(rand()%60-30)},l[3]={0.3f,0.3f,0.3f}; CreateEffect(MODEL_SPEARSKILL,p,(float*)(o+28),l,(float*)(intptr_t)weapon.Type,(float*)o,(float*)-1,nullptr,0); } }
+     } else if(skill==48) { if(stage>9 && type==390 && AsObject(o)->CurrentAction==63) AsCharacter(c)->SkillStage=15; }
+     else if(skill==49) { if(AsObject(o)->AnimationFrame>=5.0f && type==390 && (AsObject(o)->CurrentAction==64 || AsObject(o)->CurrentAction==65)) AsCharacter(c)->SkillStage=15; }
+     else if(skill==52) { if(type==390 && AsObject(o)->CurrentAction>=34 && AsObject(o)->CurrentAction<=91 && AsObject(o)->AnimationFrame>=5.0f){AsObject(o)->PriorAnimationFrame=4.0f;AsObject(o)->AnimationFrame=5.0f;} if(stage==3){CreateEffect(1267,(float*)(o+16),(float*)(o+28),(float*)(o+232),nullptr,(float*)o,(float*)-1,nullptr,0);PlayBuffer(100, AsObject(o),0);} g_iLimitAttackTime=5; }
      else if(skill==55) { if(type==390 && AsObject(o)->CurrentAction==61) { if(stage && stage<=2) CreateEffect(1267,(float*)(o+16),(float*)(o+28),(float*)(o+232),(float*)1,(float*)o,(float*)-1,nullptr,0); if(AsObject(o)->AnimationFrame>=3.0f){PlayBuffer(84,0,0); CreateEffect(1168,(float*)(o+16),(float*)(o+28),(float*)(o+232),nullptr,(float*)o,(float*)(intptr_t)AsObject(o)->PKKey,(float*)(intptr_t)FindHotKey(55),0); const intptr_t modelState=Models?(intptr_t)AsModel(Models+390*BMD_STRIDE)->Actions:0; if(modelState && CharacterAttribute) *(float*)(modelState+ModelActionByte(980))=*(WORD*)((BYTE*)CharacterAttribute+56)*0.0040000002f+0.54000002f; AsCharacter(c)->SkillStage=15;} } }
      else if(skill==56) { if(type==390 && AsObject(o)->CurrentAction==81){float a[3]={AsObject(o)->Angle[0],AsObject(o)->Angle[1],AsObject(o)->Angle[2]-40.0f};for(int i=0;i<5;++i){CreateEffect(MODEL_MAGIC2,(float*)(o+16),a,(float*)(o+232),(float*)2,(float*)o,(float*)-1,nullptr,0);a[2]+=20.0f;}PlayBuffer(84,0,0);AsCharacter(c)->SkillStage=15;} }
      // IDA: AttackStage (0x00448930). DESVIACION DLL: adelantar magia sólo en jugadores.
@@ -3720,7 +3780,7 @@ index 0000000000000000000000000000000000000000..e5742bd68434e128d0b827bab5877f1f
 +}
 +} // namespace SkillSlots
 diff --git a/client/src/game/combat/Skills.cpp b/client/src/game/combat/Skills.cpp
-index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..fb1684254df45b84b12195510ab2084251cff241 100644
+index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..4d6b4e6b1234bd3edd1b330d282be0909ff01ac3 100644
 --- a/client/src/game/combat/Skills.cpp
 +++ b/client/src/game/combat/Skills.cpp
 @@ -6,8 +6,6 @@
@@ -3748,7 +3808,14 @@ index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..fb1684254df45b84b12195510ab20842
  //   0x2B         Skill anim 0x43
  //   0x30 (48)    Greater Life (Swell Life) — efecto 1150/sub1 con owner sobre
  //                el objetivo (aura dorada), target[+120]|=0x10, anim=63
-@@ -57,10 +55,7 @@
+@@ -51,16 +49,14 @@
+ //   entity_caster[+0x2F5] = 1   // mark skill as active/landed
+ 
+ #include "stdafx.h"
++#include "game/entity/PaladinCast.h"
+ #include "Skills.h"
+ 
+ 
  // Forward declarations for functions identified in decompilation
  extern "C" void __cdecl CreateTeleportBegin(OBJECT* entity); // 0x004742b0
  extern "C" void __cdecl CreateTeleportEnd(OBJECT* entity);   // 0x00474310
@@ -3759,7 +3826,7 @@ index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..fb1684254df45b84b12195510ab20842
  extern int  Entity_FindById(int id);                        // 0x0045ac80 (Monster.cpp)
  extern "C" void __cdecl DeleteEffect(int Type, intptr_t Owner, int iSubType);
  
-@@ -97,10 +92,8 @@ static void AnimateRemoteSkillCaster97k(BYTE* caster)
+@@ -97,10 +93,8 @@ static void AnimateRemoteSkillCaster97k(BYTE* caster)
  }
  
  // External data
@@ -3770,7 +3837,15 @@ index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..fb1684254df45b84b12195510ab20842
  // base lives in DAT_07abf5d0 (set by WinMain).
  #define ENTITY(idx)  ((BYTE*)CharactersClient + (idx) * CHARACTER_STRIDE)
  #define STRIDE       CHARACTER_STRIDE
-@@ -260,10 +253,7 @@ void PacketHandler_0x19(BYTE* pkt)
+@@ -150,6 +144,7 @@ void PacketHandler_0x19(BYTE* pkt)
+     // reaches its attack-frame limit; without this assignment it only sees
+     // stale/zero data and therefore plays the pose without creating the spell
+     // effect.
++    PaladinCast::Skill(AsCharacter(caster),skill_type);
+     AsCharacter(caster)->Skill = (BYTE)skill_type;
+ 
+     AsCharacter(caster)->TargetCharacter = (short)target_idx;
+@@ -260,10 +255,7 @@ void PacketHandler_0x19(BYTE* pkt)
      case 0x27:
      case 0x28:
      {
@@ -3782,7 +3857,7 @@ index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..fb1684254df45b84b12195510ab20842
  
          // LABEL_98 applies this animation to remote casters only.
          if (caster != (BYTE*)Hero)
-@@ -358,7 +348,7 @@ void PacketHandler_0x19(BYTE* pkt)
+@@ -358,7 +350,7 @@ void PacketHandler_0x19(BYTE* pkt)
      case 0x31:  // 49 Fire Breath
      {
          SetAction(AsObject(caster),
@@ -3792,12 +3867,13 @@ index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..fb1684254df45b84b12195510ab20842
      }
  
 diff --git a/client/src/game/combat/Skills_WarriorLegacy.cpp b/client/src/game/combat/Skills_WarriorLegacy.cpp
-index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..68d7e0debbc24a6349dbdfaa0313e28a489810e0 100644
+index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..145e9f0d101b12cfd037a34cd21bf1b759b3b1a6 100644
 --- a/client/src/game/combat/Skills_WarriorLegacy.cpp
 +++ b/client/src/game/combat/Skills_WarriorLegacy.cpp
-@@ -1,22 +1,13 @@
+@@ -1,22 +1,14 @@
  #include <cstdint>
  #include "stdafx.h"
++#include "game/entity/PaladinCast.h"
 +#include "game/combat/SkillSlots.h"
  #include <cstring>
 -#include "game/core/RenderSnapshots.h"
@@ -3821,7 +3897,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..68d7e0debbc24a6349dbdfaa0313e28a
  
  static void Warrior_SendSkill19(BYTE skill, WORD targetKey)
  {
-@@ -134,6 +125,14 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+@@ -134,6 +126,14 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
      const BYTE skillType = (DAT_07d78098 && attributes) // IDA: v317
          ? attributes[selectedSlot + 87] : selectedSlot;
  
@@ -3836,7 +3912,13 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..68d7e0debbc24a6349dbdfaa0313e28a
      // 0x485815: this is a compact facing packet, not Send_MovePacket.
      BYTE movePacket[6] = { 0xC1, 6, 0x10,
          *(BYTE*)&((CHARACTER*)(uintptr_t)(character))->PositionX, *(BYTE*)&((CHARACTER*)(uintptr_t)(character))->PositionY,
-@@ -148,11 +147,7 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+@@ -143,16 +143,13 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+ 
+     if (*(short*)(o + 2) == 390) {
+         SetAttackSpeed(); // SetAttackSpeed
++        PaladinCast::Skill(AsCharacter(c),skillType);
+         if (skillType == 43) {
+             SetAction(AsObject(o), 67);
          } else if (skillType == 47) {
              SetAction(AsObject(o), 66);
          } else if (skillType == 49) {
@@ -3848,7 +3930,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..68d7e0debbc24a6349dbdfaa0313e28a
          } else {
              // IDA intentionally uses the selected slot here, not v317.
              SetAction(AsObject(o), selectedSlot + 37);
-@@ -241,7 +236,8 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+@@ -241,7 +238,8 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
      } else if (skillType == 56) {
              float angle[3] = { *(float*)(o + 28), *(float*)(o + 32), *(float*)(o + 36) - 40.0f };
              int skillIndex = 0;
@@ -3858,7 +3940,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..68d7e0debbc24a6349dbdfaa0313e28a
              for (int part = 0; part < 5; ++part) {
                  CreateEffect(MODEL_MAGIC2, (float*)(o + 16), angle, (float*)(o + 232),
                                (float*)(intptr_t)2, (float*)o,
-@@ -258,14 +254,6 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+@@ -258,14 +256,6 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
      if ((*(DWORD*)(o + 120) & 0x20) == 0) {
          int tileX = (int)(AsCharacter(c)->TargetPosition[0] * 0.01f);
          int tileY = (int)(AsCharacter(c)->TargetPosition[1] * 0.01f);
@@ -3873,7 +3955,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..68d7e0debbc24a6349dbdfaa0313e28a
          const BYTE terrain = TerrainWall[((tileY & 0xFF) << 8) | (tileX & 0xFF)];
          if ((terrain & 0x0C) == 0 && skillType != 47 && skillType != 43 && skillType != 49) {
              BYTE confirm[5] = { 0xC1, 5, 0x11, (BYTE)tileX, (BYTE)tileY };
-@@ -274,136 +262,6 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+@@ -274,136 +264,6 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
      }
  }
  
@@ -4010,7 +4092,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..68d7e0debbc24a6349dbdfaa0313e28a
  // Legacy helper only; no canonical FUN mapping retained here. `FUN_004792C0` is
  // documented as CreatePoint in Entity_LegacyTeleport.cpp, so the old address label was misleading.
  // Finds a free slot in the teleport-effect pool (DAT_07C80110, stride 0x70, ~12 entries).
-@@ -429,20 +287,4 @@ void __cdecl Entity_TeleportAnim(float* world_pos, float entity_id, float* dst_p
+@@ -429,20 +289,4 @@ void __cdecl Entity_TeleportAnim(float* world_pos, float entity_id, float* dst_p
      }
  }
  

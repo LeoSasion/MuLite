@@ -873,7 +873,7 @@ index 8b13081f79a526635a32090ae2e97aef33bf757e..5ee6bd531b4c5061b1b6b7b58c8614fd
 -    // (Second HashTable ref-decrement + unaff_EBP block skipped — anti-tamper)
 -}
 diff --git a/client/src/game/item/Item_Equip.cpp b/client/src/game/item/Item_Equip.cpp
-index eee6b9aafa0e958660eb5644023531310efbc338..abe398636610e5fbf1cb32124d66cf3ddf5ba784 100644
+index eee6b9aafa0e958660eb5644023531310efbc338..3ca1ccdd58fa6e3711c07c8e44195e651e2a76b9 100644
 --- a/client/src/game/item/Item_Equip.cpp
 +++ b/client/src/game/item/Item_Equip.cpp
 @@ -14,6 +14,7 @@
@@ -944,7 +944,7 @@ index eee6b9aafa0e958660eb5644023531310efbc338..abe398636610e5fbf1cb32124d66cf3d
          case 0x16: case 0x17: case 0x31:
              if (CheckAttack())                        // IDA: CheckAttack()
                  result = ItemEquip_UseSelectedTargetSkill(character, object, skill);
-@@ -191,7 +162,10 @@ char __cdecl Item_Equip(intptr_t character /* IDA: o */, intptr_t object /* IDA:
+@@ -191,9 +162,15 @@ char __cdecl Item_Equip(intptr_t character /* IDA: o */, intptr_t object /* IDA:
      bool useDirectPath = true;                         // false == goto LABEL_25
  
      // IDA L251-283.
@@ -954,9 +954,15 @@ index eee6b9aafa0e958660eb5644023531310efbc338..abe398636610e5fbf1cb32124d66cf3d
 +        if (!HasMeleeWeapon(*(const ITEM*)item)) return 0;
 +    } else if (skill == 47) {
          const WORD mount = *(WORD*)&AsCharacter(Hero)->Helper.Type;       // IDA: v17
-         if (mount != MODEL_HELPER_UNIRIA && mount != MODEL_HELPER_DINORANT) {
+-        if (mount != MODEL_HELPER_UNIRIA && mount != MODEL_HELPER_DINORANT) {
++        if (IsPaladin(AsCharacter(caster))) {
++            // Impale uses the usual target, range, mana and skill checks on foot.
++            useDirectPath = true;
++        } else if (mount != MODEL_HELPER_UNIRIA && mount != MODEL_HELPER_DINORANT) {
              // IDA L256: sin montura NO devuelve 0 — cae en LABEL_25 y el skill
-@@ -225,7 +199,6 @@ char __cdecl Item_Equip(intptr_t character /* IDA: o */, intptr_t object /* IDA:
+             // puede salir igual por la lista de opciones del arma. El port
+             // anterior cortaba aca con `return 0`.
+@@ -225,7 +202,6 @@ char __cdecl Item_Equip(intptr_t character /* IDA: o */, intptr_t object /* IDA:
          if (!attributes)
              return 0;
          if ((int)*(unsigned short*)(attributes + 30) < piMana) {

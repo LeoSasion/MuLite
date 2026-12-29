@@ -7403,17 +7403,20 @@ index 421c9f9468ba3e9e73d1add675247f1e8fb17821..b13e3e34dc6ffa2f923cb7f3565306cc
      for (std::size_t index=0;index<published.size();++index) {
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..23f1187f1331c5009af5c4616cd5d29b0e983e44
+index 0000000000000000000000000000000000000000..8c9f60948a2dee417d045094fdd082849751ad90
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,205 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
 +#include "game/entity/ClothPresentation.h"
++#include "game/entity/PaladinCast.h"
++#include "game/entity/PaladinMotion.h"
 +#include "game/physics/ClothTypes.h"
 +#include "render/BufferedDraw.h"
 +#include <cmath>
++#include "app/config/UserSettings.h"
 +
 +namespace {
 +struct Point { float x, y, z; };
@@ -7465,14 +7468,22 @@ index 0000000000000000000000000000000000000000..23f1187f1331c5009af5c4616cd5d29b
 +    End();
 +}
 +
-+void DrawShield(const OBJECT& owner)
++void DrawShield(const CHARACTER& character)
 +{
 +    // Player bone 36 is the left forearm. X follows the elbow to the wrist,
 +    // Z points out of the arm. The grip is 18 units down the forearm.
++    const auto& owner = character.Object;
 +    const auto& bone = owner.BoneMatrices[36];
++    // The arm supplies both the grip and the surface normal. Turn the grip
++    // in its own plane as the elbow folds to keep the crown over the hand.
++    const auto cast = PaladinCast::Get(&character);
++    const auto pose = PaladinMotion::Skill(cast.op,cast.t);
++    const float roll = pose.roll*pose.weight*.01745329252f;
++    const float c = std::cos(roll), s = std::sin(roll);
++    const float ux = -.6f*c-.8f*s, uy = .8f*c-.6f*s;
 +    const auto vertex = [&](float u, float v, float depth) {
-+        const float x = 18.f - .6f*u - .8f*v;
-+        const float y = .8f*u - .6f*v;
++        const float x = 18.f + ux*u - uy*v;
++        const float y = uy*u + ux*v;
 +        const float z = 14.f + depth;
 +        float p[3];
 +        for (int axis=0; axis<3; ++axis) {
@@ -7522,6 +7533,70 @@ index 0000000000000000000000000000000000000000..23f1187f1331c5009af5c4616cd5d29b
 +    }
 +    End();
 +}
++// Untextured light ribbons. All distances are in player space, +y forward.
++void DrawShieldCast(const CHARACTER& c)
++{
++    const auto cast=PaladinCast::Get(&c);
++    if (!cast.op || cast.op>3 || gUserSettings.GetAntilag(ANTILAG_SKILLS)) return;
++    const float t=cast.t, theta=c.Object.Angle[2]*.01745329252f;
++    const float u=std::cos(theta), v=std::sin(theta);
++    const float* pos=c.Object.Position;
++    const float light=std::sin(t*3.141593f)*c.Object.Alpha;
++    auto vertex=[&](Point p,float glow) {
++        const float a=glow*light;
++        Color3f(1.18f*a,(.42f+.28f*glow)*a,.17f*a);
++        Vertex3f(pos[0]+u*p.x+v*p.y,pos[1]+v*p.x-u*p.y,pos[2]+p.z);
++    };
++    GL_SetBlendAdditive();
++    GL_SetAlphaTest(0);
++    GL_DisableDepthWrites();
++    GL_DisableCullFace();
++    Begin(Primitive::Quads);
++    if (cast.op==1) {
++        // Two fine arcs enclose the feet. A fluted rim rises in front of the shield.
++        const float lift=PaladinMotion::Ease(0,.21f,t)*(1-PaladinMotion::Ease(.79f,1,t));
++        const float radius=53+14*lift;
++        for (int i=0;i<64;++i) {
++            const float a=i*.09817477f, b=a+.09817477f;
++            auto ring=[&](float angle,float r,float glow) {
++                vertex({std::sin(angle)*r,std::cos(angle)*r,6},glow);
++            };
++            ring(a,radius-18,.01f); ring(b,radius-18,.01f); ring(b,radius,.43f); ring(a,radius,.43f);
++            if (i%8!=7) {
++                ring(a,radius+4,1); ring(b,radius+4,1); ring(b,radius+6,.8f); ring(a,radius+6,.8f);
++            }
++            if (i<18 || i>=46) {
++                auto wall=[&](float angle,float height,float glow) {
++                    vertex({std::sin(angle)*radius,std::cos(angle)*radius,6+height*lift},glow);
++                };
++                const float h=i%4==0 ? 125 : 67;
++                wall(a,0,.31f); wall(b,0,.31f); wall(b,h,0); wall(a,h,0);
++            }
++        }
++    } else if (cast.op==3) {
++        const float stride=PaladinMotion::Ease(.03f,.27f,t)*(1-PaladinMotion::Ease(.55f,.89f,t));
++        for(int i=-3;i<=3;++i) {
++            const float x=16.f*i, z=9.f+5.f*i*i, tail=-stride*(205-12*i*i);
++            vertex({x-1,tail,z},0); vertex({x+1,tail,z},0);
++            vertex({x+5,4,z},.98f*stride); vertex({x-5,4,z},.98f*stride);
++        }
++    }
++    if (cast.op!=1) {
++        const float pulse=(t-(cast.op==2 ? .29f : .58f))*3;
++        if (pulse>0 && pulse<1) {
++            for (int i=0;i<15;++i) {
++                const float a=i*2.39996f;
++                const float r=(56+11*(i%5))*pulse;
++                auto spark=[&](float d,float offset,float glow) {
++                    vertex({std::cos(a)*d-std::sin(a)*offset,80+25*pulse,
++                            104+std::sin(a)*d+std::cos(a)*offset},glow*(1-pulse));
++                };
++                spark(r*.25f,0,0); spark(r,-4,1.4f); spark(r+30,0,0); spark(r,4,1.4f);
++            }
++        }
++    }
++    End();
++}
 +}
 +
 +void DrawPaladinVisuals(const CHARACTER& character)
@@ -7532,7 +7607,8 @@ index 0000000000000000000000000000000000000000..23f1187f1331c5009af5c4616cd5d29b
 +    GL_SetAlphaTest(0); // untextured
 +    GL_DisableCullFace();
 +    if (owner.Cloth) DrawCape(ClothSystem(owner.Cloth));
-+    DrawShield(owner);
++    DrawShield(character);
++    DrawShieldCast(character);
 +    BufferedDraw::Color3f(1,1,1);
 +    GL_ResetState();
 +}

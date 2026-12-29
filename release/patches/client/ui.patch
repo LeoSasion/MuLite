@@ -267,10 +267,10 @@ index 0000000000000000000000000000000000000000..64b99b5a981e7f50838b64538bfd5762
 +}
 +
 diff --git a/client/src/ui/UI_LegacyExterns.cpp b/client/src/ui/UI_LegacyExterns.cpp
-index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..4b9e9dfdc3acbc3f55115535fa2180ce938190e1 100644
+index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..21f44798390c419dea9eaef857cba10a20beda4d 100644
 --- a/client/src/ui/UI_LegacyExterns.cpp
 +++ b/client/src/ui/UI_LegacyExterns.cpp
-@@ -6,30 +6,20 @@
+@@ -6,30 +6,21 @@
  #include "render/text/TextCore.h"
  #include "render/Gfx.h"
  #include "render/BufferedDraw.h"
@@ -294,6 +294,7 @@ index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..4b9e9dfdc3acbc3f55115535fa2180ce
  
  #include "net/Net.h"
  #include "assets/data/ContentCatalog.h"
++#include "app/config/UserSettings.h"
  
 -extern "C" BYTE OffsetInventoryItems[];
 -extern void __cdecl operator_delete(void* ptr);
@@ -304,7 +305,7 @@ index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..4b9e9dfdc3acbc3f55115535fa2180ce
  
  // RenderSkillTooltip @ 0x004C9730 — UI_CommandPanel_BuildEntry(chardata, slot)
  // Real logic: calls CHARACTER_MACHINE_GetMagicSkillDamage (GetMagicSkillDamage) and GetSkillInformation for the
-@@ -60,7 +50,6 @@ extern void MapFileDecrypt(BYTE* buf, int size);
+@@ -60,7 +51,6 @@ extern void MapFileDecrypt(BYTE* buf, int size);
  //   5. Distance / Mana / SkillMana lines
  //   6. CharMenu_RenderTextList with computed Y / count
  extern "C++" {
@@ -312,7 +313,7 @@ index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..4b9e9dfdc3acbc3f55115535fa2180ce
  extern char    TextList[];
  extern int     TextListColor[30];
  extern int     TextBold[30];
-@@ -112,37 +101,6 @@ static void SkillTooltip_RenderLines(int sx, int sy, char lines[][100], int coun
+@@ -112,37 +102,6 @@ static void SkillTooltip_RenderLines(int sx, int sy, char lines[][100], int coun
      }
  }
  
@@ -350,7 +351,27 @@ index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..4b9e9dfdc3acbc3f55115535fa2180ce
  void __cdecl GetMagicSkillDamage(const BYTE* This, int iType, int* piMinDamage, int* piMaxDamage);
  
  // IDA: sub_4C9730 (0x004C9730)
-@@ -391,7 +349,7 @@ void __cdecl CutText(void *param_1_v, char* param_2, void *param_3_v, int param_
+@@ -163,7 +122,9 @@ void __cdecl RenderSkillTooltip(float a1, int a2, int a3)
+     // Todo sale de SkillAttribute, la tabla que llena el catálogo del server
+     // (F3:F4 y los nombres de F3:F0).  La sombra DAT_07cf1ff8 sólo la llenaba
+     // skill.bmd, y su +0x24 es el AG, no el daño.
+-    const char* skillName = gContentCatalog.GetSkillName((int)skillType);
++    const bool paladinImpale = skillType == SKILL_IMPALE && IsPaladin(AsCharacter(Hero));
++    const char* skillName = paladinImpale && gUserSettings.GetLanguage() == USER_LANG_CHINESE
++        ? "钻云枪" : gContentCatalog.GetSkillName((int)skillType);
+     if (skillName[0])
+         Platform::TextCopySecure(szName, sizeof(szName), skillName, sizeof(szName) - 1);
+     GetSkillInformation((int)skillType, 1, szName[0] ? NULL : szName, &piMana, &piDistance, &piSkillMana);
+@@ -253,7 +214,7 @@ void __cdecl RenderSkillTooltip(float a1, int a2, int a3)
+ 
+     // DK (clase 1) con la skill 47: linea de "no puede usarla", color 5 — el
+     // unico color con franja de fondo (m_dwBackColor = 0xff0000a0).
+-    if (Hero && ((AsCharacter((char*)Hero)->Class & 7) == 1) && skillType == 47) {
++    if (!paladinImpale && (AsCharacter(Hero)->Class & 7) == 1 && skillType == SKILL_IMPALE) {
+         Platform::TextFormatTruncated(TextListN(idx), 100, Platform::TruncateText, "%s", GlobalTextOr(96, ""));
+         TextListColor[idx] = 5;
+         TextBold[idx] = 0;
+@@ -391,7 +352,7 @@ void __cdecl CutText(void *param_1_v, char* param_2, void *param_3_v, int param_
  // CUIRenderText->pSubclass->vtable[1]. El subclass se instancia en OpenFont
  // (0x0050f690) vía sub_40F570 y puede ser tipo-0 (simple, TGA font) o tipo-1
  // (compleja, bitmap font procesada). El subclass tipo-0 usa `Bitmaps[0/1]`
@@ -6531,7 +6552,7 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9540a9c6985c7c2dfdec11e5c3d6f830
 -
 -
 diff --git a/client/src/ui/hud/HUD_Pass5.cpp b/client/src/ui/hud/HUD_Pass5.cpp
-index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3aea8cd445 100644
+index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..0c699f243b459294f50469bfcdf37e873264e7ee 100644
 --- a/client/src/ui/hud/HUD_Pass5.cpp
 +++ b/client/src/ui/hud/HUD_Pass5.cpp
 @@ -12,7 +12,7 @@
@@ -6552,17 +6573,27 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
  //  11. EndBitmap.
  //
  // All anti-tamper inner blocks gate on `CharacterMachine && dword_55C9BD4`
-@@ -30,6 +30,9 @@
+@@ -30,6 +30,19 @@
  // =============================================================================
  
  #include "stdafx.h"
 +#include "game/item/ArenaSupplies.h"
++#include "game/entity/PaladinCast.h"
++#include "game/entity/EntityView.h"
++#include "game/party/Party.h"
++#include "assets/data/ContentCatalog.h"
++#include "platform/IInput.h"
++#include "ui/UIState.h"
++#include "ui/arena/ArenaPanel.h"
++#include "ui/hud/MiniMap.h"
++#include <algorithm>
++#include <cstring>
 +#include "app/config/UserSettings.h"
 +#include "game/combat/SkillSlots.h"
  #include "render/Gfx.h"
  #include "platform/Text.h"
  #include "game/core/HeroVitals.h"
-@@ -43,150 +46,19 @@ extern "C" SIZE*  __cdecl Text_MeasureBox(int, int, const char*, int, char, int)
+@@ -43,150 +56,155 @@ extern "C" SIZE*  __cdecl Text_MeasureBox(int, int, const char*, int, char, int)
  extern "C" double __cdecl RenderNumber2D(float, float, int, float, float);
  void RenderNumberCentered(float centerX, float y, int num);
  extern "C" void   __cdecl RenderTipText(int, int, const char*);
@@ -6580,30 +6611,81 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
  extern "C" BYTE  OffsetInventoryItems[];
  
 -static bool HUD_IsQuestPanelOpenRuntime(void)
--{
++static bool HUD_IsInventoryFamilyActive(void)
+ {
 -    return (g_csQuest != 0) &&
 -           (*(BYTE*)((uintptr_t)g_csQuest + 0x1C87F) != 0);
--}
--
++    return InventoryOpened || CharacterOpened;
+ }
+ 
 -static bool HUD_IsGoldenArcherPanelRuntime(void)
--{
++namespace {
++struct ShieldSkill {
++    int op;
++    char key;
++    const char *zh, *en;
++    int cooldownMs, minRange, maxRange;
++};
++constexpr ShieldSkill shieldSkills[] = {
++    {1, 'Z', "格挡", "Guard",  3000, 0, 0},
++    {2, 'X', "盾击", "Bash",   3000, 1, 2},
++    {3, 'F', "冲锋", "Charge", 5000, 2, 6}
++};
++
++bool PaladinControlsActive()
+ {
 -    return (GoldenArcherOpenType != 0 && GoldenArcherOpenType != 3);
--}
--
- static bool HUD_IsInventoryFamilyActive(void)
++    return UIState::CanOpenInformationalPanel() && !ArenaPanel::Active() &&
++        !gMiniMap.IsOpen() && !DAT_07db870c && !pPickedItemKey && !Teleport &&
++        LoadingWorld <= 30 && !AsCharacter(Hero)->Dead && AsCharacter(Hero)->Object.Live;
+ }
+ 
+-static bool HUD_IsInventoryFamilyActive(void)
++bool ShieldEquipped()
  {
 -    return InventoryOpened || CharacterOpened || ShopOpened ||
 -           WarehouseOpened || ChaosMixOpened || TradeOpened ||
 -           EventWindowOpened || GuildCreatorOpened ||
 -           HUD_IsGoldenArcherPanelRuntime() || (ServerDivisionOpened != 0) ||
 -           HUD_IsQuestPanelOpenRuntime();
--}
--
++    if (!CharacterMachine) return false;
++    const auto* gear = AsItem(static_cast<const BYTE*>(CharacterMachine) + 536);
++    const auto& shield = gear[EQUIPMENT_WEAPON_LEFT];
++    const int kind = ItemBehaviorType(shield.Type);
++    return shield.Durability && kind >= ITEM_SHIELD_BASE && kind < ITEM_HELM_BASE;
+ }
+ 
 -static bool HUD_IsGuildFamilyActive(void)
--{
++// The arena measures range in grid steps. The hovered player wins over a
++// closer target, but the same visibility, party and range checks apply to both.
++int ShieldTarget(const ShieldSkill& skill)
+ {
 -    return GuildOpened || GuildCreatorOpened;
--}
--
++    if (!skill.maxRange || !CharactersClient) return -1;
++    const auto* hero = AsCharacter(Hero);
++    int best = -1, nearest = skill.maxRange + 1;
++    for (int i = 0; i < EntityView::Capacity; ++i) {
++        const auto* c = AsCharacter(CharactersClient + i * CHARACTER_STRIDE);
++        const auto& o = c->Object;
++        if (!o.Live || !o.Visible || o.Kind != EntityView::PlayerKind || o.Type != 390 ||
++            o.Alpha <= 0 || o.Teleport || c->Dead || c->SafeZone || c == hero ||
++            c->Key == hero->Key || c->Key >= 0x8000) continue;
++        const int distance = (std::max)(abs(c->PositionX - hero->PositionX),
++                                        abs(c->PositionY - hero->PositionY));
++        if (distance < skill.minRange || distance > skill.maxRange ||
++            (distance >= nearest && i != SelectedCharacter)) continue;
++        const char* name = EntityName::Get(c);
++        bool ally = false;
++        for (int p = 0; p < PartyNumber; ++p)
++            if (std::strcmp(Party_GetName(p), name) == 0) { ally = true; break; }
++        if (ally) continue;
++        if (i == SelectedCharacter) return c->Key;
++        best = c->Key;
++        nearest = distance;
++    }
++    return best;
+ }
+ 
 -// =============================================================================
 -// sub_482E40 — count inventory items matching a quick-slot category.
 -// The original walks its inventory grid.  In this port the authoritative
@@ -6611,7 +6693,8 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
 -// hotbar and receives every server inventory update.
 -// =============================================================================
 -extern "C" int __cdecl sub_482E40(int a1)
--{
++void RenderPaladinSkills()
+ {
 -    char countAsStacks = 0;
 -    int rangeHi = a1;
 -    int rangeLo = a1;
@@ -6675,13 +6758,64 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
 -        } else {
 -            rangeHi = 456;
 -            rangeLo = 456;
--        }
--    }
++    if (!IsPaladin(AsCharacter(Hero)) || !PaladinControlsActive() || g_bUseChatListBox ||
++        !gFont.GetTextDC() || !gWindow.GetHeight() || !gWindow.GetWidth()) return;
++    // Leave the classic experience bar and the two corner dragons untouched.
++    constexpr int span = 72, top = 407, height = 21;
++    constexpr DWORD gold = 0xff95d9ffu, ivory = 0xffd6e9f4u, muted = 0xffaaa7a3u;
++    const DWORD oldText = m_dwTextColor, oldBack = m_dwBackColor;
++    HGDIOBJ font = gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
++    m_dwBackColor = 0;
++    const bool zh = gUserSettings.GetLanguage() == USER_LANG_CHINESE;
++    const bool ready = ShieldEquipped();
++    auto text = [](int x, int y, const char* value, DWORD color) {
++        SIZE size{};
++        gFont.MeasureText(gFont.GetTextDC(), value, int(std::strlen(value)), &size);
++        m_dwTextColor = color;
++        EnableAlphaTest(true);
++        Gfx::Color4f(1, 1, 1, 1);
++        RenderText(x - int(size.cx * 320 / gWindow.GetWidth()),
++                   y - int(size.cy * 240 / gWindow.GetHeight()), value, 0, 0, nullptr);
++    };
++    for (const auto& skill : shieldSkills) {
++        const int x = 320 + (skill.op - 2) * span - span / 2 + 1;
++        const int ms = (std::clamp)(PaladinCast::Remaining(skill.op), 0, skill.cooldownMs);
++        const bool enabled = ready && !ms;
++        EnableAlphaTest(true);
++        Gfx::Color4f(.055f, .047f, .055f, .94f);
++        GL_DrawRect(x, top, span - 2, height);
++        if (enabled) Gfx::Color4f(.41f, .13f, .10f, 1);
++        else Gfx::Color4f(.16f, .15f, .15f, 1);
++        GL_DrawRect(x+3, top+2, 15, 15);
++        if (enabled) Gfx::Color4f(.83f, .60f, .30f, 1);
++        else Gfx::Color4f(.45f, .42f, .40f, 1);
++        GL_DrawRect(x, top + height - 2, (span - 2) * (1.f - float(ms) / skill.cooldownMs), 1);
++        const char key[] = {skill.key, 0};
++        text(x+10, top+10, key, enabled ? gold : muted);
++        text(x+(ms ? 36 : 44), top+10, zh ? skill.zh : skill.en, enabled ? ivory : muted);
++        if (ms) {
++            char seconds[8];
++            Platform::TextFormat(seconds, "%ds", (ms + 999) / 1000);
++            text(x+61, top+10, seconds, gold);
+         }
+     }
 -
 -    if (rangeHi < rangeLo) {
 -        return 0;
--    }
--
++    const char* feedback = PaladinCast::Message();
++    if (!ready) feedback = zh ? "请装备可用的盾牌" : "Equip a usable shield";
++    if (feedback && *feedback && !MacroTime) {
++        m_dwBackColor = 0xc0000000u;
++        text(320, top-10, feedback, gold);
+     }
++    gFont.SelectFont(gFont.GetTextDC(), font);
++    m_dwTextColor = oldText;
++    m_dwBackColor = oldBack;
++    GL_ResetState();
++    Gfx::Color4f(1, 1, 1, 1);
++}
++}
+ 
 -    int total = 0;
 -    // Se conserva la forma legible de `main` (recorrer el inventario como
 -    // ITEM[64]) en vez del walk de punteros del decompile: son equivalentes —
@@ -6705,16 +6839,42 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
 -        } else {
 -            total += item.Durability;
 -        }
--    }
++// Poll alongside the potion keys even when a dialog suppresses world input.
++// Consume all edges before testing the UI so typing and holding cannot queue a cast.
++void PaladinSkills_Poll()
++{
++    static bool active = false;
++    if (SceneFlag != 5 || !EnableMainRender || !IsPaladin(AsCharacter(Hero))) {
++        active = false;
++        return;
+     }
 -    return total;
-+    return InventoryOpened || CharacterOpened;
++    const ShieldSkill* pressed = nullptr;
++    for (const auto& skill : shieldSkills)
++        if (PressKey(skill.key) && !pressed) pressed = &skill;
++    const bool entering = !active;
++    active = true;
++    if (entering || !pressed || DAT_055ca038 || !PaladinControlsActive() || !ShieldEquipped() ||
++        (Platform::GetInput().KeyState(VK_CONTROL) & 0x8000) ||
++        (Platform::GetInput().KeyState(VK_MENU) & 0x8000) ||
++        PaladinCast::Remaining(pressed->op) > 0) return;
++    PaladinCast::Request(pressed->op, ShieldTarget(*pressed));
  }
  
 -
  // =============================================================================
  // sub_4BB940 — render a single skill icon.
  //   Height — skill slot index (0..19) cast to float in IDA.
-@@ -237,7 +109,6 @@ extern "C" void __cdecl sub_4BB940(float HeightArg, float xArg, float yArg,
+@@ -211,7 +229,7 @@ extern "C" void __cdecl sub_4BB940(float HeightArg, float xArg, float yArg,
+     int v10 = *(unsigned char*)(CA + slot + 87);
+     if (!v10) return;
+ 
+-    if (v10 == 47) {
++    if (v10 == SKILL_IMPALE && !IsPaladin(AsCharacter(Hero))) {
+         WORD heroFlag = *(WORD*)&AsCharacter((BYTE*)(uintptr_t)Hero)->Helper.Type;
+         if (heroFlag != 818 && heroFlag != 819) {
+             Gfx::Color3f(1.0f, 0.5f, 0.5f);
+@@ -237,7 +255,6 @@ extern "C" void __cdecl sub_4BB940(float HeightArg, float xArg, float yArg,
      byte_559C6C = (char)keybind;
  }
  
@@ -6722,7 +6882,7 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
  // =============================================================================
  // sub_4BD650 — main HUD render: orbs, action buttons, skill bar, counters.
  // =============================================================================
-@@ -248,8 +119,6 @@ void __cdecl Render_HudPass_4BD650_(void)
+@@ -248,8 +265,6 @@ void __cdecl Render_HudPass_4BD650_(void)
      // Interfaz táctil: sólo queda el cierre del 2D que hace este pase.
      if (gWindow.IsTouchHud()) { DAT_07db870c = 0; GL_End2D(); return; }
  
@@ -6731,7 +6891,7 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
      BYTE* CA = (BYTE*)CharacterAttribute;
  
      // Read HP/Mana max+cur.  The engine clamps cur values to max so the
-@@ -333,12 +202,12 @@ void __cdecl Render_HudPass_4BD650_(void)
+@@ -333,12 +348,12 @@ void __cdecl Render_HudPass_4BD650_(void)
          GL_DrawTexture(238, 410.0f, 452.0f, 24.0f, 24.0f, 0.0f, 0.0f, 0.75f, 0.75f, 1, 1);
      }
  
@@ -6747,7 +6907,7 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
          GL_DrawTexture(250, 582.0f, 459.0f, 52.0f, 18.0f, 0.0f, 0.0f, 0.8125f, 0.5625f, 1, 1);
      }
  
-@@ -365,27 +234,26 @@ void __cdecl Render_HudPass_4BD650_(void)
+@@ -365,27 +380,26 @@ void __cdecl Render_HudPass_4BD650_(void)
              do {
                  if (CA[slotIdx + 87]) {
                      int slotCount = (unsigned char)CA[86];
@@ -6782,7 +6942,7 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
              DAT_0055a3e4 = 0xFFFFFFFF;
          }
      }
-@@ -413,14 +281,18 @@ void __cdecl Render_HudPass_4BD650_(void)
+@@ -413,15 +427,20 @@ void __cdecl Render_HudPass_4BD650_(void)
      RenderNumberCentered(123.5f, 467.0f, (int)gHeroVitals.GetCurrent(VITAL_LIFE));
      RenderNumberCentered(515.5f, 467.0f, (int)gHeroVitals.GetCurrent(VITAL_MANA));
  
@@ -6806,8 +6966,10 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..89955221a752ceb6fbcebd79d494af3a
 +    if (auxiliary >= 0) RenderNumber2D(288.0f, 447.0f,
 +        reinterpret_cast<const ITEM*>(OffsetInventoryItems)[auxiliary].Durability, 9.0f, 10.0f);
  
++    RenderPaladinSkills();
      GL_End2D();   // EndBitmap
  }
+ 
 diff --git a/client/src/ui/hud/HUD_Pass6.cpp b/client/src/ui/hud/HUD_Pass6.cpp
 index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..189396d652ec524323082306cb4cc1b4b6f0cb55 100644
 --- a/client/src/ui/hud/HUD_Pass6.cpp

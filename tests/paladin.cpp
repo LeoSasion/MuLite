@@ -142,6 +142,25 @@ static void verifyMotion()
     assert(Sample(4, 0, 1).guard == 0 && Sample(4, 0, 9).guard < 0);
     assert(Sample(23, 1, 9).lean > Sample(15, 1, 9).lean);
     assert(Sample(35, 2, 9).twist * Sample(36, 2, 9).twist < 0);
+    for (int op = 1; op <= 8; ++op) {
+        bool moved = false;
+        for (int frame = 0; frame <= 100; ++frame) {
+            const auto pose = PaladinMotion::Skill(op, frame / 100.f);
+            assert(pose.weight >= 0 && pose.weight <= 1);
+            for (int bone = 0; bone <= 42; ++bone) {
+                float q[4] = {0, 0, 0, 1};
+                ApplySkill(pose, bone, q);
+                const float diff = std::abs(q[0]) + std::abs(q[1]) + std::abs(q[2]);
+                const float norm = q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3];
+                assert(std::abs(norm - 1.f) < 1.e-5f);
+                if (!frame || frame == 100) assert(!diff && q[3] == 1 && !pose.roll);
+                if (bone == 36 && diff > .01f) moved = true;
+            }
+        }
+        assert(moved);
+    }
+    assert(PaladinMotion::Skill(3, .4f).run > .99f);
+    assert(!PaladinMotion::Skill(4, .4f).run);
     for (int action = 0; action < 100; ++action) {
         for (int frame = 0; frame < 9; ++frame) {
             const Pose p = Sample(action, frame, 9);
