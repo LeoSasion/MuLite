@@ -6646,7 +6646,7 @@ index d6d6c1a0281208fa116bb294e57e3ab0bda804a9..98b5c0c1990e2ad46bb285687515816b
 -void MoltSilhouette_Invalidate(const void *entity);
 -void MoltSilhouette_Tick(OBJECT* entity, void *model, float *bones, char translate);
 diff --git a/client/src/render/entity/Entity_UpdateRender.cpp b/client/src/render/entity/Entity_UpdateRender.cpp
-index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8e1fffa3d427fb53aa55b7c452b2610ba78e5887 100644
+index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..e81c8eeee67157dfe1044c20dd2f64cf51caa4a1 100644
 --- a/client/src/render/entity/Entity_UpdateRender.cpp
 +++ b/client/src/render/entity/Entity_UpdateRender.cpp
 @@ -3,22 +3,19 @@
@@ -7147,7 +7147,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..8e1fffa3d427fb53aa55b7c452b2610b
 -                ClothWidget_Render((void *)AsObject(param_1)->Cloth);
 -        }
 -    }
-+    if (IsPaladin(AsCharacter(param_1))) DrawPaladinVisuals(*AsCharacter(param_1));
++    if (IsPaladin(AsCharacter(param_1))) DrawPaladinVisuals(*AsCharacter(param_1), terrainLight);
 +    // Magic Gladiator cape. Grand Soul cloth is attached to its equipment part.
 +    if (sVar2 == 390 && (AsCharacter(param_1)->Class & 7) == 3 && AsObject(param_1)->Cloth)
 +        ClothWidget_Render((void *)AsObject(param_1)->Cloth);
@@ -7522,11 +7522,12 @@ index 0000000000000000000000000000000000000000..7a63a34ec9c626002f02235db60f66a8
 +}
 diff --git a/client/src/render/entity/PaladinLance.h b/client/src/render/entity/PaladinLance.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..ce101b2b8de70ef660135a6a1925743ecc07f680
+index 0000000000000000000000000000000000000000..965a0d9a2e55839a22f4ccc90c5ece2bb034ba3c
 --- /dev/null
 +++ b/client/src/render/entity/PaladinLance.h
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,77 @@
 +#pragma once
++#include "render/entity/PaladinLighting.h"
 +#include <cmath>
 +#include <vector>
 +
@@ -7541,31 +7542,38 @@ index 0000000000000000000000000000000000000000..ce101b2b8de70ef660135a6a1925743e
 +constexpr float Seat = Heel + Cuff;
 +constexpr float Tip = Seat + Shaft;
 +constexpr int Sides = 16;
++constexpr float Radius = 11.8f;
 +
-+struct Vertex { float x, y, z, r, g, b; };
++using PaladinLighting::Vertex;
++using PaladinLighting::Paint;
++using PaladinLighting::Surface;
++using Point=PaladinLighting::Vec;
++// The cone shares a ring with the cuff, but never shares its normals.
++// At the apex the radial components cancel, leaving the axial normal.
++inline Point coneNormal(Point p) {
++    if (p.y==-Tip) return {0,-1,0};
++    return Point{p.x,-Radius*Radius/Shaft,p.z}.unit();
++}
++
 +inline const std::vector<Vertex>& geometry()
 +{
 +    static const auto mesh = [] {
 +        std::vector<Vertex> out;
-+        struct Point { float x,y,z; };
-+        auto emit=[&](Point p, unsigned rgb, float light) {
-+            float k=light/255.f;
-+            out.push_back({p.x,p.y,p.z,k*(rgb>>16),k*((rgb>>8)&255),k*(rgb&255)});
-+        };
++        auto emit=[&](Point p, Paint paint) { out.push_back({p,paint}); };
 +        // Four red enamel points, with a gold lining visible from behind.
 +        // Profile stations: radius, axial distance from hand, scallop depth.
-+        struct Ring { float radius, distance, scallop; unsigned color; };
++        struct Ring { float radius, distance, scallop; Paint color; };
 +        constexpr Ring profile[] = {
 +            { 8.6f,  5,      0, 0x491328},
 +            {11.4f, Heel+1,  8, 0xbd7327},
 +            {15.9f, Heel,    8, 0xffdc74},
 +            {16.9f, Heel+1,  8, 0xfbb541},
 +            {16.3f, Heel+4,  8, 0x8f4217},
-+            {15.0f, Heel+5,  8, 0xd60e2e},
-+            {11.7f, Seat-5,  0, 0x9a061e},
++            {15.0f, Heel+5,  8, {0xd60e2e,Surface::Enamel}},
++            {11.7f, Seat-5,  0, {0x9a061e,Surface::Enamel}},
 +            {13.0f, Seat-4,  0, 0xfed05b},
 +            {12.9f, Seat-1,  0, 0xb36c23},
-+            {11.8f, Seat,    0, 0xffdf89}
++            {Radius, Seat,    0, 0xffdf89}
 +        };
 +        constexpr int stations=sizeof(profile)/sizeof(profile[0]);
 +        out.reserve(Sides * stations * 6);
@@ -7576,43 +7584,130 @@ index 0000000000000000000000000000000000000000..ce101b2b8de70ef660135a6a1925743e
 +            return {r.radius*std::cos(t),-r.distance-r.scallop*cut,r.radius*std::sin(t)};
 +        };
 +        for (int i=0;i<Sides;++i) {
-+            const float a=6.28318531f*(i+.5f)/Sides;
-+            const float key=.82f+.22f*std::cos(a-.6f);
-+            const float strip=std::cos(2*a+.7f);
-+            const float light=key+.35f*strip*strip*strip;
 +            for (int j=1;j<stations;++j) {
 +                const auto from=profile[j-1], to=profile[j];
 +                const Point p=rim(i,from),q=rim(i+1,from),r=rim(i+1,to),s=rim(i,to);
-+                emit(p,from.color,light); emit(q,from.color,light); emit(r,from.color,key);
-+                emit(r,from.color,key); emit(s,from.color,key); emit(p,from.color,light);
++                emit(p,from.color); emit(q,from.color); emit(r,from.color);
++                emit(r,from.color); emit(s,from.color); emit(p,from.color);
 +            }
-+            // Closed base, one uninterrupted metal facet per sector. No
-+            // deployed state or animated blade, even during Impale.
-+            emit({0,-profile[0].distance,0},0x411322,1);
-+            emit(rim(i+1,profile[0]),0x411322,1);
-+            emit(rim(i,profile[0]),0x411322,1);
-+            emit(rim(i,profile[stations-1]),0xbecbe0,light);
-+            emit(rim(i+1,profile[stations-1]),0xbecbe0,light);
-+            emit({0,-Tip,0},0xeff7ff,light);
++            // Keep the capped base and the original sixteen side triangles.
++            emit({0,-profile[0].distance,0},0x411322);
++            emit(rim(i+1,profile[0]),0x411322);
++            emit(rim(i,profile[0]),0x411322);
++            emit(rim(i,profile[stations-1]),{0xbecbe0,Surface::Cone});
++            emit(rim(i+1,profile[stations-1]),{0xbecbe0,Surface::Cone});
++            emit({0,-Tip,0},{0xeff7ff,Surface::Cone});
 +        }
 +        return out;
 +    }();
 +    return mesh;
 +}
 +}
+diff --git a/client/src/render/entity/PaladinLighting.h b/client/src/render/entity/PaladinLighting.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..bec932d58ada4b1961797fe887866b688be62ad3
+--- /dev/null
++++ b/client/src/render/entity/PaladinLighting.h
+@@ -0,0 +1,83 @@
++#pragma once
++#include <algorithm>
++#include <cmath>
++
++// World-space vertex lighting for the untextured gear and the modulated cape.
++// No extra pass, reflection map or backend-specific shader is needed.
++namespace PaladinLighting {
++struct Vec {
++    float x,y,z;
++    Vec operator+(Vec b) const { return {x+b.x,y+b.y,z+b.z}; }
++    Vec operator-(Vec b) const { return {x-b.x,y-b.y,z-b.z}; }
++    Vec operator*(float f) const { return {x*f,y*f,z*f}; }
++    Vec operator*(Vec b) const { return {x*b.x,y*b.y,z*b.z}; }
++    float dot(Vec b) const { return x*b.x+y*b.y+z*b.z; }
++    Vec cross(Vec b) const { return {y*b.z-z*b.y,z*b.x-x*b.z,x*b.y-y*b.x}; }
++    Vec unit() const { return *this*(1.f/std::sqrt((std::max)(dot(*this),1.e-10f))); }
++};
++inline Vec read(const float* v) { return {v[0],v[1],v[2]}; }
++inline float saturate(float x) { return (std::clamp)(x,0.f,1.f); }
++inline Vec bounded(Vec x) { return {saturate(x.x),saturate(x.y),saturate(x.z)}; }
++
++enum class Surface { Metal, Enamel, Cone };
++struct Paint {
++    unsigned rgb;
++    Surface surface;
++    constexpr Paint(unsigned color,Surface kind=Surface::Metal) : rgb(color),surface(kind) {}
++};
++struct Vertex { Vec p; Paint paint; };
++
++struct Light {
++    Vec eye, fill;
++    float energy;
++    Light(Vec camera,Vec terrain) : eye(camera) {
++        // The tower can have almost no red. Keep a neutral component for
++        // the crimson cloth. Compress overbright fire without losing its hue.
++        const float peak=(std::max)({1.f,terrain.x,terrain.y,terrain.z});
++        const Vec rgb=bounded(terrain*(1.f/peak));
++        const float level=rgb.dot({.22f,.69f,.09f});
++        const float grey=.34f+.46f*level;
++        fill=Vec{grey,grey,grey}+rgb*.20f;
++        energy=.78f+.22f*level;
++    }
++
++    // The map's key comes from (+X,-Y,+Z). Both sides of the cloth and
++    // relief render, so the light response must not depend on winding.
++    static float key(Vec n) { return std::abs(n.x-n.y+n.z)*.57735027f; }
++    Vec fabric(Vec p,Vec n,float depth) const {
++        const float edge=1.f-saturate(std::abs(n.dot((eye-p).unit())));
++        const float diffuse=.78f+.59f*key(n)-.12f*depth;
++        const float sheen=.30f*edge*edge;
++        return bounded(fill*(diffuse+sheen)+Vec{.055f,.045f,.04f});
++    }
++
++    Vec rigid(Vec p,Vec n,Paint paint) const {
++        const Vec view=(eye-p).unit();
++        const float facing=n.dot(view);
++        const Vec r=n*(2.f*facing)-view;
++        // Approximate an overhead strip and a cool opening in world space.
++        // Sample with the reflected eye ray, so the image moves over the
++        // facets when either the camera or the arm turns.
++        const float a=r.z+.28f*r.x-.24f*r.y-.48f;
++        const float b=r.x-.32f*r.z+.12f*r.y+.35f;
++        const float overhead=1.f/(1.f+92.f*a*a);
++        const float side=1.f/(1.f+130.f*b*b);
++        const float edge=1.f-saturate(std::abs(facing));
++        const unsigned c=paint.rgb;
++        const Vec base=Vec{float(c>>16),float((c>>8)&255),float(c&255)}*(1.f/255.f);
++        const bool enamel=paint.surface==Surface::Enamel;
++        const Vec diffuse=base*fill*((enamel ? .80f : .58f)+.36f*key(n));
++        Vec specular;
++        if (enamel) {
++            // Clear coat above the red pigment, with a tight white catch.
++            const float glint=.48f*overhead*overhead+.30f*side*side+.10f*edge*edge;
++            specular=Vec{1.f,.94f,.90f}*glint;
++        } else {
++            const Vec reflection=Vec{1.f,.97f,.90f}*(1.12f*overhead)
++                                +Vec{.60f,.81f,1.f}*(.80f*side+.23f*edge*edge);
++            specular=(base*.83f+Vec{.17f,.17f,.17f})*reflection;
++        }
++        return bounded(diffuse+specular*energy);
++    }
++};
++}
 diff --git a/client/src/render/entity/PaladinShield.h b/client/src/render/entity/PaladinShield.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..f02787ef0c4d208087523314d97fcde1761edb26
+index 0000000000000000000000000000000000000000..21eb0e5fced0f8ef4a278222a5021cf15c765ba5
 --- /dev/null
 +++ b/client/src/render/entity/PaladinShield.h
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,161 @@
 +#pragma once
++#include "render/entity/PaladinLighting.h"
 +#include <cmath>
 +#include <vector>
 +
 +namespace PaladinShield {
-+struct Point { float x, y, z; };
-+struct Corner { Point p; float r, g, b; };
++using PaladinLighting::Paint;
++using PaladinLighting::Surface;
++using Point=PaladinLighting::Vec;
++using Corner=PaladinLighting::Vertex;
 +constexpr float Scale = 1.15f;
 +constexpr float GripZ = -11.f; // midpoint of the handle, between -9 and -13
 +
@@ -7623,19 +7718,16 @@ index 0000000000000000000000000000000000000000..f02787ef0c4d208087523314d97fcde1
 +    static const auto mesh = [] {
 +        std::vector<Corner> out;
 +        out.reserve(1050*3);
-+        auto emit = [&](Point p, unsigned rgb, float light = 1.f) {
-+            const float k = light / 255.f;
-+            out.push_back({p, k*(rgb>>16), k*((rgb>>8)&255), k*(rgb&255)});
-+        };
-+        auto tri = [&](Point a, Point b, Point c, unsigned color) {
++        auto emit = [&](Point p, Paint paint) { out.push_back({p,paint}); };
++        auto tri = [&](Point a, Point b, Point c, Paint color) {
 +            emit(a,color); emit(b,color); emit(c,color);
 +        };
-+        auto quad = [&](Point a, Point b, Point c, Point d, unsigned color) {
++        auto quad = [&](Point a, Point b, Point c, Point d, Paint color) {
 +            tri(a,b,c,color); tri(c,d,a,color);
 +        };
-+        constexpr unsigned ivory=0xfff7c5, pale=0xffdb76, gold=0xe9a63d,
++        constexpr Paint ivory=0xfff7c5, pale=0xffdb76, gold=0xe9a63d,
 +                           amber=0x9d5318, bronze=0x552715, shadow=0x2e2331,
-+                           wine=0x570b1c, ruby=0xb80821, scarlet=0xff303c;
++                           wine{0x570b1c,Surface::Enamel}, ruby{0xb80821,Surface::Enamel}, scarlet{0xff303c,Surface::Enamel};
 +
 +        // Clockwise, starting at the top. In each sector +Y is radial and
 +        // +X is tangential. Reuse the first spoke to close the last sector.
@@ -7652,27 +7744,25 @@ index 0000000000000000000000000000000000000000..f02787ef0c4d208087523314d97fcde1
 +        for (int i=0; i<sides; ++i) {
 +            // Changes in the radial profile catch light from opposite
 +            // directions on the outer lip and the recessed silver face.
-+            const auto& n=spoke[i];
-+            const float key=.8f*n.y-.6f*n.x;
 +            auto band = [&](float r0,float z0,float r1,float z1,
-+                            unsigned outer,unsigned inner,float l) {
++                            Paint outer,Paint inner) {
 +                Point a=at(i,0,r0,z0), b=at(i+1,0,r0,z0);
 +                Point c=at(i+1,0,r1,z1), d=at(i,0,r1,z1);
-+                emit(a,outer,l); emit(b,outer,l); emit(c,inner,l);
-+                emit(c,inner,l); emit(d,inner,l); emit(a,outer,l);
++                emit(a,outer); emit(b,outer); emit(c,inner);
++                emit(c,inner); emit(d,inner); emit(a,outer);
 +            };
 +            emit({0,0,-2},0x2a2b38);
 +            emit(at(i,0,35,-3),0x545160); emit(at(i+1,0,35,-3),0x545160);
-+            band(35,-3, 39,-2, shadow,amber,1);
-+            band(39,-2, 40,-1, pale,gold,.89f-.22f*key);
-+            band(40,-1, 40,2, bronze,amber,.95f+.38f*key);
-+            band(40,2, 38.8f,4.6f, gold,ivory,.86f+.32f*key);
-+            band(38.8f,4.6f, 32,4.6f, 0xcf8124,pale,.98f+.16f*key*key);
-+            band(32,4.6f, 31,2.4f, amber,bronze,.96f-.38f*key);
-+            band(31,2.4f, 30.25f,2.4f, shadow,0x697083,1);
-+            band(30.25f,2.4f, 22,2.4f, 0xe5e8f6,0xa7a7b9,.98f+.12f*key);
-+            band(22,2.4f, 21,3.7f, amber,ivory,.9f+.23f*key);
-+            band(21,3.7f, 20,2.6f, gold,bronze,.92f-.28f*key);
++            band(35,-3, 39,-2, shadow,amber);
++            band(39,-2, 40,-1, pale,gold);
++            band(40,-1, 40,2, bronze,amber);
++            band(40,2, 38.8f,4.6f, gold,ivory);
++            band(38.8f,4.6f, 32,4.6f, 0xcf8124,pale);
++            band(32,4.6f, 31,2.4f, amber,bronze);
++            band(31,2.4f, 30.25f,2.4f, shadow,0x697083);
++            band(30.25f,2.4f, 22,2.4f, 0xe5e8f6,0xa7a7b9);
++            band(22,2.4f, 21,3.7f, amber,ivory);
++            band(21,3.7f, 20,2.6f, gold,bronze);
 +            emit(at(i,0,20,2.6f),0xb1b3bf); emit(at(i+1,0,20,2.6f),0xb1b3bf);
 +            emit({0,0,2.6f},0xffffff);
 +        }
@@ -7683,7 +7773,7 @@ index 0000000000000000000000000000000000000000..f02787ef0c4d208087523314d97fcde1
 +                const Point rim[]={p(0,22,2.3f),p(3.9f,25,2.3f),p(2.6f,29.8f,2.3f),
 +                                   p(-2.6f,29.8f,2.3f),p(-3.9f,25,2.3f)};
 +                const Point peak=p(-.6f,26,5.5f);
-+                constexpr unsigned colors[]={amber,gold,pale,ivory,gold};
++                constexpr Paint colors[]={amber,gold,pale,ivory,gold};
 +                for (int j=0; j<5; ++j) tri(rim[j],rim[(j+1)%5],peak,colors[j]);
 +                continue;
 +            }
@@ -7699,7 +7789,7 @@ index 0000000000000000000000000000000000000000..f02787ef0c4d208087523314d97fcde1
 +            const Point e=p(-3.2f,29,4), f=p(3.2f,29,4);
 +            const Point g=p(2.6f,22.6f,4), h=p(-2.6f,22.6f,4);
 +            quad(a,b,f,e,scarlet); quad(b,c,g,f,shadow); quad(c,d,h,g,wine);
-+            quad(d,a,e,h,ruby); quad(e,f,g,h,0x8d1127);
++            quad(d,a,e,h,ruby); quad(e,f,g,h,{0x8d1127,Surface::Enamel});
 +
 +            // Inlaid panel lines branching out from each small crystal.
 +            for (float s : {-1.f,1.f}) {
@@ -7732,11 +7822,11 @@ index 0000000000000000000000000000000000000000..f02787ef0c4d208087523314d97fcde1
 +                cut[j]=at(i,.8f*r*u.x,y+.8f*r*u.y,4.5f);
 +            }
 +            const Point peak=at(i,-.12f*r,y,z);
-+            constexpr unsigned edges[]={wine,shadow,0x961329}, faces[]={ruby,wine,scarlet};
++            constexpr Paint edges[]={wine,shadow,{0x961329,Surface::Enamel}}, faces[]={ruby,wine,scarlet};
 +            for (int j=0; j<3; ++j) {
 +                const int k=(j+1)%3;
 +                quad(base[j],base[k],cut[k],cut[j],edges[j]);
-+                emit(cut[j],faces[j]); emit(cut[k],faces[j]); emit(peak,0xff3542);
++                emit(cut[j],faces[j]); emit(cut[k],faces[j]); emit(peak,{0xff3542,Surface::Enamel});
 +            }
 +        };
 +        crystal(18,0,12.3f,8);
@@ -7745,7 +7835,7 @@ index 0000000000000000000000000000000000000000..f02787ef0c4d208087523314d97fcde1
 +        // Padded grip and two mounting feet. The grip runs across the
 +        // forearm in its resting pose and follows the boss during a bash.
 +        auto grip = [&](float lo, float hi, float front, float rear, float radius,
-+                        unsigned top, unsigned wall) {
++                        Paint top, Paint wall) {
 +            auto p = [](float x,float y,float z) -> Point {
 +                return {-.6f*x+.8f*y,-.8f*x-.6f*y,z};
 +            };
@@ -7771,10 +7861,10 @@ index 0000000000000000000000000000000000000000..f02787ef0c4d208087523314d97fcde1
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..7ea17e258efa7b9dd2a4306ed4b5c776153b9c8b
+index 0000000000000000000000000000000000000000..7e7ae75a43ca307fd486524f6691b7ed94b49c11
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,251 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
@@ -7788,13 +7878,15 @@ index 0000000000000000000000000000000000000000..7ea17e258efa7b9dd2a4306ed4b5c776
 +#include "render/Texture/ImageCodec.h"
 +#include "render/RenderState.h"
 +#include "render/entity/PaladinBrocade.h"
++#include "render/entity/PaladinLighting.h"
 +#include "render/entity/PaladinShield.h"
 +#include "render/entity/PaladinLance.h"
 +#include <cmath>
 +#include "app/config/UserSettings.h"
 +
 +namespace {
-+struct Point { float x, y, z; };
++using Point=PaladinLighting::Vec;
++using PaladinLighting::Light;
 +using namespace BufferedDraw;
 +
 +Gfx::Texture capeAtlas=0;
@@ -7826,12 +7918,12 @@ index 0000000000000000000000000000000000000000..7ea17e258efa7b9dd2a4306ed4b5c776
 +    Gfx::TexParameter(Gfx::TexParam::WrapT,Gfx::TexValue::ClampToEdge);
 +}
 +
-+void DrawCape(const ClothWidget& cape)
++void DrawCape(const ClothWidget& cape, const Light& lighting)
 +{
 +    constexpr int w = PaladinCape::Columns, h = PaladinCape::Rows;
 +    if (!cape.Nodes || cape.Columns != w || cape.Rows != h || cape.NodeCount != w*h) return;
 +    float points[h][w][3];
-+    float shade[h][w];
++    Point shade[h][w];
 +    for (int r = 0; r < h; ++r) {
 +        for (int c = 0; c < w; ++c) {
 +            const int i = r*w + c;
@@ -7840,24 +7932,18 @@ index 0000000000000000000000000000000000000000..7ea17e258efa7b9dd2a4306ed4b5c776
 +            ClothPresentation_Vertex(&cape, i, p);
 +        }
 +    }
-+    // A broad key light catches the folds; the lower edge receives less fill.
-+    auto delta=[](const float* a,const float* b) -> Point {
-+        return {a[0]-b[0],a[1]-b[1],a[2]-b[2]};
-+    };
++    // Normals follow the interpolated folds, including the moving hem.
 +    for (int r=0; r<h; ++r) {
 +        for (int c=0; c<w; ++c) {
-+            Point a=delta(points[r][c+(c<w-1)],points[r][c-(c>0)]);
-+            Point b=delta(points[r+(r<h-1)][c],points[r-(r>0)][c]);
-+            Point n{a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};
-+            float inv=1.f/std::sqrt(.0001f+n.x*n.x+n.y*n.y+n.z*n.z);
-+            float key=std::abs((.64f*n.x+.37f*n.y+.67f*n.z)*inv);
-+            float pleat=.17f*std::cos(1.5707963f*c+.074f*r);
-+            shade[r][c]=.64f+.48f*key+pleat-.14f*r/(h-1);
++            using PaladinLighting::read;
++            const Point a=read(points[r][c+(c<w-1)])-read(points[r][c-(c>0)]);
++            const Point b=read(points[r+(r<h-1)][c])-read(points[r-(r>0)][c]);
++            shade[r][c]=lighting.fabric(read(points[r][c]),a.cross(b).unit(),float(r)/(h-1));
 +        }
 +    }
 +    auto emit = [&](int r, int c) {
-+        const float light=shade[r][c];
-+        Color3f(light,light,light);
++        const auto rgb=shade[r][c];
++        Color3f(rgb.x,rgb.y,rgb.z);
 +        TexCoord2f(float(c)/(w-1),float(r)/(h-1));
 +        Vertex3fv(points[r][c]);
 +    };
@@ -7877,24 +7963,52 @@ index 0000000000000000000000000000000000000000..7ea17e258efa7b9dd2a4306ed4b5c776
 +    Gfx::PopAttrib();
 +}
 +
-+void DrawLance(const CHARACTER& character)
++// Both sockets use rigid transforms with uniform scale. Work in offsets
++// until the final translation to keep the tiny bevels accurate far from 0.
++void DrawRigid(const std::vector<PaladinLighting::Vertex>& mesh,
++               const float transform[3][4], const Light& lighting, bool shield)
 +{
-+    const auto& owner=character.Object;
-+    const auto& bone=owner.BoneMatrices[character.Weapon[0].LinkBone];
++    const Point origin{transform[0][3],transform[1][3],transform[2][3]};
++    const Point x{transform[0][0],transform[1][0],transform[2][0]};
++    const Point y{transform[0][1],transform[1][1],transform[2][1]};
++    const Point z{transform[0][2],transform[1][2],transform[2][2]};
++    auto rotate=[&](Point p) { return x*p.x+y*p.y+z*p.z; };
 +    Begin(Primitive::Triangles);
-+    for (const auto& v : PaladinLance::geometry()) {
-+        float p[3];
-+        for (int i=0; i<3; ++i) {
-+            const auto& a=bone[i];
-+            p[i]=owner.Position[i]+owner.Scale*(a[0]*v.x+a[1]*v.y+a[2]*v.z+a[3]);
++    for (std::size_t i=0; i<mesh.size(); i+=3) {
++        const auto* tri=&mesh[i];
++        const bool cone=tri[0].paint.surface==PaladinLighting::Surface::Cone;
++        const auto normal=(tri[1].p-tri[0].p).cross(tri[2].p-tri[0].p);
++        const Point facet=rotate(normal).unit();
++        // A slight crown in the plate normals keeps the entire silver
++        // disc from flashing at once. Leave the sharp bevels untouched.
++        const bool plate=shield && normal.x==0 && normal.y==0 && tri[0].p.z>0;
++        for (int j=0; j<3; ++j) {
++            const Point p=tri[j].p;
++            const Point world=origin+rotate(p);
++            Point n=facet;
++            if (cone) n=rotate(PaladinLance::coneNormal(p)).unit();
++            else if (plate) n=(z+(x*p.x+y*p.y)*.005f).unit();
++            const Point rgb=lighting.rigid(world,n,tri[j].paint);
++            Color3f(rgb.x,rgb.y,rgb.z);
++            Vertex3f(world.x,world.y,world.z);
 +        }
-+        Color3f(v.r,v.g,v.b);
-+        Vertex3fv(p);
 +    }
 +    End();
 +}
 +
-+void DrawShield(const CHARACTER& character)
++void DrawLance(const CHARACTER& character, const Light& lighting)
++{
++    const auto& owner=character.Object;
++    const auto& bone=owner.BoneMatrices[character.Weapon[0].LinkBone];
++    float transform[3][4];
++    for (int i=0; i<3; ++i) {
++        for (int j=0; j<4; ++j) transform[i][j]=owner.Scale*bone[i][j];
++        transform[i][3]+=owner.Position[i];
++    }
++    DrawRigid(PaladinLance::geometry(),transform,lighting,false);
++}
++
++void DrawShield(const CHARACTER& character, const Light& lighting)
 +{
 +    const auto& owner=character.Object;
 +    const auto& bone=owner.BoneMatrices[36];
@@ -7912,22 +8026,7 @@ index 0000000000000000000000000000000000000000..7ea17e258efa7b9dd2a4306ed4b5c776
 +        transform[i][2]=owner.Scale*a[2];
 +        transform[i][3]=owner.Position[i]+owner.Scale*(18*a[0]+14*a[2]+a[3]);
 +    }
-+    // The rim catches a travelling highlight as the arm rotates.
-+    const float facing=.57f*bone[0][2]+.48f*bone[1][2]+.67f*bone[2][2];
-+    const float glint=std::sin(facing*3.14159265f);
-+    Begin(Primitive::Triangles);
-+    for (const auto& v : PaladinShield::geometry()) {
-+        float p[3];
-+        for (int i=0; i<3; ++i) {
-+            const auto& a=transform[i];
-+            p[i]=a[0]*v.p.x+a[1]*v.p.y+a[2]*v.p.z+a[3];
-+        }
-+        const float band=(.045f/PaladinShield::Scale)*(v.p.x+.58f*v.p.y)-glint;
-+        const float light=.78f+.11f*v.p.y/(40.f*PaladinShield::Scale)+.35f/(1+band*band*4);
-+        Color3f(v.r*light,v.g*light,v.b*light);
-+        Vertex3fv(p);
-+    }
-+    End();
++    DrawRigid(PaladinShield::geometry(),transform,lighting,true);
 +}
 +
 +// Untextured light ribbons. All distances are in player space, +y forward.
@@ -7996,16 +8095,17 @@ index 0000000000000000000000000000000000000000..7ea17e258efa7b9dd2a4306ed4b5c776
 +}
 +}
 +
-+void DrawPaladinVisuals(const CHARACTER& character)
++void DrawPaladinVisuals(const CHARACTER& character, const float terrainLight[3])
 +{
 +    const OBJECT& owner = character.Object;
 +    if (character.Change || !owner.BoneMatrices || owner.Alpha <= .01f) return;
 +    GL_ResetState();
 +    GL_SetAlphaTest(0); // untextured
 +    GL_DisableCullFace();
-+    if (owner.Cloth) DrawCape(ClothSystem(owner.Cloth));
-+    if (UsesPaladinGear(character, 0)) DrawLance(character);
-+    DrawShield(character);
++    const Light lighting(PaladinLighting::read(CameraPosition),PaladinLighting::read(terrainLight));
++    if (owner.Cloth) DrawCape(ClothSystem(owner.Cloth),lighting);
++    if (UsesPaladinGear(character, 0)) DrawLance(character,lighting);
++    DrawShield(character,lighting);
 +    DrawShieldCast(character);
 +    BufferedDraw::Color3f(1,1,1);
 +    GL_ResetState();
@@ -8018,7 +8118,7 @@ index 0000000000000000000000000000000000000000..7ea17e258efa7b9dd2a4306ed4b5c776
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.h b/client/src/render/entity/PaladinVisuals.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..8d27f844d30000a16353cbde726b516f498ea64f
+index 0000000000000000000000000000000000000000..02fdad4f6da28ac4cec31b407c0e59e934eebfea
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.h
 @@ -0,0 +1,14 @@
@@ -8034,7 +8134,7 @@ index 0000000000000000000000000000000000000000..8d27f844d30000a16353cbde726b516f
 +    return hand == 1 || (hand == 0 && character.Weapon[0].Type == MODEL_SPEAR + 10);
 +}
 +
-+void DrawPaladinVisuals(const CHARACTER& character);
++void DrawPaladinVisuals(const CHARACTER& character, const float terrainLight[3]);
 +void ReleasePaladinVisuals();
 diff --git a/client/src/render/entity/Player_Render.cpp b/client/src/render/entity/Player_Render.cpp
 index 1218989cbe3d2f4d505040e1f90af2bc8c9eafd2..adc2435775ed72f46305da8e8987b61418fcc250 100644

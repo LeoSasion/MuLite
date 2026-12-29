@@ -73,17 +73,44 @@ static void checkLance() {
     float tip=0, rear=0;
     int tips=0;
     for (const auto& v:lance) {
-        assert(std::isfinite(v.x+v.y+v.z));
-        tip=std::max(tip,-v.y);
-        rear=std::max(rear,v.y);
-        if (-v.y>PaladinLance::Seat+.001f) {
-            assert(v.x==0 && v.z==0 && -v.y==PaladinLance::Tip);
+        assert(std::isfinite(v.p.x+v.p.y+v.p.z));
+        tip=std::max(tip,-v.p.y);
+        rear=std::max(rear,v.p.y);
+        if (-v.p.y>PaladinLance::Seat+.001f) {
+            assert(v.p.x==0 && v.p.z==0 && -v.p.y==PaladinLance::Tip);
             ++tips;
         }
     }
     assert(tips==PaladinLance::Sides);
     assert(std::abs(tip+rear-229.92591f*1.12f)<.001f);
     assert(std::abs(PaladinLance::Seat+rear-229.92591f*.12f)<.001f);
+    // Every seam on the cone uses the same two endpoint normals on
+    // both triangles. The cuff at the same ring keeps its hard edge.
+    using namespace PaladinLance;
+    int steel=0, rim=0;
+    for (const auto& v:lance) {
+        if (v.paint.surface!=Surface::Cone) {
+            if (v.p.y==-Seat) ++rim;
+            continue;
+        }
+        ++steel;
+        const auto n=coneNormal(v.p);
+        assert(std::abs(n.dot(n)-1.f)<1.e-5f);
+        if (v.p.y==-Tip) {
+            assert(n.x==0 && n.y==-1 && n.z==0);
+            continue;
+        }
+        assert(v.p.y==-Seat && n.y<0 && n.dot({v.p.x,0,v.p.z})>0);
+        assert(std::abs(n.dot(Point{0,-Tip,0}-v.p))<.0001f);
+        int shared=0;
+        for (const auto& other:lance) {
+            if (other.paint.surface!=Surface::Cone) continue;
+            const auto d=v.p-other.p;
+            if (d.dot(d)<1.e-8f) ++shared;
+        }
+        assert(shared==2);
+    }
+    assert(steel==Sides*3 && rim>0);
 }
 
 static void checkPack(const char* tmp) {
@@ -111,10 +138,49 @@ static void checkPack(const char* tmp) {
     }
 }
 
+static void checkLighting() {
+    using PaladinLighting::Light;
+    using V=PaladinLighting::Vec;
+    auto luminance=[](V rgb) {
+        for (float c : {rgb.x,rgb.y,rgb.z}) assert(c>=0 && c<=1);
+        return rgb.dot({.22f,.69f,.09f});
+    };
+    // A dark cyan floor tile and a brighter walkway in the same map.
+    const V low{.013f,.141f,.139f}, high{.576f,.670f,.665f};
+    const Light dark({630,-777,498},low), bright(dark.eye,high);
+    const Light turned({-174,985,498},low), fire(dark.eye,{4,2,.3f});
+    const V p{0,0,100}, n{0,1,0};
+    auto cloth=dark.fabric(p,n,.5f);
+    assert(cloth.x>.28f && cloth.x<.62f && cloth.y>cloth.x);
+    assert(luminance(bright.fabric(p,n,.5f))>luminance(cloth)+.2f);
+    assert(std::abs(luminance(turned.fabric(p,n,.5f))-luminance(cloth))<.1f);
+    assert(luminance(fire.fabric(p,{},1))>0);
+    for (const auto* mesh : {&PaladinLance::geometry(),&PaladinShield::geometry()}) {
+        float total=0, gain=0, shift=0;
+        for (std::size_t i=0;i<mesh->size();i+=3) {
+            const auto* face=mesh->data()+i;
+            const V at=face[0].p;
+            const V unit=face[0].paint.surface==PaladinLighting::Surface::Cone
+                         ? PaladinLance::coneNormal(at) : (face[1].p-at).cross(face[2].p-at).unit();
+            assert(unit.dot(unit)>.99f);
+            const auto paint=face[0].paint;
+            const float base=luminance(dark.rigid(at,unit,paint));
+            assert(std::abs(base-luminance(dark.rigid(at,unit*(-1.f),paint)))<1.e-5f);
+            total+=base;
+            gain+=luminance(bright.rigid(at,unit,paint))-base;
+            shift+=std::abs(luminance(turned.rigid(at,unit,paint))-base);
+            luminance(fire.rigid(at,unit,paint));
+        }
+        // Darker in shadow; reflections move even on a stationary mesh.
+        assert(total>0 && gain>.28f*total && shift>.1f*total);
+    }
+}
+
 int main(int argc,char** argv) {
     assert(argc==2);
     checkPack(argv[1]);
     checkLance();
+    checkLighting();
     checkDrape(.85f);
     checkDrape(1.f);
     checkDrape(1.3f);
