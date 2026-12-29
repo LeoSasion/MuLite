@@ -15,5 +15,6 @@ mapfile -d '' -t server < <(find "$objects/CMakeFiles/GameServer.dir" -name '*.o
     tests/paladin.cpp "${server[@]}" "$objects/libMuData.a" -lpthread -o "$tmp/paladin"
 "$tmp/paladin" "$game/server/MuServer/Data/Item/Item.txt"
 
-"${CXX:-c++}" -std=c++17 -O2 -I"$game/client/src" tests/paladin_visuals.cpp -o "$tmp/visuals"
-"$tmp/visuals"
+"${CXX:-c++}" -std=c++17 -O2 -I"$game/client/src" tests/paladin_visuals.cpp \
+    "$game/client/src/render/Texture/ImageCodec.cpp" -o "$tmp/visuals"
+"$tmp/visuals" "$tmp/cape.jpg"

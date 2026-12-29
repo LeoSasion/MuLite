@@ -7403,11 +7403,12 @@ index 421c9f9468ba3e9e73d1add675247f1e8fb17821..b13e3e34dc6ffa2f923cb7f3565306cc
      for (std::size_t index=0;index<published.size();++index) {
 diff --git a/client/src/render/entity/PaladinBrocade.h b/client/src/render/entity/PaladinBrocade.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..dae4b693964bec14de8cf1f7d90324a3f664d073
+index 0000000000000000000000000000000000000000..7a63a34ec9c626002f02235db60f66a82f873fd7
 --- /dev/null
 +++ b/client/src/render/entity/PaladinBrocade.h
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,113 @@
 +#pragma once
++#include "render/Texture/ImageCodec.h"
 +#include <algorithm>
 +#include <cmath>
 +#include <cstdint>
@@ -7415,6 +7416,19 @@ index 0000000000000000000000000000000000000000..dae4b693964bec14de8cf1f7d90324a3
 +
 +namespace PaladinBrocade {
 +constexpr int Size = 256;
++
++// Optional pack texture. Bound the encoded input before the JPEG decoder
++// allocates its buffer. A failed load leaves the built-in design available.
++inline bool readOverride(std::FILE* stream, ImageCodec::Image& image)
++{
++    if (!stream || std::fseek(stream, 0, SEEK_END) != 0) return false;
++    const long bytes = std::ftell(stream);
++    if (bytes < 4 || bytes > 256 * 1024) return false;
++    if (std::fseek(stream, -2, SEEK_END) ||
++        std::fgetc(stream) != 0xff || std::fgetc(stream) != 0xd9) return false;
++    return ImageCodec::Decode(stream, 0, ImageCodec::Format::Jpeg, Size, image)
++        && image.width == Size && image.height == Size;
++}
 +
 +// Mirrored half-pattern, drawn in loom coordinates (128 across by 192 down).
 +// A tiny palette and straight stitches keep the crest legible when minified.
@@ -7508,16 +7522,18 @@ index 0000000000000000000000000000000000000000..dae4b693964bec14de8cf1f7d90324a3
 +}
 diff --git a/client/src/render/entity/PaladinShield.h b/client/src/render/entity/PaladinShield.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7cfbeb9d54609d6ef353602c3bee6b581c56873d
+index 0000000000000000000000000000000000000000..7ef399381eec882cf6ec1061288fa083f149da1b
 --- /dev/null
 +++ b/client/src/render/entity/PaladinShield.h
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,163 @@
 +#pragma once
 +#include <vector>
 +
 +namespace PaladinShield {
 +struct Point { float x, y, z; };
 +struct Corner { Point p; float r, g, b; };
++constexpr float Scale = 1.15f;
++constexpr float GripZ = -11.f; // midpoint of the handle, between -9 and -13
 +
 +// Shared rigid mesh. Only the forearm transform and the cast roll vary per draw.
 +inline const std::vector<Corner>& geometry()
@@ -7662,6 +7678,12 @@ index 0000000000000000000000000000000000000000..7cfbeb9d54609d6ef353602c3bee6b58
 +        };
 +        for (float y : {-11.f,11.f}) grip(y-2,y+2,-2,-13,3.2f,gold,amber);
 +        grip(-9,9,-9,-13,2.2f,0x752f20,0x371923);
++        // Enlarge the rigid mesh once, with the grip fixed in forearm space.
++        for (auto& v : out) {
++            v.p.x *= Scale;
++            v.p.y *= Scale;
++            v.p.z = GripZ + (v.p.z - GripZ) * Scale;
++        }
 +        return out;
 +    }();
 +    return mesh;
@@ -7669,10 +7691,10 @@ index 0000000000000000000000000000000000000000..7cfbeb9d54609d6ef353602c3bee6b58
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa2662c1bae547a0f6a672c05696a2aad88b5b8f
+index 0000000000000000000000000000000000000000..5191ca3a037bf45075c622d74c2b583a2f758e72
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,222 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
@@ -7682,6 +7704,8 @@ index 0000000000000000000000000000000000000000..aa2662c1bae547a0f6a672c05696a2aa
 +#include "game/physics/ClothTypes.h"
 +#include "render/BufferedDraw.h"
 +#include "render/Gfx.h"
++#include "platform/IFileSystem.h"
++#include "render/Texture/ImageCodec.h"
 +#include "render/RenderState.h"
 +#include "render/entity/PaladinBrocade.h"
 +#include "render/entity/PaladinShield.h"
@@ -7699,11 +7723,22 @@ index 0000000000000000000000000000000000000000..aa2662c1bae547a0f6a672c05696a2aa
 +        Gfx::BindTexture(capeAtlas);
 +        return;
 +    }
-+    const auto rgba=PaladinBrocade::weave();
++    // Treat the cape as a single top-down image. Only look it up on upload.
++    ImageCodec::Image cloth;
++    bool custom = false;
++    if (FILE* stream = Platform::GetFileSystem().Open("Data/player/paladin-cape.jpg", "rb")) {
++        custom = PaladinBrocade::readOverride(stream, cloth);
++        std::fclose(stream);
++    }
 +    capeAtlas=Gfx::CreateTexture();
 +    Gfx::BindTexture(capeAtlas);
 +    constexpr int extent=PaladinBrocade::Size;
-+    Gfx::TexImage2D(4,extent,extent,Gfx::Format::RGBA,rgba.data());
++    if (custom) {
++        Gfx::TexImage2D(3,extent,extent,Gfx::Format::RGB,cloth.pixels);
++    } else {
++        const auto rgba=PaladinBrocade::weave();
++        Gfx::TexImage2D(4,extent,extent,Gfx::Format::RGBA,rgba.data());
++    }
 +    Gfx::TexParameter(Gfx::TexParam::MinFilter,Gfx::TexValue::Linear);
 +    Gfx::TexParameter(Gfx::TexParam::MagFilter,Gfx::TexValue::Linear);
 +    Gfx::TexParameter(Gfx::TexParam::WrapS,Gfx::TexValue::ClampToEdge);
@@ -7789,8 +7824,8 @@ index 0000000000000000000000000000000000000000..aa2662c1bae547a0f6a672c05696a2aa
 +            const auto& a=transform[i];
 +            p[i]=a[0]*v.p.x+a[1]*v.p.y+a[2]*v.p.z+a[3];
 +        }
-+        const float band=.045f*(v.p.x+.58f*v.p.y)-glint;
-+        const float light=.78f+.11f*v.p.y/40.f+.35f/(1+band*band*4);
++        const float band=(.045f/PaladinShield::Scale)*(v.p.x+.58f*v.p.y)-glint;
++        const float light=.78f+.11f*v.p.y/(40.f*PaladinShield::Scale)+.35f/(1+band*band*4);
 +        Color3f(v.r*light,v.g*light,v.b*light);
 +        Vertex3fv(p);
 +    }
