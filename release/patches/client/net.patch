@@ -1067,7 +1067,7 @@ index d90b51f3bd7caf7716fa2a889427c970a90704e3..4596bd54d46c8cfbcc1e9088dedbc0d4
 +    NetChannel::Close();
  }
 diff --git a/client/src/net/Net_LegacyRuntime.cpp b/client/src/net/Net_LegacyRuntime.cpp
-index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..a7096a98867af40db5dfbaf02e88de8d19cbb509 100644
+index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..8bc1c8cecbf4ae1e75e5b8f9e9dd28da7212bc0d 100644
 --- a/client/src/net/Net_LegacyRuntime.cpp
 +++ b/client/src/net/Net_LegacyRuntime.cpp
 @@ -10,22 +10,15 @@
@@ -1185,10 +1185,55 @@ index 787f69f59e85e84b7130ce7592d0744eb3dbb58f..a7096a98867af40db5dfbaf02e88de8d
      else if (chatType == '#') {
          // Solo burbuja sobre el personaje (sin entrada en el log)
          NetText::FromServer(msg, sizeof(msg), ReceiveBuffer + MSG + 1, NetText::ChatMessageSize - 1);
-@@ -253,56 +215,3 @@ void __fastcall FUN_00422c50(intptr_t param_1)
+@@ -208,101 +170,3 @@ void __cdecl ReceiveChat(BYTE *ReceiveBuffer)
+         UIChatLogWindow_AddText(sender, msg, 3);
+     }
  }
- 
- // ─────────────────────────────────────────────────────────────────────────────
+-
+-// ─────────────────────────────────────────────────────────────────────────────
+-// FUN_00422c50 @ 0x00422C50 (395 bytes, ~99 lines)
+-// __fastcall(ecx=contextObj). Binary tree node cleanup for a connection/session
+-// object. Frees 4 heap allocations at offsets +0x3FC, +0x408, +0x40C, +0x410.
+-// Resets +0x400 to 1950000000 (likely a timeout sentinel), +0x404 to -1.
+-// Then rebuilds the BST rooted at +0x41C:
+-//   - Sets vtable at +0x414 to PTR_LAB_00552840
+-//   - Recursively inserts left/right children via CBTree_RemoveFrom
+-//   - Removes root node via FUN_004236c0 or CBTree_RemoveNode
+-//   - Handles the "find rightmost in left subtree" replacement for BST delete
+-// Finally zeroes +0x41C (root) and +0x418 (count).
+-// ─────────────────────────────────────────────────────────────────────────────
+-void __fastcall FUN_00422c50(intptr_t param_1)
+-{
+-    // Free heap allocations
+-    if (*(void **)(param_1 + 0x3FC) != NULL) {
+-        operator_delete(*(void **)(param_1 + 0x3FC));
+-        *(DWORD *)(param_1 + 0x3FC) = 0;
+-    }
+-    if (*(void **)(param_1 + 0x408) != NULL) {
+-        operator_delete(*(void **)(param_1 + 0x408));
+-        *(DWORD *)(param_1 + 0x408) = 0;
+-    }
+-    if (*(void **)(param_1 + 0x40C) != NULL) {
+-        operator_delete(*(void **)(param_1 + 0x40C));
+-        *(DWORD *)(param_1 + 0x40C) = 0;
+-    }
+-    if (*(void **)(param_1 + 0x410) != NULL) {
+-        operator_delete(*(void **)(param_1 + 0x410));
+-        *(DWORD *)(param_1 + 0x410) = 0;
+-    }
+-    *(int *)(param_1 + 0x400) = 1950000000;  // timeout sentinel
+-    *(int *)(param_1 + 0x404) = -1;
+-
+-    // BST rebuild at +0x414 / +0x41C
+-    // Walks tree, re-inserts children via CBTree_RemoveFrom, then removes root.
+-    // Handles standard BST node deletion with in-order predecessor swap.
+-    // Details: see Ghidra decompile @ 0x00422C50.
+-
+-    *(DWORD *)(param_1 + 0x41C) = 0;  // root = NULL
+-    *(DWORD *)(param_1 + 0x418) = 0;  // count = 0
+-}
+-
+-// ─────────────────────────────────────────────────────────────────────────────
 -// AppearMonster (0x0042A0C0): animación y sonido de un monstruo al aparecer en
 -// el viewport.  Despacha por el tipo de Monster.txt (CHARACTER::MonsterIndex):
 -//   0x15        -> acción 1, sonido 19
@@ -6956,10 +7001,43 @@ index 7ffb6e56db1dcd83181b47a9168d10a9e298234e..e26f3452deabb591205c378884e8d443
 -    }
 -}
 diff --git a/client/src/net/Recv/Recv_Party.cpp b/client/src/net/Recv/Recv_Party.cpp
-index e700639d6b4cbfb13cd57b3175d913068feefecb..a4dc4537657576e518b27a61c73e92efc6cc1eb6 100644
+index e700639d6b4cbfb13cd57b3175d913068feefecb..5c5ec0abd0051b2ef9c955a924af651c1f73cec4 100644
 --- a/client/src/net/Recv/Recv_Party.cpp
 +++ b/client/src/net/Recv/Recv_Party.cpp
-@@ -58,11 +58,3 @@ void NetRecv_43(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -3,6 +3,7 @@
+ // Ver Net/Recv/NetRecv.h.
+ 
+ #include "stdafx.h"
++#include "game/party/Party.h"
+ #include "net/Recv/NetRecv.h"
+ 
+ // 0x44
+@@ -11,8 +12,7 @@ void NetRecv_44(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+     // Party HP bars (ProtocolCore @ 004389A0): entries start at
+     // pkt[4], high nibble=party slot and low nibble=HP step.
+     NetLog("NET:  → 0x44 PartyHPBars size=%d", Size);
+-    extern void PacketHandler_0x44(BYTE* pkt, int size);
+-    PacketHandler_0x44((BYTE*)Msg, Size);
++    PacketHandler_0x44(Msg, Size);
+ }
+ 
+ // 0x40
+@@ -41,12 +41,8 @@ void NetRecv_41(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+ // 0x42
+ void NetRecv_42(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+ {
+-    // ReceivePartyList @ 00434660. Esto no es estado opcional de
+-    // UI: Combat::Attack usa PartyNumber y la tabla Party original
+-    // de 36 bytes para autorizar Mana Shield y Teleport
+-    // Ally before emitting their MuEmu packets.
+-    extern void ReceivePartyList97k(BYTE* pkt, int size);
+-    ReceivePartyList97k((BYTE*)Msg, Size);
++    // Mana Shield and Teleport Ally both use this server-provided roster.
++    ReceivePartyList97k(Msg, Size);
+ }
+ 
+ // 0x43
+@@ -58,11 +54,3 @@ void NetRecv_43(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      PartyNumber = 0;
      UIChatLogWindow_AddText(nullptr, GlobalText[502], 2);
  }

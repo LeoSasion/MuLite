@@ -1,26 +1,30 @@
 diff --git a/client/src/game/path/AutoWalk.cpp b/client/src/game/path/AutoWalk.cpp
-index 4b92f01292d708eb02982f0575457cf3062c755b..1d9388f4633c89ea5961d04337216c818f2198fb 100644
+index 4b92f01292d708eb02982f0575457cf3062c755b..351f41d8371fe28e9cc9cd1b26866ed1ba2de772 100644
 --- a/client/src/game/path/AutoWalk.cpp
 +++ b/client/src/game/path/AutoWalk.cpp
-@@ -1,6 +1,6 @@
+@@ -1,6 +1,8 @@
  #include "stdafx.h"
 -#include "game/core/AutoWalk.h"
 -#include "game/core/MapManager.h"
++#include "game/terrain/TowerGrid.h"
++
 +#include "game/path/AutoWalk.h"
 +#include "game/terrain/Tower.h"
  #include "globals.h"
  #include "functions.h"
  #include "platform/ITimer.h"
-@@ -34,7 +34,7 @@ constexpr unsigned int MinSendInterval = 200;
+@@ -34,8 +36,8 @@ constexpr unsigned int MinSendInterval = 200;
  // (ACTION) no bloquea; sólo se pasa con atributo 0 o 1 (zona segura).
  bool Walkable(int x, int y)
  {
 -    if (x < 0 || x > 255 || y < 0 || y > 255) return false;
+-    unsigned int a = TerrainWall[y * 256 + x];
 +    if (!TowerGrid::Contains(x, y)) return false;
-     unsigned int a = TerrainWall[y * 256 + x];
++    unsigned int a = TowerGrid::WallAt(x, y);
      if (a & 0x20) a -= 0x20;
      return a < 2;
-@@ -46,8 +46,11 @@ int TileOf(float pos) { return (int)(pos * 0.01f); }
+ }
+@@ -46,8 +48,11 @@ int TileOf(float pos) { return (int)(pos * 0.01f); }
  bool CAutoWalk::BuildPath(int sx, int sy)
  {
      // A* de 8 vecinos sobre el mapa entero, sin cortar esquinas (como PF_AStar).
@@ -34,7 +38,7 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..1d9388f4633c89ea5961d04337216c81
      static const int DX[8] = { 1, 1, 1, 0, -1, -1, -1,  0 };
      static const int DY[8] = {-1, 0, 1, 1,  1,  0, -1, -1 };
      static const int COST[8] = { 14, 10, 14, 10, 14, 10, 14, 10 };
-@@ -63,8 +66,8 @@ bool CAutoWalk::BuildPath(int sx, int sy)
+@@ -63,8 +68,8 @@ bool CAutoWalk::BuildPath(int sx, int sy)
      typedef std::pair<unsigned int, int> Node;   // (f, índice)
      std::priority_queue<Node, std::vector<Node>, std::greater<Node>> open;
      const int start = sy * 256 + sx, goal = ty * 256 + tx;
@@ -45,7 +49,7 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..1d9388f4633c89ea5961d04337216c81
      open.push(Node((unsigned int)heuristic(sx, sy), start));
      bool found = false;
      while (!open.empty()) {
-@@ -72,29 +75,29 @@ bool CAutoWalk::BuildPath(int sx, int sy)
+@@ -72,29 +77,29 @@ bool CAutoWalk::BuildPath(int sx, int sy)
          open.pop();
          if (cur.second == goal) { found = true; break; }
          const int cx = cur.second & 0xFF, cy = cur.second >> 8;
@@ -80,7 +84,7 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..1d9388f4633c89ea5961d04337216c81
          if (d > 7) return false;
          idx = ((idx >> 8) - DY[d]) * 256 + ((idx & 0xFF) - DX[d]);
      }
-@@ -117,7 +120,7 @@ bool CAutoWalk::Start(int x, int y)
+@@ -117,7 +122,7 @@ bool CAutoWalk::Start(int x, int y)
      m_TargetX = x;
      m_TargetY = y;
      if (!BuildPath(sx, sy)) return false;
@@ -89,7 +93,7 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..1d9388f4633c89ea5961d04337216c81
      m_LastSend = Platform::GetTimer().Ticks();   // el primer click del doble ya mandó un 0x10
      m_Retries = 0;
      m_Active = true;
-@@ -127,7 +130,7 @@ bool CAutoWalk::Start(int x, int y)
+@@ -127,7 +132,7 @@ bool CAutoWalk::Start(int x, int y)
  void CAutoWalk::Tick()
  {
      if (!m_Active) return;
@@ -117,183 +121,901 @@ index 4a65dc4c1fd5c1be2e418ccbcb6ceb4d5283de19..5c5e64abbff77390b6865ec7041161cc
  };
  
  extern CAutoWalk gAutoWalk;
-diff --git a/client/src/game/path/Movement.cpp b/client/src/game/path/Movement.cpp
-index bee204437d92e32064e384cd6e0ac4b48feef527..84b530642d49135b43e4d3c08ab3c931f51dd3a7 100644
---- a/client/src/game/path/Movement.cpp
-+++ b/client/src/game/path/Movement.cpp
-@@ -1,7 +1,7 @@
- // Movement.cpp
- // Sistema de movimiento de entidades — decompile completo
- #include "stdafx.h"
--#include "game/core/Movement.h"
-+#include "game/path/Movement.h"
- //
- // Cubre: sistema de waypoints, interpolación de posición, animaciones de caminata,
- //        funciones de ángulo/dirección, y handlers de paquetes de movimiento del servidor.
 diff --git a/client/src/game/path/PathFinder.cpp b/client/src/game/path/PathFinder.cpp
-index 608fd2230968738a9051b3cf5871312555baff73..a0782efac0233e261a6a217cfd2ee7f63ae4796f 100644
+index 608fd2230968738a9051b3cf5871312555baff73..29cfff3ddbd241cede8a166a8d524ba5831e1306 100644
 --- a/client/src/game/path/PathFinder.cpp
 +++ b/client/src/game/path/PathFinder.cpp
-@@ -21,7 +21,7 @@
- //   [+0x10] path_len    [+0x207..] path_x    [+0x3fb..] path_y
- 
- #include "stdafx.h"
--#include "game/core/PathContext.h"
-+#include "game/path/PathContext.h"
- #pragma warning(disable: 4554 4302 4146)
- 
- // 8-directional movement table: pairs of (dx, dy) for grid traversal.
-diff --git a/client/src/game/path/Path_Legacy.cpp b/client/src/game/path/Path_Legacy.cpp
-index 85731bd5a019bdb09b888cb1b3dfa9e0b8d4d77a..70d892d81986c47536fd65091319a79677724a55 100644
---- a/client/src/game/path/Path_Legacy.cpp
-+++ b/client/src/game/path/Path_Legacy.cpp
-@@ -1,23 +1,15 @@
- // Path_Legacy.cpp
- 
- #include "stdafx.h"
--#include "game/core/PathContext.h"
-+#include "game/path/PathContext.h"
-+#include "game/terrain/TowerGrid.h"
- #include "platform/Text.h"
--void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
--void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
- #include "globals.h"
- #include "functions.h"
- 
--// Definidas en Physics/Cloth_Simulation.cpp (Cloth_Integrate) y Net/Crypto.cpp (Cloth_Solve).
--void __fastcall Cloth_Integrate(int*, float);
--int  __cdecl    Cloth_Solve(DWORD *a1);
+@@ -1,566 +1,360 @@
+-#include <cstdint>
+-// PathFinder.cpp
+-// A* pathfinder and BST priority-queue helpers.
+-//
+-// IDA: PATH_AddClearPos (0x0043FD30)
+-// IDA: CBTree_Add (0x0043FEA0)
+-// IDA: CBTree_RemoveNode (0x004232F0)
+-// IDA: CBTree_RemoveFrom (0x004235D0)
+-// IDA: CBTree_RemoveAll (0x0043FF60)
+-// PATH_FindPath @ 0x0043F500  — PathFinder2_Solve     (340 lines)
+-//
+-// BST node layout (20 bytes each):
+-//   [0] data/node-id   [1] cost(key)   [2] left*   [3] right*   [4] parent*
+-//
+-// PathFinder2 'this' layout (struct PathFinderCtx):
+-//   [+0x00] width        [+0x04] height      [+0x08] size (w*h)
+-//   [+0x0c] walkmap*     [+0x3fc] flagmap*   [+0x400] range_min   [+0x404] range_max
+-//   [+0x408] costmap*    [+0x40c] parentX*   [+0x410] parentY*
+-//   [+0x414] open_set (BST root at [2], count at [1])
+-//   [+0x418] —         [+0x41c] closed_set
+-//   [+0x10] path_len    [+0x207..] path_x    [+0x3fb..] path_y
 -
- #include "net/Net.h"
+ #include "stdafx.h"
+-#include "game/core/PathContext.h"
+-#pragma warning(disable: 4554 4302 4146)
+-
+-// 8-directional movement table: pairs of (dx, dy) for grid traversal.
+-// In the original binary: DAT_00561578..DAT_005615BB (16 ints = 8 directions).
+-// We use a local array with a padding element at [-1] to match the loop pattern.
+-static const int s_astar_dir_pad = 0;  // unused
+-static const int s_astar_dirs[16] = {
+-  // dx,  dy
+-  -1, -1,
+-   0, -1,
+-   1, -1,
+-  -1,  0,
+-   1,  0,
+-  -1,  1,
+-   0,  1,
+-   1,  1,
+-};
+-// In the original code: local_28 = &DAT_0056157c (= &s_astar_dirs[1], the dy of dir 0)
+-// End condition:         (int)local_28 < 0x5615bc → local_28 < s_astar_dirs + 16
+-#define ASTAR_DIR_START  (s_astar_dirs + 1)
+-#define ASTAR_DIR_END    (s_astar_dirs + 16)
++#include "game/terrain/TowerGrid.h"
++#include "platform/Text.h"
  
- extern "C" void DbgLogPublic(const char* msg);
--extern "C" BYTE OffsetInventoryItems[];
--extern void __cdecl operator_delete(void* ptr);
--extern void MapFileDecrypt(BYTE* buf, int size);
++extern "C" void DbgLogPublic(const char* msg);
  
- // ── PF_AStar — sustituto del PATH::FindPath original (0x0043F500) ────────────
- //
-@@ -60,13 +52,14 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
+-// PATH::AddClearPos de ZzzPath.h.
+-// Amplía el rango sucio [DirtyMin..DirtyMax] para incluir param_1.
+-undefined4 __cdecl PATH_AddClearPos(PathContext *ctx, int param_1)
++// Short paths keep world coordinates on the wire. Only the scratch indices
++// are local to the tower. The wall threshold is numeric, not a bit mask.
++static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
++                    unsigned char* path, float fDistance)
  {
-     const unsigned char* attr = TerrainWall;
- 
--    if (sx < 0 || sx >= 256 || sy < 0 || sy >= 256 ||
+-  if ((-1 < param_1) && (param_1 < ctx->Size)) {
+-    if (param_1 < ctx->DirtyMin) ctx->DirtyMin = param_1;
+-    if (param_1 > ctx->DirtyMax) ctx->DirtyMax = param_1;
+-    return CONCAT31((int3)((uint)ctx->DirtyMax >> 8), 1);
+-  }
+-  return param_1 & 0xffffff00;
+-}
+-
+-
+-static PathNode *NewPathNode(int data, int cost)
+-{
+-  auto *node = static_cast<PathNode *>(operator_new(sizeof(PathNode)));
+-  if (node != nullptr) {
+-    node->Parent = nullptr;
+-    node->Right = nullptr;
+-    node->Left = nullptr;
+-    node->Data = data;
+-    node->Cost = cost;
+-  }
+-  return node;
+-}
+-
 +    // Keep off-floor targets for ranged skills and closest-reachable paths.
 +    if (!TowerGrid::Contains(sx, sy) ||
-         tx < 0 || tx >= 256 || ty < 0 || ty >= 256) return 0;
-     if (sx == tx && sy == ty) return 0;
- 
-     // Bloqueo por comparación numérica, igual que el binario.
-     auto walkable = [&](int x, int y) -> bool {
--        if (x < 0 || x >= 256 || y < 0 || y >= 256) return false;
++        tx < 0 || tx >= 256 || ty < 0 || ty >= 256) return 0;
++    if (sx == tx && sy == ty) return 0;
++
++    // Bloqueo por comparación numérica, igual que el binario.
++    auto walkable = [&](int x, int y) -> bool {
 +        if (!TowerGrid::Contains(x, y)) return false;
-         unsigned int a = attr[y * 256 + x];
-         if ((a & 0x20) == 0x20) a -= 0x20;
-         return (int)a < iWall;
-@@ -106,8 +99,8 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
-         if ((int)aDst >= iWall && (aDst & 0x20) != 0x20) return 0;
-     }
++        unsigned int a = TowerGrid::WallAt(x, y);
++        if ((a & 0x20) == 0x20) a -= 0x20;
++        return (int)a < iWall;
++    };
++    // Métrica de cercanía al destino del original (para el mejor esfuerzo).
++    // IDA sub_43F500 (L~226-236):
++    //   v56 = |x - tx|; v57 = |y - ty|;
++    //   if (v56 == 1 && v57 == 1) { v57 = 0; v58 = v57; }   // diagonal pegada
++    //   else v58 = min(v56, v57);
++    //   costo = (15 * |v56 - v57| + 21 * v58 + 3) / 4;
++    // El `v57 = 0` se hace ANTES de |v56 - v57|, asi que una celda pegada en
++    // diagonal cuesta 4, igual que una pegada en recto.  Con costo 0 en diagonal,
++    // con el mob pegado en linea recta una celda en diagonal le ganaria al origen
++    // y el heroe caminaria en vez de atacar.
++    auto origCost = [&](int x, int y) -> int {
++        int dx = x > tx ? x - tx : tx - x;
++        int dy = y > ty ? y - ty : ty - y;
++        if (dx == 1 && dy == 1) dy = 0;
++        int m  = dx < dy ? dx : dy;
++        int d  = dx > dy ? dx - dy : dy - dx;
++        return (d * 15 + 21 * m + 3) / 4;
++    };
++
++    // Meta: con fDistance == 0 es la casilla exacta; con fDistance > 0, cualquier
++    // casilla dentro del disco de ese radio (rama `else` de FindPath).
++    const bool bRadius = (fDistance > 0.0f);
++    auto isGoal = [&](int x, int y) -> bool {
++        if (!bRadius) return (x == tx && y == ty);
++        int dx = x - tx, dy = y - ty;
++        return ((float)(dx * dx + dy * dy)) < (fDistance * fDistance);
++    };
++
++    // Chequeo estricto del destino: sólo existe en la rama `_Value == 0.0` del
++    // binario, y ahí el attr va CRUDO (sin restarle 0x20).
++    if (bErrorCheck && !bRadius) {
++        unsigned int aDst = TowerGrid::WallAt(tx, ty);
++        if ((int)aDst >= iWall && (aDst & 0x20) != 0x20) return 0;
++    }
  
--    static unsigned char  s_cameDir[65536];
--    static unsigned short s_gScore[65536];
+-// Add de CBTree, usado por PATH::FindPath. Inserta (data, cost) ordenado por cost.
+-void __cdecl CBTree_Add(PathQueue *queue, int data, int cost)
+-{
+-  PathNode *parent = queue->Root;
+-  if (parent == nullptr) {
+-    queue->Count++;
+-    queue->Root = NewPathNode(data, cost);
+-    return;
+-  }
+-  for (PathNode *node = parent; node != nullptr;) {
+-    parent = node;
+-    node = (cost < node->Cost) ? node->Left : node->Right;
+-  }
+-  queue->Count++;
+-  PathNode *node = NewPathNode(data, cost);
+-  if (cost < parent->Cost) parent->Left = node;
+-  else                     parent->Right = node;
+-  node->Parent = parent;
+-}
 +    static unsigned char  s_cameDir[TowerGrid::Count];
 +    static unsigned short s_gScore[TowerGrid::Count];
-     struct AstarNode { unsigned short f; unsigned short idx; };
-     const int HEAP_CAP = 8192;
-     static AstarNode s_heap[HEAP_CAP];
-@@ -117,7 +110,7 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
-     const int MAX_NODES = bErrorCheck ? 500 : 50;
- 
-     memset(s_cameDir, 0xFF, sizeof(s_cameDir));
--    for (int i = 0; i < 65536; ++i) s_gScore[i] = 0xFFFF;
++    struct AstarNode { unsigned short f; unsigned short idx; };
++    // Each expansion pops one entry and can push at most eight neighbours.
++    constexpr int searchLimit = 500;
++    constexpr int heapCapacity = 1 + 7 * searchLimit;
++    const int maxNodes = bErrorCheck ? searchLimit : 50;
++    static AstarNode s_heap[heapCapacity];
++
++    memset(s_cameDir, 0xFF, sizeof(s_cameDir));
 +    for (int i = 0; i < TowerGrid::Count; ++i) s_gScore[i] = 0xFFFF;
-     int heapSize = 0;
- 
-     auto heapPush = [&](AstarNode n) {
-@@ -155,8 +148,8 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
- 
-     int sIdx = sy * 256 + sx;
-     int tIdx = ty * 256 + tx;
--    s_gScore[sIdx] = 0;
--    s_cameDir[sIdx] = 0xFE;               // marca visitado (ni 0..7 ni 0xFF)
++    int heapSize = 0;
++
++    auto heapPush = [&](AstarNode n) {
++        if (heapSize >= heapCapacity) return;
++        int i = heapSize++;
++        s_heap[i] = n;
++        while (i > 0) {
++            int p = (i - 1) / 2;
++            if (s_heap[p].f <= s_heap[i].f) break;
++            AstarNode t = s_heap[p]; s_heap[p] = s_heap[i]; s_heap[i] = t;
++            i = p;
++        }
++    };
++    auto heapPop = [&]() -> AstarNode {
++        AstarNode top = s_heap[0];
++        s_heap[0] = s_heap[--heapSize];
++        int i = 0;
++        while (true) {
++            int l = i*2 + 1, r = i*2 + 2, sm = i;
++            if (l < heapSize && s_heap[l].f < s_heap[sm].f) sm = l;
++            if (r < heapSize && s_heap[r].f < s_heap[sm].f) sm = r;
++            if (sm == i) break;
++            AstarNode t = s_heap[sm]; s_heap[sm] = s_heap[i]; s_heap[i] = t;
++            i = sm;
++        }
++        return top;
++    };
++    auto heuristic = [&](int x, int y) -> int {
++        int adx = x > tx ? x - tx : tx - x;
++        int ady = y > ty ? y - ty : ty - y;
++        int dmin = adx < ady ? adx : ady;
++        int dmax = adx < ady ? ady : adx;
++        return 14 * dmin + 10 * (dmax - dmin);
++    };
++
++    int sIdx = sy * 256 + sx;
++    int tIdx = ty * 256 + tx;
 +    s_gScore[TowerGrid::Index(sx, sy)] = 0;
 +    s_cameDir[TowerGrid::Index(sx, sy)] = 0xFE;               // marca visitado (ni 0..7 ni 0xFF)
-     heapPush(AstarNode{ (unsigned short)heuristic(sx, sy), (unsigned short)sIdx });
- 
-     const int DX[8] = { 1, 1, 1, 0, -1, -1, -1,  0 };
-@@ -174,7 +167,7 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
-         if (isGoal(cx0, cy0)) { found = true; goalIdx = cur.idx; break; }
-         int cx = cur.idx & 0xFF;
-         int cy = cur.idx >> 8;
--        int curG = s_gScore[cur.idx];
++    heapPush(AstarNode{ (unsigned short)heuristic(sx, sy), (unsigned short)sIdx });
++
++    const int DX[8] = { 1, 1, 1, 0, -1, -1, -1,  0 };
++    const int DY[8] = {-1, 0, 1, 1,  1,  0, -1, -1 };
++    const int COST[8] = { 14, 10, 14, 10, 14, 10, 14, 10 };
++
++    int explored = 0;
++    bool found = false;
++    int goalIdx = tIdx;
++    int bestIdx = sIdx, bestCost = origCost(sx, sy);
++    if (isGoal(sx, sy)) return 0;          // ya estamos dentro del radio
++    while (heapSize > 0 && explored < maxNodes) {
++        AstarNode cur = heapPop();
++        int cx = cur.idx & 0xFF;
++        int cy = cur.idx >> 8;
++        if (isGoal(cx, cy)) { found = true; goalIdx = cur.idx; break; }
 +        int curG = s_gScore[TowerGrid::Index(cx, cy)];
-         ++explored;
-         if (!bErrorCheck) {                // mejor esfuerzo, como el original
-             int c = origCost(cx, cy);
-@@ -188,13 +181,13 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
-                 if (!walkable(cx + DX[d], cy) && !walkable(cx, cy + DY[d])) continue;
-             }
-             int newG = curG + COST[d];
--            int nIdx = ny * 256 + nx;
++        ++explored;
++        if (!bErrorCheck) {                // mejor esfuerzo, como el original
++            int c = origCost(cx, cy);
++            if (c < bestCost) { bestCost = c; bestIdx = cur.idx; }
++        }
++        for (int d = 0; d < 8; ++d) {
++            int nx = cx + DX[d];
++            int ny = cy + DY[d];
++            if (!walkable(nx, ny)) continue;
++            if ((d & 1) == 0) {            // no cortar esquinas en diagonal
++                if (!walkable(cx + DX[d], cy) && !walkable(cx, cy + DY[d])) continue;
++            }
++            int newG = curG + COST[d];
 +            const int nIdx = TowerGrid::Index(nx, ny);
-             if (newG < s_gScore[nIdx]) {
-                 s_gScore[nIdx] = (unsigned short)(newG > 0xFFFF ? 0xFFFF : newG);
-                 s_cameDir[nIdx] = (unsigned char)d;
-                 int f = newG + heuristic(nx, ny);
-                 if (f > 0xFFFF) f = 0xFFFF;
--                heapPush(AstarNode{ (unsigned short)f, (unsigned short)nIdx });
++            if (newG < s_gScore[nIdx]) {
++                s_gScore[nIdx] = (unsigned short)(newG > 0xFFFF ? 0xFFFF : newG);
++                s_cameDir[nIdx] = (unsigned char)d;
++                int f = newG + heuristic(nx, ny);
++                if (f > 0xFFFF) f = 0xFFFF;
 +                heapPush(AstarNode{ (unsigned short)f, (unsigned short)(ny * 256 + nx) });
-             }
++            }
++        }
++    }
+ 
++    int endIdx;
++    if (found) {
++        endIdx = goalIdx;
++    } else if (!bErrorCheck && bestIdx != sIdx) {
++        endIdx = bestIdx;                  // camino parcial hacia el destino
++    } else {
++#if !defined(NDEBUG)
++        // Diagnóstico de desarrollo, no un error: la búsqueda a mejor esfuerzo
++        // no encontró ninguna casilla más cerca del destino que el origen (p. ej.
++        // click en una pared pegada).  El original (PathFinding2) también
++        // devuelve false ahí y el héroe no se mueve.  En Release marcaría el
++        // debug.log como sesión con errores.
++        static int s_pflogF = 0;
++        if (s_pflogF++ < 30) {
++            char b[200];
++            Platform::TextFormat(b, "A* sin camino #%d: src=(%d,%d) dst=(%d,%d) iWall=%d rad=%d errChk=%d explored=%d",
++                      s_pflogF, sx, sy, tx, ty, iWall, (int)fDistance, (int)bErrorCheck, explored);
++            DbgLogPublic(b);
++        }
++#endif
++        // NO tocar `path` al fallar. Ver nota de abajo.
++        return 0;
++    }
+ 
+-// Saca `victim` del árbol enganchando su único hijo al padre.
+-static void ReplaceWithChild(PathQueue *queue, PathNode *victim, PathNode *child)
+-{
+-  if (victim == queue->Root) {
+-    queue->Root = child;
+-    child->Parent = nullptr;
+-    return;
+-  }
+-  PathNode *parent = victim->Parent;
+-  if (victim == parent->Right) parent->Right = child;
+-  else                         parent->Left = child;
+-  child->Parent = parent;
++    // The movement packet carries the origin and up to 14 steps. During
++    // backtracking retain only the entries nearest the start. Never modify
++    // an in-flight path when a new search fails.
++    constexpr int steps = 14;
++    unsigned short reverse[steps];
++    int count = 0;
++    for (int cursor = endIdx; cursor != sIdx; ++count) {
++        if (count >= maxNodes) return 0;
++        reverse[count % steps] = static_cast<unsigned short>(cursor);
++        const int x = cursor & 255, y = cursor >> 8;
++        const int dir = s_cameDir[TowerGrid::Index(x, y)];
++        if (dir > 7 || !TowerGrid::Contains(x - DX[dir], y - DY[dir])) return 0;
++        cursor = (y - DY[dir]) * 256 + x - DX[dir];
++    }
++    if (!count) return 0;
++    const int length = count < steps ? count : steps;
++    path[0] = path[1] = 0;
++    path[2] = static_cast<unsigned char>(length + 1);
++    path[3] = static_cast<unsigned char>(sx);
++    path[18] = static_cast<unsigned char>(sy);
++    for (int i = 0; i < length; ++i) {
++        const auto tile = reverse[(count - 1 - i) % steps];
++        path[4 + i] = static_cast<unsigned char>(tile & 255);
++        path[19 + i] = static_cast<unsigned char>(tile >> 8);
++    }
++    return 1;
+ }
+ 
+-
+-static void DetachLeaf(PathQueue *queue, PathNode *leaf)
++unsigned int __cdecl Path_FindRoute(int sx, int sy, int tx, int ty,
++                                    unsigned char* path, float radius)
+ {
+-  PathNode *parent = leaf->Parent;
+-  if (parent == nullptr)          queue->Root = nullptr;
+-  else if (parent->Left == leaf)  parent->Left = nullptr;
+-  else                            parent->Right = nullptr;
++    if (!path) return 0;
++    if (PF_AStar(sx, sy, tx, ty, 2, true, path, radius)) return 1;
++    // Relax the walk threshold near safe zones unless the destination is
++    // occupied. The second pass may end at the closest reachable point.
++    const auto from = TowerGrid::WallAt(sx, sy);
++    const auto to = TowerGrid::WallAt(tx, ty);
++    const int threshold = ((from | to) & 1) && !(to & 2) ? 4 : 2;
++    return PF_AStar(sx, sy, tx, ty, threshold, false, path, radius);
+ }
+ 
+-
+-static PathNode *RightmostOf(PathNode *node)
++// IDA: FUN_0043e370 (0x0043E370)
++// Returns signed angular difference between two angles, handling wrap-around at 360.
++// If mode==1, returns absolute value (unsigned distance).
++//
++// Ojo: el `if (v6)` del decompile es un flag FPU x87 (`c0`) sin reconstruir.  El
++// asm hace `fcom a2, a1` ANTES del `fsub`, así que v6 = `a2 > a1`, no el signo
++// del resultado.  Las asignaciones de cada rama (`360 - a2 + a1` y
++// `360 - a1 + a2`) son las del decompile.
++float __cdecl FarAngle(float a1, float a2, char a3)
+ {
+-  while (node->Right != nullptr) node = node->Right;
+-  return node;
+-}
++  if ( a1 < 0.0f ) a1 += 360.0f;
++  if ( a2 < 0.0f ) a2 += 360.0f;
+ 
+-
+-// RemoveNode de CBTree, usado por PATH::FindPath. Devuelve el dato del nodo.
+-int __cdecl CBTree_RemoveNode(PathQueue *queue, PathNode **slot)
+-{
+-  PathNode *node = *slot;
+-  const int data = node->Data;
+-  PathNode *child = node->Left;
+-  if (child == nullptr) {
+-    child = node->Right;
+-    if (child == nullptr) {
+-      DetachLeaf(queue, node);
+-      queue->Count--;
+-      if (*slot != nullptr) operator_delete(*slot);
+-      *slot = nullptr;
+-      return data;
+-    }
+-  } else if (node->Right != nullptr) {
+-    PathNode *replacement = RightmostOf(child);
+-    const int replacementData = replacement->Data;
+-    const int replacementCost = replacement->Cost;
+-    CBTree_RemoveNode(queue, &replacement);
+-    (*slot)->Data = replacementData;
+-    (*slot)->Cost = replacementCost;
+-    return data;
++  float result = a2 - a1;
++  if ( a2 > a1 )
++  {
++    if ( a1 + 180.0f <= a2 ) result = 360.0f - a2 + a1;
+   }
+-  ReplaceWithChild(queue, node, child);
+-  if (*slot != nullptr) operator_delete(*slot);
+-  queue->Count--;
+-  return data;
+-}
+-
+-
+-// CBTree::RemoveFrom de BaseCls.h. Borra un nodo y todos sus hijos.
+-void __cdecl CBTree_RemoveFrom(PathQueue *queue, PathNode *node)
+-{
+-  if (node->Left != nullptr) CBTree_RemoveFrom(queue, node->Left);
+-  if (node->Right != nullptr) CBTree_RemoveFrom(queue, node->Right);
+-  PathNode *self = node;
+-  CBTree_RemoveNode(queue, &self);
+-}
+-
+-
+-// RemoveAll de CBTree, usado por PATH::FindPath.
+-void __cdecl CBTree_RemoveAll(PathQueue *queue)
+-{
+-  if (queue->Root != nullptr) {
+-    CBTree_RemoveFrom(queue, queue->Root);
+-    queue->Root = nullptr;
++  else if ( a1 - 180.0f > a2 )
++  {
++    result = 360.0f - a1 + a2;
+   }
+-  queue->Count = 0;
+-}
+ 
++  if ( a3 == 1 && result < 0.0f ) return -result;
++  return result;
++}
+ 
+-// IDA: PATH_FindPath (0x0043F500)
+-// A* pathfinder on a tile grid. Writes path into this->path_x/path_y arrays.
+-// param_1 = start tile X       param_2 = start tile Y (float)
+-// param_3 = target tile X      param_4 = target tile Y
+-// param_5 = walk-filter flag   param_6 = max walkability value to traverse
+-// param_7 = radius (0.0 = single target cell; else circle pre-mark)
+-// Returns: CONCAT31((len>>8),1) on success, 0 on failure.
+-uint __cdecl
+-PATH_FindPath(PathContext *ctx, int param_1, float param_2, int param_3, int param_4,
+-             int param_5, int param_6, float param_7)
++// IDA: MovePath @ 0x0043EA20 — Entity_MovePath(entity, flag)
++// Advances entity along its Catmull-Rom waypoint path.
++// path_wp_x/y arrays at entity+0x357/0x366 (grid coords); path_substep 0-3 per segment.
++// Returns 1 when entity arrives at final waypoint; 0 otherwise.
++// Anti-tamper HashTable blocks (MAIN_HASH_CLASS/bd0/bd4) skipped per project policy.
++static unsigned int MovePath_IDA_0043EA20(char *ent, char turn)
+ {
+-  PathQueue *this_00;
+-  int pbVar1;
+-  byte bVar2;
+-  uint failValue;
+-  int iVar5;
+-  int iVar6;
+-  uint uVar7;
+-  uint uVar8;
+-  int iVar9;
+-  undefined4 *puVar10;
+-  float fVar11;
+-  int iVar12;
+-  int iVar13;
+-  longlong lVar14;
+-  PathNode *root;
+-  PathNode *subtree;
+-  int *local_28;
+-  int local_24;
+-  int local_20;
+-  int local_1c;
+-  int local_18;
+-  float local_14;
+-  int local_10;
+-  int iStack_c;
+-  int iStack_8;
+-  int iStack_4;
+-
+-  // Clear dirty range if not already sentinel
+-  iVar12 = ctx->DirtyMin;
+-  if (iVar12 != 1950000000) {
+-    uVar7 = (ctx->DirtyMax - iVar12) + 1;
+-    puVar10 = reinterpret_cast<undefined4 *>(ctx->Flags + iVar12);
+-    for (uVar8 = uVar7 >> 2; uVar8 != 0; uVar8 = uVar8 - 1) {
+-      *puVar10 = 0;
+-      puVar10 = puVar10 + 1;
++    // 0043EA20 without its hash-table obfuscation blocks.  Offsets are decimal
++    // in the original: current=852, subframe=853, count=854, X=855, Y=870.
++    byte current = AsCharacter(ent)->PathCurrent;
++    const byte count = AsCharacter(ent)->PathNum;
++    if (current >= count) return 0;
++
++    if (!AsCharacter(ent)->PathSubstep) {
++        int next = current + 1;
++        if (next > count - 1) next = count - 1;
++        AsCharacter(ent)->PositionX = *(byte *)(ent + offsetof(CHARACTER, PathX) + next);
++        AsCharacter(ent)->PositionY = *(byte *)(ent + offsetof(CHARACTER, PathY) + next);
+     }
+-    for (uVar7 = uVar7 & 3; uVar7 != 0; uVar7 = uVar7 - 1) {
+-      *(undefined1 *)puVar10 = 0;
+-      puVar10 = reinterpret_cast<undefined4 *>(reinterpret_cast<char *>(puVar10) + 1);
+-    }
+-    ctx->DirtyMin = 1950000000;
+-    ctx->DirtyMax = -1;
+-  }
+ 
+-  failValue = 0;
+-  if ((param_1 != 0) && (param_2 != 0.0f)) {
+-    if (0.0f == param_7) {
+-      // Single-target mode: mark target cell directly
+-      failValue = (uint)(ctx->Width * param_4);
+-      pbVar1 = (int)failValue + param_3;
+-      if (((char)param_5 != '\0') && (param_6 <= (int)(uint)ctx->Walk[pbVar1])) {
+-        failValue = CONCAT31((int3)(failValue >> 8), ctx->Walk[pbVar1]) & 0xffffff20;
+-        if ((char)failValue != ' ') goto LAB_0043fd21;
+-      }
+-      ctx->Flags[pbVar1] = 4;
+-      if ((pbVar1 < 0) || (ctx->Size <= pbVar1)) goto LAB_0043fd21;
+-      failValue = (uint)ctx->DirtyMin;
+-      if (pbVar1 < ctx->DirtyMin) failValue = (uint)pbVar1;
+-      ctx->DirtyMin = (int)failValue;
+-      failValue = (uint)ctx->DirtyMax;
+-      if (ctx->DirtyMax < pbVar1) failValue = (uint)pbVar1;
+-      ctx->DirtyMax = (int)failValue;
+-    }
+-    else {
+-      // Circle pre-mark mode
+-      lVar14 = (longlong)param_7;   // IDA sub_43F500: v15 = (std::int64_t)a8  (radio del circle pre-mark)
+-      local_24 = (int)lVar14;
+-      uVar8 = -local_24;
+-      if (-local_24 == local_24 || (int)uVar8 < local_24) {
+-        iVar12 = uVar8 + param_4;
+-        local_14 = (float)uVar8;
+-        do {
+-          iVar13 = -(local_24 - ((uVar8 ^ (int)uVar8 >> 0x1f) - ((int)uVar8 >> 0x1f)));
+-          fVar11 = local_14;
+-          for (iVar5 = iVar13; local_14 = fVar11, iVar5 < 1; iVar5 = iVar5 + 1) {
+-            iVar6 = iVar12 * ctx->Width + iVar5 + param_3;
+-            if ((iVar6 < 0) || (ctx->Size <= iVar6)) {
+-              CErrorReport_Write(&DAT_055c9bf0, &DAT_005597a0);
+-            }
+-            else if (((char)param_5 == '\0') ||
+-                    ((int)(uint)ctx->Walk[iVar6] < param_6)) {
+-              ctx->Flags[iVar6] = 4;
+-              PATH_AddClearPos(ctx, iVar6);
+-            }
+-            iVar6 = (iVar12 * ctx->Width - iVar5) + param_3;
+-            if ((iVar6 < 0) || (ctx->Size <= iVar6)) {
+-              CErrorReport_Write(&DAT_055c9bf0, &DAT_005597a0);
+-            }
+-            else if (((char)param_5 == '\0') ||
+-                    ((int)(uint)ctx->Walk[iVar6] < param_6)) {
+-              ctx->Flags[iVar6] = 4;
+-              PATH_AddClearPos(ctx, iVar6);
+-            }
+-            fVar11 = local_14;
+-          }
+-          if ((int)fVar11 < iVar13) {
+-            local_18 = uVar8 * uVar8;
+-            do {
+-              local_1c = (int)fVar11 * (int)fVar11 + local_18;
+-              if (SQRT((float)local_1c) < param_7) {
+-                iVar5 = iVar12 * ctx->Width + (int)fVar11 + param_3;
+-                if ((iVar5 < 0) || (ctx->Size <= iVar5)) {
+-                  CErrorReport_Write(&DAT_055c9bf0, &DAT_005597a0);
+-                }
+-                else if (((char)param_5 == '\0') ||
+-                        ((int)(uint)ctx->Walk[iVar5] < param_6)) {
+-                  ctx->Flags[iVar5] = 4;
+-                  PATH_AddClearPos(ctx, iVar5);
+-                }
+-                iVar5 = (iVar12 * ctx->Width - (int)fVar11) + param_3;
+-                if ((iVar5 < 0) || (ctx->Size <= iVar5)) {
+-                  CErrorReport_Write(&DAT_055c9bf0, &DAT_005597a0);
+-                }
+-                else if (((char)param_5 == '\0') ||
+-                        ((int)(uint)ctx->Walk[iVar5] < param_6)) {
+-                  ctx->Flags[iVar5] = 4;
+-                  PATH_AddClearPos(ctx, iVar5);
+-                }
+-              }
+-              fVar11 = (float)((int)fVar11 + 1);
+-            } while ((int)fVar11 < iVar13);
+-          }
+-          uVar8 = uVar8 + 1;
+-          iVar12 = iVar12 + 1;
+-        } while ((int)uVar8 <= local_24);
+-      }
++    float x[4], y[4];
++    for (int i = 0; i < 4; ++i) {
++        int point = (int)current - 1 + i;
++        if (point < 0) point = 0;
++        if (point > count - 1) point = count - 1;
++        x[i] = ((float)*(byte *)(ent + offsetof(CHARACTER, PathX) + point) + 0.5f) * 100.0f;
++        y[i] = ((float)*(byte *)(ent + offsetof(CHARACTER, PathY) + point) + 0.5f) * 100.0f;
+     }
+ 
+-    // A* main loop setup
+-    iVar12 = ctx->Width * (int)param_2 + param_1;
+-    local_18 = param_1;
+-    local_20 = 1950000000;
+-    local_14 = param_2;
+-    CBTree_Add(&ctx->Queue, iVar12, 0);
+-    ctx->Flags[iVar12] |= 1;
+-    failValue = (uint)(uintptr_t)(ctx->Flags + iVar12);
+-    if ((-1 < iVar12) && (iVar12 < ctx->Size)) {
+-      iVar5 = ctx->DirtyMin;
+-      if (iVar12 < ctx->DirtyMin) {
+-        iVar5 = iVar12;
+-      }
+-      ctx->DirtyMin = iVar5;
+-      if (iVar12 <= ctx->DirtyMax) {
+-        iVar12 = ctx->DirtyMax;
+-      }
+-      ctx->DirtyMax = iVar12;
+-
+-      iVar12 = (-(uint)((char)param_5 != '\0') & 0x1c2) + 0x32;
+-      local_1c = iVar12;
+-      local_10 = iVar12;
+-      iVar5 = ctx->Queue.Count;
+-
+-      // A* search loop
+-      while ((0 < iVar5 && (0 < iVar12))) {
+-        root = nullptr;
+-        for (PathNode *node = ctx->Queue.Root; node != nullptr; node = node->Left) root = node;
+-        iStack_4 = CBTree_RemoveNode(&ctx->Queue, &root);
+-        iVar5 = iStack_4 % ctx->Width;
+-        param_7 = (float)(iStack_4 / ctx->Width);
+-        ctx->Cost[iStack_4] = (int)(-(uint)(iVar12 != local_10) & 1950000000);
+-
+-        // Check 8 directions
+-        local_28 = (int *)ASTAR_DIR_START;
+-        do {
+-          iStack_c = local_28[-1];  // dx
+-          iStack_8 = *local_28;    // dy
+-          iVar13 = iStack_c + iVar5;
+-          iVar12 = iStack_8 + (int)param_7;
+-          if ((((-1 < iVar13) && (-1 < iVar12)) && (iVar13 < ctx->Width)) &&
+-             ((iVar12 < ctx->Height &&
+-              (iVar6 = ctx->Width * iVar12 + iVar13,
+-              (ctx->Flags[iVar6] & 2) != 0)))) {
+-            if ((iStack_c == 0) || (iVar9 = 7, iStack_8 == 0)) {
+-              iVar9 = 5;
+-            }
+-            iVar9 = ctx->Cost[iVar6] + iVar9;
+-            if (iVar9 < ctx->Cost[iStack_4]) {
+-              ctx->Cost[iStack_4] = iVar9;
+-              ctx->ParentX[iStack_4] = iVar13;
+-              ctx->ParentY[iStack_4] = iVar12;
+-            }
+-          }
+-          local_28 = local_28 + 2;
+-        } while (local_28 < ASTAR_DIR_END);
+-
+-        ctx->Flags[iStack_4] =
+-             ctx->Flags[iStack_4] | 2;
++    float targetX = x[1], targetY = y[1];
++    switch (AsCharacter(ent)->PathSubstep) {
++    case 0: targetX=x[2]*.2265625f-x[3]*.0234375f+x[1]*.8671875f-x[0]*.0703125f;
++            targetY=y[2]*.2265625f-y[3]*.0234375f+y[1]*.8671875f-y[0]*.0703125f; break;
++    case 1: targetX=x[2]*.5625f-x[3]*.0625f+x[1]*.5625f-x[0]*.0625f;
++            targetY=y[2]*.5625f-y[3]*.0625f+y[1]*.5625f-y[0]*.0625f; break;
++    case 2: targetX=x[2]*.8671875f-x[3]*.0703125f+x[1]*.2265625f-x[0]*.0234375f;
++            targetY=y[2]*.8671875f-y[3]*.0703125f+y[1]*.2265625f-y[0]*.0234375f; break;
++    case 3: targetX=x[2]; targetY=y[2]; break;
++    }
+ 
+-        if ((ctx->Flags[iStack_4] & 4) != 0) {
+-          // Found target — trace back path
+-          // IDA reusa param_5 como raíz; el valor no vuelve a leerse en esta rama.
+-          this_00 = &ctx->Queue;
+-          subtree = ctx->Queue.Root;
+-          if (subtree != nullptr) {
+-            if (subtree->Left != nullptr) CBTree_RemoveFrom(this_00, subtree->Left);
+-            if (subtree->Right != nullptr) CBTree_RemoveFrom(this_00, subtree->Right);
+-            CBTree_RemoveNode(this_00, &subtree);
+-            ctx->Queue.Root = nullptr;
+-          }
+-          ctx->Queue.Count = 0;
+-          ctx->Length = 0;
+-          while (true) {
+-            ctx->PathX[499 - ctx->Length] = (char)iVar5;
+-            ctx->PathY[499 - ctx->Length] = (char)(int)param_7;
+-            if ((iVar5 == param_1) && (param_7 == param_2)) break;
+-            iVar12 = (int)param_7 * ctx->Width + iVar5;
+-            iVar13 = ctx->Length + 1;
+-            iVar5 = ctx->ParentX[iVar12];
+-            param_7 = *reinterpret_cast<float *>(&ctx->ParentY[iVar12]);
+-            ctx->Length = iVar13;
+-            if (499 < iVar13) {
+-              return (uint)param_7 & 0xffffff00;
+-            }
+-          }
+-          goto LAB_0043fc4d;
++    const float dx = AsCharacter(ent)->Object.Position[0] - targetX;
++    const float dy = AsCharacter(ent)->Object.Position[1] - targetY;
++    // IDA L150-166: las tres condiciones (lejos del punto, subpaso <= 3, o
++    // waypoint siguiente sin llegar al final) comparten el mismo cuerpo, que
++    // gira al personaje.  El port no giraba en la tercera.
++    bool stillMoving = sqrtf(dx*dx + dy*dy) > 20.0f || ++AsCharacter(ent)->PathSubstep <= 3;
++    if (!stillMoving) {
++        ++AsCharacter(ent)->PathCurrent;
++        AsCharacter(ent)->PathSubstep = 0;
++        current = AsCharacter(ent)->PathCurrent;
++        stillMoving = current < count - 1;
++    }
++    if (stillMoving) {
++        if (turn) {
++            const float angle = CreateAngle(AsCharacter(ent)->Object.Position[0], AsCharacter(ent)->Object.Position[1], targetX, targetY);
++            const float delta = FarAngle(AsCharacter(ent)->Object.Angle[2], angle, 1);
++            AsCharacter(ent)->Object.Angle[2] = (delta >= 45.0f) ? angle : TurnAngle2(AsCharacter(ent)->Object.Angle[2], angle, delta * 0.5f);
          }
-     }
-@@ -232,11 +225,11 @@ static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
-         wpX[wpCount] = (unsigned char)(curIdx & 0xFF);
-         wpY[wpCount] = (unsigned char)(curIdx >> 8);
-         ++wpCount;
--        unsigned char dir = s_cameDir[curIdx];
-+        unsigned char dir = s_cameDir[TowerGrid::Index(curIdx & 0xFF, curIdx >> 8)];
-         if (dir > 7) break;                // 0xFE (origen) o 0xFF (no visitado)
-         int prevX = (curIdx & 0xFF) - DX[dir];
-         int prevY = (curIdx >> 8)   - DY[dir];
--        if (prevX < 0 || prevX >= 256 || prevY < 0 || prevY >= 256) break;
-+        if (!TowerGrid::Contains(prevX, prevY)) break;
-         curIdx = prevY * 256 + prevX;
-     }
++        return 0;
++    }
  
-@@ -286,7 +279,7 @@ unsigned int __cdecl Path_FindRoute(int sx, int sy, int tx, int ty,
-     //   PATH_FindPath(DAT_05826df4, id, t, x, y, 1, 2, t)
-     PathContext* pfCtx = DAT_05826df4;
- 
--    // El contexto lo construye PathContext_Create() (src/game/core/PathFinder.cpp,
-+    // El contexto lo construye PathContext_Create() (src/game/path/PathFinder.cpp,
-     // llamada desde WinMain), que replica el ctor del binario: 0x0043F280..0x0043F2C7,
-     // reserva de 0x424 bytes y vtable de la cola de prioridad en +0x414.  InitPath
-     // (PathFinder_ResetContext, en Path/Path_LegacyReset.cpp) la llama OpenFont
-diff --git a/client/src/game/path/Path_LegacyReset.cpp b/client/src/game/path/Path_LegacyReset.cpp
-index bed9917cac29050249199e36645e426e284c30b1..6d21249342751444b83a7de74425202fd3772aa9 100644
---- a/client/src/game/path/Path_LegacyReset.cpp
-+++ b/client/src/game/path/Path_LegacyReset.cpp
-@@ -1,22 +1,12 @@
- // Path_LegacyReset.cpp
- 
- #include "stdafx.h"
--#include "game/core/PathContext.h"
--void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
--void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
-+#include "game/path/PathContext.h"
- #include "globals.h"
- #include "functions.h"
- 
--// Definidas en Physics/Cloth_Simulation.cpp (Cloth_Integrate) y Net/Crypto.cpp (Cloth_Solve).
--void __fastcall Cloth_Integrate(int*, float);
--int  __cdecl    Cloth_Solve(DWORD *a1);
+-        // Expand neighbours
+-        local_28 = (int *)ASTAR_DIR_START;
+-        do {
+-          iVar12 = local_28[-1] + iVar5;
+-          iVar13 = *local_28 + (int)param_7;
+-          if ((((-1 < iVar12) && (-1 < iVar13)) && (iVar12 < ctx->Width)) &&
+-             (iVar13 < ctx->Height)) {
+-            iVar6 = ctx->Width * iVar13 + iVar12;
+-            bVar2 = ctx->Walk[iVar6];
+-            uVar8 = (uint)bVar2;
+-            if ((bVar2 & 0x20) == 0x20) {
+-              uVar8 = uVar8 - 0x20;
+-            }
+-            if (((ctx->Flags[iVar6] & 1) == 0) &&
+-               ((int)uVar8 < param_6)) {
+-              uVar8 = (iVar12 - param_3) >> 0x1f;
+-              iVar12 = (iVar12 - param_3 ^ uVar8) - uVar8;
+-              uVar8 = (iVar13 - param_4) >> 0x1f;
+-              iVar13 = (iVar13 - param_4 ^ uVar8) - uVar8;
 -
- #include "net/Net.h"
+-              if ((iVar12 == 1) && (iVar13 == 1)) {
+-                iVar13 = 0;
+-LAB_0043fa38:
+-                iVar9 = iVar13;
+-              }
+-              else {
+-                iVar9 = iVar12;
+-                if (iVar13 <= iVar12) goto LAB_0043fa38;
+-              }
+-              uVar8 = (iVar12 - iVar13) >> 0x1f;
+-              iVar12 = ((iVar12 - iVar13 ^ uVar8) - uVar8) * 0xf + 3 + iVar9 * 0x15;
+-              CBTree_Add(&ctx->Queue, iVar6,
+-                           ((int)(iVar12 + (iVar12 >> 0x1f & 3U)) >> 2) +
+-                           ctx->Cost[iStack_4]);
+-              ctx->Flags[iVar6] |= 1;
+-              failValue = (uint)(uintptr_t)(ctx->Flags + iVar6);
+-              if ((iVar6 < 0) || (ctx->Size <= iVar6)) goto LAB_0043fd21;
+-              iVar12 = ctx->DirtyMin;
+-              if (iVar6 < ctx->DirtyMin) {
+-                iVar12 = iVar6;
+-              }
+-              ctx->DirtyMin = iVar12;
+-              iVar12 = ctx->DirtyMax;
+-              if (ctx->DirtyMax < iVar6) {
+-                iVar12 = iVar6;
+-              }
+-              ctx->DirtyMax = iVar12;
+-              ctx->ParentX[iVar6] = iVar5;
+-              *reinterpret_cast<float *>(&ctx->ParentY[iVar6]) = param_7;
+-            }
+-          }
+-          local_28 = local_28 + 2;
+-        } while (local_28 < ASTAR_DIR_END);
++    AsCharacter(ent)->PathCurrent = count - 1;
++    AsCharacter(ent)->PositionX = *(byte *)(ent + offsetof(CHARACTER, PathX) + count - 1);
++    AsCharacter(ent)->PositionY = *(byte *)(ent + offsetof(CHARACTER, PathY) + count - 1);
++    AsCharacter(ent)->Object.Position[0] = targetX;
++    AsCharacter(ent)->Object.Position[1] = targetY;
++    return 1;
++}
  
--extern "C" BYTE OffsetInventoryItems[];
--extern void __cdecl operator_delete(void* ptr);
--extern void MapFileDecrypt(BYTE* buf, int size);
--
- // IDA: FUN_0043f2d0 @ 0x0043F2D0 — Pathfinder_Reset: frees + re-initialises A* context at DAT_05826df4.
- // Despite the "Font_Reset" comment in functions.h, this is clearly the A* grid init.
- void __cdecl PathFinder_ResetContext(void) {
+-        if ((char)param_5 == '\0') {
+-          uVar8 = (iVar5 - param_3) >> 0x1f;
+-          iVar12 = (iVar5 - param_3 ^ uVar8) - uVar8;
+-          uVar8 = ((int)param_7 - param_4) >> 0x1f;
+-          iVar13 = ((int)param_7 - param_4 ^ uVar8) - uVar8;
+-          if ((iVar12 == 1) && (iVar13 == 1)) {
+-            iVar13 = 0;
+-LAB_0043fb32:
+-            iVar6 = iVar13;
+-          }
+-          else {
+-            iVar6 = iVar12;
+-            if (iVar13 <= iVar12) goto LAB_0043fb32;
+-          }
+-          uVar8 = (iVar12 - iVar13) >> 0x1f;
+-          iVar12 = ((iVar12 - iVar13 ^ uVar8) - uVar8) * 0xf + 3 + iVar6 * 0x15;
+-          iVar12 = (int)(iVar12 + (iVar12 >> 0x1f & 3U)) >> 2;
+-          if (iVar12 < local_20) {
+-            local_14 = param_7;
+-            local_20 = iVar12;
+-            local_18 = iVar5;
+-          }
+-        }
+-        iVar12 = local_1c + -1;
+-        local_1c = iVar12;
+-        iVar5 = ctx->Queue.Count;
+-      }
++unsigned int __cdecl Entity_AdvancePath(void *entity, char flag)
++{
++    char *ent = (char *)entity;
++    return MovePath_IDA_0043EA20(ent, flag);
+ 
+-      if ((char)param_5 == '\0') {
+-        this_00 = &ctx->Queue;
+-        subtree = ctx->Queue.Root;
+-        if (subtree != nullptr) {
+-          if (subtree->Left != nullptr) CBTree_RemoveFrom(this_00, subtree->Left);
+-          if (subtree->Right != nullptr) CBTree_RemoveFrom(this_00, subtree->Right);
+-          CBTree_RemoveNode(this_00, &subtree);
+-          ctx->Queue.Root = nullptr;
+-        }
+-        ctx->Queue.Count = 0;
+-        ctx->Length = 0;
+-        while (true) {
+-          ctx->PathX[499 - ctx->Length] = (char)local_18;
+-          ctx->PathY[499 - ctx->Length] = (char)(int)local_14;
+-          if ((local_18 == param_1) && (local_14 == param_2)) break;
+-          iVar12 = (int)local_14 * ctx->Width + local_18;
+-          iVar5 = ctx->Length + 1;
+-          local_18 = ctx->ParentX[iVar12];
+-          local_14 = *reinterpret_cast<float *>(&ctx->ParentY[iVar12]);
+-          ctx->Length = iVar5;
+-          if (499 < iVar5) {
+-            return (uint)local_14 & 0xffffff00;
+-          }
+-        }
+-LAB_0043fc4d:
+-        iVar12 = ctx->Length + 1;
+-        ctx->Length = iVar12;
+-        return CONCAT31((int3)((uint)iVar12 >> 8), 1);
+-      }
+-      CBTree_RemoveAll(&ctx->Queue);
+-      failValue = 0;
+-    }
+-  }
+-LAB_0043fd21:
+-  return failValue & 0xffffff00;
+ }
+ 
+-// ─────────────────────────────────────────────────────────────────────────────
+-//
+-// ── Layout del contexto, leido del binario ───────────────────────────────────
+-//   indice DWORD (byte)      contenido
+-//   [0]     +0x000           ancho del grid   = 0x100
+-//   [1]     +0x004           alto del grid    = 0x100
+-//   [2]     +0x008           celdas totales   = 0x10000
+-//   [3]     +0x00c           puntero a TerrainWall
+-//   [4]     +0x010           largo del camino resuelto
+-//   [0xff]  +0x3fc           mapa de flags (0x10000 bytes)
+-//   [0x100] +0x400           rango sucio: min (centinela 1950000000)
+-//   [0x101] +0x404           rango sucio: max (centinela -1)
+-//   [0x102] +0x408           mapa de costes   (0x10000 DWORDs)
+-//   [0x103] +0x40c           padre X          (0x10000 DWORDs)
+-//   [0x104] +0x410           padre Y          (0x10000 DWORDs)
+-//   [0x105] +0x414           vtable de la cola de prioridad
+-//   [0x106] +0x418           cantidad de nodos en la cola
+-//   [0x107] +0x41c           raiz del arbol de la cola
+-//   ademas: [+0x207..] path_x  y  [+0x3fb..] path_y
++// IDA: CheckWall @ 0x004830B0 — bool __cdecl CheckWall(int sx1, int sy1, int sx2, int sy2)
++// Bresenham desde (sx1,sy1) hasta (sx2,sy2) sobre la colisión de la torre;
++// devuelve 1 si la linea esta despejada, 0 si topa con un tile bloqueante.
++// Nombres: tile = v4 · err = v5 · dx = v6 · dy = v7 · xStep = v8 · yStep = v9
++//          major = v10 · minorDelta = y · minorInc = v11 · steps = x
+ //
+-// Ctor del contexto — binario 0x0043F280..0x0043F2C7.
+-// La vtable de IDA sólo expone GetCount; acá la cuenta se lee del campo.
+-void __cdecl PathContext_Create(void)
+-{
+-    auto *ctx = static_cast<PathContext *>(operator_new(sizeof(PathContext)));
+-    if (ctx == nullptr) {
+-        DAT_05826df4 = nullptr;
+-        return;
++// Ojo con `major` y `minorDelta` en las dos ramas del if: intercambiados, una
++// linea axial (dy == 0) daria major == 0 y el bucle probaria UN solo tile.
++// La usan Attack (3 sitios, uno de ellos el gate del bucle de manos),
++// Action (2) y Player_InputTick (1).
++char __cdecl Path_IsLineClear(int sx1, int sy1, int sx2, int sy2) {
++    int tile = Terrain_GetTileIndex((unsigned int)sx1, (unsigned int)sy1);   // IDA: v4
++    int err  = 0;                                                    // IDA: v5
++    int dx = sx2 - sx1;                                              // IDA: v6
++    int dy = sy2 - sy1;                                              // IDA: v7
++    int xStep, yStep;                                                // IDA: v8 / v9
++    if (dx >= 0) { xStep = 1; }    else { dx = sx1 - sx2; xStep = -1; }
++    if (dy >= 0) { yStep = 0x100; } else { dy = sy1 - sy2; yStep = -0x100; }
++
++    int major, minorDelta, majorInc, minorInc;
++    if (dx <= dy) {          // IDA L39: eje mayor = Y
++        major      = dy;     // IDA: v10 = v7
++        minorInc   = xStep;  // IDA: v11 = v8
++        minorDelta = dx;     // IDA: y   = v6
++        majorInc   = yStep;  // IDA: v8  = v9
++    } else {                 // IDA L45: eje mayor = X
++        minorDelta = dy;     // IDA: y   = v7
++        major      = dx;     // IDA: v10 = v6
++        minorInc   = yStep;  // IDA: v11 = v9
++        majorInc   = xStep;  // IDA: v8 sin tocar
+     }
+-    ctx->Queue.Count = 0;
+-    ctx->Queue.Root = nullptr;
+-    ctx->Flags = nullptr;
+-    ctx->Cost = nullptr;
+-    ctx->ParentX = nullptr;
+-    ctx->ParentY = nullptr;
+-    DAT_05826df4 = ctx;
+-}
+ 
+-// ZzzAI::InitPath (0x0043F2D0) no va acá: es PathFinder_ResetContext, que la
+-// llama OpenFont (World_Init) desde Scene_Intro, igual que en el binario.
+-// Definirla de nuevo daría LNK2005.
++    int steps = 0;                                                   // IDA: x
++    do {
++        const byte attr = TowerGrid::WallAt(tile);              // IDA: v12
++        if (attr >= 4 && (attr & 0x20) != 0x20) return 0;            // IDA L58
++        err += minorDelta;
++        if (err > major / 2) { tile += minorInc; err -= major; }
++        tile += majorInc;
++        ++steps;
++    } while (steps <= major);
++    return 1;
++}

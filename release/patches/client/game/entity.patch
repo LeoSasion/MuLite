@@ -1775,13 +1775,15 @@ index d11bdcfeb2ea3388d2ba7823e33f670776e83279..539e5ae4208ae570618c6d8908c2e1d7
 +// Model-specific effects produced by MoveCharacterVisual on each simulation tick.
 +void CharacterVisual_ModelEffects(OBJECT& object, BMD& model);
 diff --git a/client/src/game/entity/Character_Motion.cpp b/client/src/game/entity/Character_Motion.cpp
-index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730cd3d9c52 100644
+index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..7a506e0b5e1f2ae15cb85abea53023552cc704c1 100644
 --- a/client/src/game/entity/Character_Motion.cpp
 +++ b/client/src/game/entity/Character_Motion.cpp
-@@ -3,20 +3,17 @@
+@@ -3,20 +3,19 @@
  // caminar y muerte, clase y equipo del héroe, MoveCharacter y MoveCharacterVisual.
  #include <cstdint>
  #include "stdafx.h"
++#include "game/terrain/TowerGrid.h"
++
 +#include "game/entity/PaladinCast.h"
  #include "app/core/ResourceLimits.h"
 -#include "game/item/Skins.h"
@@ -1803,7 +1805,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  #include "game/entity/ObjectBounds.h"
  #include "game/entity/CharacterVisual_Models.h"
  #include "platform/Text.h"
-@@ -27,28 +24,14 @@ void Terrain_BeginBufferedPass();
+@@ -27,28 +26,14 @@ void Terrain_BeginBufferedPass();
  #include "game/item/ItemDefines.h"
  #include "game/item/RightClickMove.h"
  #include "app/config/UserSettings.h"
@@ -1814,10 +1816,10 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  #include "functions.h"
  #include "net/Net.h"
 -#include "ui/DuelWindow.h"
- 
+-
 -// El rango de guild pide C1 plano (Encrypt=0).
 -extern "C" void GuildCreator_CloseFromResult(void);
--
+ 
 -// Inventory pool bases — defined in src/render/HUD_Pass3.cpp.
 +// Inventory pool bases — defined in src/ui/hud/HUD_Pass3.cpp.
  // Lo usan los llamadores de InventoryGrid_Tick de abajo para recorrer los arrays de grilla correctos.
@@ -1834,7 +1836,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  
  // Player input helpers
  // SetPlayerStop @ 0x004430C0 — SetPlayerStop(entity_ptr)
-@@ -114,7 +97,7 @@ void __cdecl SetPlayerStop(CHARACTER* c) {
+@@ -114,7 +99,7 @@ void __cdecl SetPlayerStop(CHARACTER* c) {
              unsigned char act = (*(unsigned short *)&AsCharacter(c)->Weapon[0].Type == 0xFFFF
                                && *(unsigned short *)&AsCharacter(c)->Weapon[1].Type == 0xFFFF) ? 11 : 12;
              SetAction_local(act);
@@ -1843,7 +1845,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
          }
  
          // Fly = 1 si NO está cambiando clase y Wing.Type != 0xFFFF
-@@ -123,108 +106,59 @@ void __cdecl SetPlayerStop(CHARACTER* c) {
+@@ -123,108 +108,59 @@ void __cdecl SetPlayerStop(CHARACTER* c) {
              Fly = 1;
          }
  
@@ -1962,7 +1964,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  }
  
  // SetPlayerWalk @ 0x00443930 — SetPlayerWalk (1337 bytes IDA)
-@@ -234,10 +168,7 @@ LABEL_129:
+@@ -234,10 +170,7 @@ LABEL_129:
  //   14 (0x0e) = run no-weapon
  //   15-28     = walk/run with various weapon combos (sword/bow/staff/spear/wand)
  //   30-33     = wings active
@@ -1973,7 +1975,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  //   22        = run no-weapon (exhausted)
  //   32-33     = wings stand/walk
  //   2         = non-player default (NPC/monster)
-@@ -253,15 +184,8 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+@@ -253,15 +186,8 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
      } else {
          unsigned char v2 = AsCharacter(param_1)->Run;
          if (v2 < 0x28) {
@@ -1989,7 +1991,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
              } else if (AsCharacter(param_1)->BodyPart[5].Type != -1 &&
                         AsCharacter(param_1)->BodyPart[5].Level > 4) {
                  AsCharacter(param_1)->Run = v2 + 1;
-@@ -275,12 +199,11 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+@@ -275,12 +201,11 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
      // Non-player (NPC/monster): always action 2.
      if (etype != 390) {
          SetAction(AsObject(param_1), 2);
@@ -2003,7 +2005,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
      short pendant = AsCharacter(param_1)->Helper.Type;
      short LH      = AsCharacter(param_1)->Weapon[0].Type;
      short RH      = AsCharacter(param_1)->Weapon[1].Type;
-@@ -292,10 +215,10 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+@@ -292,10 +217,10 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
      if (pendant == 818 && !bSafeZone) {
          if ((unsigned short)LH == 0xFFFF && (unsigned short)RH == 0xFFFF) {
              SetAction(AsObject(param_1), 32);
@@ -2016,7 +2018,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
      }
  
      // Pendant 819 alive (master/wing pendant): special anim by world.
-@@ -303,36 +226,25 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+@@ -303,36 +228,25 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
          // Las alas están activas cuando c+672 != -1 (sólo si está vivo).
          if (!bSafeZone && wings != -1) {
              // Wings flying: action 30 (no spear) or 31 (spear 536-543, 544, 546).
@@ -2061,7 +2063,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
          // TwoHand: lookup REAL en
          // ItemAttribute table (DAT_07d78068, stride 64). IDA hace
          // *((BYTE*)&ItemAttribute[N-399] - 34) — stride 64, byte-offset 30
-@@ -346,124 +258,82 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
+@@ -346,124 +260,82 @@ void __cdecl SetPlayerWalk(CHARACTER* param_1) {
              if (LH >= 400 && LH < 496) {
                  if (ItemTwoHand(LH)) {
                      SetAction(AsObject(param_1), (LH == 431) ? 79 : 16);
@@ -2205,7 +2207,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  }
  
  // MoveCharacterPosition @ 0x00454BA0 — Entity_StopMove(entity_ptr)
-@@ -487,21 +357,12 @@ void __cdecl MoveCharacterPosition(CHARACTER* character) {
+@@ -487,21 +359,12 @@ void __cdecl MoveCharacterPosition(CHARACTER* character) {
      // IDA: `if (World == -1 || Helper != 819 || SafeZone) altura del terreno;`
      // En zona segura se desmonta (SetPlayerStop/Walk usan la anim a pie), así
      // que el Dinorant no levanta al personaje: sin este gate quedaba flotando.
@@ -2228,7 +2230,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
      *(float*)(param_1 + 0x80) = *(float*)(param_1 + 0x80) + 0.15f;
  }
  
-@@ -514,8 +375,6 @@ void Hero_ApplyCatalogEquipment(CHARACTER* character)
+@@ -514,8 +377,6 @@ void Hero_ApplyCatalogEquipment(CHARACTER* character)
  {
      BYTE* c = reinterpret_cast<BYTE*>(character);
      if (!CharacterMachine || *(short*)(c + 2) != 390) return;
@@ -2237,7 +2239,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
      const BYTE* v7 = static_cast<const BYTE*>(CharacterMachine) + 536;
      static const int kWearOff[9] = { 136, 204, 272, 340, 408, 0, 68, 476, 544 };
      for (int part = 0; part < 9; ++part)
-@@ -547,8 +406,6 @@ void Hero_ApplyCatalogEquipment(CHARACTER* character)
+@@ -547,8 +408,6 @@ void Hero_ApplyCatalogEquipment(CHARACTER* character)
  void __cdecl SetCharacterClass(CHARACTER* character) {
      BYTE* c = reinterpret_cast<BYTE*>(character);
      if (AsCharacter(c)->Object.Type != 390) return;   // 390 = 0x186 = local player
@@ -2246,7 +2248,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  
      char* cd = (char*)CharacterMachine;
      BYTE* v7 = reinterpret_cast<BYTE*>(cd) + 536;   // matches IDA: CharacterMachine + 536
-@@ -586,19 +443,6 @@ void __cdecl SetCharacterClass(CHARACTER* character) {
+@@ -586,19 +445,6 @@ void __cdecl SetCharacterClass(CHARACTER* character) {
      //     CreateBug(816 | 195 | 267, c + 16, c, 0, 0);
      // — y de ahi lo tickea MoveBugs y lo dibuja RenderBugs. Por eso
      // RenderCharacter solo tiene rama para el Imp (817) y ninguna para el 816.
@@ -2266,7 +2268,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
      {
          const short newHelper = AsCharacter(c)->Helper.Type;
          if (newHelper != prevHelper) {
-@@ -753,77 +597,10 @@ int __cdecl CalculateAll(BYTE* characterMachine, int /*p2*/, int /*p3*/) {
+@@ -753,77 +599,10 @@ int __cdecl CalculateAll(BYTE* characterMachine, int /*p2*/, int /*p3*/) {
  //  - los avisos van con etiqueta vacia (byte_7E11E50.. son BSS sin escritor),
  //    no "ERROR".
  
@@ -2345,7 +2347,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  extern "C" bool __cdecl CharacterAnimation(intptr_t c, intptr_t o);
  
  extern bool __cdecl AttackStage(intptr_t c, intptr_t o);
-@@ -924,90 +701,14 @@ static inline char mc_JointFind(int Type, intptr_t Owner, int flag)
+@@ -924,90 +703,14 @@ static inline char mc_JointFind(int Type, intptr_t Owner, int flag)
      return 0;
  }
  
@@ -2442,7 +2444,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  }
  
  // mc_SetPlayerDie — wrapper que usa la lógica de envejecimiento del ragdoll de MoveCharacter.
-@@ -1056,14 +757,11 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1056,14 +759,11 @@ void __cdecl MoveCharacter(intptr_t p1)
      // BMD_Animation no escribe quedarian con basura de stack.
      float (* const BoneMatrix)[3][4] = (float (*)[3][4])g_BoneScratch;
      intptr_t   v422 = BMD_STRIDE * (AsObject(o)->Type) + (intptr_t)Models;  // model slot
@@ -2457,7 +2459,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  
      // ─── IDA L431-436: sync entity world pos → model render slot
      *(DWORD *)&AsModel(v422)->BodyOrigin[0] = *(DWORD *)&AsObject(o)->Position[0];   // x
-@@ -1095,26 +793,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1095,26 +795,6 @@ void __cdecl MoveCharacter(intptr_t p1)
          }
      }
  
@@ -2484,7 +2486,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
      // ─── IDA L499-502: decaimiento del knockback (mece el modelo hacia arriba mientras c+772 > 0)
      if (*(BYTE*)&((CHARACTER*)(uintptr_t)(c))->StormTime) {
          unsigned char k = (unsigned char)(*(BYTE*)&((CHARACTER*)(uintptr_t)(c))->StormTime);
-@@ -1123,48 +801,22 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1123,48 +803,22 @@ void __cdecl MoveCharacter(intptr_t p1)
      }
  
      // ─── IDA L503-527: deslizamiento al objetivo (cuando c+773 está activo, interpola x/y a la grilla 774/775)
@@ -2542,7 +2544,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
              if (AsObject(o)->Alpha < 0.0099999998f) {
                  if (AsCharacter(c) != AsCharacter(Hero)) *(BYTE*)o = 0;
              } else {
-@@ -1172,34 +824,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1172,34 +826,6 @@ void __cdecl MoveCharacter(intptr_t p1)
              }
              DeleteCloth(AsCharacter(c), AsObject(o), nullptr);  // DeleteCloth
          }
@@ -2577,7 +2579,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
      }
  
      // ─── IDA L607: Alpha(o)
-@@ -1208,135 +832,32 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1208,135 +834,32 @@ void __cdecl MoveCharacter(intptr_t p1)
      // ─── IDA L608-611: shaky timer decay
      if (*(float*)&((CHARACTER*)(uintptr_t)(c))->Freeze > 0.0f) *(float*)&((CHARACTER*)(uintptr_t)(c))->Freeze -= 0.029999999f;
  
@@ -2729,7 +2731,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
      }
  
      // L807-811: setup defaults
-@@ -1379,20 +900,8 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1379,20 +902,8 @@ void __cdecl MoveCharacter(intptr_t p1)
          AsObject(o)->PKKey = -1;
          if (AsCharacter(c) == AsCharacter(Hero) && SelectedCharacter != -1) {
              intptr_t selSlot = (intptr_t)CharactersClient + (intptr_t)CHARACTER_STRIDE * SelectedCharacter;
@@ -2751,7 +2753,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
                    || ((unsigned short)Platform::GetInput().KeyState(17) >> 8))
              {
                  AsObject(o)->PKKey = *(short *)&AsCharacter(selSlot)->Key;
-@@ -1519,7 +1028,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1519,7 +1030,7 @@ void __cdecl MoveCharacter(intptr_t p1)
          }
          case 49: {  // Magic — uses dword_5826D10 hotkey state
              int hk = (int)CurrentSkill;
@@ -2760,7 +2762,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
                           (float*)(uintptr_t)(unsigned)*(unsigned short *)&AsObject(o)->PKKey, (float*)(uintptr_t)(unsigned)hk, 0);
              PlayBuffer(84, 0, 0);
              break;
-@@ -1550,11 +1059,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1550,11 +1061,6 @@ void __cdecl MoveCharacter(intptr_t p1)
                  int hk = FindHotKey(arrowSkill);
                  CreateArrows(c, o, 0, (WORD)hk, (WORD)v393, (WORD)AsCharacter(c)->Skill);
              }
@@ -2772,7 +2774,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
          }
          else
          {
-@@ -1562,9 +1066,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1562,9 +1068,6 @@ void __cdecl MoveCharacter(intptr_t p1)
              v390 = (intptr_t)CharactersClient + (intptr_t)CHARACTER_STRIDE * AsCharacter(c)->TargetCharacter;
              Owner = v390;
  
@@ -2782,7 +2784,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
              // L2107-2197: bow/crossbow arrow path (player only)
              BYTE act = AsObject(o)->CurrentAction;
              if (AsObject(o)->Type == 390
-@@ -1574,32 +1075,12 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1574,32 +1077,12 @@ void __cdecl MoveCharacter(intptr_t p1)
                  int hk = FindHotKey(arrowSkill);
                  CreateArrows(c, o, Owner, (WORD)hk, 0, (WORD)AsCharacter(c)->Skill);
              }
@@ -2821,7 +2823,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
                  }
              }
  
-@@ -1653,57 +1134,27 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1653,57 +1136,27 @@ void __cdecl MoveCharacter(intptr_t p1)
                  PlayBuffer(90, 0, 0);
                  break;
              case 11:
@@ -2893,7 +2895,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
              case 24: {
                  int hk = FindHotKey(skillId);
                  CreateArrows(c, o, 0, (WORD)hk, 1, 0);
-@@ -1752,7 +1203,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1752,7 +1205,6 @@ void __cdecl MoveCharacter(intptr_t p1)
              default: break;
              }
  
@@ -2901,7 +2903,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
              // L2430-2479: ambient particle + shield-up sound
              WorldPosition[0] = *(float*)(Owner + 16);
              WorldPosition[1] = *(float*)(Owner + 20);
-@@ -1779,9 +1229,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1779,9 +1231,7 @@ void __cdecl MoveCharacter(intptr_t p1)
              case 43: case 47: case 48:
                  break;
              default:
@@ -2912,7 +2914,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
                  break;
              }
          }
-@@ -1845,15 +1293,8 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1845,15 +1295,8 @@ void __cdecl MoveCharacter(intptr_t p1)
          memset(p1f, 0, sizeof(p1f));
          BMD_TransformPosition((void*)v422, (float*)((intptr_t)AsObject(o)->BoneMatrices + 1536), p1f, WorldPosition, 0);
          if (AsObject(o)->AnimationFrame >= 9.0f) {
@@ -2930,7 +2932,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
              v379[0] = AsObject(o)->Angle[0];
              v379[1] = AsObject(o)->Angle[1];
              v379[2] = AsObject(o)->Angle[2];
-@@ -1895,12 +1336,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1895,12 +1338,6 @@ void __cdecl MoveCharacter(intptr_t p1)
                  else if (actLocal == 41 || actLocal == 81) Type = 1;
              }
          }
@@ -2943,7 +2945,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  
          if (v375 > 0) {
              v372[0] = 0.0f;
-@@ -1926,7 +1361,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1926,7 +1363,7 @@ void __cdecl MoveCharacter(intptr_t p1)
                  v373[0] = 1.0f; v373[1] = 0.60000002f; v373[2] = 0.2f;
              }
  
@@ -2952,7 +2954,35 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
                  BMD_TransformPosition((void*)v422,
                               (float*)(48 * (AsCharacter(c)->Weapon[v377].LinkBone) + (intptr_t)AsObject(o)->BoneMatrices),
                               v372, p1f, 1);
-@@ -1970,11 +1405,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+@@ -1936,12 +1373,13 @@ void __cdecl MoveCharacter(intptr_t p1)
+                 mc_CreateBlur(c, p1f, p2f, v373, Type, 0);
+             } else {
+                 // Weapon-trail interpolation across 10 sub-frames using BMD_Animation
+-                float v368f = 10.0f;
+-                float AnimationFrame = AsObject(o)->AnimationFrame
+-                                     - *(float*)((intptr_t)AsModel(v422)->Actions + sizeof(ModelAnimationAction) * (AsModel(v422)->CurrentAction) + 4);
++                const auto& actorModel = *AsModel(v422);
++                const float speed = actorModel.ActionSpeed(actorModel.CurrentAction);
++                float AnimationFrame = AsObject(o)->AnimationFrame - speed;
+                 float PriorFrame = AsObject(o)->PriorAnimationFrame;
+-                float v370f = *(float*)((intptr_t)AsModel(v422)->Actions + sizeof(ModelAnimationAction) * (AsModel(v422)->CurrentAction) + 4) / 10.0f;
+-                for (int kk = 0; kk < (int)v368f; ++kk) {
++                constexpr int samples = 10;
++                const float frameStep = speed / samples;
++                for (int kk = 0; kk < samples; ++kk) {
+                     // El 6to argumento de BMD_Animation es el Angle de la entidad, no un
+                     // buffer de salida: con ceros los huesos se posarían con facing (0,0,0) y
+                     // los dos extremos de la hoja saldrían en una orientacion fija.
+@@ -1960,7 +1398,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+                                  (float*)BoneMatrix[AsCharacter(c)->Weapon[v377].LinkBone],
+                                  v371, p2f, 0);
+                     mc_CreateBlur(c, p1f, p2f, v373, Type, 1);
+-                    AnimationFrame += v370f;
++                    AnimationFrame += frameStep;
+                 }
+             }
+         }
+@@ -1970,11 +1408,6 @@ void __cdecl MoveCharacter(intptr_t p1)
          *(DWORD *)&AsObject(o)->StartPosition[1] = *(DWORD *)&AsObject(o)->Position[1];
          *(DWORD *)&AsObject(o)->StartPosition[2] = *(DWORD *)&AsObject(o)->Position[2];
      }
@@ -2964,16 +2994,23 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  }
  
  // MoveCharacterVisual @ 0x004520C0 — Entity_UpdateState(entity_ptr)
-@@ -2006,7 +1436,7 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+@@ -2004,9 +1437,8 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+     *(unsigned char *)(static_cast<BYTE*>(model) + 0xa0 + BMD_FIELD_SHIFT) = AsCharacter(entity_ptr)->Object.CurrentAction;
+ 
      // SafeZone update por frame (IDA MoveCharacterVisual L614):
-     //     *(BYTE*)(c + EntityOffset(846)) = (TerrainWall[Terrain_Load(x, y)] & 1) == 1;
+-    //     *(BYTE*)(c + EntityOffset(846)) = (TerrainWall[Terrain_Load(x, y)] & 1) == 1;
      // +0x34E (846) es **SafeZone**, NO dead_flag (el dead real es +0x2FD, ver
 -    // IDA ReceiveDie L18). Lo usan la música de pueblo, el bind del arma a la
 +    // IDA ReceiveDie L18). Lo usan el bind del arma a la
      // espalda y el gate de "no atacar en zona segura".
      //
      // Hex-Rays perdió los args de Terrain_Load acá (los slots de stack `x`/`yg`
-@@ -2023,31 +1453,7 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+@@ -2019,35 +1451,11 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+         if (gx >= 0 && gx < 256 && gy >= 0 && gy < 256) {
+             int attrIdx = Terrain_GetTileIndex(gx, gy);
+             AsCharacter(entity_ptr)->SafeZone =
+-                (unsigned char)(((TerrainWall)[attrIdx] & 1) == 1);
++                (unsigned char)((TowerGrid::WallAt(attrIdx) & 1) == 1);
          }
      }
  
@@ -3005,7 +3042,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
          // 004520C0 L617-679: estado visual común, previo al switch por tipo.
          // Maneja el seguimiento con la cabeza, su giro suave y el pico temporal en
          // c+848; nada de esto es lógica de combate.
-@@ -2087,8 +1493,6 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+@@ -2087,8 +1495,6 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
              }
          }
  
@@ -3014,7 +3051,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
          // 004520C0 L697-725: equipped-item terrain light.  The two item
          // los registros arrancan en c+624 y c+648 (stride de 24 bytes).
          if (AsCharacter(entity_ptr)->PK < 6) {
-@@ -2096,20 +1500,14 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+@@ -2096,20 +1502,14 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
                  const short itemType = AsCharacter(entity_ptr)->Weapon[hand].Type;
                  if (itemType == 412) {
                      float itemLight[3] = {0.80000001f, 0.64000005f, 0.40000001f};
@@ -3038,7 +3075,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
      }
      // 004520C0 L1383-1396: los pasos del jugador local se eligen según las dos
      // animation-frame thresholds, once per walk/run cycle.
-@@ -2138,24 +1536,10 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+@@ -2138,24 +1538,10 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
  // Si no se está moviendo y la grilla objetivo difiere de PositionX/Y → llama a PathFinding2.
  // Los dos argumentos conservan las direcciones del personaje y su objeto.
  // IDA: MoveMonsterClient (0x00454CD0)
@@ -3065,7 +3102,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..1ad63034900e8789a7c3777f19d84730
  
      if (*(char *)&AsCharacter(entity)->Movement != '\0') {
          // Entity is currently moving — advance one step
-@@ -2175,7 +1559,6 @@ void __cdecl MoveMonsterClient(CHARACTER* character, OBJECT* object)
+@@ -2175,7 +1561,6 @@ void __cdecl MoveMonsterClient(CHARACTER* character, OBJECT* object)
  
      // No se está moviendo: chequea si hay que pathfindear para llegar a target_grid
      if (*(char*)&((CHARACTER*)(uintptr_t)(entity))->Appear != '\0') return;
@@ -3182,7 +3219,7 @@ index 289c3f599872fcd569f1b1cfa6784cf27fd0c920..687d5a910edca829a6bdee139d642c38
  // completo vive en una tabla aparte, una entrada por slot del pool; ID guarda
  // una copia cortada en un borde de cluster para el código que todavía lo lee.
 diff --git a/client/src/game/entity/EntityTypes.h b/client/src/game/entity/EntityTypes.h
-index 1f1d6de20508f49cf65acbc14e7aa59123414c66..9b0c9eb42003f48ec0755d1a7f96a4c443ceaf30 100644
+index 1f1d6de20508f49cf65acbc14e7aa59123414c66..3d219a889a4c9b31af27e438c06d7ae3b983a5a5 100644
 --- a/client/src/game/entity/EntityTypes.h
 +++ b/client/src/game/entity/EntityTypes.h
 @@ -1,5 +1,6 @@
@@ -3224,6 +3261,15 @@ index 1f1d6de20508f49cf65acbc14e7aa59123414c66..9b0c9eb42003f48ec0755d1a7f96a4c4
      BYTE     _unk2EE[6];
      BYTE     AttackFlag;            // 0x2F4  2 = murió por el héroe (esferas de EXP)
      BYTE     SkillStage;            // 0x2F5  IDA: AttackStage (0x00448930): 0/1/8/15
+@@ -172,7 +173,7 @@ struct CHARACTER {
+     float    Freeze;                // 0x344  IDA: MoveCharacter (0x00449900), baja 0.03 por tick
+     BYTE     _unk348[4];
+     BYTE     Foot[2];               // 0x34C  IDA: MoveCharacter (0x00449900)
+-    BYTE     SafeZone;              // 0x34E  TerrainWall & 1 en la casilla actual
++    BYTE     SafeZone;              // 0x34E  TowerGrid::WallAt(x, y) & 1 en la casilla actual
+     BYTE     Change;                // 0x34F
+     BYTE     Appear;                // 0x350  IDA: MoveCharacterVisual (0x004520C0)
+     BYTE     _unk351[3];
 @@ -191,6 +192,14 @@ struct CHARACTER {
  
  #pragma pack(pop)
@@ -3411,6 +3457,84 @@ index 3d71de5aec49957bc5dc5224097b18edfef3ef22..fe1b2b901581a87e237c0b050eac2697
  
  // ── Entity_FindById @ 0x0045ac80 ─────────────────────────────────────────────
  // Linear scan of entity array (stride 0x394, count 400) for entity_id at +476.
+diff --git a/client/src/game/entity/Entity_MoveClient.cpp b/client/src/game/entity/Entity_MoveClient.cpp
+index 411e2f616336c273f3021345351c63f1187c16fa..738bbb6e261ce42de7aa287520fc94b86f197899 100644
+--- a/client/src/game/entity/Entity_MoveClient.cpp
++++ b/client/src/game/entity/Entity_MoveClient.cpp
+@@ -1,59 +1,19 @@
+-// Entity_MoveClient.cpp
+-
+ #include "stdafx.h"
+-#include "globals.h"
+-#include "functions.h"
+-
+-// IDA: MoveCharactersClient @ 0x00455010 — MoveCharactersClient (~169 lines), summary stub.
+-// Per-frame entity update. Clears terrain walk flags, then for each alive character:
+-// decrypt movement via hash table, tick movement, re-encrypt, update cached waypoints.
+-void __stdcall MoveCharactersClient(void) {
+-    // 0x00455010 — Per-frame entity update
+-    // Phase 1: Clear bit 2 from all terrain walk flags (0x10000 tiles)
+-    // Phase 2: For each alive entity, decrypt movement waypoints via hash table,
+-    //          compute terrain index, set walk-occupied bit
+-    // Phase 3: Call MoveCharacterClient for each entity, then MoveBlurs
+-
+-    // Phase 1: Clear walk-occupied bit from terrain
+-    char* terrainWall = (char*)TerrainWall;
+-    for (int i = 0; i < 0x10000; i++) {
+-        if ((terrainWall[i] & 2) == 2) {
+-            terrainWall[i] = terrainWall[i] - 2;
+-        }
++#include "game/terrain/TowerGrid.h"
++#include "game/entity/EntityView.h"
++
++// Occupancy must reflect the same tick for every movement decision.
++void __stdcall MoveCharactersClient()
++{
++    TowerGrid::ClearOccupants();
++    auto* characters = AsCharacter(CharactersClient);
++    for (int slot = 0; slot < EntityView::Capacity; ++slot) {
++        const auto& character = characters[slot];
++        if (character.Object.Live && !character.Dead && character.Object.Kind != 8)
++            TowerGrid::Occupy(character.PositionX & 255, character.PositionY & 255);
+     }
+-
+-    // Phase 2: Per-entity terrain flag update
+-    int offset = 0;
+-    char* entBase = (char*)(uintptr_t)CharactersClient;
+-    do {
+-        char* ent = entBase + offset;
+-        // entity alive check: *(char *)&AsCharacter(ent)->Object.Live != 0, *(char *)&AsCharacter(ent)->Dead == 0, *(char *)&AsCharacter(ent)->Object.Kind != 8
+-        if (*(char *)&AsCharacter(ent)->Object.Live != '\0' && *(char *)&AsCharacter(ent)->Dead == '\0' && *(char *)&AsCharacter(ent)->Object.Kind != '\x08') {
+-            // anti-tamper hash table — skipped (encrypt ent+0x38c waypoint)
+-            // anti-tamper hash table — skipped (decrypt ent+0x38c waypoint)
+-
+-            int val_38c = AsCharacter(ent)->PositionY;
+-
+-            // anti-tamper hash table — skipped (encrypt ent+0x388 waypoint)
+-            // anti-tamper hash table — skipped (decrypt ent+0x388 waypoint)
+-
+-            int val_388 = AsCharacter(ent)->PositionX;
+-
+-            // Compute terrain index from cached waypoints and set walk-occupied bit
+-            // Call order from asm: Terrain_GetTileIndex(val_388, val_38c)
+-            int terrainIdx = Terrain_GetTileIndex((unsigned int)val_388, (unsigned int)val_38c);
+-            terrainWall[terrainIdx] = terrainWall[terrainIdx] | 2;
+-        }
+-        offset += CHARACTER_STRIDE;
+-    } while (offset < 400 * CHARACTER_STRIDE);
+-
+-    // Phase 3: Tick movement for each entity, then blur trails
+-    offset = 0;
+-    do {
+-        MoveCharacterClient((float*)(entBase + offset));
+-        offset += CHARACTER_STRIDE;
+-    } while (offset < 400 * CHARACTER_STRIDE);
+-
++    for (int slot = 0; slot < EntityView::Capacity; ++slot)
++        MoveCharacterClient(reinterpret_cast<float*>(&characters[slot]));
+     MoveBlurs();
+ }
+ 
 diff --git a/client/src/game/entity/Entity_Reset.cpp b/client/src/game/entity/Entity_Reset.cpp
 index 5c283a32c1c9237bc3b87262ace1032c8fc5bfdd..d1b3c507657b9d8f3b7d7c27601e518e5d97c0a2 100644
 --- a/client/src/game/entity/Entity_Reset.cpp
@@ -3425,15 +3549,17 @@ index 5c283a32c1c9237bc3b87262ace1032c8fc5bfdd..d1b3c507657b9d8f3b7d7c27601e518e
  
  // IDA: ItemObjectAttribute (0x00502BA0)
 diff --git a/client/src/game/entity/Entity_Spawn.cpp b/client/src/game/entity/Entity_Spawn.cpp
-index 625bcc39c4f191681e0091e9a83a088811710dd1..c7423f23e7277222486b38891ee7831a6c89e165 100644
+index 625bcc39c4f191681e0091e9a83a088811710dd1..ffbe10f890b7e77d980d3127ddefed63ba5612f1 100644
 --- a/client/src/game/entity/Entity_Spawn.cpp
 +++ b/client/src/game/entity/Entity_Spawn.cpp
-@@ -6,9 +6,10 @@
+@@ -6,9 +6,12 @@
  // hash-table anti-tamper (líneas 1-480 del decompile); acá se escriben directo.
  
  #include "stdafx.h"
 -#include "game/item/Skins.h"
 -#include "game/core/RenderSnapshots.h"
++#include "game/terrain/TowerGrid.h"
++
 +#include "game/entity/PaladinCast.h"
 +#include "game/frame/RenderSnapshots.h"
  #include "game/entity/EntityTypes.h"
@@ -3441,7 +3567,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..c7423f23e7277222486b38891ee7831a
  #include "scenes/ObjectRegistry.h"
  #include "assets/data/ContentCatalog.h"
  #include "game/entity/EntityName.h"
-@@ -16,6 +17,20 @@
+@@ -16,6 +19,20 @@
  #include "functions.h"
  #include "platform/PlatformHeaders.h"
  
@@ -3462,7 +3588,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..c7423f23e7277222486b38891ee7831a
  // IDA: CreateCharacterPointer (0x0045ADC0)
  void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
                            int PositionX, int PositionY, float Rotation)
-@@ -24,16 +39,17 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -24,16 +41,17 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
      CHARACTER* c = AsCharacter(param_1);
      OBJECT*    o = &c->Object;
  
@@ -3483,7 +3609,16 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..c7423f23e7277222486b38891ee7831a
  
      *(unsigned int *)&c->PositionX = grid_x;
      *(unsigned int *)&c->PositionY = grid_y;
-@@ -64,13 +80,11 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -43,7 +61,7 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+ 
+     // Atributo del terreno en la posición de spawn → SafeZone (+0x34E)
+     int terrainAttr = Terrain_GetTileIndex((int)grid_x, (int)grid_y);
+-    if ((unsigned char)TerrainWall[terrainAttr] & 1) {
++    if ((unsigned char)TowerGrid::WallAt(terrainAttr) & 1) {
+         c->SafeZone = 1;   // spawn dentro de zona segura
+     } else {
+         c->SafeZone = 0;
+@@ -64,13 +82,11 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
      o->EnableShadow     = 0;
      c->Dead             = 0;
      c->Blood            = 0;
@@ -3498,7 +3633,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..c7423f23e7277222486b38891ee7831a
      o->Scale                   = 0.9f;         // 0x3f666666
      *(int *)&o->Timer          = 0;
      o->Alpha                   = 1.0f;
-@@ -79,19 +93,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -79,19 +95,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
      *(int *)&o->ShadowScale    = 0;
      AsObject(param_1)->HurtByOneToOne = 0;
  
@@ -3520,7 +3655,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..c7423f23e7277222486b38891ee7831a
  
      *(int *)&o->AnimationFrame      = 0;
      *(int *)&o->PriorAnimationFrame = 0;
-@@ -113,18 +116,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -113,18 +118,8 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
  
      // World Z: terrain height + height offset based on entity type / state
      float terrainH = RequestTerrainHeight(o->Position[0], o->Position[1]);
@@ -3541,7 +3676,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..c7423f23e7277222486b38891ee7831a
      o->Position[2] = terrainH;
  
      // ── Object.Angle init + Rotation (IDA L640-651) ──────────────────────────
-@@ -143,61 +136,16 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -143,61 +138,16 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
      *(int *)&o->Light[2]          = 0;
      *(int *)&o->BoundingBoxMin[2] = 0;            // IDA L651
  
@@ -3607,7 +3742,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..c7423f23e7277222486b38891ee7831a
      {
          short etype     = o->Type;
          short boneCount = *(short *)(Models + etype * BMD_STRIDE + 0x22);
-@@ -211,7 +159,7 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -211,7 +161,7 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
          // cero, que es lo que el original obtiene de hecho.
          if (boneBuf && boneCount > 0)
              memset(boneBuf, 0, (size_t)boneCount * 0x30);
@@ -3616,7 +3751,7 @@ index 625bcc39c4f191681e0091e9a83a088811710dd1..c7423f23e7277222486b38891ee7831a
          SceneObjects::RegisterBones(param_1, boneBuf, (size_t)boneCount * 0x30);
      }
  
-@@ -248,37 +196,7 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
+@@ -248,37 +198,7 @@ void __cdecl CreateCharacterPointer(unsigned char *param_1, int Type,
      o->BlendMesh                 = -1;
      o->BlendMeshLight            = 1.0f;
  
@@ -3683,7 +3818,7 @@ index 0000000000000000000000000000000000000000..3090f12648ff6249c38db523764bdd6f
 +}
 +}
 diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
-index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5da4ec911b 100644
+index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175ae2d0d74 100644
 --- a/client/src/game/entity/ObjectPose.cpp
 +++ b/client/src/game/entity/ObjectPose.cpp
 @@ -1,6 +1,8 @@
@@ -3695,7 +3830,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
  #include "game/entity/ObjectBounds.h"
  #include "functions.h"
  #include "globals.h"
-@@ -22,14 +24,28 @@ static void PrepareContext(OBJECT* entity, void* model)
+@@ -22,24 +24,36 @@ static void PrepareContext(OBJECT* entity, void* model)
      memcpy(&context.BodyScale, &entity->Scale, sizeof(context.BodyScale));
      context.CurrentAction = entity->CurrentAction;
      memcpy(context.BodyOrigin, entity->Position, sizeof(context.BodyOrigin));
@@ -3726,25 +3861,25 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
 +    const auto* c = AsCharacter(entity);
 +    return {true, c->Helper.Type == 818 || c->Helper.Type == 819, PaladinCast::Get(c)};
 +}
-+static void AnimateWithScratch(void*, float*, float, unsigned int, unsigned char,
-+                               unsigned int*, float*, char, char, char*, float*, PaladinLayer);
++static void AnimateWithScratch(BMD&, float*, float, float, BYTE,
++                               const float*, const float*, char, char, char*, float*, PaladinLayer);
  static bool ReuseBones(OBJECT* entity, void* model, float* bones, char translate);
  void ObjectPose_PrepareBones(OBJECT* entity, void* model, float* bones, char translate)
  {
-@@ -37,9 +53,10 @@ void ObjectPose_PrepareBones(OBJECT* entity, void* model, float* bones, char tra
+     PrepareContext(entity,model);
      if (ReuseBones(entity,model,bones,translate)) return;
-     DWORD priorFrame;
-     memcpy(&priorFrame, &AsObject(entity)->PriorAnimationFrame, sizeof(priorFrame));
+-    DWORD priorFrame;
+-    memcpy(&priorFrame, &AsObject(entity)->PriorAnimationFrame, sizeof(priorFrame));
 -    BMD_Animation(model, bones, AsObject(entity)->AnimationFrame, priorFrame,
-+    AnimateWithScratch(model, bones, AsObject(entity)->AnimationFrame, priorFrame,
-                   AsObject(entity)->PriorAction, reinterpret_cast<unsigned int*>(entity->Angle),
+-                  AsObject(entity)->PriorAction, reinterpret_cast<unsigned int*>(entity->Angle),
 -                  entity->HeadAngle, '\0', translate == '\0');
-+                  entity->HeadAngle, '\0', translate == '\0',
-+                  DAT_05826e18, &DAT_06989c9c, CaptureLayer(entity));
++    AnimateWithScratch(*AsModel(model), bones, entity->AnimationFrame, entity->PriorAnimationFrame,
++                       entity->PriorAction, entity->Angle, entity->HeadAngle, 0, !translate,
++                       DAT_05826e18, &DAT_06989c9c, CaptureLayer(entity));
  }
  
  // La caja normal no depende de mallas ni huesos. Sólo el editor 2 necesita
-@@ -53,8 +70,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
+@@ -53,8 +67,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
          return;
      }
      float origin[3] = { o.Position[0], o.Position[1], o.Position[2] };
@@ -3753,14 +3888,19 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
      ObjectBounds_Build(o.BoundingBoxMin, o.BoundingBoxMax, origin, o.OBB);
  }
  
-@@ -73,22 +88,6 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
+@@ -73,107 +85,77 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
      ObjectPose_PrepareBounds(entity, translate);
  }
  
 -// IDA: Draw_RenderObject (0x004FAE00), estatuas de Blood Castle.
 -// DESVIACION: fragmentos, audio y desactivación se producen en SIM, aun sin draw.
 -void ObjectPose_TickMeshEvents(OBJECT* entity, void *model, float *bones, char translate)
--{
++// Sample the prior and current tracks into independent scratch buffers.
++static void AnimateWithScratch(BMD& model, float* matrices, float frame, float priorFrame,
++                               BYTE priorAction, const float* angles, const float* head,
++                               char special, char translate, char* quaternionScratch,
++                               float* parentScratch, PaladinLayer layer)
+ {
 -    OBJECT &o = *AsObject(entity);
 -    if (!o.Live || o.Alpha < 0.01f) return;
 -    const bool dead = o.CurrentAction == 6;
@@ -3773,32 +3913,71 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
 -    BMD__RenderMeshEffect(model, 0, o.Type == 330 ? 260 : 262);
 -}
 -
- // IDA: BMD_Animation (0x00440060)
- // Computes animated bone transforms for the current frame.
- // param_1 = bone transform array (param_1[bone * 0x30] = 3x4 matrix per bone)
-@@ -102,7 +101,8 @@ void ObjectPose_TickMeshEvents(OBJECT* entity, void *model, float *bones, char t
- static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsigned int param_3,
-                            unsigned char param_4, unsigned int* param_5,
-                            float* param_6, char param_7, char param_8,
+-// IDA: BMD_Animation (0x00440060)
+-// Computes animated bone transforms for the current frame.
+-// param_1 = bone transform array (param_1[bone * 0x30] = 3x4 matrix per bone)
+-// param_2 = anim speed (float), param_3 = RGBA color, param_4 = current anim index,
+-// param_5 = RGBA ptr (root-bone position hint), param_6 = position offset float[3],
+-// param_7/8 = flags for root-bone translation.
+-// Output: bone quaternion+position stored in DAT_05826E18 (bone*0x10 stride).
+-//         Final bone matrices written to param_1 (3x4 per bone).
+-// DESVIACION: scratch explícito para calcular poses independientes en un lote.
+-// La entrada histórica de BMD conserva sus temporales y escrituras originales.
+-static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsigned int param_3,
+-                           unsigned char param_4, unsigned int* param_5,
+-                           float* param_6, char param_7, char param_8,
 -                           char* quaternionScratch, float* parentScratch) {
-+                           char* quaternionScratch, float* parentScratch, PaladinLayer layer) {
-+    const bool paladin = layer.active;
-     BMD& model = *AsModel(this_);
-     // clamp anim indices to bone count
-     short boneCount = model.NumActions;
-@@ -132,48 +132,63 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
-     if (boneCount > 0) {
-         const ModelAnimationAction* actions = reinterpret_cast<const ModelAnimationAction*>(model.Actions);
-         const ModelAnimationAction* animA = actions + param_4;
+-    BMD& model = *AsModel(this_);
+-    // clamp anim indices to bone count
+-    short boneCount = model.NumActions;
+-    if (boneCount <= (short)(unsigned short)param_4)
+-        param_4 = 0;
+-    if (boneCount <= (short)(unsigned short)model.CurrentAction)
+-        model.CurrentAction = 0;
+-    // store current color/frame in model header
+-    memcpy(&model.BodyAngle[0], param_5 + 0, sizeof(float));
+-    memcpy(&model.BodyAngle[1], param_5 + 1, sizeof(float));
+-    memcpy(&model.BodyAngle[2], param_5 + 2, sizeof(float));
+-    model.CurrentAnimation = param_2;
+-    // compute fractional frame and frame indices
+-    long long lv = (long long)(int)param_2;
+-    short curFrame = (short)lv;
+-    model.CurrentAnimationFrame = curFrame;
+-    float fFrac = param_2 - (float)(int)curFrame;
+-    float fFrac2 = 1.0f - fFrac;
+-    // param_3 es realmente `float PriorFrame` (IDA firma), no un entero. La firma
+-    // C nuestra lo declara `unsigned int` porque el caller en Calc_RenderObject lo
+-    // carga con *(DWORD*)(entity+0x10c) y los bits del float caben en un DWORD.
+-    // Hay que reinterpretar las bits → float y truncar a int
+-    // (== IDA: v12 = (std::int64_t)PriorFrame; v39 = v12).
+-    float priorFrame;
+-    memcpy(&priorFrame, &param_3, 4);
+-    int v39 = (int)priorFrame;
+-    if (boneCount > 0) {
+-        const ModelAnimationAction* actions = reinterpret_cast<const ModelAnimationAction*>(model.Actions);
+-        const ModelAnimationAction* animA = actions + param_4;
 -        if (animA->FrameCount <= v39) v39 = 0;
-+        if (v39 < 0 || animA->FrameCount <= v39) v39 = 0;
-         // IDA también clamp this[+0xA8] contra anim[this+0xA0]'s length:
-         //   if ( v11 >= *(std::int16_t *)(16 * *(std::uint8_t*)(This+160) + v13 + 8) )
-         //       *(_WORD *)&((BMD*)(uintptr_t)(This))->CurrentAnimationFrame = 0;
-         int animBIdxClamp = model.CurrentAction;
-         const ModelAnimationAction* animBHdr = actions + animBIdxClamp;
+-        // IDA también clamp this[+0xA8] contra anim[this+0xA0]'s length:
+-        //   if ( v11 >= *(std::int16_t *)(16 * *(std::uint8_t*)(This+160) + v13 + 8) )
+-        //       *(_WORD *)&((BMD*)(uintptr_t)(This))->CurrentAnimationFrame = 0;
+-        int animBIdxClamp = model.CurrentAction;
+-        const ModelAnimationAction* animBHdr = actions + animBIdxClamp;
 -        if (animBHdr->FrameCount <= model.CurrentAnimationFrame)
-+        if (model.CurrentAnimationFrame < 0 || animBHdr->FrameCount <= model.CurrentAnimationFrame)
++    const bool paladin = layer.active;
++    if (!model.HasAction(priorAction)) priorAction = 0;
++    if (!model.HasAction(model.CurrentAction)) model.CurrentAction = 0;
++    memcpy(model.BodyAngle, angles, sizeof(model.BodyAngle));
++    model.CurrentAnimation = frame;
++    model.CurrentAnimationFrame = short(int(frame));
++    const float fFrac = frame - float(model.CurrentAnimationFrame);
++    const float fFrac2 = 1.0f - fFrac;
++    int priorIndex = int(priorFrame);
++    if (model.Actions && model.NumActions > 0) {
++        const auto* actions = model.Actions;
++        const auto& prior = actions[priorAction];
++        const auto& current = actions[model.CurrentAction];
++        if (priorIndex < 0 || priorIndex >= prior.FrameCount) priorIndex = 0;
++        if (model.CurrentAnimationFrame < 0 || model.CurrentAnimationFrame >= current.FrameCount)
              model.CurrentAnimationFrame = 0;
 +        PaladinMotion::Pose priorPose, currentPose;
 +        const auto skill = PaladinMotion::Skill(layer.cast.op,layer.cast.t);
@@ -3810,8 +3989,8 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
 +        const int footA = int(stride), footB = footA+1;
 +        const float fraction = stride-footA;
 +        if (paladin) {
-+            priorPose = PaladinMotion::Sample(param_4, v39, animA->FrameCount);
-+            currentPose = PaladinMotion::Sample(model.CurrentAction, model.CurrentAnimationFrame, animBHdr->FrameCount);
++            priorPose = PaladinMotion::Sample(priorAction, priorIndex, prior.FrameCount);
++            currentPose = PaladinMotion::Sample(model.CurrentAction, model.CurrentAnimationFrame, current.FrameCount);
 +        }
          // per-bone loop: interpolate quaternions and build transforms
          for (int boneIdx = 0; boneIdx < (int)(short)model.NumBones; boneIdx++) {
@@ -3822,14 +4001,14 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
 +                auto track = [&](int action, int& frame) {
 +                    if (!paladin) return bonePtr->Keys + action;
 +                    const int target = PaladinMotion::Track(action, boneIdx, layer.mounted);
-+                    if (target == action || target >= model.NumActions || actions[target].FrameCount <= 0)
++                    if (target == action || !model.HasAction(target) || actions[target].FrameCount <= 0)
 +                        return bonePtr->Keys + action;
 +                    const int end = actions[action].FrameCount - 1;
 +                    frame = end > 0 ? (frame*(actions[target].FrameCount-1) + end/2)/end : 0;
 +                    return bonePtr->Keys + target;
 +                };
-+                int keyA = v39, keyB = model.CurrentAnimationFrame;
-+                const ModelAnimationKeys* animPtrA = track(param_4, keyA);
++                int keyA = priorIndex, keyB = model.CurrentAnimationFrame;
++                const ModelAnimationKeys* animPtrA = track(priorAction, keyA);
 +                const ModelAnimationKeys* animPtrB = track(model.CurrentAction, keyB);
                  float quatA[4], quatB[4];
 -                if (boneIdx == model.BoneHead) {
@@ -3849,8 +4028,8 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
 +                const float* rotB = animPtrB->Rotation(keyB);
 +                if (boneIdx == model.BoneHead && boneIdx == ModelAnimationKeys::PlayerHead) {
 +                    // The original Euler components follow the precomputed quaternion.
-+                    const float pitch = param_6[0] * 0.017453294f;
-+                    const float yaw = param_6[1] * 0.017453294f;
++                    const float pitch = head[0] * 0.017453294f;
++                    const float yaw = head[1] * 0.017453294f;
 +                    float posA[3]{rotA[4] - pitch, rotA[5], rotA[6] - yaw};
 +                    float posB[3]{rotB[4] - pitch, rotB[5], rotB[6] - yaw};
                      EulerToQuat(posA, quatA, 0, 0);
@@ -3878,7 +4057,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
                  }
                  // slerp between quatA and quatB
                  // IDA: `(char *)&unk_5826E18 + 16 * boneIdx` — paso de 16 BYTES.
-@@ -185,6 +200,15 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -185,6 +167,15 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                  if (!same)
                      QuatSlerp(quatA, quatB, fFrac, outQuat);
                  else { outQuat[0]=quatA[0]; outQuat[1]=quatA[1]; outQuat[2]=quatA[2]; outQuat[3]=quatA[3]; }
@@ -3894,7 +4073,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
                  // quaternion to 3x3 rotation matrix, embedded in a 3x4.
                  // QuatToMatrix solo escribe posiciones [0,1,2,4,5,6,8,9,10] (9 floats de
                  // 3x3). Las posiciones 3,7,11 (columna de translación) las lee
-@@ -192,8 +216,8 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -192,17 +183,11 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                  float rot33[12] = {0};
                  QuatToMatrix(outQuat, rot33, 0, 0);
                  // get translation from frame keys (3 floats × priorFrameInt)
@@ -3903,9 +4082,20 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
 +                const float* ptransA = animPtrA->Position(keyA);
 +                const float* ptransB = animPtrB->Position(keyB);
                  float tX, tY, tZ;
-                 if (boneIdx == 0 &&
-                     (actions[param_4].LockPositions != '\0' ||
-@@ -211,6 +235,16 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+-                if (boneIdx == 0 &&
+-                    (actions[param_4].LockPositions != '\0' ||
+-                     actions[model.CurrentAction].LockPositions != '\0')) {
+-                    // root-bone override: IDA toma frame 0 de animB (NO animA)
+-                    //   v52 = **(float **)v17;              // v17 = animB
+-                    //   v53 = *(float *)(*(_DWORD *)v17+4);
+-                    // Antes usábamos *animPtrA → offset origen equivocado en anim
+-                    // de transición entre acciones (animA≠animB).
++                if (boneIdx == 0 && (prior.LockPositions || current.LockPositions)) {
++                    // Both transitions use the current track's first XY.
+                     tX = animPtrB->Positions[0];
+                     tY = animPtrB->Positions[1];
+                     tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2] + model.BodyHeight;
+@@ -211,13 +196,23 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                      tY = fFrac * ptransB[1] + fFrac2 * ptransA[1];
                      tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2];
                  }
@@ -3922,16 +4112,54 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
                  // apply parent transform
                  short parentIdx = bonePtr->Parent;
                  float* parentMat;
-@@ -259,7 +293,7 @@ void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int
+                 if (parentIdx == -1) {
+-                    if (param_7 == '\0') {
++                    if (special == '\0') {
+                         Matrix_BuildFromEuler(model.BodyAngle, parentScratch);
+-                        if (param_8 != '\0') {
++                        if (translate != '\0') {
+                             // Se escalan los 9 elementos rotacionales (3x3 completa), no sólo la
+                             // diagonal (cross-ref con 5.2 ZzzBMD.cpp:153-159; el decompile de IDA se lee
+                             // mal ahí):
+@@ -242,13 +237,13 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+                     }
+                     parentMat = parentScratch;
+                 } else {
+-                    parentMat = param_1 + parentIdx * 12;
++                    parentMat = matrices + parentIdx * 12;
+                 }
+                 // Inject bone translation into rot33's 3x4 translation column.
+                 rot33[3]  = tX;
+                 rot33[7]  = tY;
+                 rot33[11] = tZ;
+-                R_ConcatTransforms(parentMat, rot33, param_1 + boneIdx * 12);
++                R_ConcatTransforms(parentMat, rot33, matrices + boneIdx * 12);
+             }
+         }
+     }
+@@ -258,13 +253,18 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+ void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int priorFrame,
      unsigned char priorAction, unsigned int* angles, float* head, char special, char translate)
  {
-     AnimateWithScratch(model,bones,frame,priorFrame,priorAction,angles,head,special,translate,
+-    AnimateWithScratch(model,bones,frame,priorFrame,priorAction,angles,head,special,translate,
 -        DAT_05826e18,&DAT_06989c9c);
-+        DAT_05826e18,&DAT_06989c9c,{});
++    // Only the public BMD entry still passes the previous frame as raw bits.
++    float previous;
++    memcpy(&previous, &priorFrame, sizeof(previous));
++    AnimateWithScratch(*AsModel(model), bones, frame, previous, priorAction,
++                       reinterpret_cast<const float*>(angles), head, special, translate,
++                       DAT_05826e18, &DAT_06989c9c, {});
  }
  
  namespace {
-@@ -292,6 +326,7 @@ struct PreparedBones {
+ struct FrozenModel {
+-    std::vector<unsigned char> boneHeaders,actionHeaders;
++    std::vector<unsigned char> boneHeaders;
++    std::vector<ModelAnimationAction> actionHeaders;
+     std::vector<std::vector<unsigned char>> vertices,normals;
+     std::array<bool,200> usedBones{};
+     std::size_t epoch=0;
+@@ -292,6 +292,7 @@ struct PreparedBones {
      int boneCount=0;
      bool geometry=false;
      bool valid=false, writesParent=false;
@@ -3939,16 +4167,21 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
  };
  // Cada slot conserva capacidad y resultados propios; nunca se escriben los
  // huesos ni los modelos vivos durante la preparación paralela.
-@@ -310,7 +345,7 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
-         DWORD priorFrame; memcpy(&priorFrame,&o->PriorAnimationFrame,4);
-         AnimateWithScratch(p.model.data(),p.bones.data(),o->AnimationFrame,priorFrame,
-             o->PriorAction,(unsigned int*)o->Angle,o->HeadAngle,0,0,
+@@ -307,10 +308,9 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
+     for(std::size_t slot=begin;slot<end;++slot) {
+         auto& p=*jobs[slot];
+         auto* o=AsObject(p.object.data());
+-        DWORD priorFrame; memcpy(&priorFrame,&o->PriorAnimationFrame,4);
+-        AnimateWithScratch(p.model.data(),p.bones.data(),o->AnimationFrame,priorFrame,
+-            o->PriorAction,(unsigned int*)o->Angle,o->HeadAngle,0,0,
 -            p.quaternions.data(),p.parent.data());
++        AnimateWithScratch(*AsModel(p.model.data()),p.bones.data(),o->AnimationFrame,o->PriorAnimationFrame,
++            o->PriorAction,o->Angle,o->HeadAngle,0,0,
 +            p.quaternions.data(),p.parent.data(),p.layer);
          if(p.geometry) {
              BMD* model=AsModel(p.model.data());
              p.direction={0,0,0};
-@@ -355,7 +390,7 @@ void ObjectPose_BeginBatch() {
+@@ -355,7 +355,7 @@ void ObjectPose_BeginBatch() {
          if(base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
              const auto* mesh=reinterpret_cast<const ClothModelMesh*>(base)+m;
              const int vc=mesh->VertexCount,nc=mesh->NormalCount;
@@ -3957,7 +4190,16 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
          }
      }
      if(visible<4 || (vertexWork<16384 && boneWork<1024)) return;
-@@ -395,6 +430,7 @@ void ObjectPose_BeginBatch() {
+@@ -387,14 +387,14 @@ void ObjectPose_BeginBatch() {
+         if(fresh) {
+             const auto* boneBytes=reinterpret_cast<const unsigned char*>(rawBones);
+             frozen.boneHeaders.assign(boneBytes,boneBytes+count*sizeof(ModelAnimationBone));
+-            const auto* headers=reinterpret_cast<const unsigned char*>(model->Actions);
+-            frozen.actionHeaders.assign(headers,headers+model->NumActions*sizeof(ModelAnimationAction));
++            frozen.actionHeaders.assign(model->Actions, model->Actions + model->NumActions);
+         }
+         memcpy(p.model.data(),model,p.model.size());
+         memcpy(p.object.data(),o,p.object.size());
          AsModel(p.model.data())->BodyHeight=0.f; // Calc_RenderObject, antes de animar.
          PrepareContext(AsObject(p.object.data()),p.model.data());
          p.inputModel=p.model;
@@ -3965,7 +4207,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
          p.originalModel=model; p.boneCount=count; p.valid=true;
          // Congelar fuentes: tela u otra pasada puede modificarlas antes del draw.
          // La validación de consumo detecta ese caso y usa la ruta original.
-@@ -412,7 +448,7 @@ void ObjectPose_BeginBatch() {
+@@ -412,7 +412,7 @@ void ObjectPose_BeginBatch() {
              auto& mesh=p.meshes[m];
              mesh.vertices=source->Vertices;
              mesh.normals=static_cast<const unsigned char*>(source->Normals);
@@ -3974,7 +4216,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
                 (uintptr_t)mesh.vertices<0x10000 || (uintptr_t)mesh.normals<0x10000) { p.geometry=false;break; }
              if(fresh) {
                  frozen.vertices[m].assign(mesh.vertices,mesh.vertices+vc*16);
-@@ -433,7 +469,7 @@ void ObjectPose_BeginBatch() {
+@@ -433,7 +433,7 @@ void ObjectPose_BeginBatch() {
                  mesh.rotatedNormals.data(),mesh.light.data(),(std::size_t)vc,(std::size_t)nc});
          }
          if(fresh) { frozen.geometry=p.geometry;frozen.usedBones=p.usedBones; }
@@ -3983,7 +4225,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
          p.coefficients={0.8f,0.4f,0.2f};
          jobs.push_back(&p);
          actualBones+=p.boneCount;
-@@ -454,7 +490,7 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+@@ -454,7 +454,7 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
      const auto base=(uintptr_t)CharactersClient, address=(uintptr_t)entity;
      if(address<base || address-base>=400*sizeof(CHARACTER) || (address-base)%sizeof(CHARACTER)) return false;
      auto& p=prepared[(address-base)/sizeof(CHARACTER)];
@@ -3992,7 +4234,17 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..add2bfff0317b61409652af9a7e95f5d
      const BMD* current=AsModel(model);
      // Sólo entradas leídas por BMD_Animation; BodyLight/material no intervienen.
      const std::size_t modelRanges[][2]={{offsetof(BMD,NumBones),2},{offsetof(BMD,NumActions),2},
-@@ -510,9 +546,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+@@ -464,7 +464,8 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+     for(const auto& range:modelRanges)
+         if(memcmp(reinterpret_cast<const unsigned char*>(current)+range[0],p.inputModel.data()+range[0],range[1])) return false;
+     if(memcmp(reinterpret_cast<const void*>(current->Bones),p.frozen->boneHeaders.data(),p.frozen->boneHeaders.size()) ||
+-       memcmp(reinterpret_cast<const void*>(current->Actions),p.frozen->actionHeaders.data(),p.frozen->actionHeaders.size())) return false;
++       memcmp(current->Actions, p.frozen->actionHeaders.data(),
++              p.frozen->actionHeaders.size() * sizeof(ModelAnimationAction))) return false;
+     const OBJECT& o=*AsObject(entity); const OBJECT& old=*AsObject(p.object.data());
+     if(memcmp(&o.AnimationFrame,&old.AnimationFrame,4) ||
+        memcmp(&o.PriorAnimationFrame,&old.PriorAnimationFrame,4) || o.PriorAction!=old.PriorAction ||
+@@ -510,9 +511,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
      }
      for(std::size_t m=0;m<p.meshes.size();++m) {
          const auto& mesh=p.meshes[m];

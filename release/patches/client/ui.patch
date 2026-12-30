@@ -243,7 +243,7 @@ index 0000000000000000000000000000000000000000..64b99b5a981e7f50838b64538bfd5762
 +}
 +
 diff --git a/client/src/ui/UI_LegacyExterns.cpp b/client/src/ui/UI_LegacyExterns.cpp
-index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..21f44798390c419dea9eaef857cba10a20beda4d 100644
+index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..e76168e7c4a2823c3efac7862a0c8cf862c1e4f9 100644
 --- a/client/src/ui/UI_LegacyExterns.cpp
 +++ b/client/src/ui/UI_LegacyExterns.cpp
 @@ -6,30 +6,21 @@
@@ -327,18 +327,21 @@ index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..21f44798390c419dea9eaef857cba10a
  void __cdecl GetMagicSkillDamage(const BYTE* This, int iType, int* piMinDamage, int* piMaxDamage);
  
  // IDA: sub_4C9730 (0x004C9730)
-@@ -163,7 +122,9 @@ void __cdecl RenderSkillTooltip(float a1, int a2, int a3)
+@@ -161,9 +120,10 @@ void __cdecl RenderSkillTooltip(float a1, int a2, int a3)
+     int piMana = 0, piDistance = 0, piSkillMana = 0;
+ 
      // Todo sale de SkillAttribute, la tabla que llena el catálogo del server
-     // (F3:F4 y los nombres de F3:F0).  La sombra DAT_07cf1ff8 sólo la llenaba
-     // skill.bmd, y su +0x24 es el AG, no el daño.
+-    // (F3:F4 y los nombres de F3:F0).  La sombra DAT_07cf1ff8 sólo la llenaba
+-    // skill.bmd, y su +0x24 es el AG, no el daño.
 -    const char* skillName = gContentCatalog.GetSkillName((int)skillType);
++    // (F3:F4 y los nombres de F3:F0).
 +    const bool paladinImpale = skillType == SKILL_IMPALE && IsPaladin(AsCharacter(Hero));
 +    const char* skillName = paladinImpale && gUserSettings.GetLanguage() == USER_LANG_CHINESE
 +        ? "钻云枪" : gContentCatalog.GetSkillName((int)skillType);
      if (skillName[0])
          Platform::TextCopySecure(szName, sizeof(szName), skillName, sizeof(szName) - 1);
      GetSkillInformation((int)skillType, 1, szName[0] ? NULL : szName, &piMana, &piDistance, &piSkillMana);
-@@ -253,7 +214,7 @@ void __cdecl RenderSkillTooltip(float a1, int a2, int a3)
+@@ -253,7 +213,7 @@ void __cdecl RenderSkillTooltip(float a1, int a2, int a3)
  
      // DK (clase 1) con la skill 47: linea de "no puede usarla", color 5 — el
      // unico color con franja de fondo (m_dwBackColor = 0xff0000a0).
@@ -347,7 +350,7 @@ index b5dc858555cf632f6a0db0cab8bee437b3fc2b9c..21f44798390c419dea9eaef857cba10a
          Platform::TextFormatTruncated(TextListN(idx), 100, Platform::TruncateText, "%s", GlobalTextOr(96, ""));
          TextListColor[idx] = 5;
          TextBold[idx] = 0;
-@@ -391,7 +352,7 @@ void __cdecl CutText(void *param_1_v, char* param_2, void *param_3_v, int param_
+@@ -391,7 +351,7 @@ void __cdecl CutText(void *param_1_v, char* param_2, void *param_3_v, int param_
  // CUIRenderText->pSubclass->vtable[1]. El subclass se instancia en OpenFont
  // (0x0050f690) vía sub_40F570 y puede ser tipo-0 (simple, TGA font) o tipo-1
  // (compleja, bitmap font procesada). El subclass tipo-0 usa `Bitmaps[0/1]`
@@ -769,7 +772,7 @@ index dc9af5d8ccac7275036919d3ba03547e946d243e..869a106c133ba875ac8abc223c84865c
  
  // WinMain @ 0x0041E8A0 (~1493 lines) — This is the ACTUAL WinMain entry point.
 diff --git a/client/src/ui/UI_PanelInput.cpp b/client/src/ui/UI_PanelInput.cpp
-index 03762454b304852f2670baee410e9097f653dc7c..dd22d736db171e39c2db667e257803406608a19d 100644
+index 03762454b304852f2670baee410e9097f653dc7c..25adc55ce57e47e0c9da26ee8cbf29d8019c59b3 100644
 --- a/client/src/ui/UI_PanelInput.cpp
 +++ b/client/src/ui/UI_PanelInput.cpp
 @@ -1,19 +1,15 @@
@@ -1056,6 +1059,26 @@ index 03762454b304852f2670baee410e9097f653dc7c..dd22d736db171e39c2db667e25780340
  // The Party row action is gated by leader/self name matching and emits the
  // server-owned delete request.  The close button only closes the panel.
  void __cdecl Party_MemberClickHandler(void) {
+@@ -290,8 +43,8 @@ void __cdecl Party_MemberClickHandler(void) {
+     const char* const heroName = Hero ? EntityName::Get(Hero) : "";
+     const bool heroLeads = PartyNumber > 0 && strcmp(Party_GetName(0), heroName) == 0;
+     for (int row = 0; row < PartyNumber; ++row) {
+-        BYTE* const member = Party + row * 36;
+-        const bool mayRemove = heroLeads || strcmp(Party_GetName(row), heroName) == 0;
++        const auto& member = Party[row];
++        const bool mayRemove = heroLeads || strcmp(member.Name, heroName) == 0;
+         const int rowY = (int)DAT_07ea5b28 + 55 + row * 35;
+         if (mayRemove && (int)MouseX >= (int)DAT_07ea5b24 + 140 &&
+             (int)MouseX < (int)DAT_07ea5b24 + 164 &&
+@@ -301,7 +54,7 @@ void __cdecl Party_MemberClickHandler(void) {
+             PlayBuffer(0x19, 0, 0);
+             // The original click gate uses the visual row.  MuEmu validates
+             // the wire party number, which is explicitly supplied by 0x42.
+-            const BYTE pkt[4] = { 0xC1, 0x04, 0x43, member[11] };
++            const BYTE pkt[4] = { 0xC1, 0x04, 0x43, member.Number };
+             gNetwork.SendC1(pkt, sizeof(pkt));
+             return;
+         }
 @@ -402,7 +155,6 @@ void __cdecl CharacterInfo_HitTest(void) {
      }
  }
@@ -2719,7 +2742,7 @@ index 0000000000000000000000000000000000000000..931c8d04fcfe6578a83612d07747e16d
 +}
 +}
 diff --git a/client/src/ui/chat/Chat.cpp b/client/src/ui/chat/Chat.cpp
-index 6cd52de76607a8c4ae71c128c59facb0cdd5b43d..0151ea67bdcbbdfff09802e041c5d051001938ad 100644
+index 6cd52de76607a8c4ae71c128c59facb0cdd5b43d..2f13d0ded2e273c1e7100b1ba56577b346c78f88 100644
 --- a/client/src/ui/chat/Chat.cpp
 +++ b/client/src/ui/chat/Chat.cpp
 @@ -18,7 +18,8 @@
@@ -2792,15 +2815,51 @@ index 6cd52de76607a8c4ae71c128c59facb0cdd5b43d..0151ea67bdcbbdfff09802e041c5d051
  // FUN_00480980 @ 0x00480980 (IDA)
  // UI_RenderChatLogOverlay — UI_DrawPlayerList
  // Draws the nearby-player list overlay (chat/notification area).
-@@ -426,7 +426,6 @@ LAB_00480b8e:
+@@ -426,36 +426,15 @@ LAB_00480b8e:
    } while( true );
  }
  
 -
- // FUN_004821A0 @ 0x004821A0 (IDA)
- // UI_TickHoverBubbles — UI_TickTooltips
- // Ticks floating tooltip/bubble widgets stored in the DAT_07e01720 ring.
-@@ -474,37 +473,10 @@ void UI_TickHoverBubbles(void)
+-// FUN_004821A0 @ 0x004821A0 (IDA)
+-// UI_TickHoverBubbles — UI_TickTooltips
+-// Ticks floating tooltip/bubble widgets stored in the DAT_07e01720 ring.
+-// Each entry: timers (3 ints), target entity ptr, screen XYWH (4 ints).
+-// Decrements timers; clears timer if entity is dead/inactive.
+-// On mouse-over (cursor inside widget XYWH + hover flag set + entity is local
+-// player's target): copies entity name into DAT_07db8810, calls PlayBuffer
+-// to trigger a UI sound.
+-// IDA: FUN_004821A0
+ void UI_TickHoverBubbles(void)
+ {
+-  CHAT* chats = AsChat(DAT_07e016f8);
+-  const int count = (int)(sizeof(DAT_07e016f8) / sizeof(CHAT));   // 100
+-  for (int i = 0; i < count; ++i) {
+-    CHAT* c = &chats[i];
+-    if (0 < c->IDLifeTime) {
+-      c->IDLifeTime = c->IDLifeTime + -1;
+-    }
+-    if (0 < c->LifeTime[0]) {
+-      c->LifeTime[0] = c->LifeTime[0] + -1;
+-    }
+-    if (0 < c->LifeTime[1]) {
+-      c->LifeTime[1] = c->LifeTime[1] + -1;
+-    }
+-    const char* owner = (const char*)c->Owner;
+-    if ((owner != nullptr) && ((*owner == '\0' || (FieldAs(owner, AsObject(owner)->Visible) == '\0')))) {
+-      c->IDLifeTime = 0;
+-      c->LifeTime[0] = 0;
+-      c->LifeTime[1] = 0;
++  for (auto& bubble : ChatBubbles) {
++    CHAT* c = &bubble;
++    if (c->IDLifeTime > 0) --c->IDLifeTime;
++    for (auto& timer : c->LifeTime)
++      if (timer > 0) --timer;
++    if (c->Owner && (!c->Owner->Object.Live || !c->Owner->Object.Visible)) {
++      c->IDLifeTime = c->LifeTime[0] = c->LifeTime[1] = 0;
+     }
+     // Click derecho sobre el nombre de otro jugador (estando en zona segura):
+     // lo copia al campo de destinatario del whisper.
+@@ -474,37 +453,10 @@ void UI_TickHoverBubbles(void)
    }
  }
  
@@ -2839,7 +2898,7 @@ index 6cd52de76607a8c4ae71c128c59facb0cdd5b43d..0151ea67bdcbbdfff09802e041c5d051
      if (!ready) return;
      if (!gUserSettings.GetAntilag(ANTILAG_INTERFACE)) ++NoticeInverse;
      if (g_bUseChatListBox == 1 || SceneFlag != 5) ++DAT_07e11da8;
-@@ -512,16 +484,10 @@ void Chat_TickPresentation() {
+@@ -512,16 +464,10 @@ void Chat_TickPresentation() {
      // legacy del mismo renderer y pueden coincidir chat, diálogo y panel.
      const int index=InputIndex;
      int cursors=0;
@@ -3857,53 +3916,80 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..c42ecc5a4c0999486d6d1efd6e048728
  // (7=click, 0xC=page-scroll, 0xD/0xE=selection up/down) on a doubly-linked item list.
  // Ajusta la posición del scroll vía vtable[0x30] y actualiza el puntero al ítem seleccionado en this[0x1C].
 diff --git a/client/src/ui/chat/ChatTypes.h b/client/src/ui/chat/ChatTypes.h
-index c346a4907612460443bcbed03a7227798f4dff1d..3dad6b78c917b21062f455d6eeb734ad8d8491d1 100644
+index c346a4907612460443bcbed03a7227798f4dff1d..8eea146d92f09b98891bf1ac6779bc8318cb26ec 100644
 --- a/client/src/ui/chat/ChatTypes.h
 +++ b/client/src/ui/chat/ChatTypes.h
-@@ -6,17 +6,12 @@
+@@ -1,57 +1,19 @@
+ #pragma once
+ #include "types.h"
+ #include "game/entity/EntityTypes.h"
+-#include <cstddef>
+-#include <cstdint>
  
- // IDA: CHAT, 0x254 bytes; burbujas de chat sobre los personajes, pool de 100
- // en 0x07E016F8 (DAT_07e016f8).
+-// IDA: CHAT, 0x254 bytes; burbujas de chat sobre los personajes, pool de 100
+-// en 0x07E016F8 (DAT_07e016f8).
 -//
 -// Los nombres siguen al struct CHAT de MU 5.2 (ZzzInterface.cpp). En el 0.97k
 -// ID y Guild son más cortos y no está szShopTitle. Anclajes en IDA:
 -// CreateChat (0x00481BA0) escribe ID, Guild, Color, GuildColor, IDLifeTime,
 -// Text, LifeTime y Owner; MoveChat (0x004821A0) descuenta los tiempos.
- #pragma pack(push, 1)
+-#pragma pack(push, 1)
++// Local presentation data. Never sent over the network.
  struct CHAT {
-     char        ID[24];                // 0x000
+-    char        ID[24];                // 0x000
 -    char        Guild[12];             // 0x018  "[nombre] "
-+    char        _reserved18[12];             // 0x018
-     char        Color;                 // 0x024
+-    char        Color;                 // 0x024
 -    char        GuildColor;            // 0x025
-+    char        _reserved25;            // 0x025
-     BYTE        _unk026[2];
-     int         IDLifeTime;            // 0x028
-     char        Text[2][256];          // 0x02C
-@@ -35,9 +30,9 @@ static_assert(sizeof(CHAT) == 0x254 + sizeof(void*) - 4, "CHAT: tamano del pool
- #if UINTPTR_MAX == 0xFFFFFFFFu
- #define MU_ASSERT_FIELD(T, f, off) static_assert(offsetof(T, f) == off, #T "::" #f)
- static_assert(sizeof(CHAT) == 0x254, "CHAT");
+-    BYTE        _unk026[2];
+-    int         IDLifeTime;            // 0x028
+-    char        Text[2][256];          // 0x02C
+-    int         LifeTime[2];           // 0x22C
+-    CHARACTER*  Owner;                 // 0x234
+-    int         x;                     // 0x238
+-    int         y;                     // 0x23C
+-    int         Width;                 // 0x240
+-    int         Height;                // 0x244
+-    vec3_t      Position;              // 0x248
++    CHARACTER* Owner;
++    char ID[24];
++    char Color;
++    int IDLifeTime;
++    char Text[2][256];
++    int LifeTime[2];
++    int x, y, Width, Height;
++    vec3_t Position;
+ };
+-#pragma pack(pop)
+-// El pool DAT_07e016f8 (globals) se dimensiona con esta misma cuenta.
+-static_assert(sizeof(CHAT) == 0x254 + sizeof(void*) - 4, "CHAT: tamano del pool de burbujas");
+ 
+-#if UINTPTR_MAX == 0xFFFFFFFFu
+-#define MU_ASSERT_FIELD(T, f, off) static_assert(offsetof(T, f) == off, #T "::" #f)
+-static_assert(sizeof(CHAT) == 0x254, "CHAT");
 -MU_ASSERT_FIELD(CHAT, Guild, 0x018);
-+MU_ASSERT_FIELD(CHAT, _reserved18, 0x018);
- MU_ASSERT_FIELD(CHAT, Color, 0x024);
+-MU_ASSERT_FIELD(CHAT, Color, 0x024);
 -MU_ASSERT_FIELD(CHAT, GuildColor, 0x025);
-+MU_ASSERT_FIELD(CHAT, _reserved25, 0x025);
- MU_ASSERT_FIELD(CHAT, IDLifeTime, 0x028);
- MU_ASSERT_FIELD(CHAT, Text, 0x02C);
- MU_ASSERT_FIELD(CHAT, LifeTime, 0x22C);
-@@ -49,9 +44,6 @@ MU_ASSERT_FIELD(CHAT, Position, 0x248);
- 
- inline CHAT* AsChat(uintptr_t p) { return reinterpret_cast<CHAT*>(p); }
- 
+-MU_ASSERT_FIELD(CHAT, IDLifeTime, 0x028);
+-MU_ASSERT_FIELD(CHAT, Text, 0x02C);
+-MU_ASSERT_FIELD(CHAT, LifeTime, 0x22C);
+-MU_ASSERT_FIELD(CHAT, Owner, 0x234);
+-MU_ASSERT_FIELD(CHAT, x, 0x238);
+-MU_ASSERT_FIELD(CHAT, Position, 0x248);
+-#undef MU_ASSERT_FIELD
+-#endif
+-
+-inline CHAT* AsChat(uintptr_t p) { return reinterpret_cast<CHAT*>(p); }
+-
 -// Nombre y prefijo de guild para mostrar (0.97.40). CHAT::ID y Guild conservan
 -// el tamaño del binario (24 y 12 bytes); el texto completo sale del Owner.
++inline constexpr int ChatBubbleCount = 100;
++extern CHAT ChatBubbles[ChatBubbleCount];
  const char* ChatDisplayName(const CHAT* c);
 -const char* ChatDisplayGuild(const CHAT* c);
- inline CHAT* AsChat(void* p) { return static_cast<CHAT*>(p); }
- inline const CHAT* AsChat(const void* p) { return static_cast<const CHAT*>(p); }
+-inline CHAT* AsChat(void* p) { return static_cast<CHAT*>(p); }
+-inline const CHAT* AsChat(const void* p) { return static_cast<const CHAT*>(p); }
 diff --git a/client/src/ui/chat/Chat_Bubbles.cpp b/client/src/ui/chat/Chat_Bubbles.cpp
-index ec1af9b6d5a49e3d9c85e769da663f1b6995b319..a91095a0e6c9d6d50591df7389d8d16f8b7086ad 100644
+index ec1af9b6d5a49e3d9c85e769da663f1b6995b319..3127bf97a5a2c970d494b9429800549b3753785e 100644
 --- a/client/src/ui/chat/Chat_Bubbles.cpp
 +++ b/client/src/ui/chat/Chat_Bubbles.cpp
 @@ -2,18 +2,16 @@
@@ -3927,10 +4013,30 @@ index ec1af9b6d5a49e3d9c85e769da663f1b6995b319..a91095a0e6c9d6d50591df7389d8d16f
  // Anti-spam de susurros para personajes de nivel bajo.  Las dos funciones leen
  // el nivel del heroe de CharacterAttribute + 14 (WORD) y recorren el anillo
  // WhisperRegistID (0x07DB9310): 10 filas de 10 bytes.  El cifrado de
-@@ -113,16 +111,6 @@ void __cdecl Chat_SetEntryText(CHAT* param_1, char* param_2, int param_3) {
- // IDA: CreateChat (0x00481BA0)
- // IDA: CreateChat (0x00481BA0), literales 0x559D60/64: "[" y "] ". El prefijo
- // completo determina el corte de color en sub_47F360.
+@@ -84,7 +82,7 @@ void __cdecl Chat_SetEntryText(CHAT* param_1, char* param_2, int param_3) {
+             typedef void (__fastcall *FnAddText)(DWORD*, int /*edx*/,
+                                                  const char*, const char*,
+                                                  int, int);
+-            ((FnAddText)vt[28])(obj, 0, (const char*)param_1,
++            ((FnAddText)vt[28])(obj, 0, param_1->ID,
+                                 (const char*)param_2, 3, 0);
+         }
+         displayEnd = 0x3e8;
+@@ -102,27 +100,11 @@ void __cdecl Chat_SetEntryText(CHAT* param_1, char* param_2, int param_3) {
+         return;
+     }
+ 
+-    // Short text: direct memcpy to offset 0x2c
+     memcpy(param_1->Text[0], param_2, Length + 1);
+     param_1->LifeTime[0] = displayEnd;
+ }
+ 
+-// CreateChat @ 0x00481BA0 (~396 lines) — creates chat bubble above entity
+-// Pool de burbujas: 100 CHAT (UI/ChatTypes.h) en DAT_07e016f8.
+-// Two paths: (1) find existing slot for same owner and update, (2) find empty slot and create.
+-// IDA: CreateChat (0x00481BA0)
+-// IDA: CreateChat (0x00481BA0), literales 0x559D60/64: "[" y "] ". El prefijo
+-// completo determina el corte de color en sub_47F360.
 -static void ChatFormatGuild(char* out, std::size_t capacity, const char* guild)
 -{
 -    std::string text = "[";
@@ -3941,10 +4047,11 @@ index ec1af9b6d5a49e3d9c85e769da663f1b6995b319..a91095a0e6c9d6d50591df7389d8d16f
 -    text += "] ";
 -    TextEngine::CopyTruncated(out, capacity, text);
 -}
++CHAT ChatBubbles[ChatBubbleCount]{};
  
  const char* ChatDisplayName(const CHAT* c)
  {
-@@ -132,14 +120,6 @@ const char* ChatDisplayName(const CHAT* c)
+@@ -132,119 +114,36 @@ const char* ChatDisplayName(const CHAT* c)
      return strncmp(full, c->ID, strlen(c->ID)) == 0 ? full : c->ID;
  }
  
@@ -3957,14 +4064,49 @@ index ec1af9b6d5a49e3d9c85e769da663f1b6995b319..a91095a0e6c9d6d50591df7389d8d16f
 -}
 -
  void __cdecl CreateChat(char* ID, char* Text, CHARACTER* entity, int Flag, int SetColor) {
-     // Guard: entity must be alive and visible
-     // IDA CreateChat @0x481BA0:
-@@ -182,22 +162,7 @@ found_new:
-     // 0.97.40: CHAT::ID mide 24 bytes; el nombre completo se toma del Owner
-     // al mostrar la burbuja (ChatDisplayName).
-     TextEngine::CopyTruncated(slot, sizeof(AsChat(slot)->ID), ID);
+-    // Guard: entity must be alive and visible
+-    // IDA CreateChat @0x481BA0:
+-    //     if ( *(_BYTE *)Owner && *(_BYTE *)(Owner + 352) )
+-    //     v5 = *(std::uint8_t *)(Owner + 746);          // PK
+-    //     if ( *(_BYTE *)(Owner + 132) == 4 ) v5 = 0;      // Kind
+-    if (entity->Object.Live == 0) return;              // Object.Live   → +0
+-    if (AsCharacter(entity)->Object.Visible == 0) return;      // Object.Visible → +352 (0x160)
+-
+-    // Resolve SetColor: -1 means use PK color, but Kind==4 forces 0
+-    if (SetColor == -1) {
+-        SetColor = (int)AsCharacter(entity)->PK;    // Owner->PK      → +746 (0x2EA)
+-        if (AsCharacter(entity)->Object.Kind == 4) {         // Object.Kind==4 → +132 (0x84)
+-            SetColor = 0;
+-        }
+-    }
+-
+-    char *pool_base = DAT_07e016f8;
+-    const int STRIDE = (int)sizeof(CHAT);
+-    const int POOL_SLOTS = (int)(sizeof(DAT_07e016f8) / sizeof(CHAT));   // 100
+-
+-    // ── Path 1: Find existing slot owned by this entity ──
+-    char *slot = pool_base;
+-    for (int si = 0; si < POOL_SLOTS; ++si, slot += STRIDE) {
+-        if (AsChat(slot)->Owner == entity)
+-            goto found_existing;
+-    }
+-
+-    // ── Path 2: Find empty slot (both timers <= 0) ──
+-    slot = pool_base;
+-    for (int si = 0; si < POOL_SLOTS; ++si, slot += STRIDE) {
+-        if (AsChat(slot)->IDLifeTime <= 0 && AsChat(slot)->LifeTime[0] <= 0)
+-            goto found_new;
+-    }
+-    return;  // no free slot
+-
+-found_new:
+-    AsChat(slot)->Owner = entity;
+-    // Copy ID
+-    // 0.97.40: CHAT::ID mide 24 bytes; el nombre completo se toma del Owner
+-    // al mostrar la burbuja (ChatDisplayName).
+-    TextEngine::CopyTruncated(slot, sizeof(AsChat(slot)->ID), ID);
 -    // Set color and guild info
-     AsChat(slot)->Color = (char)SetColor;
+-    AsChat(slot)->Color = (char)SetColor;
 -    AsChat(slot)->GuildColor = '\0';
 -
 -    {
@@ -3976,18 +4118,51 @@ index ec1af9b6d5a49e3d9c85e769da663f1b6995b319..a91095a0e6c9d6d50591df7389d8d16f
 -            // IDA: CreateChat (0x00481BA0), literales 0x559D60/64: "[" y "] ".
 -            // El prefijo completo determina el corte de color en sub_47F360.
 -            ChatFormatGuild(AsChat(slot)->Guild, sizeof(AsChat(slot)->Guild), Guild_GetMarkName(guildIdx));
--        }
--    }
++    if (!entity->Object.Live || !entity->Object.Visible) return;
++    if (SetColor == -1) SetColor = entity->Object.Kind == 4 ? 0 : entity->PK;
++
++    // Keep the existing owner even if an earlier slot has expired.
++    CHAT* slot = nullptr;
++    for (auto& bubble : ChatBubbles) {
++        if (bubble.Owner == entity) {
++            slot = &bubble;
++            break;
+         }
++        if (!slot && bubble.IDLifeTime <= 0 && bubble.LifeTime[0] <= 0)
++            slot = &bubble;
+     }
 -
-     // Set text: empty text → timer=100, return
-     if (strlen(Text) == 0) {
-         AsChat(slot)->IDLifeTime = 100;
-@@ -218,21 +183,7 @@ found_existing:
-     // 0.97.40: CHAT::ID mide 24 bytes; el nombre completo se toma del Owner
-     // al mostrar la burbuja (ChatDisplayName).
-     TextEngine::CopyTruncated(slot, sizeof(AsChat(slot)->ID), ID);
+-    // Set text: empty text → timer=100, return
+-    if (strlen(Text) == 0) {
+-        AsChat(slot)->IDLifeTime = 100;
++    if (!slot) return;
++
++    const bool existing = slot->Owner == entity;
++    slot->Owner = entity;
++    TextEngine::CopyTruncated(slot->ID, sizeof(slot->ID), ID);
++    slot->Color = static_cast<char>(SetColor);
++    if (!*Text) {
++        // Hover only refreshes the name. Keep both chat lines intact.
++        slot->IDLifeTime = existing ? 10 : 100;
+         return;
+     }
+-
+-    // Assign text using Chat_SetEntryText logic
+-    Chat_SetEntryText(AsChat(slot), Text, Flag);
+-    return;
+-
+-found_existing:
+-    // PORT FIEL a IDA CreateChat @0x481BA0, camino "ya existe": para Text vacío
+-    // hace SOLO `v6[10]=10` (refresca timer); el shift text1→text2 + owner +
+-    // set-text SOLO ocurren cuando Text NO está vacío.  Target_Render llama esto
+-    // cada frame con Text="" durante el hover sobre un NPC.
+-
+-    // Copy ID (name) — siempre
+-    // 0.97.40: CHAT::ID mide 24 bytes; el nombre completo se toma del Owner
+-    // al mostrar la burbuja (ChatDisplayName).
+-    TextEngine::CopyTruncated(slot, sizeof(AsChat(slot)->ID), ID);
 -    // Set color and guild info — siempre
-     AsChat(slot)->Color = (char)SetColor;
+-    AsChat(slot)->Color = (char)SetColor;
 -    AsChat(slot)->GuildColor = '\0';
 -
 -    {
@@ -4001,9 +4176,25 @@ index ec1af9b6d5a49e3d9c85e769da663f1b6995b319..a91095a0e6c9d6d50591df7389d8d16f
 -        }
 -    }
 -
-     if (strlen(Text) != 0) {
-         // Texto nuevo: shift la línea actual a "previa", set owner, asignar texto.
-         if (AsChat(slot)->LifeTime[0] > 0) {                     // disp1 > 0
+-    if (strlen(Text) != 0) {
+-        // Texto nuevo: shift la línea actual a "previa", set owner, asignar texto.
+-        if (AsChat(slot)->LifeTime[0] > 0) {                     // disp1 > 0
+-            strcpy(AsChat(slot)->Text[1], AsChat(slot)->Text[0]);                // text1 → text2
+-            AsChat(slot)->LifeTime[1] = AsChat(slot)->LifeTime[0];  // disp1 → disp2
+-        }
+-        AsChat(slot)->Owner = entity;
+-        Chat_SetEntryText(AsChat(slot), Text, Flag);
+-    } else {
+-        // Texto vacío (hover de nombre NPC/target): SOLO refrescar el timer.
+-        AsChat(slot)->IDLifeTime = 10;
++    if (existing && slot->LifeTime[0] > 0) {
++        memcpy(slot->Text[1], slot->Text[0], sizeof(slot->Text[0]));
++        slot->LifeTime[1] = slot->LifeTime[0];
+     }
++    Chat_SetEntryText(slot, Text, Flag);
+ }
+ 
+ // AssignChat @ 0x00482090 (~78 lines) — finds character by ID, creates chat bubble
 diff --git a/client/src/ui/chat/Chat_Gestures.cpp b/client/src/ui/chat/Chat_Gestures.cpp
 index d9763869d859e0cb2ffca3622bb20caabe1fdfdb..b91e9f96a0852b109340d257cb667a7f82658e05 100644
 --- a/client/src/ui/chat/Chat_Gestures.cpp
@@ -4814,19 +5005,21 @@ index 7d567338932fd19eed9277f5f5a3a9507d3605b1..0bee0019130d06b523833a3c82cd3b70
  //
  // Itera el pool DAT_07c80110[100 × 0x70] de damage popups (poblado por
 diff --git a/client/src/ui/hud/HUD_Pass1.cpp b/client/src/ui/hud/HUD_Pass1.cpp
-index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943c1ef3ff5 100644
+index cb841c9980f99d4d32e54ebbc7ba041869525695..5030620883a88a812dbb3ae99957987ea2f7dd0b 100644
 --- a/client/src/ui/hud/HUD_Pass1.cpp
 +++ b/client/src/ui/hud/HUD_Pass1.cpp
-@@ -19,27 +19,21 @@
+@@ -19,27 +19,22 @@
  // =============================================================================
  
  #include "stdafx.h"
 -#include "ui/SkinWindow.h"
 -#include "ui/ChaosGuide.h"
+-#include "game/entity/EntityName.h"
+-#include "ui/ChatTypes.h"
 +#include "game/item/ArenaSupplies.h"
 +#include "ui/arena/ArenaPanel.h"
- #include "game/entity/EntityName.h"
--#include "ui/ChatTypes.h"
++#include "game/entity/EntityView.h"
++#include "game/party/Party.h"
 +#include "ui/chat/ChatTypes.h"
  #include "render/Gfx.h"
  #include "platform/Text.h"
@@ -4850,7 +5043,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
  // Referencias externas a helpers que ya existen en nuestro build.
  // (Camera_ProjectWorldToScreen = Projection, GL_DrawTexture = RenderBitmap, GL_DrawRect = RenderColor,
  //  UI_DrawText = RenderText_1, Camera_BuildMouseRay = CreateScreenVector,
-@@ -51,11 +45,6 @@ static bool HUD_IsGoldenArcherPanelRuntime(void)
+@@ -51,11 +46,6 @@ static bool HUD_IsGoldenArcherPanelRuntime(void)
  // gateado `if (CharacterMachine && dword_55C9BD4)`, que en nuestro build se saltea,
  // así que no necesitamos sus referencias al enlazar.
  
@@ -4862,7 +5055,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
  // ── Globals que el original referencia por nombre simbólico ─────────────────
  // Definimos #defines para que los nombres estilo IDA coincidan con el storage que
  // ya tenemos, y el código portado quede visualmente cerca del decompile.
-@@ -82,7 +71,7 @@ void __cdecl FloatingLabel_MeasureText(CHAT* c, int p2, int p3)
+@@ -82,7 +72,7 @@ void __cdecl FloatingLabel_MeasureText(CHAT* c, int p2, int p3)
  {
      (void)p2; (void)p3;
  
@@ -4871,7 +5064,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
  
      int n;
      n = Platform::TextLength(ChatDisplayName(c));
-@@ -91,16 +80,14 @@ void __cdecl FloatingLabel_MeasureText(CHAT* c, int p2, int p3)
+@@ -91,16 +81,14 @@ void __cdecl FloatingLabel_MeasureText(CHAT* c, int p2, int p3)
      gFont.MeasureText32(gFont.GetTextDC(), c->Text[0], n, &v12);
      n = Platform::TextLength(c->Text[1]);
      gFont.MeasureText32(gFont.GetTextDC(), c->Text[1], n, &v13);
@@ -4890,7 +5083,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
              if (cx <= v12.cx) cx = v12.cx;
              c->Width = cx;
              result = 2 * gFont.GetHeight();
-@@ -109,7 +96,7 @@ void __cdecl FloatingLabel_MeasureText(CHAT* c, int p2, int p3)
+@@ -109,7 +97,7 @@ void __cdecl FloatingLabel_MeasureText(CHAT* c, int p2, int p3)
      } else {
          LONG v6 = v12.cx;
          if (v12.cx <= v13.cx) v6 = v13.cx;
@@ -4899,7 +5092,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
          if (v7 <= v6) {
              v7 = v12.cx;
              if (v12.cx <= v13.cx) v7 = v13.cx;
-@@ -121,7 +108,7 @@ void __cdecl FloatingLabel_MeasureText(CHAT* c, int p2, int p3)
+@@ -121,32 +109,9 @@ void __cdecl FloatingLabel_MeasureText(CHAT* c, int p2, int p3)
      (void)result;
  }
  
@@ -4907,25 +5100,198 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
 +// FUN_00480e00 — RenderBoolean — ahora portada en src/ui/hud/HUD_Pass3.cpp.
  
  // =============================================================================
- // RenderPartyHP — sub_4BCA20. Itera el array Party, proyecta la posición de mundo de cada
-@@ -145,7 +132,7 @@ void __cdecl FloatingLabel_MeasureText(CHAT* c, int p2, int p3)
- // FillRect (RenderColor / GL_DrawRect).
- // =============================================================================
- // Projection (sub_5113F0 en IDA) está implementada en nuestro build como
+-// RenderPartyHP — sub_4BCA20. Itera el array Party, proyecta la posición de mundo de cada
+-// miembro al espacio de pantalla y dibuja una barrita horizontal de
+-// HP (42×5 px) sobre su cabeza. Cuando el cursor pasa sobre la barra se
+-// dibuja un tooltip "HP : NN%" justo arriba. El byte de HP está en Party[i].field+0
+-// (0..0x0A — ya viene preescalado a "decenas de porciento").
+-//
+-// Deps:
+-//   PartyNumber        — count of valid slots
+-//   Party              — base address (struct stride 36, header 24 bytes)
+-//   CharactersClient   — entity array base (stride 0x394)
+-//   Projection()       — World→Screen helper
+-//   MouseX, MouseY
+-//   m_hFontDC, g_fScreenRate_x, g_fScreenRate_y, TextSize
+-//   RenderText_1, RenderColor (FillRect alias), EnableAlphaTest,
+-//   EnableAlphaBlend, DisableAlphaBlend, glColor3f / glColor4f
+-//
+-// 1:1 port preserves the layered draw: shadow quad + dark frame + dark mid
+-// fila + (HP * 4) píxeles rojos — con tope de 10 segmentos — usando glColor y
+-// FillRect (RenderColor / GL_DrawRect).
+-// =============================================================================
+-// Projection (sub_5113F0 en IDA) está implementada en nuestro build como
 -// Camera_ProjectWorldToScreen en src/render/Camera.cpp — la envolvemos bajo el nombre de IDA para
-+// Camera_ProjectWorldToScreen en src/render/camera/Camera.cpp — la envolvemos bajo el nombre de IDA para
- // que el cuerpo de abajo quede cerca del decompile.
+-// que el cuerpo de abajo quede cerca del decompile.
  static inline void Projection(float* Position, int* sx, int* sy) {
      Camera_ProjectWorldToScreen(Position, sx, sy);
-@@ -220,7 +207,6 @@ void RenderPartyHP_(void)
+ }
+@@ -154,64 +119,45 @@ static inline void Projection(float* Position, int* sx, int* sy) {
+ extern "C" void __cdecl RenderPartyHP_(void);
+ void RenderPartyHP_(void)
+ {
+-    if (PartyNumber <= 0) return;
+-
+-    DWORD* v1 = (DWORD*)(Party + 24);  // &Party[0].field+24 = offset of slot 0 base
+-    int v19 = 0;
+-
+-    do {
+-        // DESVIACION: IDA sólo descarta -1, pero el héroe sin resolver queda en
+-        // -3 (y -2 entre la pasada del hover y la del picker). En x86 eso leía
+-        // basura antes del pool; en x64 el índice sin signo sale del espacio.
+-        const int v2 = (int)v1[1];                 // índice del personaje
+-        if (v2 >= 0 && v2 < 400) {
+-            const BYTE* character = (const BYTE*)CharactersClient + (size_t)v2 * CHARACTER_STRIDE;
+-            float Position[3];
+-            Position[0] = *(const float*)(character + 16);
+-            Position[1] = *(const float*)(character + 20);
+-            Position[2] = *(const float*)&AsObject(character)->BoundingBoxMax[2]  // [75]
+-                        + *(const float*)(character + 24)   // [6]
+-                        + 100.0f;
+-
+-            int sx, sy;
+-            Projection(Position, &sx, &sy);
+-            sx -= 19;
+-
+-            if ((int)MouseX >= sx
+-                && (double)sx + 38.0 > (double)MouseX
+-                && (int)MouseY >= sy - 2
+-                && (int)MouseY < sy + 6)
+-            {
+-                CHAR String[100];
+-                Platform::TextFormat(String, "HP : %d0%%", *(unsigned char*)v1);
+-                m_dwTextColor = 0xFFFFFFFFu;
+-                m_dwBackColor = 0xFF000000u;
+-                RenderTipText(sx, sy - 15, String);
+-            }
+-
+-            EnableAlphaTest(true);
+-            Gfx::Color4f(0.0f, 0.0f, 0.0f, 0.5f);
+-            GL_DrawRect((float)(sx + 1), (float)(sy + 1), 42.0f, 5.0f);  // shadow
++    if (!CharactersClient || PartyNumber <= 0) return;
++    for (int row = 0; row < PartyNumber; ++row) {
++        const auto& member = Party[row];
++        if (member.EntityIndex < 0 || member.EntityIndex >= EntityView::Capacity) continue;
++        const EntityView character(AsCharacter(CharactersClient) + member.EntityIndex);
++        float Position[] = { character.X(), character.Y(), character.Z() + character.Height() + 100.0f };
++        int sx, sy;
++        Projection(Position, &sx, &sy);
++        sx -= 19;
++
++        if ((int)MouseX >= sx
++            && (double)sx + 38.0 > (double)MouseX
++            && (int)MouseY >= sy - 2
++            && (int)MouseY < sy + 6)
++        {
++            CHAR String[100];
++            Platform::TextFormat(String, "HP : %d0%%", member.LifeSteps);
++            m_dwTextColor = 0xFFFFFFFFu;
++            m_dwBackColor = 0xFF000000u;
++            RenderTipText(sx, sy - 15, String);
++        }
+ 
+-            EnableAlphaBlend();
+-            Gfx::Color3f(0.2f, 0.0f, 0.0f);
+-            GL_DrawRect((float)sx, (float)sy, 42.0f, 5.0f);              // dark frame
++        EnableAlphaTest(true);
++        Gfx::Color4f(0.0f, 0.0f, 0.0f, 0.5f);
++        GL_DrawRect((float)(sx + 1), (float)(sy + 1), 42.0f, 5.0f);  // shadow
+ 
+-            Gfx::Color3f(0.19607843f, 0.039215688f, 0.0f);
+-            GL_DrawRect((float)(sx + 2), (float)(sy + 2), 38.0f, 1.0f);  // mid row
++        EnableAlphaBlend();
++        Gfx::Color3f(0.2f, 0.0f, 0.0f);
++        GL_DrawRect((float)sx, (float)sy, 42.0f, 5.0f);              // dark frame
+ 
+-            int v7 = (int)*(unsigned char*)v1;
+-            if (v7 > 10) v7 = 10;
++        Gfx::Color3f(0.19607843f, 0.039215688f, 0.0f);
++        GL_DrawRect((float)(sx + 2), (float)(sy + 2), 38.0f, 1.0f);  // mid row
+ 
+-            Gfx::Color3f(0.98039216f, 0.039215688f, 0.0f);
+-            for (int i = 0; i < v7; ++i) {
+-                GL_DrawRect((float)(sx + 4 * i + 2), (float)(sy + 2), 3.0f, 2.0f);
+-            }
+-            GL_ResetState();   // DisableAlphaBlend
++        Gfx::Color3f(0.98039216f, 0.039215688f, 0.0f);
++        for (int i = 0; i < member.LifeSteps; ++i) {
++            GL_DrawRect((float)(sx + 4 * i + 2), (float)(sy + 2), 3.0f, 2.0f);
+         }
+-        v1 += 9;     // stride 36 bytes
+-        ++v19;
+-    } while (v19 < PartyNumber);
++        GL_ResetState();   // DisableAlphaBlend
++    }
+ 
+     GL_ResetState();
+     Gfx::Color3f(1.0f, 1.0f, 1.0f);
+@@ -220,10 +166,9 @@ void RenderPartyHP_(void)
  // Entrada pública (la llama Render_Frame.cpp).
  void Render_HPBars(void) { RenderPartyHP_(); }
  
 -
  // =============================================================================
  // RenderBooleans — sub_4BD090.  Dibuja las burbujas de chat (CHAT, pool de
- // 100 en DAT_07e016f8) sobre los personajes, en tres pasadas:
-@@ -313,7 +299,6 @@ void RenderBooleans_(void)
+-// 100 en DAT_07e016f8) sobre los personajes, en tres pasadas:
++// 100 entradas) sobre los personajes, en tres pasadas:
+ //   1. Proyecta la posición de mundo del dueño → pantalla, la guarda en x/y, y después
+ //      compute label dimensions (sub_480C60).
+ //   2. De-overlap pass: for every pair of active entries, shift one out of
+@@ -236,14 +181,9 @@ void RenderBooleans_(void)
+ {
+     gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL) ? gFont.GetFont(FONT_NORMAL) : gFont.GetFont(FONT_BOLD));
+ 
+-    // IDA recorre el pool con punteros anclados en Owner (pasada 1) y en
+-    // LifeTime[0] (pasadas 2 y 3); acá se usan los campos de CHAT.
+-    CHAT* chats = AsChat(DAT_07e016f8);
+-    const int kChats = (int)(sizeof(DAT_07e016f8) / sizeof(CHAT));   // 100
+-
+     // Pasada 1: proyecta el dueño (o Position si no hay dueño) y ubica la caja.
+-    for (int i = 0; i < kChats; ++i) {
+-        CHAT* c = &chats[i];
++    for (int i = 0; i < ChatBubbleCount; ++i) {
++        CHAT* c = &ChatBubbles[i];
+         if (c->IDLifeTime > 0 || c->LifeTime[0] > 0) {
+             int sx = 0, sy = 0;
+             if (c->Owner) {
+@@ -264,13 +204,13 @@ void RenderBooleans_(void)
+ 
+     // Pasada 2: si dos cajas activas se superponen, corre la Y de la primera
+     // fuera del rango vertical de la otra.
+-    for (int i = 0; i < kChats; ++i) {
+-        CHAT* a = &chats[i];
++    for (int i = 0; i < ChatBubbleCount; ++i) {
++        CHAT* a = &ChatBubbles[i];
+         if (!(a->IDLifeTime > 0 || a->LifeTime[0] > 0)) continue;
+ 
+-        for (int j = 0; j < kChats; ++j) {
++        for (int j = 0; j < ChatBubbleCount; ++j) {
+             if (i == j) continue;
+-            const CHAT* b = &chats[j];
++            const CHAT* b = &ChatBubbles[j];
+             if (!(b->IDLifeTime > 0 || b->LifeTime[0] > 0)) continue;
+ 
+             int v5 = a->x;
+@@ -292,8 +232,8 @@ void RenderBooleans_(void)
+     }
+ 
+     // Pasada 3: renderiza cada entrada activa vía RenderBoolean.
+-    for (int i = 0; i < kChats; ++i) {
+-        CHAT* c = &chats[i];
++    for (int i = 0; i < ChatBubbleCount; ++i) {
++        CHAT* c = &ChatBubbles[i];
+         if (c->IDLifeTime > 0 || c->LifeTime[0] > 0) {
+             // Desviación del binario: sub_47F4C0 ajusta cada renglón por separado al
+             // borde y una burbuja saliente quedaba pegada, con renglones encimados.
+@@ -306,14 +246,13 @@ void RenderBooleans_(void)
+             const int maxY = 480 - 47 * 480 / 640;
+             if (c->y < 0 || c->y + boxH > maxY) continue;
+             if (c->x < -marginX || c->x + boxW > 640 + marginX) continue;
+-            RenderBoolean(c->x, c->y, (intptr_t)c);
++            RenderBoolean(c->x, c->y, c);
+         }
+     }
+ }
  
  void Render_FloatingText(void) { RenderBooleans_(); }
  
@@ -4933,7 +5299,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
  // =============================================================================
  // RenderMainFrameWindow — sub_4BD2B0.  Renders the bottom HUD frame:
  //   * Dos decoraciones de esquina (bitmap 0xE9, 108×45) en x=0 y x=532, y=387
-@@ -399,7 +384,6 @@ void RenderMainFrameWindow_(void)
+@@ -399,7 +338,6 @@ void RenderMainFrameWindow_(void)
  
  void Render_BottomHUD(void) { RenderMainFrameWindow_(); }
  
@@ -4941,7 +5307,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
  // =============================================================================
  // Render_HotbarItems3D — sub_4BFDE0. Renderiza los items de la barra de accesos rápidos del inventario como
  // mallas 3D vía RenderItem3D, desplazados a lo largo de x=208..301 en pasos de 31 px.
-@@ -407,10 +391,6 @@ void Render_BottomHUD(void) { RenderMainFrameWindow_(); }
+@@ -407,10 +345,6 @@ void Render_BottomHUD(void) { RenderMainFrameWindow_(); }
  // (FOV=1.0 rad) usando la CameraMatrix guardada, dibuja los items y después
  // restores 2D state.
  //
@@ -4952,7 +5318,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
  // Deps:
  //   EndBitmap / BeginBitmap (GL_End2D / GL_Begin2D)
  //   sub_482BE0(slot)        — devuelve el índice de OffsetInventoryItems del slot de la barra
-@@ -469,47 +449,36 @@ void Render_HotbarItems3D_(void)
+@@ -469,47 +403,36 @@ void Render_HotbarItems3D_(void)
      GL_GetModelViewMatrix((unsigned int*)CameraMatrix);
      GL_EnableDepthTest();
      GL_EnableDepthWrites();
@@ -5027,7 +5393,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943
  
      Gfx::LoadIdentity();
 diff --git a/client/src/ui/hud/HUD_Pass2.cpp b/client/src/ui/hud/HUD_Pass2.cpp
-index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6fc41f565 100644
+index a13cb6c67722739d33db835802c18dad894ae315..0ffc46360ffcfe303da3a4cab24aafe6d762be3b 100644
 --- a/client/src/ui/hud/HUD_Pass2.cpp
 +++ b/client/src/ui/hud/HUD_Pass2.cpp
 @@ -3,7 +3,6 @@
@@ -5059,7 +5425,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6
  #include "platform/Text.h"
  #include "platform/GuardedOperation.h"
  #include "assets/data/ContentCatalog.h"
-@@ -33,31 +30,18 @@ int GuildMark_FindRecordByName(const char* name);
+@@ -33,80 +30,38 @@ int GuildMark_FindRecordByName(const char* name);
  #include "globals.h"
  #include "structs.h"
  #include "functions.h"
@@ -5091,7 +5457,11 @@ index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6
  // Cosmetico: el nombre correcto es `dword_559CC4` (0x00559CC4 — Player_InputTick
  // y Chat_InputTick).  0x055C9CC4 no existe en el binario; la direccion del alias
  // siempre estuvo bien, solo el nombre estaba mal tipeado.
-@@ -69,44 +53,17 @@ extern "C" std::uintptr_t DAT_07d78068;     // ItemAttribute base (ITEM_ATTRIBUT
+ #define dword_55C9CC4        DAT_00559cc4                      // chat scroll cursor
+ #define byte_7E11D6E         DAT_07e11d6e
+-#define ItemAttribute        ((ITEM_ATTRIBUTE*)DAT_07d78068)
+-extern "C" std::uintptr_t DAT_07d78068;     // ItemAttribute base (ITEM_ATTRIBUTE*, stride 64)
+ 
  // aTime_0 — string constant.  In IDA it lives in .rdata; replicate.
  static const char aTime_0[] = "Time";
  
@@ -5139,7 +5509,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6
  }
  
  // ── Helper PORTS ─────────────────────────────────────────────────────────────
-@@ -202,26 +159,23 @@ void RenderNumberCentered(float centerX, float y, int num)
+@@ -202,26 +157,23 @@ void RenderNumberCentered(float centerX, float y, int num)
  
  // GetScreenWidth — sub_4CB520.  Returns the X coord at which the bottom-
  // HUD's "right edge" sits, depending on which UI panels are open.
@@ -5168,7 +5538,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6
          return gWindow.PanelOrigin(Ui::RightPanel);
      }
      if (HUD_IsAnyRightPanelOpen()) return gWindow.PanelOrigin(Ui::RightPanel);
-@@ -240,16 +194,15 @@ void Render_ChatBox_(void)
+@@ -240,16 +192,15 @@ void Render_ChatBox_(void)
      Gfx::Color3f(1.0f, 1.0f, 1.0f);
      gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL) ? gFont.GetFont(FONT_NORMAL) : gFont.GetFont(FONT_BOLD));
  
@@ -5188,7 +5558,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6
      RenderInputText(191, 422, 0);
  
      InputTextWidth = 50 * (int)gWindow.GetWidth() / 0x280;
-@@ -280,125 +233,14 @@ void Render_ChatBox_(void)
+@@ -280,125 +231,14 @@ void Render_ChatBox_(void)
      if (m_bBlockWhisper != 0) {
          GL_DrawTexture(239, 432.0f, 420.0f, 15.0f, 16.0f, 0.0f, 0.0f, 0.9375f, 1.0f, 1, 1);
      }
@@ -5315,7 +5685,29 @@ index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6
  //
  // Reads CharacterMachine[+1106] (helper HP percentage) — wrapped in the
  // usual anti-tamper hash table refresh.  In our build CharacterMachine is
-@@ -483,50 +325,17 @@ int RenderEquipedHelperLife_(bool a2)
+@@ -451,14 +291,15 @@ int RenderEquipedHelperLife_(bool a2)
+         // 0.97.20: un helper agregado (>= 512) muestra su propio nombre; el
+         // comportamiento sólo decide la lógica de pet o montura.
+         const short helperItem = CharacterMachine ? *(const short*)((const BYTE*)CharacterMachine + 1080) : -1;
+-        if (helperItem >= ITEM_MAX_VANILLA && helperItem < ITEM_MAX_EX && ItemAttribute)
+-            text = ItemAttribute[helperItem].Name;
+-            if (const char* longName = gContentCatalog.GetLongItemName(helperItem)) text = longName;
++        const auto* attributes = reinterpret_cast<const ITEM_ATTRIBUTE*>(ItemAttribute_Base());
++        if (const char* longName = gContentCatalog.GetLongItemName(helperItem))
++            text = longName;
+         else if (helperType == MODEL_HELPER_UNIRIA) text = GlobalText[355];
+         else if (helperType == MODEL_HELPER_DINORANT) text = GlobalText[354];
+-        else if (ItemAttribute) {
+-            text = ItemAttribute[helperType - ITEM_MODEL_BASE].Name;
+-            if (const char* longName = gContentCatalog.GetLongItemName(helperType - ITEM_MODEL_BASE)) text = longName;
++        else if (attributes && unsigned(helperType - ITEM_MODEL_BASE) < ITEM_MAX_EX) {
++            const auto type = helperType - ITEM_MODEL_BASE;
++            text = attributes[type].Name;
++            if (const char* longName = gContentCatalog.GetLongItemName(type)) text = longName;
+         }
+         if (!text) text = "";
+ 
+@@ -483,50 +324,17 @@ int RenderEquipedHelperLife_(bool a2)
          retY = (int)posY + 23;
      }
  
@@ -5366,7 +5758,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6
  //
  // In our build CharacterMachine=NULL; the entire walk is gated.  When
  // CharacterMachine is later populated by the engine, this function will
-@@ -535,8 +344,6 @@ void Render_CharPartyInfo(void)
+@@ -535,8 +343,6 @@ void Render_CharPartyInfo(void)
  extern "C" void __cdecl RenderBrokenItem_(int a1);
  void RenderBrokenItem_(int a1)
  {
@@ -5375,7 +5767,29 @@ index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6
      if (!CharacterMachine) return;
  
      float v32 = (PartyNumber > 0 && !PartyOpened) ? 50.0f : 0.0f;
-@@ -630,15 +437,6 @@ void RenderBrokenItem_(int a1)
+@@ -558,18 +364,11 @@ void RenderBrokenItem_(int a1)
+         BYTE* v13 = (BYTE*)CharacterMachine + v33 + 536;
+ 
+         if (v12 != 0xFFFF) {
+-            // Usar ItemAttribute_Base() para recuperar de corrupción de DAT_07d78068 a 0x1.
+-            // La reserva contiene ITEM_MAX_EX filas mas 0x400 filas de
+-            // desplazamiento aleatorio (WinMain). Validar antes de calcular
+-            // v19 o llamar a Item_CalculateMaxDurability, no solo al copiar.
+-            const uintptr_t allocation = (uintptr_t)DAT_055c9e44;
+-            const uintptr_t attrBase = (uintptr_t)DAT_07d78068;
+-            if (v12 >= ITEM_MAX_EX || allocation == 0 || attrBase < allocation ||
+-                attrBase - allocation > 0x400u * sizeof(ITEM_ATTRIBUTE) ||
+-                (attrBase - allocation) % sizeof(ITEM_ATTRIBUTE) != 0) {
++            auto* attributes = reinterpret_cast<ITEM_ATTRIBUTE*>(ItemAttribute_Base());
++            if (v12 >= ITEM_MAX_EX || !attributes) {
+                 v33 += 68; continue;
+             }
+-            ITEM_ATTRIBUTE* v19 = (ITEM_ATTRIBUTE*)(attrBase + (unsigned)v12 * 64);
++            ITEM_ATTRIBUTE* v19 = &attributes[v12];
+ 
+             // Skip excluded item types: 135, 143, 416..419
+             const int kind = ItemBehaviorType((short)v12);   // 0.97.20
+@@ -630,15 +429,6 @@ void RenderBrokenItem_(int a1)
      m_dwBackColor = 0x80000000u;
  }
  
@@ -5392,7 +5806,7 @@ index a13cb6c67722739d33db835802c18dad894ae315..d5d3bd5bba4e521722a9682b7f7a57c6
  // RenderExperience — sub_4BF990.
  // Bottom-HUD XP bar.  Computes progress as
 diff --git a/client/src/ui/hud/HUD_Pass3.cpp b/client/src/ui/hud/HUD_Pass3.cpp
-index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..24d8c66ad2e97e245953fd7b91bf266f9d10e59c 100644
+index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..595b54fae3e2269d7f5ae63bc0e8ef3ca3ef9b78 100644
 --- a/client/src/ui/hud/HUD_Pass3.cpp
 +++ b/client/src/ui/hud/HUD_Pass3.cpp
 @@ -4,20 +4,19 @@
@@ -5701,7 +6115,7 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..24d8c66ad2e97e245953fd7b91bf266f
  
      EnableAlphaTest(true);
      if (InventoryOpened) {
-@@ -397,186 +227,14 @@ void Render_HudPass_4F6050_(void)
+@@ -397,187 +227,15 @@ void Render_HudPass_4F6050_(void)
                     (float)((double)InventoryStartY + 200.0),
                     OffsetInventoryItems, 8, 8.0f, 1);
      }
@@ -5885,10 +6299,32 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..24d8c66ad2e97e245953fd7b91bf266f
  
 -extern "C" const BYTE* Guild_GetMarkPixels(int row);
 -
- void __cdecl RenderBoolean(int x, int y, intptr_t c)
+-void __cdecl RenderBoolean(int x, int y, intptr_t c)
++void __cdecl RenderBoolean(int x, int y, CHAT* c)
  {
      if (!c) return;
-@@ -628,17 +286,8 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
+ 
+@@ -586,8 +244,8 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
+ 
+     int texW = 1;
+     int texH = 1;
+-    LONG cx = AsChat(c)->Width;
+-    LONG cy = AsChat(c)->Height;
++    LONG cx = c->Width;
++    LONG cy = c->Height;
+     TextSize.cx = cx;
+     TextSize.cy = cy;
+ 
+@@ -599,7 +257,7 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
+     //   -983146=0xFFF0FF96  -34716=0xFFFF7864  -19316=0xFFFFB48C
+     //   -9016=0xFFFFDCC8  -12806401=0xFF3C96FF  -14790401=0xFF1E50FF
+     //   default -16776961=0xFF0000FF
+-    BYTE kind = (BYTE)AsChat(c)->Color;
++    BYTE kind = (BYTE)c->Color;
+     switch (kind) {
+         case 0:  m_dwTextColor = 0xFFF0FF96u; break;
+         case 1:  m_dwTextColor = 0xFFFF7864u; break;
+@@ -628,88 +286,51 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
      };
      ClearFontRows(fontHeight);
  
@@ -5907,13 +6343,25 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..24d8c66ad2e97e245953fd7b91bf266f
 +    SetTextColor_0 = 0xFFFFC8DCu;
      m_dwBackColor = bg;
  
-     int rectX = AsChat(c)->x;
-@@ -655,16 +304,10 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
+-    int rectX = AsChat(c)->x;
+-    int rectY = AsChat(c)->y;
++    int rectX = c->x;
++    int rectY = c->y;
+     int rectW = 640 * (int)cx / (int)gWindow.GetWidth();
+     int rectH = 480 * (int)cy / (int)gWindow.GetHeight();
+     if ((int)MouseX >= rectX && (int)MouseX < rectX + rectW &&
+         (int)MouseY >= rectY && (int)MouseY < rectY + rectH &&
+         InputEnable && Hero && AsCharacter(Hero)->SafeZone &&
+-        strcmp(ChatDisplayName(AsChat(c)), EntityName::Get(Hero)) &&
++        strcmp(ChatDisplayName(c), EntityName::Get(Hero)) &&
+         (int)(dword_7E11DA8 % 6) < 3)
+     {
+         m_dwBackColor = m_dwTextColor;
          m_dwTextColor = bg;
      }
  
 -    Font_RenderTextToBitmap(TextSize.cx, fontHeight, (char*)ChatDisplayName(AsChat(c)), texW, 0, 0, 0, 0, (char*)ChatDisplayGuild(AsChat(c)));
-+    Font_RenderTextToBitmap(TextSize.cx, fontHeight, (char*)ChatDisplayName(AsChat(c)), texW, 0, 0, 0, 0, nullptr);
++    Font_RenderTextToBitmap(TextSize.cx, fontHeight, (char*)ChatDisplayName(c), texW, 0, 0, 0, 0, nullptr);
      Font_RenderBitmapText(drawX, drawY, *(float*)&TextSize.cx, *(float*)&fontHeight, texW, texH, 0.0f, 640);
  
 -    // IDA L214-224: -1778372066=0x9600321E · -1778384846=0x96000032 ·
@@ -5927,7 +6375,31 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..24d8c66ad2e97e245953fd7b91bf266f
  
      // IDA: m_dwTextColor = -3613466 (0xFFC8DCE6), y -2134319898 (0x80C8DCE6)
      // cuando al mensaje le quedan menos de 10 ticks de vida (fade-out).
-@@ -690,26 +333,4 @@ void __cdecl RenderBoolean(int x, int y, intptr_t c)
+-    int fade2 = AsChat(c)->LifeTime[1];
++    int fade2 = c->LifeTime[1];
+     if (fade2 > 0) {
+         m_dwTextColor = (fade2 < 10) ? 0x80C8DCE6u : 0xFFC8DCE6u;
+         ClearFontRows(fontHeight);
+-        Font_RenderTextToBitmap(TextSize.cx, fontHeight, AsChat(c)->Text[1], texW, 0, 0, 0, 0, 0);
++        Font_RenderTextToBitmap(TextSize.cx, fontHeight, c->Text[1], texW, 0, 0, 0, 0, 0);
+         Font_RenderBitmapText(drawX, drawY + fontHeight, *(float*)&TextSize.cx, *(float*)&fontHeight, texW, texH, 0.0f, 640);
+ 
+-        int fade1 = AsChat(c)->LifeTime[0];
++        int fade1 = c->LifeTime[0];
+         m_dwTextColor = (fade1 < 10) ? 0x80C8DCE6u : 0xFFC8DCE6u;
+         ClearFontRows(fontHeight);
+-        Font_RenderTextToBitmap(TextSize.cx, fontHeight, AsChat(c)->Text[0], texW, 0, 0, 0, 0, 0);
++        Font_RenderTextToBitmap(TextSize.cx, fontHeight, c->Text[0], texW, 0, 0, 0, 0, 0);
+         Font_RenderBitmapText(drawX, drawY + 2 * fontHeight, *(float*)&TextSize.cx, *(float*)&fontHeight, texW, texH, 0.0f, 640);
+     } else {
+-        int fade1 = AsChat(c)->LifeTime[0];
++        int fade1 = c->LifeTime[0];
+         if (fade1 > 0) {
+             m_dwTextColor = (fade1 < 10) ? 0x80C8DCE6u : 0xFFC8DCE6u;
+             ClearFontRows(fontHeight);
+-            Font_RenderTextToBitmap(TextSize.cx, fontHeight, AsChat(c)->Text[0], texW, 0, 0, 0, 0, 0);
++            Font_RenderTextToBitmap(TextSize.cx, fontHeight, c->Text[0], texW, 0, 0, 0, 0, 0);
+             Font_RenderBitmapText(drawX, drawY + fontHeight, *(float*)&TextSize.cx, *(float*)&fontHeight, texW, texH, 0.0f, 640);
          }
      }
  
@@ -6960,7 +7432,7 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..0c699f243b459294f50469bfcdf37e87
  }
  
 diff --git a/client/src/ui/hud/HUD_Pass6.cpp b/client/src/ui/hud/HUD_Pass6.cpp
-index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..6a288ff1d46aef9e50a28fee95af95a03e5b9a23 100644
+index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..d4b9a9c6eb2605c4b71fe148b507a60b621a50a6 100644
 --- a/client/src/ui/hud/HUD_Pass6.cpp
 +++ b/client/src/ui/hud/HUD_Pass6.cpp
 @@ -2,12 +2,9 @@
@@ -7316,18 +7788,113 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..6a288ff1d46aef9e50a28fee95af95a0
                       0.0f, 0.0f, 0.75f, 0.75f, 1, 1);
          if ((double)MouseX >= xb && (double)MouseX < xb + 24.0 &&
              (double)MouseY >= yb && (double)MouseY < yb + 24.0)
-@@ -564,8 +409,8 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+@@ -474,12 +319,10 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+         float v60 = 5.0f;
+         float v64 = (float)((double)v67 - 50.0);
+ 
+-        DWORD* slotBase = (DWORD*)(Party + 24);
+         for (int i = 0; i < PartyNumber; ++i) {
+             EnableAlphaTest(true);
+-            BYTE* v38 = (BYTE*)(slotBase + i * 9);
+-            int charIdx = *(int*)(v38 + 4);
+-            if (charIdx != -1) {
++            const auto& member = Party[i];
++            if (member.EntityIndex != PartyMember::OutsideViewport) {
+                 float y = v64 - 3.0f;
+                 bool hover = ((double)MouseX >= y && (double)MouseX <= v64 + 50.0 &&
+                               (double)MouseY >= v60 && (double)MouseY <= v60 + 19.0);
+@@ -494,9 +337,8 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+             }
+             BufferedDraw::Color3f(0.196f, 0.039f, 0.0f);
+             GL_DrawRect(v64 - 2.0f, v60 + 12.0f, 43.0f, 4.0f);
+-            int hp10 = *v38 > 10 ? 10 : *v38;
+             BufferedDraw::Color3f(0.98f, 0.039f, 0.0f);
+-            for (int seg = 0; seg < hp10; ++seg) {
++            for (int seg = 0; seg < member.LifeSteps; ++seg) {
+                 GL_DrawRect((float)(seg * 4) + v64, v60 + 13.0f, 3.0f, 2.0f);
+             }
+             // RenderParty's LABEL_121 is shared by both branches: an
+@@ -506,8 +348,10 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+             BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
+             EnableAlphaTest(true);
+             gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+-            // Name string is at v38 - 24 (from IDA: v43 = v67 - 24).
+-            RenderText((int)v64, (int)v60 + 2, (char*)((BYTE*)slotBase + i * 36 - 24), 0, 0, 0);
++            // Preserve the original ten-byte label in the narrow HUD only.
++            char label[11];
++            TextEngine::CopyTruncated(label, sizeof(label), member.Name);
++            RenderText((int)v64, (int)v60 + 2, label, 0, 0, 0);
+             v60 += 19.0f;
+         }
+         // Top + bottom cap pieces of the party list.
+@@ -551,45 +395,23 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+             RenderText(a1 + 20, a2 + dy, GlobalText[191 + i], 0, 0, 0);
+         }
+     } else {
+-        // La base es la del registro: IDA `RenderParty` (0x4EF160 L435) usa
+-        // `v4 = 36 * row + Party`:
+-        //     +0        name[10]
+-        //     +12       map      -> GlobalText[map + 30]
+-        //     +13, +14  X, Y
+-        //     +16, +20  CurLife, MaxLife (DWORD)
+-        // El +24 es correcto para las barras del HUD de mas arriba (ahi el byte de
+-        // paso de vida vive en +24, IDA L297 `v67 = &Party + 6`), pero no para este
+-        // panel.
+-        DWORD* slot = (DWORD*)Party;
++        const char* heroName = Hero ? EntityName::Get(Hero) : "";
++        const bool leader = !strcmp(Party[0].Name, heroName);
          for (int row = 0; row < PartyNumber; ++row) {
-             BYTE* v4 = (BYTE*)(slot + row * 9);
-             // +12 NO es la clase: es el MAPA. IDA (0x004EF44F) copia inline el
+-            BYTE* v4 = (BYTE*)(slot + row * 9);
+-            // +12 NO es la clase: es el MAPA. IDA (0x004EF44F) copia inline el
 -            // cuerpo de GetMapName; acá se resuelve con CMapManager.
 -            const char* className = gMapManager.GetName(v4[12]);
-+            // cuerpo de GetMapName; acá se resuelve con TowerSettings.
-+            const char* className = TowerName(v4[12]);
+-
+-            int level = *(int*)(v4 + 16);
+-            int maxLevel = *(int*)(v4 + 20);
+-            int clampedLevel = level;
+-            if (maxLevel > 0 && clampedLevel > maxLevel) {
+-                clampedLevel = maxLevel;
+-            }
+-            int barW = (maxLevel > 0) ? (90 * clampedLevel / maxLevel) : 0;
+-
++            const auto& member = Party[row];
++            const auto life = std::min(member.Life, member.MaxLife);
++            const int barW = member.MaxLife ? int(90ULL * life / member.MaxLife) : 0;
+             if (row == 0) { m_dwBackColor = 0xFF962828u; m_dwTextColor = 0xFFFFFFFFu; }
+             else          { m_dwBackColor = 0;          m_dwTextColor = 0xFFFFE6D2u; }
  
-             int level = *(int*)(v4 + 16);
-             int maxLevel = *(int*)(v4 + 20);
-@@ -644,89 +489,6 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+-            // Member name renders from v4-24 in IDA — that's the 24-byte
+-            // header containing sender ID.  Approximate with the slot ptr.
+             CHAR Buffer[100];
+-            Platform::TextFormat(Buffer, "%s", Party_NameOf((const void*)(uintptr_t)v4));
+             gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
+-            RenderText(a1 + 20, a2 + 52 + 35 * row, Buffer, 0, 0, 0);
++            RenderText(a1 + 20, a2 + 52 + 35 * row, member.Name, 0, 0, 0);
+             m_dwBackColor = 0;
+             m_dwTextColor = 0xFFD2E6FFu;
+             gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
+-            Platform::TextFormat(Buffer, "%s", className);
+-            RenderText(a1 + 40, a2 + 60 + 35 * row, Buffer, 0, 0, 0);
+-            Platform::TextFormat(Buffer, "%d,%d", v4[13], v4[14]);
++            RenderText(a1 + 40, a2 + 60 + 35 * row, TowerName(member.Map), 0, 0, 0);
++            Platform::TextFormat(Buffer, "%d,%d", member.X, member.Y);
+             RenderText(a1 + 90, a2 + 60 + 35 * row, Buffer, 0, 0, 0);
+ 
+             // HP bar (red on darker red).
+@@ -599,10 +421,9 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
+             GL_DrawRect((float)(a1 + 40), (float)(a2 + 69 + 35 * row), (float)barW, 3.0f);
+             EnableAlphaTest(true);
+             BufferedDraw::Color3f(1.0f, 1.0f, 1.0f);
+-            Platform::TextFormat(Buffer, "( %d / %d )", level, maxLevel);
++            Platform::TextFormat(Buffer, "( %u / %u )", unsigned(member.Life), unsigned(member.MaxLife));
+             RenderText(a1 + 65, a2 + 77 + 35 * row, Buffer, 0, 0, 0);
+-            if (!strcmp(Party_GetName(0), EntityName::Get(Hero)) ||
+-                !strcmp(Party_NameOf((const void*)(uintptr_t)v4), EntityName::Get(Hero)))
++            if (leader || !strcmp(member.Name, heroName))
+             {
+                 float kickX = (float)((double)a1 + 140.0);
+                 float kickY = (float)((double)(35 * row) + (double)a2 + 55.0);
+@@ -644,89 +465,6 @@ extern "C" void __cdecl RenderParty(int a1, int a2)
      }
  }
  
@@ -7417,7 +7984,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..6a288ff1d46aef9e50a28fee95af95a0
  extern void SetPlayerColor(BYTE PK);
  
  // =============================================================================
-@@ -770,7 +532,10 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -770,7 +508,10 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      // which (for 300-byte rows) collapses to row index 4*(upper)+20+(lower).
      sprintf(Buffer, "%s", (const char*)CA);
      int classRow = 4 * (CA[11] >> 3) + 20 + (CA[11] & 7);
@@ -7429,7 +7996,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..6a288ff1d46aef9e50a28fee95af95a0
          sprintf(String, "(%s)", GlobalText[classRow]);
      } else {
          String[0] = 0;
-@@ -780,28 +545,8 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -780,28 +521,8 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      SetPlayerColor(AsCharacter((char*)Hero)->PK);
      RenderText(iPosX + 35, iPosY + 12, Buffer, 120 * (int)gWindow.GetWidth() / 0x280, 1, (SIZE*)3);
  
@@ -7460,7 +8027,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..6a288ff1d46aef9e50a28fee95af95a0
  
      // Class banner — cross-fade IDA-faithful entre clase y server-name.
      // Fórmula original (IDA + 4 DLL sources): pulse=sin(t)+1, α_class=2-pulse,
-@@ -828,32 +573,14 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -828,32 +549,14 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_BOLD));
  
      // ── Level (label) ───────────────────────────────────────────────────────
@@ -7496,7 +8063,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..6a288ff1d46aef9e50a28fee95af95a0
  
      // ── Experience (cur / max) ──────────────────────────────────────────────
      gFont.SelectFont(gFont.GetTextDC(), gFont.GetFont(FONT_NORMAL));
-@@ -1082,7 +809,7 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -1082,7 +785,7 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
          // dorado y antes de los buffs, en la misma línea.
          int x = iPosX + 24;
          int setRate = 0, setDefense = 0;
@@ -7505,7 +8072,7 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..6a288ff1d46aef9e50a28fee95af95a0
              char set[96];
              Platform::TextFormatSecure(set, gClientText.Get(ClientTextId::ArmorSetBonusRate), setRate);
              if (setDefense) {
-@@ -1193,909 +920,3 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
+@@ -1193,909 +896,3 @@ extern "C" void __cdecl RenderCharacterInfoWindow(int iPosX, int iPosY)
      // this function (the C panel close is handled via the bottom-HUD
      // "C" button toggle in Player_InputTick, NOT via an X overlay).
  }
@@ -8482,11 +9049,13 @@ index c695099367335d5885a7c7a916f5762f8099aba2..4b900b99a65841ba54486fb19fac83f7
      void Set(WORD index, BYTE type, BYTE rateHP);
      const Proto::PMSG_HEALTH_BAR* Find(WORD index, BYTE type) const;
 diff --git a/client/src/ui/hud/MiniMap.cpp b/client/src/ui/hud/MiniMap.cpp
-index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536d0b45bba 100644
+index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..3003f973899fa7735481f50f2b98a707167d6e2b 100644
 --- a/client/src/ui/hud/MiniMap.cpp
 +++ b/client/src/ui/hud/MiniMap.cpp
-@@ -1,26 +1,26 @@
+@@ -1,26 +1,28 @@
  #include "stdafx.h"
++#include "game/terrain/TowerGrid.h"
++
 +#include "game/terrain/TowerConfig.h"
 +#include "game/terrain/LiteMaps.h"
  #include "game/entity/EntityName.h"
@@ -8519,7 +9088,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536
  constexpr float MaxSize = 640.0f;             // lado del mapa en el layout de 640
  constexpr float CenterX = 320.0f - 320.0f + MaxSize * 0.5f;
  constexpr float CenterY = 192.0f - 240.0f + MaxSize * 0.5f;
-@@ -158,10 +158,8 @@ int CenterTextY(const char* text, int centerY)
+@@ -158,10 +160,8 @@ int CenterTextY(const char* text, int centerY)
  
  bool CMiniMap::Available() const
  {
@@ -8532,7 +9101,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536
  }
  
  void CMiniMap::Toggle()
-@@ -170,8 +168,6 @@ void CMiniMap::Toggle()
+@@ -170,8 +170,6 @@ void CMiniMap::Toggle()
      if (UIState::HasTextInput()) return;
      if (UIState::HasRightPanel()) { m_Open = false; return; }
      // DLL MiniMap.cpp Toggle: comparte la pantalla con los paneles H y M.
@@ -8541,7 +9110,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536
      m_Open = !m_Open;
      DAT_083a4299 = 0;   // un doble click viejo no tiene que caminar al abrir
      PlayBuffer(25, 0, 0);
-@@ -223,6 +219,7 @@ void CMiniMap::WalkOnDoubleClick()
+@@ -223,6 +221,7 @@ void CMiniMap::WalkOnDoubleClick()
      ScreenToTile(v, gx, gy);
      if (gx < 0.0f || gy < 0.0f || gx >= 256.0f || gy >= 256.0f) return;
      if (fabsf(gx - v.charX) > v.range || fabsf(gy - v.charY) > v.range) return;
@@ -8549,21 +9118,22 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536
      if (gAutoWalk.Start((int)gx, (int)gy)) PlayBuffer(25, 0, 0);
  }
  
-@@ -230,10 +227,10 @@ void CMiniMap::WalkOnDoubleClick()
+@@ -230,10 +229,10 @@ void CMiniMap::WalkOnDoubleClick()
  // oscuro y semitransparente; el borde contra tiles no caminables, claro.
  void CMiniMap::BuildTexture()
  {
 -    static BYTE pixels[MapSize * MapSize * 4];
 -    memset(pixels, 0, sizeof(pixels));
+-    auto wall = [](int sx, int sy) { return TerrainWall[(TerrainSize - 1 - sy) * TerrainSize + sx]; };
+-    auto put = [](int px, int py, BYTE r, BYTE g, BYTE b, BYTE a) {
 +    // Keep the map projection and upload size. No CPU copy after TexImage2D.
 +    std::vector<BYTE> pixels(MapSize * MapSize * 4);
-     auto wall = [](int sx, int sy) { return TerrainWall[(TerrainSize - 1 - sy) * TerrainSize + sx]; };
--    auto put = [](int px, int py, BYTE r, BYTE g, BYTE b, BYTE a) {
++    auto wall = [](int sx, int sy) { return TowerGrid::WallAt(sx, TerrainSize - 1 - sy); };
 +    auto put = [&pixels](int px, int py, BYTE r, BYTE g, BYTE b, BYTE a) {
          BYTE* d = &pixels[(py * MapSize + px) * 4];
          d[0] = r; d[1] = g; d[2] = b; d[3] = a;
      };
-@@ -266,7 +263,7 @@ void CMiniMap::BuildTexture()
+@@ -266,7 +265,7 @@ void CMiniMap::BuildTexture()
      }
      if (!m_Texture) m_Texture = Gfx::CreateTexture();
      Gfx::BindTexture(m_Texture);
@@ -8572,7 +9142,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536
      Gfx::TexParameter(Gfx::TexParam::MagFilter, Gfx::TexValue::Nearest);
      Gfx::TexParameter(Gfx::TexParam::MinFilter, Gfx::TexValue::Nearest);
      Gfx::TexParameter(Gfx::TexParam::WrapS, Gfx::TexValue::Clamp);
-@@ -274,7 +271,7 @@ void CMiniMap::BuildTexture()
+@@ -274,7 +273,7 @@ void CMiniMap::BuildTexture()
      const float border[] = { 0.0f, 0.0f, 0.0f, 0.0f };
      Gfx::TexBorderColor(border);
      CachTexture = 0xFFFFFFFF;   // la caché de BindTexture ya no vale
@@ -8581,7 +9151,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536
  }
  
  void CMiniMap::RenderBackground() const
-@@ -296,8 +293,11 @@ void CMiniMap::RenderMarkers() const
+@@ -296,8 +295,11 @@ void CMiniMap::RenderMarkers() const
      for (int i = 0; i < 400; ++i) {
          const BYTE* c = base + i * CHARACTER_STRIDE;
          if (!c[0]) continue;
@@ -8595,7 +9165,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536
          const BYTE kind = c[0x84];
          float r, g, b, size = 7.0f;
          const char* tooltip = nullptr;
-@@ -320,30 +320,6 @@ void CMiniMap::RenderMarkers() const
+@@ -320,30 +322,6 @@ void CMiniMap::RenderMarkers() const
      }
  }
  
@@ -8626,7 +9196,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536
  // Destino de la caminata del doble click, en rojo.
  void CMiniMap::RenderWalkTarget() const
  {
-@@ -401,10 +377,9 @@ void CMiniMap::Render()
+@@ -401,10 +379,9 @@ void CMiniMap::Render()
          m_Zoom = gUserSettings.GetMiniMapZoom();
          m_Loaded = true;
      }
@@ -8639,7 +9209,7 @@ index d3e9f8be8d3146a2d9c1c6675b7c6a02deb37113..d591392197c64dba74adbd4fa2264536
      GL_ResetState();
      BufferedDraw::Color4f(1.0f, 1.0f, 1.0f, 1.0f);
 diff --git a/client/src/ui/hud/MiniMap.h b/client/src/ui/hud/MiniMap.h
-index 450f5ae272c24dfeadc8fc416b1cfdf833bb0185..56c1077ea7e4473ba4123e8abbfbed2c89b33abf 100644
+index 450f5ae272c24dfeadc8fc416b1cfdf833bb0185..e390f28075639f9d081fbae0052ad70eccbb9a30 100644
 --- a/client/src/ui/hud/MiniMap.h
 +++ b/client/src/ui/hud/MiniMap.h
 @@ -1,15 +1,11 @@
@@ -8652,7 +9222,7 @@ index 450f5ae272c24dfeadc8fc416b1cfdf833bb0185..56c1077ea7e4473ba4123e8abbfbed2c
 -// NPCs y puertas, más los botones de zoom y transparencia.  La imagen no es un
 -// asset: se arma con TerrainWall cada vez que cambia el mapa.  El modo de
 -// minimapa en una esquina no se porta porque ningún mapa lo usa.
-+// El mapa se arma con TerrainWall al cambiar de mundo. Muestra al héroe,
++// El mapa se arma con TowerGrid al cambiar de mundo. Muestra al héroe,
 +// jugadores, monstruos y NPCs, con controles de zoom y transparencia.
  //
  // DESVIACION 0.97.54: doble click sobre una casilla caminable del mapa y el

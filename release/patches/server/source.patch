@@ -5597,7 +5597,7 @@ index e72397806583815d2ff82fbedf10ad9d47ee8eb8..6ea1c3b6b8f21faf55afb316bbca068e
  
  	std::map<int, COMMAND_LIST> m_CommandInfo;
 diff --git a/server/Source/MuServer/GameServer/ContentCatalog.cpp b/server/Source/MuServer/GameServer/ContentCatalog.cpp
-index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5ccd3f1e1d 100644
+index c3204ce8ea2466e76f1f63256f94dc5008071a48..78c533f0b5cd24a6cc566aa2835919e020ac94b1 100644
 --- a/server/Source/MuServer/GameServer/ContentCatalog.cpp
 +++ b/server/Source/MuServer/GameServer/ContentCatalog.cpp
 @@ -1,8 +1,7 @@
@@ -5641,10 +5641,36 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  static_assert(sizeof(CATALOG_CACHE_ENTRY) == 12, "catalog cache entry");
  static_assert(sizeof(PMSG_CATALOG_CACHE_LIST) == CATALOG_CACHE_LIST_OFFSET + 12 * CATALOG_CACHE_MAX, "catalog cache list");
  static_assert(sizeof(PSWMSG_HEAD) + 3 == CATALOG_CACHE_LIST_OFFSET, "catalog cache list C2");
-@@ -123,214 +117,9 @@ CContentCatalog::CContentCatalog()
- 	this->m_Built = false;
+@@ -83,20 +77,6 @@ namespace
+ 		return hash;
+ 	}
+ 
+-	// Carpeta del CustomItem del Encoder: las partes de armadura (secciones
+-	// 7..11) van por sub-índice bajo Player, el resto por índice bajo Item.
+-	void LegacyItemFolder(int index, char* folder, int size)
+-	{
+-		if (index >= GET_ITEM(7, 0) && index < GET_ITEM(12, 0))
+-		{
+-			snprintf(folder, size, "Player\\Custom\\%d\\", GET_ITEM_SUB(index));
+-		}
+-		else
+-		{
+-			snprintf(folder, size, "Item\\Custom\\%d\\", index);
+-		}
+-	}
+-
+ 	CReadScript* OpenLegacy(const char* folder, const char* name)
+ 	{
+ 		char path[MAX_PATH];
+@@ -118,219 +98,9 @@ namespace
+ 	}
  }
  
+-CContentCatalog::CContentCatalog()
+-{
+-	this->m_Built = false;
+-}
+-
 -void CContentCatalog::LoadLegacyItems(const char* folder)
 -{
 -	this->m_ItemPose.clear();
@@ -5857,7 +5883,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  
  	this->m_Built = false;
  
-@@ -370,7 +159,7 @@ void CContentCatalog::LoadMapFog(const char* folder)
+@@ -370,7 +140,7 @@ void CContentCatalog::LoadMapFog(const char* folder)
  
  				fog.End = 2700;
  
@@ -5866,7 +5892,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  			}
  
  			// Segundo bloque opcional: Mapa Inicio Fin (distancias de la niebla).
-@@ -389,16 +178,13 @@ void CContentCatalog::LoadMapFog(const char* folder)
+@@ -389,16 +159,13 @@ void CContentCatalog::LoadMapFog(const char* folder)
  
  				int end = lpReadScript->GetAsNumber();
  
@@ -5887,7 +5913,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  		}
  		catch (...)
  		{
-@@ -409,69 +195,6 @@ void CContentCatalog::LoadMapFog(const char* folder)
+@@ -409,76 +176,6 @@ void CContentCatalog::LoadMapFog(const char* folder)
  	}
  }
  
@@ -5954,10 +5980,50 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
 -	delete lpReadScript;
 -}
 -
- const ITEM_POSE_INFO* CContentCatalog::GetPose(int index) const
- {
- 	std::map<int, ITEM_POSE_INFO>::const_iterator it = this->m_ItemPose.find(index);
-@@ -643,10 +366,6 @@ void CContentCatalog::Build()
+-const ITEM_POSE_INFO* CContentCatalog::GetPose(int index) const
+-{
+-	std::map<int, ITEM_POSE_INFO>::const_iterator it = this->m_ItemPose.find(index);
+-
+-	return (it == this->m_ItemPose.end()) ? 0 : &it->second;
+-}
+-
+ // Agrega un texto a la tabla F3:F0.  Si no entra en Text[64] va partido en
+ // registros de 64 bytes con CATALOG_TEXT_CONTINUED; el último lleva el 0.
+ static void AppendCatalogText(std::vector<CATALOG_TEXT>& out, BYTE table, BYTE reserved, WORD index, const std::string& text)
+@@ -540,7 +237,7 @@ void CContentCatalog::BuildSection(BYTE subh, const BYTE* records, int recordSiz
+ 
+ 		int size = (int)sizeof(PMSG_CATALOG_HEAD) + (amount * recordSize);
+ 
+-		std::vector<BYTE> packet(size);
++		auto& packet = packets.emplace_back(size);
+ 
+ 		PMSG_CATALOG_HEAD pMsg;
+ 
+@@ -563,7 +260,6 @@ void CContentCatalog::BuildSection(BYTE subh, const BYTE* records, int recordSiz
+ 			memcpy(&packet[sizeof(pMsg)], records + (first * recordSize), amount * recordSize);
+ 		}
+ 
+-		packets.push_back(packet);
+ 	}
+ }
+ 
+@@ -573,11 +269,11 @@ void CContentCatalog::Build()
+ 
+ 	std::vector<CATALOG_ITEM> items;
+ 
+-	const std::map<int, ITEM_INFO>& itemMap = gItemManager.GetInfoMap();
+-
+-	for (std::map<int, ITEM_INFO>::const_iterator it = itemMap.begin(); it != itemMap.end(); it++)
++	const auto& itemMap = gItemManager.GetInfoMap();
++	items.reserve(itemMap.size());
++	for (const auto& row : itemMap)
+ 	{
+-		const ITEM_INFO& info = it->second;
++		const auto& info = row.second;
+ 
+ 		if (info.Index < 0 || info.Index >= MAX_ITEM)
+ 		{
+@@ -643,26 +339,22 @@ void CContentCatalog::Build()
  			entry.Resistance[n] = ClampByte(info.Resistance[n]);
  		}
  
@@ -5965,10 +6031,63 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
 -
 -		entry.BuyMoney = (DWORD)info.BuyMoney;
 -
- 		if (info.ModelName[0] != 0)
+-		if (info.ModelName[0] != 0)
++		if (info.Models && info.Models->ModelName[0])
  		{
  			entry.Flags |= CATALOG_ITEM_HAS_MODEL;
-@@ -711,11 +430,11 @@ void CContentCatalog::Build()
+ 
+-			CopyText(entry.ModelFolder, info.ModelFolder);
++			CopyText(entry.ModelFolder, info.Models->ModelFolder);
+ 
+-			CopyText(entry.ModelName, info.ModelName);
++			CopyText(entry.ModelName, info.Models->ModelName);
+ 		}
+ 
+-		if (info.EntityName[0] != 0)
++		if (info.Models && info.Models->EntityName[0])
+ 		{
+ 			entry.Flags |= CATALOG_ITEM_HAS_ENTITY;
+ 
+-			CopyText(entry.EntityFolder, info.EntityFolder);
++			CopyText(entry.EntityFolder, info.Models->EntityFolder);
+ 
+-			CopyText(entry.EntityName, info.EntityName);
++			CopyText(entry.EntityName, info.Models->EntityName);
+ 		}
+ 
+ 		if (info.GlowColor >= 0)
+@@ -689,33 +381,33 @@ void CContentCatalog::Build()
+ 			entry.WingDecDamageConstB = ClampWord(wing->DecDamageConstB);
+ 		}
+ 
+-		const ITEM_POSE_INFO* pose = this->GetPose(info.Index);
+-
+-		if (pose != 0 && pose->Valid)
++		const auto poseIt = m_ItemPose.find(info.Index);
++		if (poseIt != m_ItemPose.end())
+ 		{
++			const auto& pose = poseIt->second;
+ 			entry.Flags |= CATALOG_ITEM_HAS_POSE;
+ 
+-			entry.PositionX = pose->PositionX;
++			entry.PositionX = pose.PositionX;
+ 
+-			entry.PositionY = pose->PositionY;
++			entry.PositionY = pose.PositionY;
+ 
+-			entry.RotationX = pose->RotationX;
++			entry.RotationX = pose.RotationX;
+ 
+-			entry.RotationY = pose->RotationY;
++			entry.RotationY = pose.RotationY;
+ 
+-			entry.RotationZ = pose->RotationZ;
++			entry.RotationZ = pose.RotationZ;
+ 
+-			entry.Scale = pose->Scale;
++			entry.Scale = pose.Scale;
+ 		}
+ 
  		items.push_back(entry);
  	}
  
@@ -5983,7 +6102,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  
  		if (lpInfo == 0)
  		{
-@@ -728,26 +447,12 @@ void CContentCatalog::Build()
+@@ -728,110 +420,39 @@ void CContentCatalog::Build()
  
  		entry.Index = (WORD)lpInfo->Index;
  
@@ -6012,26 +6131,45 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  	}
  
  	this->m_Sections.clear();
-@@ -760,13 +465,13 @@ void CContentCatalog::Build()
  
- 	sectionBegin = this->m_Packets.size();
- 
+-	size_t sectionBegin = this->m_Packets.size();
+-
+-	this->BuildSection(0xE7, items.empty() ? 0 : (const BYTE*)&items[0], sizeof(CATALOG_ITEM), (int)items.size(), this->m_Packets);
+-
+-	this->MarkSection(0xE7, sectionBegin);
+-
+-	sectionBegin = this->m_Packets.size();
+-
 -	this->BuildSection(0xE8, monsters.empty() ? 0 : (const BYTE*)&monsters[0], sizeof(CATALOG_MONSTER), (int)monsters.size(), this->m_Packets);
-+	this->BuildSection(0xE8, npcs.empty() ? 0 : (const BYTE*)&npcs[0], sizeof(CATALOG_MONSTER), (int)npcs.size(), this->m_Packets);
- 
- 	this->MarkSection(0xE8, sectionBegin);
- 
- 	sectionBegin = this->m_Packets.size();
- 
+-
+-	this->MarkSection(0xE8, sectionBegin);
+-
+-	sectionBegin = this->m_Packets.size();
+-
 -	this->BuildSection(0xE9, this->m_MapFog.empty() ? 0 : (const BYTE*)&this->m_MapFog[0], sizeof(CATALOG_MAP_FOG), (int)this->m_MapFog.size(), this->m_Packets);
-+	this->BuildSection(0xE9, m_TowerFog.Map == LiteMaps::Tower ? (const BYTE*)&m_TowerFog : nullptr, sizeof(CATALOG_MAP_FOG), int(m_TowerFog.Map == LiteMaps::Tower), this->m_Packets);
- 
- 	this->MarkSection(0xE9, sectionBegin);
- 
-@@ -790,49 +495,6 @@ void CContentCatalog::Build()
- 
- 	this->MarkSection(0xEE, sectionBegin);
- 
+-
+-	this->MarkSection(0xE9, sectionBegin);
+-
+-	sectionBegin = this->m_Packets.size();
+-
+-	this->BuildSection(0xEC, this->m_Effects.empty() ? 0 : (const BYTE*)&this->m_Effects[0], sizeof(CATALOG_EFFECT), (int)this->m_Effects.size(), this->m_Packets);
+-
+-	this->MarkSection(0xEC, sectionBegin);
+-
+-	sectionBegin = this->m_Packets.size();
+-
+-	this->BuildSection(0xEF, this->m_Tooltips.empty() ? 0 : (const BYTE*)&this->m_Tooltips[0], sizeof(CATALOG_TOOLTIP), (int)this->m_Tooltips.size(), this->m_Packets);
+-
+-	this->MarkSection(0xEF, sectionBegin);
+-
+-	sectionBegin = this->m_Packets.size();
+-
+-	const std::vector<CATALOG_PET>& pets = gCustomPet.GetCatalog();
+-
+-	this->BuildSection(0xEE, pets.empty() ? 0 : (const BYTE*)&pets[0], sizeof(CATALOG_PET), (int)pets.size(), this->m_Packets);
+-
+-	this->MarkSection(0xEE, sectionBegin);
+-
 -	std::vector<CATALOG_GATE> gates;
 -
 -	for (const std::pair<const int, GATE_INFO>& it : gGate.GetAll())
@@ -6072,16 +6210,47 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
 -	sectionBegin = this->m_Packets.size();
 -
 -	this->m_Packets.insert(this->m_Packets.end(), this->m_GatePackets.begin(), this->m_GatePackets.end());
--
++	// Hash the original contiguous records; rebuilding them from packet
++	// payloads would copy the entire catalog a second time.
++	const auto add = [this](BYTE subh, const auto* records, size_t count)
++	{
++		constexpr auto stride = sizeof(*records);
++		static_assert(stride <= CATALOG_MAX_PACKET_SIZE - sizeof(PMSG_CATALOG_HEAD));
++		const auto* data = reinterpret_cast<const BYTE*>(records);
++		SectionRange range{};
++		range.subh = subh;
++		range.begin = m_Packets.size();
++		BuildSection(subh, data, int(stride), int(count), m_Packets);
++		range.end = m_Packets.size();
++		CatalogSectionHash(WORD(stride), count ? data : nullptr, count * stride, range.hash);
++		m_Sections.push_back(range);
++	};
+ 
 -	this->MarkSection(0xF3, sectionBegin);
--
++	add(0xE7, items.data(), items.size());
++	add(0xE8, npcs.data(), npcs.size());
++	add(0xE9, &m_TowerFog, m_TowerFog.Map == LiteMaps::Tower ? 1 : 0);
++	add(0xEC, m_Effects.data(), m_Effects.size());
++	add(0xEF, m_Tooltips.data(), m_Tooltips.size());
++	const auto& pets = gCustomPet.GetCatalog();
++	add(0xEE, pets.data(), pets.size());
+ 
  	std::vector<CATALOG_SKILL> skills;
  
- 	for (const std::pair<const int, SKILL_INFO>& it : gSkillManager.GetAll())
-@@ -866,134 +528,7 @@ void CContentCatalog::Build()
+@@ -856,161 +477,15 @@ void CContentCatalog::Build()
+ 		skills.push_back(entry);
+ 	}
  
- 	this->MarkSection(0xF4, sectionBegin);
- 
+-	this->m_SkillPackets.clear();
+-
+-	this->BuildSection(0xF4, skills.empty() ? 0 : (const BYTE*)&skills[0], sizeof(CATALOG_SKILL), (int)skills.size(), this->m_SkillPackets);
+-
+-	sectionBegin = this->m_Packets.size();
+-
+-	this->m_Packets.insert(this->m_Packets.end(), this->m_SkillPackets.begin(), this->m_SkillPackets.end());
+-
+-	this->MarkSection(0xF4, sectionBegin);
+-
 -	// Quests (F3:E4): nivel, zen e items que pide el server.
 -	std::vector<CATALOG_QUEST> quests;
 -
@@ -6203,7 +6372,8 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
 -	this->BuildSection(0xF7, music.empty() ? 0 : (const BYTE*)&music[0], sizeof(CATALOG_MAP_MUSIC), (int)music.size(), this->m_MapMusicPackets);
 -
 -	sectionBegin = this->m_Packets.size();
--
++	add(0xF4, skills.data(), skills.size());
+ 
 -	this->m_Packets.insert(this->m_Packets.end(), this->m_MapMusicPackets.begin(), this->m_MapMusicPackets.end());
 -
 -	this->MarkSection(0xF7, sectionBegin);
@@ -6213,25 +6383,49 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
 +	// Apilado (F3:F8).
  	std::vector<ITEM_STACK> stacks;
  
- 	gItemStack.BuildCatalog(stacks);
-@@ -1004,13 +539,6 @@ void CContentCatalog::Build()
- 
- 	this->MarkSection(0xF8, sectionBegin);
- 
--	const std::vector<ITEM_VALUE_INFO>& values = gItemValue.GetCatalog();
+-	gItemStack.BuildCatalog(stacks);
 -
 -	sectionBegin = this->m_Packets.size();
 -
--	this->BuildSection(0xF9, values.empty() ? 0 : (const BYTE*)&values[0], sizeof(ITEM_VALUE_INFO), (int)values.size(), this->m_Packets);
+-	this->BuildSection(0xF8, stacks.empty() ? 0 : (const BYTE*)&stacks[0], sizeof(ITEM_STACK), (int)stacks.size(), this->m_Packets);
 -
+-	this->MarkSection(0xF8, sectionBegin);
+-
+-	const std::vector<ITEM_VALUE_INFO>& values = gItemValue.GetCatalog();
+-
+-	sectionBegin = this->m_Packets.size();
++	gItemStack.BuildCatalog(stacks);
+ 
+-	this->BuildSection(0xF9, values.empty() ? 0 : (const BYTE*)&values[0], sizeof(ITEM_VALUE_INFO), (int)values.size(), this->m_Packets);
++	add(0xF8, stacks.data(), stacks.size());
+ 
 -	this->MarkSection(0xF9, sectionBegin);
  
  	// Opciones de los items (F3:FD): ItemOption.txt completo.  El cliente arma
  	// skill, suerte, adicional y excelentes con la misma resolución que
-@@ -1097,46 +625,6 @@ void CContentCatalog::Build()
+@@ -1052,11 +527,7 @@ void CContentCatalog::Build()
+ 		}
+ 	}
  
- 	this->MarkSection(0xFE, sectionBegin);
+-	sectionBegin = this->m_Packets.size();
+-
+-	this->BuildSection(0xFD, options.empty() ? 0 : (const BYTE*)&options[0], sizeof(CATALOG_ITEM_OPTION), (int)options.size(), this->m_Packets);
+-
+-	this->MarkSection(0xFD, sectionBegin);
++	add(0xFD, options.data(), options.size());
  
+ 	// Porcentajes de daño de alas y helpers (F3:FE), para el tooltip.
+ 	CATALOG_COMBAT_RATES rates;
+@@ -1091,51 +562,7 @@ void CContentCatalog::Build()
+ 
+ 	rates.AngelAddLife = ANGEL_ADD_LIFE;
+ 
+-	sectionBegin = this->m_Packets.size();
+-
+-	this->BuildSection(0xFE, (const BYTE*)&rates, sizeof(CATALOG_COMBAT_RATES), 1, this->m_Packets);
+-
+-	this->MarkSection(0xFE, sectionBegin);
+-
 -	// Lista del menú M (F3:F5), antes F3:E5 por personaje.
 -	std::vector<CATALOG_MOVE> moves;
 -
@@ -6271,11 +6465,94 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
 -	this->m_Packets.insert(this->m_Packets.end(), this->m_MoveListPackets.begin(), this->m_MoveListPackets.end());
 -
 -	this->MarkSection(0xF5, sectionBegin);
--
++	add(0xFE, &rates, 1);
+ 
  	// Los textos dependen del idioma de cada cliente: van aparte y no entran
  	// en el hash, que identifica el contenido compartido.
- 	for (int lang = 0; lang < MAX_LANGUAGE; lang++)
-@@ -1228,7 +716,7 @@ void CContentCatalog::Build()
+@@ -1145,68 +572,24 @@ void CContentCatalog::Build()
+ 
+ 		std::vector<CATALOG_TEXT> texts = this->m_Texts[lang];
+ 
+-		texts.insert(texts.end(), this->m_LevelTexts[lang].begin(), this->m_LevelTexts[lang].end());
++		texts.insert(texts.end(), m_LevelTexts.begin(), m_LevelTexts.end());
+ 
+-		// Un item cuyo nombre de Item.txt no entra en los 31 bytes del E7 va
+-		// entero acá, salvo que el idioma ya lo traduzca.  Desde la 0.97.53 también
+-		// los de las 512 filas vanilla: el cliente ya no tiene item.bmd.
+-		for (const auto& name : gItemManager.GetLongNames())
++		// Keep localized rows first; only supply untranslated fallback names.
++		const auto fallback = [&](BYTE table, int index, const char* raw, size_t bytes)
+ 		{
+-			if (name.first < 0 || name.first > 0xFFFF)
+-			{
+-				continue;
+-			}
+-
+-			bool translated = false;
+-
+-			for (const CATALOG_TEXT& text : this->m_Texts[lang])
+-			{
+-				if ((text.Table & ~CATALOG_TEXT_CONTINUED) == CATALOG_TEXT_ITEM && text.Index == name.first)
+-				{
+-					translated = true;
+-
+-					break;
+-				}
+-			}
+-
+-			const std::string display = TextName::ToDisplay(name.second.c_str(), name.second.size());
+-
+-			if (!translated && !display.empty())
+-			{
+-				AppendCatalogText(texts, CATALOG_TEXT_ITEM, 0, (WORD)name.first, display);
+-			}
+-		}
++			if (index < 0 || index > 0xFFFF) return;
++			for (const auto& row : m_Texts[lang])
++				if ((row.Table & ~CATALOG_TEXT_CONTINUED) == table && row.Index == index) return;
+ 
+-		// El nombre de cada skill (el de Skill.txt), salvo que el idioma ya lo
+-		// traduzca.  Desde la 0.97.53 es la única fuente del nombre: el cliente
+-		// ya no tiene skill.bmd y el registro de F3:F4 no lleva el nombre.
+-		for (const std::pair<const int, SKILL_INFO>& it : gSkillManager.GetAll())
++			const std::string display = TextName::ToDisplay(raw, bytes);
++			if (!display.empty()) AppendCatalogText(texts, table, 0, WORD(index), display);
++		};
++		for (const auto& name : gItemManager.GetLongNames())
++			fallback(CATALOG_TEXT_ITEM, name.first, name.second.c_str(), name.second.size());
++		for (const auto& skill : gSkillManager.GetAll())
+ 		{
+-			const SKILL_INFO& info = it.second;
+-
+-			if (info.Index < 0 || info.Index > 0xFFFF)
+-			{
+-				continue;
+-			}
+-
+-			bool translated = false;
+-
+-			for (const CATALOG_TEXT& text : this->m_Texts[lang])
+-			{
+-				if ((text.Table & ~CATALOG_TEXT_CONTINUED) == CATALOG_TEXT_SKILL && text.Index == info.Index)
+-				{
+-					translated = true;
+-
+-					break;
+-				}
+-			}
+-
+-			const std::string display = TextName::ToDisplay(info.Name, strnlen(info.Name, sizeof(info.Name)));
+-
+-			if (!translated && !display.empty())
+-			{
+-				AppendCatalogText(texts, CATALOG_TEXT_SKILL, 0, (WORD)info.Index, display);
+-			}
++			const auto& info = skill.second;
++			fallback(CATALOG_TEXT_SKILL, info.Index, info.Name, strnlen(info.Name, sizeof(info.Name)));
+ 		}
+ 
+ 		if (!texts.empty())
+@@ -1228,58 +611,26 @@ void CContentCatalog::Build()
  
  	pMsg.itemCount = (WORD)items.size();
  
@@ -6284,16 +6561,64 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  
  	pMsg.hash = hash;
  
-@@ -1240,7 +728,7 @@ void CContentCatalog::Build()
+-	std::vector<BYTE> end(sizeof(pMsg));
++	auto& end = m_Packets.emplace_back(sizeof(pMsg));
  
+ 	memcpy(&end[0], &pMsg, sizeof(pMsg));
+ 
+-	this->m_Packets.push_back(end);
+-
  	this->m_Built = true;
  
 -	LogAdd(LOG_BLUE, "[ContentCatalog] %d items, %d monstruos, %d fog, %d efectos, %d gates, %d skills, %d paquetes", (int)items.size(), (int)monsters.size(), (int)this->m_MapFog.size(), (int)this->m_Effects.size(), (int)gates.size(), (int)skills.size(), (int)this->m_Packets.size());
 +	LogAdd(LOG_BLUE, "[ContentCatalog] %d items, %d NPC, %d fog, %d efectos, %d skills, %d paquetes", (int)items.size(), (int)npcs.size(), int(m_TowerFog.Map == LiteMaps::Tower), (int)this->m_Effects.size(), (int)skills.size(), (int)this->m_Packets.size());
  }
  
- void CContentCatalog::MarkSection(BYTE subh, size_t begin)
-@@ -1320,45 +808,6 @@ void CContentCatalog::SetClientCache(int aIndex, const BYTE* lpMsg, int size)
+-void CContentCatalog::MarkSection(BYTE subh, size_t begin)
++void CContentCatalog::SendSection(int aIndex, const SectionRange& section) const
+ {
+-	SectionRange range;
+-
+-	range.subh = subh;
+-
+-	range.begin = begin;
+-
+-	range.end = this->m_Packets.size();
+-
+-	// El hash cubre sólo los registros, que es lo que el cliente guarda en su
+-	// caché: así puede recalcularlo al leerla.
+-	std::vector<BYTE> records;
+-
+-	WORD recordSize = 0;
+-
+-	for (size_t n = begin; n < range.end; n++)
++	for (size_t i = section.begin; i < section.end; ++i)
+ 	{
+-		const std::vector<BYTE>& packet = this->m_Packets[n];
+-
+-		if (packet.size() < sizeof(PMSG_CATALOG_HEAD))
+-		{
+-			continue;
+-		}
+-
+-		PMSG_CATALOG_HEAD head;
+-
+-		memcpy(&head, &packet[0], sizeof(head));
+-
+-		recordSize = head.recordSize;
+-
+-		records.insert(records.end(), packet.begin() + sizeof(PMSG_CATALOG_HEAD), packet.end());
++		const auto& packet = m_Packets[i];
++		DataSend(aIndex, (BYTE*)packet.data(), DWORD(packet.size()));
+ 	}
+-
+-	CatalogSectionHash(recordSize, records.empty() ? 0 : &records[0], records.size(), range.hash);
+-
+-	this->m_Sections.push_back(range);
+ }
+ 
+ void CContentCatalog::SetClientCache(int aIndex, const BYTE* lpMsg, int size)
+@@ -1320,45 +671,6 @@ void CContentCatalog::SetClientCache(int aIndex, const BYTE* lpMsg, int size)
  	lpObj->CatalogCacheCount = (BYTE)count;
  }
  
@@ -6339,7 +6664,81 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  void CContentCatalog::SendSkills(int aIndex)
  {
  	if (!this->m_Built)
-@@ -1645,12 +1094,12 @@ namespace
+@@ -1366,9 +678,13 @@ void CContentCatalog::SendSkills(int aIndex)
+ 		this->Build();
+ 	}
+ 
+-	for (const std::vector<BYTE>& packet : this->m_SkillPackets)
++	for (const auto& section : m_Sections)
+ 	{
+-		DataSend(aIndex, (BYTE*)&packet[0], (DWORD)packet.size());
++		if (section.subh == 0xF4)
++		{
++			SendSection(aIndex, section);
++			return;
++		}
+ 	}
+ }
+ 
+@@ -1407,8 +723,6 @@ void CContentCatalog::Send(int aIndex)
+ 
+ 	memset(&sync, 0, sizeof(sync));
+ 
+-	std::vector<bool> cached(this->m_Sections.size(), false);
+-
+ 	int cachedCount = 0;
+ 
+ 	for (size_t s = 0; s < this->m_Sections.size() && s < CATALOG_CACHE_MAX; s++)
+@@ -1425,8 +739,6 @@ void CContentCatalog::Send(int aIndex)
+ 			{
+ 				entry.cached = 1;
+ 
+-				cached[s] = true;
+-
+ 				cachedCount++;
+ 
+ 				break;
+@@ -1510,15 +822,7 @@ void CContentCatalog::Send(int aIndex)
+ 
+ 	for (size_t s = 0; s < this->m_Sections.size(); s++)
+ 	{
+-		if (cached[s])
+-		{
+-			continue;
+-		}
+-
+-		for (size_t n = this->m_Sections[s].begin; n < this->m_Sections[s].end; n++)
+-		{
+-			DataSend(aIndex, &this->m_Packets[n][0], (DWORD)this->m_Packets[n].size());
+-		}
++		if (s >= size_t(listCount) || !sync.entry[s].cached) SendSection(aIndex, m_Sections[s]);
+ 	}
+ 
+ 	if (cachedCount > 0)
+@@ -1527,19 +831,9 @@ void CContentCatalog::Send(int aIndex)
+ 	}
+ 
+ 	// El fin (F3:EA) va último: el cliente publica todo lo recibido al verlo.
+-	const size_t last = this->m_Packets.size() - 1;
+-
+-	const int lang = gObj[aIndex].Lang;
+-
+-	if (lang >= 0 && lang < MAX_LANGUAGE)
+-	{
+-		for (const std::vector<BYTE>& packet : this->m_TextPackets[lang])
+-		{
+-			DataSend(aIndex, (BYTE*)&packet[0], (DWORD)packet.size());
+-		}
+-	}
+-
+-	DataSend(aIndex, &this->m_Packets[last][0], (DWORD)this->m_Packets[last].size());
++	SendTexts(aIndex);
++	auto& last = m_Packets.back();
++	DataSend(aIndex, last.data(), DWORD(last.size()));
+ }
+ 
+ namespace
+@@ -1645,12 +939,12 @@ namespace
  
  void CContentCatalog::LoadTexts(const char* folder)
  {
@@ -6354,7 +6753,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  		{ "Skill.txt", CATALOG_TEXT_SKILL },
  		{ "Client.txt", CATALOG_TEXT_CLIENT },
  		{ "Tooltip.txt", CATALOG_TEXT_TOOLTIP },
-@@ -1673,37 +1122,6 @@ void CContentCatalog::LoadTexts(const char* folder)
+@@ -1673,37 +967,6 @@ void CContentCatalog::LoadTexts(const char* folder)
  namespace
  {
  	// "12,32", "12,032" o [12, 32] -> índice de item; -1 si no se entiende.
@@ -6392,28 +6791,81 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  	bool ReadVector(const JsonValue& effect, const char* key, float* out, int size, std::string& error)
  	{
  		const JsonValue* value = effect.Get(key);
-@@ -2065,7 +1483,7 @@ namespace
+@@ -2065,32 +1328,30 @@ namespace
  
  void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
  {
 -	static_assert(MAX_LANGUAGE == ITEM_EXTRAS_LANGUAGES, "idiomas de ItemExtraLevel");
 +	static_assert(MAX_LANGUAGE <= ITEM_EXTRAS_LANGUAGES, "idiomas de ItemExtraLevel");
  
- 	for (int lang = 0; lang < MAX_LANGUAGE; lang++)
- 	{
-@@ -2077,9 +1495,9 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
- 			{
- 				const WORD item = (WORD)GET_ITEM(d.Section, d.Index);
+-	for (int lang = 0; lang < MAX_LANGUAGE; lang++)
+-	{
+-		this->m_LevelTexts[lang].clear();
++	// The existing level text format shares row zero between both languages.
++	m_LevelTexts.clear();
+ 
+-		for (const ItemExtraDef& d : items)
++	for (const ItemExtraDef& d : items)
++	{
++		for (const ItemExtraLevel& l : d.Levels)
+ 		{
+-			for (const ItemExtraLevel& l : d.Levels)
+-			{
+-				const WORD item = (WORD)GET_ITEM(d.Section, d.Index);
++			const WORD item = (WORD)GET_ITEM(d.Section, d.Index);
  
 -				const std::string& name = l.Name[l.Name[lang].empty() ? 0 : lang];
-+				const std::string& name = l.Name[0];
++			const std::string& name = l.Name[0];
  
 -				const std::vector<std::string>& lines = l.Tooltip[l.Tooltip[lang].empty() ? 0 : lang];
-+				const std::vector<std::string>& lines = l.Tooltip[0];
++			const std::vector<std::string>& lines = l.Tooltip[0];
  
- 				for (size_t n = 0; n <= lines.size(); n++)
- 				{
-@@ -2195,7 +1613,7 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
+-				for (size_t n = 0; n <= lines.size(); n++)
+-				{
+-					const std::string& raw = (n == 0) ? name : lines[n - 1];
++			for (size_t n = 0; n <= lines.size(); n++)
++			{
++				const std::string& raw = (n == 0) ? name : lines[n - 1];
+ 
+-					const std::string text = TextName::ToDisplay(raw.c_str(), raw.size());
++				const std::string text = TextName::ToDisplay(raw.c_str(), raw.size());
+ 
+-					if (!text.empty())
+-					{
+-						AppendCatalogText(this->m_LevelTexts[lang], CATALOG_TEXT_ITEM_LEVEL, (BYTE)(l.Level | (n << 4)), item, text);
+-					}
++				if (!text.empty())
++				{
++					AppendCatalogText(m_LevelTexts, CATALOG_TEXT_ITEM_LEVEL, (BYTE)(l.Level | (n << 4)), item, text);
+ 				}
+ 			}
+ 		}
+@@ -2143,9 +1404,9 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
+ 
+ 		ITEM_POSE_INFO pose = {};
+ 
+-		char folder[sizeof(lpInfo->ModelFolder)] = {};
++		char folder[sizeof(ITEM_MODELS::ModelFolder)] = {};
+ 
+-		char model[sizeof(lpInfo->ModelName)] = {};
++		char model[sizeof(ITEM_MODELS::ModelName)] = {};
+ 
+ 		bool valid = d.ModelName.empty() || CopyModelPath(d, folder, sizeof(folder), model, sizeof(model), error);
+ 
+@@ -2186,16 +1447,17 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
+ 		}
+ 
+ 		// La columna de Item.txt manda, como con los txt del Encoder.
+-		if (!d.ModelName.empty() && lpInfo->ModelName[0] == 0)
++		if (!d.ModelName.empty() && (!lpInfo->Models || !lpInfo->Models->ModelName[0]))
+ 		{
+-			memcpy(lpInfo->ModelFolder, folder, sizeof(folder));
++			if (!lpInfo->Models) lpInfo->Models = std::make_unique<ITEM_MODELS>();
++			memcpy(lpInfo->Models->ModelFolder, folder, sizeof(folder));
+ 
+-			memcpy(lpInfo->ModelName, model, sizeof(model));
++			memcpy(lpInfo->Models->ModelName, model, sizeof(model));
+ 		}
  
  		if (d.Bow >= 0 && lpInfo->Behavior < 0)
  		{
@@ -6422,7 +6874,7 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
  		}
  
  		if (d.Glow >= 0 && lpInfo->GlowColor < 0)
-@@ -2215,150 +1633,6 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
+@@ -2215,150 +1477,6 @@ void CContentCatalog::ApplyItemExtras(const std::vector<ItemExtraDef>& items)
  		applied++;
  	}
  
@@ -6575,22 +7027,28 @@ index c3204ce8ea2466e76f1f63256f94dc5008071a48..167c7408e8fdb66ef84731952efa1d5c
 -	}
 -}
 diff --git a/server/Source/MuServer/GameServer/ContentCatalog.h b/server/Source/MuServer/GameServer/ContentCatalog.h
-index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e968d3b7c34 100644
+index f44ee41c382af74ae0666c8e83c51c09becb620d..18837ce9d731f030b7f28154591b17bf2da972ef 100644
 --- a/server/Source/MuServer/GameServer/ContentCatalog.h
 +++ b/server/Source/MuServer/GameServer/ContentCatalog.h
-@@ -5,7 +5,7 @@
+@@ -4,10 +4,8 @@
+ #include "ItemExtras.h"
  
  // Catálogo de contenido (0.97.20): el server es la única autoridad de las
- // definiciones de items, monstruos y fog por mapa.  Se arma una vez a partir
+-// definiciones de items, monstruos y fog por mapa.  Se arma una vez a partir
 -// de Item.txt / Monster.txt (más los txt del Encoder, fusionados para quien
-+// de Item.txt / Npc.txt (más los txt del Encoder, fusionados para quien
- // trae archivos viejos) y se manda completo a cada cliente antes de la
- // respuesta del login.  El cliente sólo resuelve los assets locales.
+-// trae archivos viejos) y se manda completo a cada cliente antes de la
+-// respuesta del login.  El cliente sólo resuelve los assets locales.
++// definiciones de items, NPC y niebla de la torre. Las secciones comunes
++// se construyen al cargar el contenido y se reutilizan en cada conexión.  El cliente sólo resuelve los assets locales.
  
-@@ -18,11 +18,11 @@
+ #define CATALOG_VERSION 1
  
- #define CATALOG_MONSTER_HAS_MODEL 0x01
+@@ -16,13 +14,11 @@
+ #define CATALOG_ITEM_HAS_POSE  0x04
+ #define CATALOG_ITEM_HAS_ENTITY 0x08
  
+-#define CATALOG_MONSTER_HAS_MODEL 0x01
+-
 -// Efectos de un item (Data/Custom/Items/*.json).  El cliente trae un juego
 +// Efectos de un item (Data/Item/Extras/*.toml).  El cliente trae un juego
  // fijo de primitivas; el JSON elige cuáles usa cada item y con qué datos.
@@ -6601,7 +7059,7 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e96
  
  #define CATALOG_EFFECT_SPRITE   1  // sprite en huesos, cada frame
  #define CATALOG_EFFECT_PARTICLE 2  // partícula vanilla en huesos, con probabilidad
-@@ -33,8 +33,6 @@
+@@ -33,8 +29,6 @@
  #define CATALOG_PET_MOVE_FOLLOW 1  // vuela detrás del dueño
  #define CATALOG_PET_MOVE_ORBIT  2  // da vueltas alrededor del dueño
  
@@ -6610,7 +7068,7 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e96
  //**********************************************//
  //************ GameServer -> Client ************//
  //**********************************************//
-@@ -78,8 +76,6 @@ struct CATALOG_ITEM
+@@ -78,8 +72,6 @@ struct CATALOG_ITEM
  	WORD RequireVitality;
  	BYTE RequireClass[4];
  	BYTE Resistance[4];
@@ -6619,7 +7077,7 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e96
  	DWORD GlowColor;
  	float PositionX;
  	float PositionY;
-@@ -171,12 +167,10 @@ struct CATALOG_PET
+@@ -171,12 +163,10 @@ struct CATALOG_PET
  	float Height;       // altura sobre el dueño
  	float Scale;
  	BYTE Action;        // animación del modelo
@@ -6634,7 +7092,7 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e96
  // manda sólo los del idioma que pidió el cliente con el F1:04; lo que no esté
  // traducido sale del Name de E7/E8 (items y monstruos) o, para los skills, del
  // nombre de Skill.txt que el server agrega en esta misma sección.  Desde la
-@@ -209,24 +203,6 @@ struct CATALOG_TEXT
+@@ -209,24 +199,6 @@ struct CATALOG_TEXT
  	char Text[64];      // UTF-8 en NFC
  };
  
@@ -6659,7 +7117,7 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e96
  // Skills (Fase 5): lo que el cliente usa para decidir si puede lanzar un skill
  // y hasta dónde camina antes de hacerlo. Antes salía de su skill.bmd; desde
  // la 0.97.53 el catálogo es la única fuente (el cliente ya no lo carga).  El
-@@ -304,59 +280,6 @@ struct PMSG_CATALOG_SIGNATURE_SEND
+@@ -304,59 +276,6 @@ struct PMSG_CATALOG_SIGNATURE_SEND
  
  static_assert(sizeof(PMSG_CATALOG_SIGNATURE_SEND) == 200, "PMSG_CATALOG_SIGNATURE_SEND");
  
@@ -6719,10 +7177,12 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e96
  struct CATALOG_ITEM_OPTION
  {
  	BYTE Index;          // 0 skill, 1 suerte, 2 adicional, 3..8 excelente 1..6
-@@ -425,25 +348,10 @@ public:
+@@ -423,27 +342,10 @@ class CContentCatalog
+ {
+ public:
  
- 	CContentCatalog();
- 
+-	CContentCatalog();
+-
 -	// Fusión de los txt del Encoder (CustomItem, CustomGlow, CustomBow,
 -	// ItemPosition) sobre la tabla de items ya cargada, y fog por mapa.
 -	void LoadLegacyItems(const char* folder);
@@ -6745,7 +7205,7 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e96
  	void LoadTexts(const char* folder);
  
  	void Invalidate() { this->m_Built = false; }
-@@ -454,18 +362,10 @@ public:
+@@ -454,36 +356,24 @@ public:
  	// catálogo: se usa cuando cambia de idioma con el juego abierto.
  	void SendTexts(int aIndex);
  
@@ -6759,12 +7219,23 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e96
 -	// Sólo la música por mapa (F3:F7), al recargar los Map.toml.
 -	void SendMapMusic(int aIndex);
 -
- 	// Sólo la lista de /move (F3:F5), al recargar Move.txt.
+-	// Sólo la lista de /move (F3:F5), al recargar Move.txt.
 -	void SendMoveList(int aIndex);
- 
+-
  	// F1:06: secciones que el cliente tiene en caché.
  	// lpMsg puede venir como C1 (C3 descifrado) o C2 (C4 descifrado).
-@@ -483,7 +383,7 @@ private:
+ 	void SetClientCache(int aIndex, const BYTE* lpMsg, int size);
+ 
+-	const ITEM_POSE_INFO* GetPose(int index) const;
+-
+ private:
+ 
+ 	void Build();
+ 
+ 	void BuildSection(BYTE subh, const BYTE* records, int recordSize, int count, std::vector<std::vector<BYTE>>& packets);
+ 
+-	bool m_Built;
++	bool m_Built = false;
  
  	std::map<int, ITEM_POSE_INFO> m_ItemPose;
  
@@ -6773,26 +7244,32 @@ index f44ee41c382af74ae0666c8e83c51c09becb620d..05a21cebbec31f6a42ab175a7b387e96
  
  	std::vector<CATALOG_EFFECT> m_Effects;
  
-@@ -491,13 +391,8 @@ private:
+@@ -491,14 +381,6 @@ private:
  
  	std::vector<std::vector<BYTE>> m_Packets;
  
 -	std::vector<std::vector<BYTE>> m_GatePackets;
 -
- 	std::vector<std::vector<BYTE>> m_SkillPackets;
- 
+-	std::vector<std::vector<BYTE>> m_SkillPackets;
+-
 -	std::vector<std::vector<BYTE>> m_MapMusicPackets;
 -
 -	std::vector<std::vector<BYTE>> m_MoveListPackets;
- 
+-
  	// Rango de m_Packets de cada sección y su hash (para la caché del cliente).
  	struct SectionRange
-@@ -514,7 +409,7 @@ private:
+ 	{
+@@ -510,11 +392,11 @@ private:
+ 
+ 	std::vector<SectionRange> m_Sections;
+ 
+-	void MarkSection(BYTE subh, size_t begin);
++	void SendSection(int aIndex, const SectionRange& section) const;
  
  	std::vector<CATALOG_TEXT> m_Texts[MAX_LANGUAGE];
  
 -	std::vector<CATALOG_TEXT> m_LevelTexts[MAX_LANGUAGE];   // "levels" de Data/Items
-+	std::vector<CATALOG_TEXT> m_LevelTexts[MAX_LANGUAGE];   // "levels" de Data/Item/Extras
++	std::vector<CATALOG_TEXT> m_LevelTexts;   // "levels" de Data/Item/Extras
  
  	std::vector<std::vector<BYTE>> m_TextPackets[MAX_LANGUAGE];
  };
@@ -9280,7 +9757,7 @@ index f2a04a79381c45a3458b5977ee51b10ab5de7984..b09fe248007bf3c1a2b97891a46aa8f2
  
  class CHackPacketCheck
 diff --git a/server/Source/MuServer/GameServer/Item.cpp b/server/Source/MuServer/GameServer/Item.cpp
-index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0db33c9d6d 100644
+index 7d8dc926865cf08dc6df528402bb100258dab3fd..8849688aed61ec09b780bd917851086c71d8752c 100644
 --- a/server/Source/MuServer/GameServer/Item.cpp
 +++ b/server/Source/MuServer/GameServer/Item.cpp
 @@ -3,7 +3,6 @@
@@ -9394,7 +9871,7 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
  }
  
  int CItem::GetKind() const
-@@ -102,43 +45,7 @@ int CItem::GetKind() const
+@@ -102,50 +45,13 @@ int CItem::GetKind() const
  
  bool CItem::IsExcItem()
  {
@@ -9439,7 +9916,25 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
  }
  
  void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption, BYTE ExceOption)
-@@ -179,15 +86,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+ {
+-	ITEM_INFO ItemInfo;
+-
+-	if (gItemManager.GetInfo(index, &ItemInfo) == 0)
++	const auto* definition = gItemManager.GetInfoPtr(index);
++	if (!definition)
+ 	{
+ 		return;
+ 	}
+@@ -154,7 +60,7 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+ 
+ 	this->m_Level &= 15;
+ 
+-	this->m_Slot = ItemInfo.Slot;
++	this->m_Slot = definition->Slot;
+ 
+ 	this->m_SkillOption = SkillOption;
+ 
+@@ -179,15 +85,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
  		ExceOption = 0;
  	}
  
@@ -9455,28 +9950,40 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
  	if (gItemManager.GetItemDurability(this->m_Index, 0, 0) == 0)
  	{
  		this->m_BaseDurability = 0;
-@@ -197,7 +95,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+@@ -197,127 +94,63 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
  		this->m_BaseDurability = (float)gItemManager.GetItemDurability(this->m_Index, this->m_Level, ExceOption);
  	}
  
 -	this->m_Value = ItemInfo.Value;
+-
+-	this->m_AttackSpeed = ItemInfo.AttackSpeed;
+-
+-	this->m_TwoHand = ItemInfo.TwoHand;
+-
+-	this->m_DamageMin = ItemInfo.DamageMin;
+-
+-	this->m_DamageMax = ItemInfo.DamageMax;
+-
+-	this->m_DefenseSuccessRate = ItemInfo.DefenseSuccessRate;
  
- 	this->m_AttackSpeed = ItemInfo.AttackSpeed;
- 
-@@ -211,42 +108,8 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
- 
- 	this->m_Defense = ItemInfo.Defense;
+-	this->m_Defense = ItemInfo.Defense;
++	this->m_AttackSpeed = definition->AttackSpeed;
  
 -	this->m_MagicDefense = ItemInfo.MagicDefense;
--
++	this->m_TwoHand = definition->TwoHand;
+ 
 -	this->m_WalkSpeed = ItemInfo.WalkSpeed;
--
++	this->m_DamageMin = definition->DamageMin;
+ 
 -	this->m_MagicDamageRate = ItemInfo.MagicDamageRate;
--
++	this->m_DamageMax = definition->DamageMax;
+ 
 -	this->m_DurabilityState[0] = this->m_BaseDurability * 0.5f;
--
++	this->m_DefenseSuccessRate = definition->DefenseSuccessRate;
+ 
 -	this->m_DurabilityState[1] = this->m_BaseDurability * 0.4f;
--
++	this->m_Defense = definition->Defense;
+ 
 -	this->m_DurabilityState[2] = this->m_BaseDurability * 0.3f;
 -
 -	this->m_DurabilityState[3] = this->m_BaseDurability * 0.2f;
@@ -9503,12 +10010,20 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 -	{
 -		this->m_CurrentDurabilityState = 0.8f;
 -	}
-+	m_MagicDamageRate = ItemInfo.MagicDamageRate;
++	m_MagicDamageRate = definition->MagicDamageRate;
 +	m_CurrentDurabilityState = DurabilityState();
  
  	for (int n = 0; n < MAX_RESISTANCE_TYPE; n++)
  	{
-@@ -260,46 +123,17 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+-		this->m_Resistance[n] = (((ItemInfo.Resistance[n] * this->m_Level) > 255) ? 255 : (ItemInfo.Resistance[n] * this->m_Level));
++		this->m_Resistance[n] = (((definition->Resistance[n] * this->m_Level) > 255) ? 255 : (definition->Resistance[n] * this->m_Level));
+ 	}
+ 
+-	int ItemLevel = ItemInfo.Level;
++	int ItemLevel = definition->Level;
+ 
+ 	if (ExceOption != 0)
+ 	{
  		ItemLevel += 25;
  	}
  
@@ -9552,21 +10067,44 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 -		}
 -	}
 -
+-	if (ItemInfo.RequireLevel != 0)
 +	const int scale = 3 * m_Level + ItemLevel;
 +	auto requirement = [](int base, int scale, int factor) -> WORD {
 +		return base ? 20 + base * scale * factor / 100 : 0;
 +	};
-+	m_RequireStrength = requirement(ItemInfo.RequireStrength, scale, 3);
-+	m_RequireDexterity = requirement(ItemInfo.RequireDexterity, scale, 3);
-+	m_RequireVitality = requirement(ItemInfo.RequireVitality, scale, 3);
-+	m_RequireEnergy = GET_ITEM_SECTION(m_Index) == 5 && ItemInfo.Slot == 1
-+		? requirement(ItemInfo.RequireEnergy, m_Level + ItemLevel, 3)
-+		: requirement(ItemInfo.RequireEnergy, scale, 4);
++	m_RequireStrength = requirement(definition->RequireStrength, scale, 3);
++	m_RequireDexterity = requirement(definition->RequireDexterity, scale, 3);
++	m_RequireVitality = requirement(definition->RequireVitality, scale, 3);
++	m_RequireEnergy = GET_ITEM_SECTION(m_Index) == 5 && definition->Slot == 1
++		? requirement(definition->RequireEnergy, m_Level + ItemLevel, 3)
++		: requirement(definition->RequireEnergy, scale, 4);
 +	m_RequireLevel = 0;
- 	if (ItemInfo.RequireLevel != 0)
++	if (definition->RequireLevel != 0)
  	{
  		if (this->GetKind() >= GET_ITEM(0, 0) && this->GetKind() < GET_ITEM(12, 0))
-@@ -356,86 +190,19 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+ 		{
+-			this->m_RequireLevel = ItemInfo.RequireLevel;
++			this->m_RequireLevel = definition->RequireLevel;
+ 		}
+ 		else if ((this->GetKind() >= GET_ITEM(12, 3) && this->GetKind() <= GET_ITEM(12, 6)) // Wings
+ 			|| gCustomWing.CheckCustomWingByItem(this->m_Index)) // Custom Wings
+ 		{
+-			this->m_RequireLevel = ItemInfo.RequireLevel + (this->m_Level * 5);
++			this->m_RequireLevel = definition->RequireLevel + (this->m_Level * 5);
+ 		}
+ 		else if ((this->GetKind() >= GET_ITEM(12, 7) && this->GetKind() <= GET_ITEM(12, 19) && this->GetKind() != GET_ITEM(12, 15))) // Orbs,Scrolls
+ 		{
+-			this->m_RequireLevel = ItemInfo.RequireLevel;
++			this->m_RequireLevel = definition->RequireLevel;
+ 		}
+ 		else
+ 		{
+-			this->m_RequireLevel = ItemInfo.RequireLevel + (this->m_Level * 4);
++			this->m_RequireLevel = definition->RequireLevel + (this->m_Level * 4);
+ 		}
+ 	}
+ 
+@@ -356,86 +189,19 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
  		ChaosItem = 30;
  	}
  
@@ -9655,7 +10193,7 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 +	auto excellentBonus = [&](int base, int chaos) {
 +		if (!ExceOption) return 0;
 +		if (chaos) return chaos;
-+		return ItemInfo.Level ? base * 25 / ItemInfo.Level + 5 : 0;
++		return definition->Level ? base * 25 / definition->Level + 5 : 0;
 +	};
 +	// Both limits scale from the original minimum.
 +	const int damageBonus = levelBonus + excellentBonus(m_DamageMin, ChaosItem);
@@ -9666,7 +10204,19 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
  
  	if (this->m_Defense > 0)
  	{
-@@ -465,831 +232,202 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+@@ -445,9 +211,9 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+ 		}
+ 		else
+ 		{
+-			if (ExceOption != 0 && ItemInfo.Level != 0)
++			if (ExceOption != 0 && definition->Level != 0)
+ 			{
+-				this->m_Defense += (((this->m_Defense * 12) / ItemInfo.Level) + (ItemInfo.Level / 5)) + 4;
++				this->m_Defense += (((this->m_Defense * 12) / definition->Level) + (definition->Level / 5)) + 4;
+ 			}
+ 
+ 			// 0.97.20: el ala custom va primero: su comportamiento puede ser un
+@@ -465,831 +231,202 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
  				this->m_Defense += (this->m_Level * 3);
  			}
  
@@ -9708,7 +10258,7 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 +	if (match(SPECIAL_SKILL_OPTION))
 +	{
 +		auto& skill = options[SPECIAL_SKILL_OPTION];
-+		if (skill.code == SKILL_NONE) skill.code = (BYTE)ItemInfo.Skill;
++		if (skill.code == SKILL_NONE) skill.code = (BYTE)definition->Skill;
 +		skill.matched = skill.code != SKILL_NONE;
 +	}
 +	if (!options[SPECIAL_SKILL_OPTION].matched) m_SkillOption = 0;
@@ -9732,34 +10282,29 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 +	if (this->GetKind() != GET_ITEM(4, 7) && this->GetKind() != GET_ITEM(4, 15)) // Arrow,Bolt
  	{
 -		this->m_MagicDefense += (this->m_Level * 3);
--
++		this->m_BaseDamageMin = this->m_DamageMin;
+ 
 -		if (this->m_Level >= 10)
 -		{
 -			this->m_MagicDefense += ((this->m_Level - 9) * (this->m_Level - 8)) / 2;
 -		}
 -	}
--
--	this->m_OptionsQuant = 0;
-+		this->m_BaseDamageMin = this->m_DamageMin;
- 
--	memset(this->m_SpecialIndex, 0, sizeof(this->m_SpecialIndex));
 +		this->m_BaseDefense = this->m_Defense;
- 
--	memset(this->m_SpecialValue, 0, sizeof(this->m_SpecialValue));
++
 +		this->m_DamageMin = (WORD)(this->m_DamageMin * this->m_CurrentDurabilityState);
  
--	std::deque<std::pair<int, int>> ToInsertLuckOption;
+-	this->m_OptionsQuant = 0;
 +		this->m_DamageMax = (WORD)(this->m_DamageMax * this->m_CurrentDurabilityState);
  
--	std::deque<std::pair<int, int>> ToInsertOptions;
+-	memset(this->m_SpecialIndex, 0, sizeof(this->m_SpecialIndex));
 +		this->m_Defense = (WORD)(this->m_Defense * this->m_CurrentDurabilityState);
  
--	BYTE pItemOption = 0;
+-	memset(this->m_SpecialValue, 0, sizeof(this->m_SpecialValue));
 +		this->m_DefenseSuccessRate = (BYTE)(this->m_DefenseSuccessRate * this->m_CurrentDurabilityState);
 +	}
 +}
  
--	BYTE pItemValue = 0;
+-	std::deque<std::pair<int, int>> ToInsertLuckOption;
 +int CItem::GetItemSkill()
 +{
 +	if (this->IsItem() == 0 || this->m_SkillOption == 0)
@@ -9767,56 +10312,67 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 +		return 0;
 +	}
  
--	/************************** INSERT EXCELLENT OPTIONS **************************/
-+	ITEM_INFO ItemInfo;
+-	std::deque<std::pair<int, int>> ToInsertOptions;
++	const auto* definition = gItemManager.GetInfoPtr(this->m_Index);
++	if (!definition)
++	{
++		return 0;
++	}
  
+ 	BYTE pItemOption = 0;
+ 
+ 	BYTE pItemValue = 0;
+ 
+-	/************************** INSERT EXCELLENT OPTIONS **************************/
+-
 -	for (int i = SPECIAL_EXCELLENT1; i <= SPECIAL_EXCELLENT6; i++)
-+	if (gItemManager.GetInfo(this->m_Index, &ItemInfo) == 0)
++	if (gItemOption.GetItemOption(SPECIAL_SKILL_OPTION, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
  	{
 -		if (gItemOption.GetItemOption(i, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
--		{
++		if (pItemOption != SKILL_NONE || (pItemOption = definition->Skill) != SKILL_NONE)
+ 		{
 -			ToInsertOptions.push_back({ pItemOption, pItemValue });
--		}
-+		return 0;
++			return pItemOption;
+ 		}
  	}
  
 -	/************************** INSERT LUCK OPTION **************************/
-+	BYTE pItemOption = 0;
- 
+-
 -	if (gItemOption.GetItemOption(SPECIAL_LUCK_OPTION, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
 -	{
 -		ToInsertLuckOption.push_back({ pItemOption, pItemValue });
-+	BYTE pItemValue = 0;
- 
+-
 -		this->m_LuckOption = ((this->m_LuckOption == 0) ? 1 : this->m_LuckOption);
 -	}
 -	else
-+	if (gItemOption.GetItemOption(SPECIAL_SKILL_OPTION, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
- 	{
+-	{
 -		this->m_LuckOption = 0;
-+		if (pItemOption != SKILL_NONE || (pItemOption = ItemInfo.Skill) != SKILL_NONE)
-+		{
-+			return pItemOption;
-+		}
- 	}
- 
+-	}
+-
 -	/************************** INSERT ADDITIONAL OPTION **************************/
 -
 -	if (gItemOption.GetItemOption(SPECIAL_ADDITIONAL_OPTION, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
 -	{
 -		this->m_AddOption = ((this->m_AddOption == 0) ? 1 : this->m_AddOption);
+-
+-		ToInsertLuckOption.push_back({ pItemOption, pItemValue * this->m_AddOption });
+-
+-		switch (this->m_Index)
+-		{
+-			case GET_ITEM(12, 0): // Wings of Elf
+-			{
+-				this->m_RequireStrength += (this->m_AddOption * 4);
 +	return 0;
 +}
  
--		ToInsertLuckOption.push_back({ pItemOption, pItemValue * this->m_AddOption });
+-				break;
+-			}
 +int CItem::GetDamageMin()
 +{
 +	return IsItem() && m_IsValidItem && m_Durability != 0 ? m_DamageMin : 0;
 +}
  
--		switch (this->m_Index)
--		{
--			case GET_ITEM(12, 0): // Wings of Elf
+-			case GET_ITEM(12, 1): // Wings of Angel
 -			{
 -				this->m_RequireStrength += (this->m_AddOption * 4);
 +int CItem::GetDamageMax()
@@ -9831,7 +10387,7 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 +	return IsItem() && m_IsValidItem && m_Durability != 0 ? m_Defense : 0;
 +}
  
--			case GET_ITEM(12, 1): // Wings of Angel
+-			case GET_ITEM(12, 2): // Wings of Satan
 -			{
 -				this->m_RequireStrength += (this->m_AddOption * 4);
 +int CItem::GetDefenseSuccessRate()
@@ -9860,21 +10416,22 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 +					 gServerInfo.m_WeaponDurabilityRate, gObj[aIndex].WeaponDurabilityRate);
 +}
  
--			case GET_ITEM(12, 2): // Wings of Satan
+-			case GET_ITEM(12, 3): // Wings of Spirit
 -			{
 -				this->m_RequireStrength += (this->m_AddOption * 4);
 +bool CItem::ArmorDurabilityDown(int aIndex, int damage)
 +{
-+	ITEM_INFO info;
-+	if (m_Durability < 1 || !gItemManager.GetInfo(m_Index, &info)) return false;
++	if (m_Durability < 1) return false;
++	const auto* info = gItemManager.GetInfoPtr(m_Index);
++	if (!info) return false;
 +	int defense = m_BaseDefense;
 +	if (GetKind() >= GET_ITEM(6, 0) && GetKind() < GET_ITEM(7, 0))
 +		defense = 5 * (defense + m_AddOption);
-+	else if (info.RequireClass[CLASS_DW] || info.RequireClass[CLASS_DK])
++	else if (info->RequireClass[CLASS_DW] || info->RequireClass[CLASS_DK])
 +		defense = defense * 3 + m_AddOption * 4;
-+	else if (info.RequireClass[CLASS_FE])
++	else if (info->RequireClass[CLASS_FE])
 +		defense = defense * 2 + m_AddOption * 4;
-+	else if (info.RequireClass[CLASS_MG])
++	else if (info->RequireClass[CLASS_MG])
 +		defense = defense * 7 + m_AddOption * 4;
 +	return ApplyWear(aIndex, defense ? damage / defense : 0, 69,
 +					 gServerInfo.m_ArmorDurabilityRate, gObj[aIndex].ArmorDurabilityRate);
@@ -9887,7 +10444,7 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 +	return ApplyWear(aIndex, decrease, 564, gServerInfo.m_WingDurabilityRate, gObj[aIndex].WingDurabilityRate);
 +}
  
--			case GET_ITEM(12, 3): // Wings of Spirit
+-			case GET_ITEM(12, 4): // Wings of Soul
 -			{
 -				this->m_RequireStrength += (this->m_AddOption * 4);
 +bool CItem::PendantDurabilityDown(int aIndex, int decrease)
@@ -9902,7 +10459,7 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 +	return ApplyWear(aIndex, decrease, 564, gServerInfo.m_RingDurabilityRate, gObj[aIndex].RingDurabilityRate);
 +}
  
--			case GET_ITEM(12, 4): // Wings of Soul
+-			case GET_ITEM(12, 5): // Wings of Devil
 -			{
 -				this->m_RequireStrength += (this->m_AddOption * 4);
 +bool CItem::ApplyWear(int index, int decrease, int base, int serverRate, int playerRate)
@@ -9918,13 +10475,6 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0d
 +	return true;
 +}
  
--				break;
--			}
--
--			case GET_ITEM(12, 5): // Wings of Devil
--			{
--				this->m_RequireStrength += (this->m_AddOption * 4);
--
 -				break;
 -			}
 -
@@ -10828,7 +11378,7 @@ index 6e4502c8cdfbe4ca22d5a9c01f0b8ba06dc2492c..7540c75432e08321b7ebf83ea55fb425
 +	bool ApplyWear(int index, int decrease, int base, int serverRate, int playerRate);
 +};
 diff --git a/server/Source/MuServer/GameServer/ItemManager.cpp b/server/Source/MuServer/GameServer/ItemManager.cpp
-index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb0490190d168902 100644
+index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..9e28b87dbcce93bbe46f1448f8de98bfb26ddf28 100644
 --- a/server/Source/MuServer/GameServer/ItemManager.cpp
 +++ b/server/Source/MuServer/GameServer/ItemManager.cpp
 @@ -1,13 +1,10 @@
@@ -10848,7 +11398,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  #include "ItemMove.h"
  #include "ItemStack.h"
  #include "Log.h"
-@@ -16,18 +13,12 @@
+@@ -16,33 +13,15 @@
  #include "Message.h"
  #include "Notice.h"
  #include "ObjectManager.h"
@@ -10868,34 +11418,458 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  
  CItemManager gItemManager;
  
-@@ -349,7 +340,6 @@ void CItemManager::Load(const char* path)
+-CItemManager::CItemManager()
+-{
+-	this->m_ItemInfo.clear();
+-
+-	this->m_LongName.clear();
+-}
+-
+-CItemManager::~CItemManager()
+-{
+-
+-}
+-
+ // Una ruta de modelo válida: relativa a Data\, sin "..", sin unidad ni raíz.
+ bool IsSafeModelPath(const char* path)
+ {
+@@ -70,16 +49,14 @@ bool IsSafeModelPath(const char* path)
+ // Columnas opcionales al final de la fila (0.97.20), en orden y con '*' para
+ // "el valor vanilla":
+ //   Behavior (sección,sub)   "Carpeta"   "Modelo"   GlowR GlowG GlowB
++//   "Carpeta puesta"   "Modelo puesto"   UseGate
+ static void ReadItemDisplayColumns(CReadScript* lpReadScript, ITEM_INFO* info)
+ {
+ 	info->Behavior = -1;
  
- 					info.RequireDexterity = lpReadScript->GetAsNumber();
+ 	info->GlowColor = -1;
  
+-	info->EntityFolder[0] = 0;
+-
+-	info->EntityName[0] = 0;
+-
++	ITEM_MODELS models{};
+ 	info->UseGate = -1;
+ 
+ 	char line[384];
+@@ -106,25 +83,14 @@ static void ReadItemDisplayColumns(CReadScript* lpReadScript, ITEM_INFO* info)
+ 		}
+ 	}
+ 
+-	if (n < count)
+-	{
+-		if (strcmp(columns[n], "*") != 0)
+-		{
+-			strcpy_s(info->ModelFolder, columns[n]);
+-		}
+-
+-		n++;
+-	}
+-
+-	if (n < count)
++	const auto readPath = [&](auto& path)
+ 	{
+-		if (strcmp(columns[n], "*") != 0)
+-		{
+-			strcpy_s(info->ModelName, columns[n]);
+-		}
+-
+-		n++;
+-	}
++		if (n >= count) return;
++		const char* column = columns[n++];
++		if (strcmp(column, "*") != 0) strcpy_s(path, column);
++	};
++	readPath(models.ModelFolder);
++	readPath(models.ModelName);
+ 
+ 	if (n < count)
+ 	{
+@@ -142,73 +108,41 @@ static void ReadItemDisplayColumns(CReadScript* lpReadScript, ITEM_INFO* info)
+ 
+ 	// Modelo puesto: carpeta y nombre (montura o pet cuyo modelo en el
+ 	// personaje no es el del inventario).
+-	if (n < count)
+-	{
+-		if (strcmp(columns[n], "*") != 0)
+-		{
+-			strcpy_s(info->EntityFolder, columns[n]);
+-		}
+-
+-		n++;
+-	}
+-
+-	if (n < count)
+-	{
+-		if (strcmp(columns[n], "*") != 0)
+-		{
+-			strcpy_s(info->EntityName, columns[n]);
+-		}
+-
+-		n++;
+-	}
++	readPath(models.EntityFolder);
++	readPath(models.EntityName);
+ 
+ 	// Gate de destino al usarlo (pergamino de teleport a un mapa fijo).
+-	if (n < count)
+-	{
+-		if (strcmp(columns[n], "*") != 0)
+-		{
+-			info->UseGate = atoi(columns[n]);
+-		}
+-
+-		n++;
+-	}
++	if (n < count && strcmp(columns[n], "*") != 0) info->UseGate = atoi(columns[n]);
+ 
+-	if (!IsSafeModelPath(info->EntityFolder) || !IsSafeModelPath(info->EntityName))
++	if (!IsSafeModelPath(models.EntityFolder) || !IsSafeModelPath(models.EntityName))
+ 	{
+ 		LogAdd(LOG_RED, "[ItemManager] Item %d: ruta de modelo puesto inválida, se ignora", info->Index);
+ 
+-		info->EntityFolder[0] = 0;
++		models.EntityFolder[0] = 0;
+ 
+-		info->EntityName[0] = 0;
++		models.EntityName[0] = 0;
+ 	}
+ 
+-	if (!IsSafeModelPath(info->ModelFolder) || !IsSafeModelPath(info->ModelName))
++	if (!IsSafeModelPath(models.ModelFolder) || !IsSafeModelPath(models.ModelName))
+ 	{
+ 		LogAdd(LOG_RED, "[ItemManager] Item %d: ruta de modelo inválida, se ignora", info->Index);
+ 
+-		info->ModelFolder[0] = 0;
++		models.ModelFolder[0] = 0;
+ 
+-		info->ModelName[0] = 0;
++		models.ModelName[0] = 0;
++	}
++	if (models.ModelName[0] || models.EntityName[0])
++	{
++		info->Models = std::make_unique<ITEM_MODELS>(models);
+ 	}
+ }
+ 
+ void CItemManager::Load(const char* path)
+ {
+-	CReadScript* lpReadScript = new CReadScript;
+-
+-	if (lpReadScript == NULL)
+-	{
+-		ErrorMessageBox(READ_SCRIPT_ALLOC_ERROR, path);
+-
+-		return;
+-	}
+-
+-	if (!lpReadScript->Load(path))
++	CReadScript script;
++	if (!script.Load(path))
+ 	{
+ 		ErrorMessageBox(READ_SCRIPT_FILE_ERROR, path);
+-
+-		delete lpReadScript;
+-
+ 		return;
+ 	}
+ 
+@@ -222,165 +156,122 @@ void CItemManager::Load(const char* path)
+ 
+ 		while (true)
+ 		{
+-			token = lpReadScript->GetToken();
++			token = script.GetToken();
+ 
+ 			if (token == TOKEN_END || token == TOKEN_END_SECTION)
+ 			{
+ 				break;
+ 			}
+ 
+-			int section = lpReadScript->GetNumber();
++			int section = script.GetNumber();
+ 
+ 			while (true)
+ 			{
+-				token = lpReadScript->GetToken();
++				token = script.GetToken();
+ 
+ 				if (token == TOKEN_END || token == TOKEN_END_SECTION)
+ 				{
+ 					break;
+ 				}
+ 
+-				ITEM_INFO info;
+-
+-				memset(&info, 0, sizeof(info));
++				ITEM_INFO info{};
+ 
+-				info.Index = SafeGetItem(GET_ITEM(section, lpReadScript->GetNumber()));
++				info.Index = SafeGetItem(GET_ITEM(section, script.GetNumber()));
+ 
+-				info.Slot = lpReadScript->GetAsNumber();
++				info.Slot = script.GetAsNumber();
+ 
+-				info.Skill = lpReadScript->GetAsNumber();
++				info.Skill = script.GetAsNumber();
+ 
+-				info.Width = lpReadScript->GetAsNumber();
++				info.Width = script.GetAsNumber();
+ 
+-				info.Height = lpReadScript->GetAsNumber();
++				info.Height = script.GetAsNumber();
+ 
+-				info.HaveSerial = lpReadScript->GetAsNumber();
++				script.GetAsNumber(); // Legacy serial column.
+ 
+-				info.HaveOption = lpReadScript->GetAsNumber();
++				info.HaveOption = script.GetAsNumber();
+ 
+-				info.DropItem = lpReadScript->GetAsNumber();
++				script.GetAsNumber(); // Legacy monster-drop column.
+ 
+-				const std::string fullName = lpReadScript->GetAsString();
++				const std::string fullName = script.GetAsString();
+ 
+ 				strcpy_s(info.Name, fullName.c_str());
+ 
+-				if (section >= 0 && section <= 5)
+-				{
+-					info.Level = lpReadScript->GetAsNumber();
+-
+-					info.DamageMin = lpReadScript->GetAsNumber();
+-
+-					info.DamageMax = lpReadScript->GetAsNumber();
+-
+-					info.AttackSpeed = lpReadScript->GetAsNumber();
+-
+-					info.Durability = lpReadScript->GetAsNumber();
+-
+-					info.MagicDurability = lpReadScript->GetAsNumber();
+-
+-					info.MagicDamageRate = lpReadScript->GetAsNumber();
+-
+-					info.RequireLevel = lpReadScript->GetAsNumber();
+-
+-					info.RequireStrength = lpReadScript->GetAsNumber();
+-
+-					info.RequireDexterity = lpReadScript->GetAsNumber();
+-
+-					info.RequireEnergy = lpReadScript->GetAsNumber();
+-
+-					info.RequireVitality = lpReadScript->GetAsNumber();
+-
+-					info.TwoHand = ((info.Width >= 2) ? 1 : 0);
+-				}
+-				else if (section >= 6 && section <= 11)
++				if (section >= 0 && section <= 11)
+ 				{
+-					info.Level = lpReadScript->GetAsNumber();
+-
+-					if (section == 6)
+-					{
+-						info.Defense = lpReadScript->GetAsNumber();
+-
+-						info.DefenseSuccessRate = lpReadScript->GetAsNumber();
+-					}
+-					else if (section >= 7 && section <= 9)
+-					{
+-						info.Defense = lpReadScript->GetAsNumber();
++					info.Level = script.GetAsNumber();
+ 
+-						info.MagicDefense = lpReadScript->GetAsNumber();
+-					}
+-					else if (section == 10)
++					if (section <= 5)
+ 					{
+-						info.Defense = lpReadScript->GetAsNumber();
+-
+-						info.AttackSpeed = lpReadScript->GetAsNumber();
++						info.DamageMin = script.GetAsNumber();
++						info.DamageMax = script.GetAsNumber();
++						info.AttackSpeed = script.GetAsNumber();
++						info.Durability = script.GetAsNumber();
++						info.MagicDurability = script.GetAsNumber();
++						info.MagicDamageRate = script.GetAsNumber();
++						info.TwoHand = info.Width >= 2;
+ 					}
+-					else if (section == 11)
++					else
+ 					{
+-						info.Defense = lpReadScript->GetAsNumber();
+-
+-						info.WalkSpeed = lpReadScript->GetAsNumber();
++						info.Defense = script.GetAsNumber();
++						const int bonus = script.GetAsNumber();
++						switch (section)
++						{
++							case 6: info.DefenseSuccessRate = bonus; break;
++							case 10: info.AttackSpeed = bonus; break;
++							case 11: info.WalkSpeed = bonus; break;
++							default: info.MagicDefense = bonus; break;
++						}
++						info.Durability = script.GetAsNumber();
+ 					}
+ 
+-					info.Durability = lpReadScript->GetAsNumber();
+-
+-					info.RequireLevel = lpReadScript->GetAsNumber();
+-
+-					info.RequireStrength = lpReadScript->GetAsNumber();
+-
+-					info.RequireDexterity = lpReadScript->GetAsNumber();
+-
+-					info.RequireEnergy = lpReadScript->GetAsNumber();
+-
+-					info.RequireVitality = lpReadScript->GetAsNumber();
++					info.RequireLevel = script.GetAsNumber();
++					info.RequireStrength = script.GetAsNumber();
++					info.RequireDexterity = script.GetAsNumber();
++					info.RequireEnergy = script.GetAsNumber();
++					info.RequireVitality = script.GetAsNumber();
+ 				}
+ 				else if (section == 12)
+ 				{
+-					info.Level = lpReadScript->GetAsNumber();
++					info.Level = script.GetAsNumber();
+ 
+-					info.Defense = lpReadScript->GetAsNumber();
++					info.Defense = script.GetAsNumber();
+ 
+-					info.Durability = lpReadScript->GetAsNumber();
++					info.Durability = script.GetAsNumber();
+ 
+-					info.RequireLevel = lpReadScript->GetAsNumber();
++					info.RequireLevel = script.GetAsNumber();
+ 
+-					info.RequireEnergy = lpReadScript->GetAsNumber();
++					info.RequireEnergy = script.GetAsNumber();
+ 
+-					info.RequireStrength = lpReadScript->GetAsNumber();
++					info.RequireStrength = script.GetAsNumber();
+ 
+-					info.RequireDexterity = lpReadScript->GetAsNumber();
+-
 -					info.BuyMoney = lpReadScript->GetAsNumber();
++					info.RequireDexterity = script.GetAsNumber();
  				}
  				else if (section == 13)
  				{
-@@ -366,7 +356,6 @@ void CItemManager::Load(const char* path)
+-					info.Level = lpReadScript->GetAsNumber();
++					info.Level = script.GetAsNumber();
+ 
+-					info.Durability = lpReadScript->GetAsNumber();
++					info.Durability = script.GetAsNumber();
+ 
+ 					for (int n = 0; n < MAX_RESISTANCE_TYPE; n++)
+ 					{
+-						info.Resistance[n] = lpReadScript->GetAsNumber();
++						info.Resistance[n] = script.GetAsNumber();
+ 					}
+ 
+ 					info.RequireLevel = info.Level;
  				}
  				else if (section == 14)
  				{
 -					info.Value = lpReadScript->GetAsNumber();
+-
+-					info.Level = lpReadScript->GetAsNumber();
++					info.Level = script.GetAsNumber();
  
- 					info.Level = lpReadScript->GetAsNumber();
+ 					info.Durability = 1;
+ 				}
+ 				else if (section == 15)
+ 				{
+-					info.Level = lpReadScript->GetAsNumber();
++					info.Level = script.GetAsNumber();
  
-@@ -380,7 +369,6 @@ void CItemManager::Load(const char* path)
+-					info.RequireLevel = lpReadScript->GetAsNumber();
++					info.RequireLevel = script.GetAsNumber();
  
- 					info.RequireEnergy = lpReadScript->GetAsNumber();
- 
+-					info.RequireEnergy = lpReadScript->GetAsNumber();
+-
 -					info.BuyMoney = lpReadScript->GetAsNumber();
++					info.RequireEnergy = script.GetAsNumber();
  
  					info.DamageMin = info.Level;
  
-@@ -517,20 +505,6 @@ int CItemManager::GetItemSkill(int index)
+@@ -389,34 +280,33 @@ void CItemManager::Load(const char* path)
+ 
+ 				if (section <= 11 || section == 13)
+ 				{
+-					lpReadScript->GetAsNumber();
++					script.GetAsNumber();
+ 				}
+ 
+ 				if (section != 14)
+ 				{
+ 					for (int n = 0; n < MAX_CLASS; n++)
+ 					{
+-						info.RequireClass[n] = lpReadScript->GetAsNumber();
++						info.RequireClass[n] = script.GetAsNumber();
+ 					}
+ 				}
+ 
+-				ReadItemDisplayColumns(lpReadScript, &info);
++				ReadItemDisplayColumns(&script, &info);
+ 
+-				this->m_ItemInfo.insert(std::pair<int, ITEM_INFO>(info.Index, info));
++				const int index = info.Index;
++				this->m_ItemInfo.try_emplace(index, std::move(info));
+ 
+-				if (fullName.size() >= sizeof(info.Name))
++				if (fullName.size() >= sizeof(ITEM_INFO::Name))
+ 				{
+-					this->m_LongName[info.Index] = fullName;
++					this->m_LongName[index] = fullName;
+ 				}
+ 			}
+ 		}
  	}
+ 	catch (...)
+ 	{
+-		ErrorMessageBox(lpReadScript->GetError());
++		ErrorMessageBox(script.GetError());
+ 	}
+-
+-	delete lpReadScript;
  }
  
+ ITEM_INFO* CItemManager::GetInfoPtr(int index)
+@@ -487,55 +377,16 @@ int CItemManager::GetUseGate(int index, int level) const
+ 	return (it != this->m_ItemInfo.end()) ? it->second.UseGate : -1;
+ }
+ 
+-bool CItemManager::GetInfo(int index, ITEM_INFO* lpInfo)
+-{
+-	std::map<int, ITEM_INFO>::iterator it = this->m_ItemInfo.find(index);
+-
+-	if (it == this->m_ItemInfo.end())
+-	{
+-		return 0;
+-	}
+-	else
+-	{
+-		(*lpInfo) = it->second;
+-
+-		return 1;
+-	}
+-}
+-
+ int CItemManager::GetItemSkill(int index)
+ {
+-	ITEM_INFO ItemInfo;
+-
+-	if (this->GetInfo(index, &ItemInfo) == 0)
+-	{
+-		return -1;
+-	}
+-	else
+-	{
+-		return ItemInfo.Skill;
+-	}
+-}
+-
 -int CItemManager::GetItemTwoHand(int index)
 -{
 -	ITEM_INFO ItemInfo;
@@ -10908,12 +11882,21 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
 -	{
 -		return ItemInfo.TwoHand;
 -	}
--}
--
++	const auto* info = GetInfoPtr(index);
++	return info ? info->Skill : -1;
+ }
+ 
  int CItemManager::GetItemDurability(int index, int level, int ExceOption)
  {
- 	ITEM_INFO ItemInfo;
-@@ -545,11 +519,6 @@ int CItemManager::GetItemDurability(int index, int level, int ExceOption)
+-	ITEM_INFO ItemInfo;
+-
+-	if (this->GetInfo(index, &ItemInfo) == 0)
++	const auto* definition = this->GetInfoPtr(index);
++	if (!definition)
+ 	{
+ 		return 0;
+ 	}
+@@ -545,16 +396,11 @@ int CItemManager::GetItemDurability(int index, int level, int ExceOption)
  		return 1;
  	}
  
@@ -10922,10 +11905,26 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
 -		return 1;
 -	}
 -
- 	int ItemDurability = ItemInfo.Durability;
+-	int ItemDurability = ItemInfo.Durability;
++	int ItemDurability = definition->Durability;
  
  	if (this->GetBehavior(index) >= GET_ITEM(5, 0) && this->GetBehavior(index) < GET_ITEM(6, 0)) // Staffs
-@@ -590,62 +559,9 @@ int CItemManager::GetItemDurability(int index, int level, int ExceOption)
+ 	{
+-		ItemDurability = ItemInfo.MagicDurability;
++		ItemDurability = definition->MagicDurability;
+ 	}
+ 
+ 	int dur = 0;
+@@ -579,7 +425,7 @@ int CItemManager::GetItemDurability(int index, int level, int ExceOption)
+ 		dur = ItemDurability + level;
+ 	}
+ 
+-	if (index != GET_ITEM(0, 19) && index != GET_ITEM(2, 13) && index != GET_ITEM(4, 18) && index != GET_ITEM(5, 10) && ItemInfo.Slot != 7) // Sword of Archangel,Scepter of Archangel,Crossbow of Archangel,Staff of Archangel
++	if (index != GET_ITEM(0, 19) && index != GET_ITEM(2, 13) && index != GET_ITEM(4, 18) && index != GET_ITEM(5, 10) && definition->Slot != 7) // Sword of Archangel,Scepter of Archangel,Crossbow of Archangel,Staff of Archangel
+ 	{
+ 		if (ExceOption != 0)
+ 		{
+@@ -590,62 +436,9 @@ int CItemManager::GetItemDurability(int index, int level, int ExceOption)
  	return ((dur > 255) ? 255 : dur);
  }
  
@@ -10989,7 +11988,18 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  // calcula el server para él.
  void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int size, int aIndex)
  {
-@@ -722,13 +638,6 @@ void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int siz
+@@ -677,9 +470,7 @@ void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int siz
+ 
+ 		memset(answer.Item.Reserved, 0, sizeof(answer.Item.Reserved));
+ 
+-		ITEM_INFO info;
+-
+-		if (this->GetInfo(query.Index, &info) == 0)
++		if (!GetInfoPtr(query.Index))
+ 		{
+ 			continue;
+ 		}
+@@ -722,13 +513,6 @@ void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int siz
  
  		answer.MaxDurability = (WORD)item.m_BaseDurability;
  
@@ -11003,7 +12013,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  	}
  
  	const BYTE length = (BYTE)(offsetof(PMSG_ITEM_INFO_ANSWER_SEND, item) + pMsg.count * sizeof(ITEM_INFO_ANSWER));
-@@ -738,68 +647,6 @@ void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int siz
+@@ -738,68 +522,6 @@ void CItemManager::CGItemInfoQueryRecv(PMSG_ITEM_INFO_QUERY_RECV* lpMsg, int siz
  	DataSend(aIndex, (BYTE*)&pMsg, length);
  }
  
@@ -11072,7 +12082,34 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  int CItemManager::GetInventoryMaxValue(LPOBJ lpObj)
  {
  	return INVENTORY_SIZE;
-@@ -894,9 +741,20 @@ bool CItemManager::CheckItemRequireClass(LPOBJ lpObj, int index)
+@@ -867,9 +589,8 @@ bool CItemManager::CheckItemRequireEnergy(LPOBJ lpObj, CItem* lpItem)
+ 
+ bool CItemManager::CheckItemRequireClass(LPOBJ lpObj, int index)
+ {
+-	ITEM_INFO ItemInfo;
+-
+-	if (this->GetInfo(index, &ItemInfo) == 0)
++	const auto* definition = this->GetInfoPtr(index);
++	if (!definition)
+ 	{
+ 		return 0;
+ 	}
+@@ -879,12 +600,12 @@ bool CItemManager::CheckItemRequireClass(LPOBJ lpObj, int index)
+ 		return 0;
+ 	}
+ 
+-	if (ItemInfo.RequireClass[lpObj->Class] == 0)
++	if (definition->RequireClass[lpObj->Class] == 0)
+ 	{
+ 		return 0;
+ 	}
+ 
+-	if ((lpObj->ChangeUp + 1) >= ItemInfo.RequireClass[lpObj->Class])
++	if ((lpObj->ChangeUp + 1) >= definition->RequireClass[lpObj->Class])
+ 	{
+ 		return 1;
+ 	}
+@@ -894,9 +615,20 @@ bool CItemManager::CheckItemRequireClass(LPOBJ lpObj, int index)
  	}
  }
  
@@ -11094,49 +12131,109 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  	{
  		return 0;
  	}
-@@ -959,68 +817,19 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
+@@ -959,195 +691,88 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
  		}
  	}
  
 -	if (lpObj->Class == CLASS_FE) // FE
--	{
++    if (slot == 0 || slot == 1)
++    {
++        if (lpObj->DBClass == DB_CLASS_PALADIN) return PaladinHand(*lpItem, slot);
++        const int kind = lpItem->GetKind();
++        CItem& other = lpObj->Inventory[slot ^ 1];
++        // The other hand is reserved for a visual quiver. No real item is
++        // inserted there, so equip, switch, and unequip use normal rules.
++        if (kind >= GET_ITEM(4, 0) && kind < GET_ITEM(5, 0) &&
++            (lpObj->Class != CLASS_FE || ArenaSupplies::Ammo(slot, kind) < 0 ||
++             other.IsItem())) return false;
++        if (other.IsItem() && (lpItem->m_TwoHand || other.m_TwoHand ||
++            ArenaSupplies::Ammo(slot ^ 1, other.GetKind()) >= 0)) return false;
++    }
++
++	if (lpItem->GetKind() == GET_ITEM(13, 10)) // Rings
+ 	{
 -		if (slot == 0 && ((lpItem->GetKind() >= GET_ITEM(4, 0) && lpItem->GetKind() < GET_ITEM(4, 8)) || lpItem->GetKind() == GET_ITEM(4, 17) // BOWS
 -		    || (lpItem->GetKind() > GET_ITEM(4, 18) && lpItem->GetKind() < GET_ITEM(5, 0) && lpItem->m_Slot == 1))) // Custom Bows
--		{
--			return 0;
--		}
--
++		if (lpObj->Inventory[slot ^ 1].IsItem() != 0 && lpObj->Inventory[slot ^ 1].m_Index == lpItem->m_Index)
+ 		{
+ 			return 0;
+ 		}
++	}
+ 
 -		if (slot == 1 && ((lpItem->GetKind() >= GET_ITEM(4, 8) && lpItem->GetKind() < GET_ITEM(4, 17)) || lpItem->GetKind() == GET_ITEM(4, 18) // CROSSBOWS
 -		    || (lpItem->GetKind() > GET_ITEM(4, 18) && lpItem->GetKind() < GET_ITEM(5, 0) && lpItem->m_Slot == 0))) // Custom Crossbows
 -		{
 -			return 0;
 -		}
--
++	return 1;
++}
++
++bool CItemManager::CheckItemInventorySpace(LPOBJ lpObj, int index)
++{
++	const auto* definition = this->GetInfoPtr(index);
++	if (!definition)
++	{
++		return 0;
++	}
+ 
 -		if (lpItem->GetKind() == GET_ITEM(4, 7) && lpObj->Inventory[1].IsItem() != 0) // Bolts when using Arrows
--		{
++	int MaxY = (this->GetInventoryMaxValue(lpObj) - INVENTORY_WEAR_SIZE) / 8;
++
++	for (int y = 0; y < MaxY; y++)
++	{
++		for (int x = 0; x < 8; x++)
+ 		{
 -			if (lpObj->Inventory[1].GetKind() == GET_ITEM(4, 15))
--			{
++			if (lpObj->InventoryMap[((y * 8) + x)] == 0xFF)
+ 			{
 -				return 0;
--			}
--		}
--
++				if (this->InventoryRectCheck(lpObj->Index, x, y, definition->Width, definition->Height) != 0xFF)
++				{
++					return 1;
++				}
+ 			}
+ 		}
++	}
++
++	return 0;
++}
++
++bool CItemManager::CheckItemInventorySpace(LPOBJ lpObj, int width, int height)
++{
++	int MaxY = (this->GetInventoryMaxValue(lpObj) - INVENTORY_WEAR_SIZE) / 8;
+ 
 -		if (lpItem->GetKind() == GET_ITEM(4, 15) && lpObj->Inventory[0].IsItem() != 0) // Arrows when using Bolts
--		{
++	for (int y = 0; y < MaxY; y++)
++	{
++		for (int x = 0; x < 8; x++)
+ 		{
 -			if (lpObj->Inventory[0].GetKind() == GET_ITEM(4, 7))
--			{
++			if (lpObj->InventoryMap[((y * 8) + x)] == 0xFF)
+ 			{
 -				return 0;
--			}
--		}
--	}
--
++				if (this->InventoryRectCheck(lpObj->Index, x, y, width, height) != 0xFF)
++				{
++					return 1;
++				}
+ 			}
+ 		}
+ 	}
+ 
 -	if (slot == 0 && lpObj->Inventory[1].IsItem() != 0)
--	{
++	return 0;
++}
++
++void CItemManager::InventoryItemSet(int aIndex, int slot, BYTE type)
++{
++	if (INVENTORY_MAIN_RANGE(slot) == 0)
+ 	{
 -		if ((lpItem->m_TwoHand != 0 && lpObj->Inventory[1].GetKind() != GET_ITEM(4, 7)) || (lpObj->Inventory[1].m_TwoHand != 0 && lpItem->GetKind() != GET_ITEM(4, 15)))
 -		{
 -			return 0;
 -		}
--	}
--
++		return;
+ 	}
+ 
 -	if (slot == 1 && lpObj->Inventory[0].IsItem() != 0)
 -	{
 -		if ((lpItem->m_TwoHand != 0 && lpObj->Inventory[0].GetKind() != GET_ITEM(4, 15)) || (lpObj->Inventory[0].m_TwoHand != 0 && lpItem->GetKind() != GET_ITEM(4, 7)))
@@ -11160,26 +12257,18 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
 -			return 0;
 -		}
 -	}
-+    if (slot == 0 || slot == 1)
-+    {
-+        if (lpObj->DBClass == DB_CLASS_PALADIN) return PaladinHand(*lpItem, slot);
-+        const int kind = lpItem->GetKind();
-+        CItem& other = lpObj->Inventory[slot ^ 1];
-+        // The other hand is reserved for a visual quiver. No real item is
-+        // inserted there, so equip, switch, and unequip use normal rules.
-+        if (kind >= GET_ITEM(4, 0) && kind < GET_ITEM(5, 0) &&
-+            (lpObj->Class != CLASS_FE || ArenaSupplies::Ammo(slot, kind) < 0 ||
-+             other.IsItem())) return false;
-+        if (other.IsItem() && (lpItem->m_TwoHand || other.m_TwoHand ||
-+            ArenaSupplies::Ammo(slot ^ 1, other.GetKind()) >= 0)) return false;
-+    }
- 
- 	if (lpItem->GetKind() == GET_ITEM(13, 10)) // Rings
- 	{
-@@ -1033,62 +842,6 @@ bool CItemManager::CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot
- 	return 1;
- }
- 
+-
+-	if (lpItem->GetKind() == GET_ITEM(13, 10)) // Rings
+-	{
+-		if (lpObj->Inventory[slot ^ 1].IsItem() != 0 && lpObj->Inventory[slot ^ 1].m_Index == lpItem->m_Index)
+-		{
+-			return 0;
+-		}
+-	}
+-
+-	return 1;
+-}
+-
 -bool CItemManager::CheckItemMoveToTrade(LPOBJ lpObj, CItem* lpItem, BYTE TargetFlag)
 -{
 -	if (lpItem->IsItem() == 0)
@@ -11236,18 +12325,111 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
 -	return 1;
 -}
 -
- bool CItemManager::CheckItemInventorySpace(LPOBJ lpObj, int index)
- {
- 	ITEM_INFO ItemInfo;
-@@ -1195,6 +948,7 @@ BYTE CItemManager::InventoryRectCheck(int aIndex, int x, int y, int width, int h
+-bool CItemManager::CheckItemInventorySpace(LPOBJ lpObj, int index)
+-{
+-	ITEM_INFO ItemInfo;
+-
+-	if (this->GetInfo(index, &ItemInfo) == 0)
+-	{
+-		return 0;
+-	}
+-
+-	int MaxY = (this->GetInventoryMaxValue(lpObj) - INVENTORY_WEAR_SIZE) / 8;
+-
+-	for (int y = 0; y < MaxY; y++)
+-	{
+-		for (int x = 0; x < 8; x++)
+-		{
+-			if (lpObj->InventoryMap[((y * 8) + x)] == 0xFF)
+-			{
+-				if (this->InventoryRectCheck(lpObj->Index, x, y, ItemInfo.Width, ItemInfo.Height) != 0xFF)
+-				{
+-					return 1;
+-				}
+-			}
+-		}
+-	}
+-
+-	return 0;
+-}
+-
+-bool CItemManager::CheckItemInventorySpace(LPOBJ lpObj, int width, int height)
+-{
+-	int MaxY = (this->GetInventoryMaxValue(lpObj) - INVENTORY_WEAR_SIZE) / 8;
+-
+-	for (int y = 0; y < MaxY; y++)
+-	{
+-		for (int x = 0; x < 8; x++)
+-		{
+-			if (lpObj->InventoryMap[((y * 8) + x)] == 0xFF)
+-			{
+-				if (this->InventoryRectCheck(lpObj->Index, x, y, width, height) != 0xFF)
+-				{
+-					return 1;
+-				}
+-			}
+-		}
+-	}
+-
+-	return 0;
+-}
+-
+-void CItemManager::InventoryItemSet(int aIndex, int slot, BYTE type)
+-{
+-	if (INVENTORY_MAIN_RANGE(slot) == 0)
+-	{
+-		return;
+-	}
+-
+-	ITEM_INFO ItemInfo;
+-
+-	if (this->GetInfo(gObj[aIndex].Inventory[slot].m_Index, &ItemInfo) == 0)
++	const auto* definition = this->GetInfoPtr(gObj[aIndex].Inventory[slot].m_Index);
++	if (!definition)
+ 	{
+ 		return;
+ 	}
+@@ -1156,14 +781,14 @@ void CItemManager::InventoryItemSet(int aIndex, int slot, BYTE type)
+ 
+ 	int y = (slot - INVENTORY_WEAR_SIZE) / 8;
+ 
+-	if (INVENTORY_MAIN_RANGE(slot) != false && ((x + ItemInfo.Width) > 8 || (y + ItemInfo.Height) > 8))
++	if (INVENTORY_MAIN_RANGE(slot) != false && ((x + definition->Width) > 8 || (y + definition->Height) > 8))
+ 	{
+ 		return;
+ 	}
+ 
+-	for (int sy = 0; sy < ItemInfo.Height; sy++)
++	for (int sy = 0; sy < definition->Height; sy++)
+ 	{
+-		for (int sx = 0; sx < ItemInfo.Width; sx++)
++		for (int sx = 0; sx < definition->Width; sx++)
+ 		{
+ 			gObj[aIndex].InventoryMap[(((sy + y) * 8) + (sx + x))] = type;
+ 		}
+@@ -1195,9 +820,9 @@ BYTE CItemManager::InventoryRectCheck(int aIndex, int x, int y, int width, int h
  
  BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
  {
+-	ITEM_INFO ItemInfo;
+-
+-	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
 +    if (ArenaSupplies::VirtualItem(item.GetKind())) return 0xFF;
- 	ITEM_INFO ItemInfo;
++	const auto* definition = this->GetInfoPtr(item.m_Index);
++	if (!definition)
+ 	{
+ 		return 0xFF;
+ 	}
+@@ -1210,7 +835,7 @@ BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
+ 		{
+ 			if (gObj[aIndex].InventoryMap[((y * 8) + x)] == 0xFF)
+ 			{
+-				BYTE slot = this->InventoryRectCheck(aIndex, x, y, ItemInfo.Width, ItemInfo.Height);
++				BYTE slot = this->InventoryRectCheck(aIndex, x, y, definition->Width, definition->Height);
  
- 	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
-@@ -1229,6 +983,7 @@ BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
+ 				if (slot != 0xFF)
+ 				{
+@@ -1229,6 +854,7 @@ BYTE CItemManager::InventoryInsertItem(int aIndex, CItem item)
  
  BYTE CItemManager::InventoryAddItem(int aIndex, CItem item, int slot)
  {
@@ -11255,7 +12437,28 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  	if (INVENTORY_RANGE(slot) == 0)
  	{
  		return 0xFF;
-@@ -1272,6 +1027,11 @@ BYTE CItemManager::InventoryAddItem(int aIndex, CItem item, int slot)
+@@ -1243,9 +869,8 @@ BYTE CItemManager::InventoryAddItem(int aIndex, CItem item, int slot)
+ 
+ 	if (INVENTORY_WEAR_RANGE(slot) == 0)
+ 	{
+-		ITEM_INFO ItemInfo;
+-
+-		if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
++		const auto* definition = this->GetInfoPtr(item.m_Index);
++		if (!definition)
+ 		{
+ 			return 0xFF;
+ 		}
+@@ -1254,7 +879,7 @@ BYTE CItemManager::InventoryAddItem(int aIndex, CItem item, int slot)
+ 
+ 		int y = (slot - INVENTORY_WEAR_SIZE) / 8;
+ 
+-		if (this->InventoryRectCheck(aIndex, x, y, ItemInfo.Width, ItemInfo.Height) == 0xFF)
++		if (this->InventoryRectCheck(aIndex, x, y, definition->Width, definition->Height) == 0xFF)
+ 		{
+ 			return 0xFF;
+ 		}
+@@ -1272,6 +897,11 @@ BYTE CItemManager::InventoryAddItem(int aIndex, CItem item, int slot)
  			return 0xFF;
  		}
  
@@ -11267,7 +12470,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  		lpObj->Inventory[slot] = item;
  
  		if (lpObj->Inventory[slot].m_SkillOption != 0)
-@@ -1306,6 +1066,7 @@ void CItemManager::InventoryDelItem(int aIndex, int slot)
+@@ -1306,6 +936,7 @@ void CItemManager::InventoryDelItem(int aIndex, int slot)
  
  bool CItemManager::InventoryInsertItemStack(LPOBJ lpObj, CItem* lpItem)
  {
@@ -11275,7 +12478,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  	int MaxStack, CreateItemIndex;
  
  	if (lpItem->IsItem() == 0)
-@@ -1342,7 +1103,7 @@ bool CItemManager::InventoryInsertItemStack(LPOBJ lpObj, CItem* lpItem)
+@@ -1342,7 +973,7 @@ bool CItemManager::InventoryInsertItemStack(LPOBJ lpObj, CItem* lpItem)
  
  						this->GCItemDeleteSend(lpObj->Index, n, 1);
  
@@ -11284,7 +12487,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  
  						if (lpItem->m_Durability < 1)
  						{
-@@ -1404,7 +1165,7 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
+@@ -1404,7 +1035,7 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
  
  		this->GCItemDeleteSend(lpObj->Index, TargetSlot, 1);
  
@@ -11293,7 +12496,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  	}
  	else
  	{
-@@ -1423,1771 +1184,171 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
+@@ -1423,1771 +1054,171 @@ bool CItemManager::InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int Target
  	return 1;
  }
  
@@ -11370,37 +12573,27 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  
 -	return ((y * 8) + x);
 -}
-+	if (this->CheckItemRequireLevel(lpObj, lpItem) == 0)
-+	{
-+		return 0;
-+	}
- 
+-
 -BYTE CItemManager::TradeInsertItem(int aIndex, CItem item)
 -{
 -	ITEM_INFO ItemInfo;
-+	if (this->CheckItemRequireStrength(lpObj, lpItem) == 0)
-+	{
-+		return 0;
-+	}
- 
+-
 -	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
-+	if (this->CheckItemRequireDexterity(lpObj, lpItem) == 0)
++	if (this->CheckItemRequireLevel(lpObj, lpItem) == 0)
  	{
 -		return 0xFF;
 +		return 0;
  	}
  
 -	for (int y = 0; y < 4; y++)
-+	if (this->CheckItemRequireVitality(lpObj, lpItem) == 0)
++	if (this->CheckItemRequireStrength(lpObj, lpItem) == 0)
  	{
 -		for (int x = 0; x < 8; x++)
 -		{
 -			if (gObj[aIndex].TradeMap[((y * 8) + x)] == 0xFF)
 -			{
 -				BYTE slot = this->TradeRectCheck(aIndex, x, y, ItemInfo.Width, ItemInfo.Height);
-+		return 0;
-+	}
- 
+-
 -				if (slot != 0xFF)
 -				{
 -					gObj[aIndex].Trade[slot] = item;
@@ -11411,25 +12604,30 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
 -				}
 -			}
 -		}
--	}
--
++		return 0;
+ 	}
+ 
 -	return 0xFF;
 -}
 -
 -BYTE CItemManager::TradeAddItem(int aIndex, CItem item, int slot)
 -{
 -	if (TRADE_RANGE(slot) == 0)
--	{
++	if (this->CheckItemRequireDexterity(lpObj, lpItem) == 0)
+ 	{
 -		return 0xFF;
--	}
--
++		return 0;
+ 	}
+ 
 -	LPOBJ lpObj = &gObj[aIndex];
 -
 -	if (lpObj->Trade[slot].IsItem() != 0 || item.IsItem() == 0)
--	{
++	if (this->CheckItemRequireVitality(lpObj, lpItem) == 0)
+ 	{
 -		return 0xFF;
--	}
--
++		return 0;
+ 	}
+ 
 -	ITEM_INFO ItemInfo;
 -
 -	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
@@ -11469,55 +12667,74 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
 +void CItemManager::UpdateInventoryViewport(int aIndex, int slot)
  {
 -	if (WAREHOUSE_RANGE(slot) == 0)
--	{
--		return;
--	}
--
--	ITEM_INFO ItemInfo;
--
--	if (this->GetInfo(gObj[aIndex].Warehouse[slot].m_Index, &ItemInfo) == 0)
--	{
--		return;
--	}
--
--	int x = slot % 8;
--
--	int y = slot / 8;
--
--	if (WAREHOUSE_RANGE(slot) != false && ((x + ItemInfo.Width) > 8 || (y + ItemInfo.Height) > 15))
--	{
--		return;
--	}
--
--	if (WAREHOUSE_RANGE(slot) != false && ((x + ItemInfo.Width) > 8 || (y + ItemInfo.Height) > 30))
 +	if (INVENTORY_WEAR_RANGE(slot) == 0)
  	{
  		return;
  	}
  
+-	ITEM_INFO ItemInfo;
++	gObjectManager.CharacterMakePreviewCharSet(aIndex);
++
++	this->GCItemChangeSend(aIndex, slot);
++}
+ 
+-	if (this->GetInfo(gObj[aIndex].Warehouse[slot].m_Index, &ItemInfo) == 0)
++void CItemManager::DecreaseItemDur(LPOBJ lpObj, int slot, int dur)
++{
++	if (INVENTORY_RANGE(slot) == 0)
+ 	{
+ 		return;
+ 	}
+ 
+-	int x = slot % 8;
+-
+-	int y = slot / 8;
+-
+-	if (WAREHOUSE_RANGE(slot) != false && ((x + ItemInfo.Width) > 8 || (y + ItemInfo.Height) > 15))
++	if (lpObj->Inventory[slot].IsItem() == 0)
+ 	{
+ 		return;
+ 	}
+ 
+-	if (WAREHOUSE_RANGE(slot) != false && ((x + ItemInfo.Width) > 8 || (y + ItemInfo.Height) > 30))
++	if (lpObj->Inventory[slot].m_Durability > dur)
+ 	{
+-		return;
+-	}
++		lpObj->Inventory[slot].m_Durability -= dur;
+ 
 -	for (int sy = 0; sy < ItemInfo.Height; sy++)
--	{
++		this->GCItemDurSend(lpObj->Index, slot, (BYTE)lpObj->Inventory[slot].m_Durability, 0);
++	}
++	else
+ 	{
 -		for (int sx = 0; sx < ItemInfo.Width; sx++)
 -		{
 -			gObj[aIndex].WarehouseMap[(((sy + y) * 8) + (sx + x))] = type;
 -		}
--	}
--}
--
++		this->InventoryDelItem(lpObj->Index, slot);
++
++		this->GCItemDeleteSend(lpObj->Index, slot, 1);
+ 	}
+ }
+ 
 -BYTE CItemManager::WarehouseRectCheck(int aIndex, int x, int y, int width, int height)
--{
++BYTE CItemManager::MoveItemToInventoryFromInventory(LPOBJ lpObj, BYTE SourceSlot, BYTE TargetSlot, BYTE TargetFlag)
+ {
 -	int slot = ((y * 8) + x);
 -
 -	if (WAREHOUSE_RANGE(slot) != false && ((x + width) > 8 || (y + height) > 15))
--	{
--		return 0xFF;
--	}
--
++	if (INVENTORY_RANGE(SourceSlot) == 0)
+ 	{
+ 		return 0xFF;
+ 	}
+ 
 -	if (WAREHOUSE_RANGE(slot) != false && ((x + width) > 8 || (y + height) > 30))
--	{
--		return 0xFF;
--	}
--
++	if (INVENTORY_RANGE(TargetSlot) == 0)
+ 	{
+ 		return 0xFF;
+ 	}
+ 
 -	for (int sy = 0; sy < height; sy++)
 -	{
 -		for (int sx = 0; sx < width; sx++)
@@ -11606,59 +12823,49 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
 -void CItemManager::WarehouseDelItem(int aIndex, int slot)
 -{
 -	this->WarehouseItemSet(aIndex, slot, 0xFF);
-+	gObjectManager.CharacterMakePreviewCharSet(aIndex);
- 
+-
 -	gObj[aIndex].Warehouse[slot].Clear();
-+	this->GCItemChangeSend(aIndex, slot);
- }
- 
+-}
+-
 -void CItemManager::ChaosBoxItemSet(int aIndex, int slot, BYTE type)
-+void CItemManager::DecreaseItemDur(LPOBJ lpObj, int slot, int dur)
- {
+-{
 -	if (CHAOS_BOX_RANGE(slot) == 0)
-+	if (INVENTORY_RANGE(slot) == 0)
- 	{
- 		return;
- 	}
- 
+-	{
+-		return;
+-	}
+-
 -	ITEM_INFO ItemInfo;
 -
 -	if (this->GetInfo(gObj[aIndex].ChaosBox[slot].m_Index, &ItemInfo) == 0)
-+	if (lpObj->Inventory[slot].IsItem() == 0)
- 	{
- 		return;
- 	}
- 
+-	{
+-		return;
+-	}
+-
 -	int x = slot % 8;
 -
 -	int y = slot / 8;
 -
 -	if ((x + ItemInfo.Width) > 8 || (y + ItemInfo.Height) > 4)
-+	if (lpObj->Inventory[slot].m_Durability > dur)
- 	{
+-	{
 -		return;
 -	}
-+		lpObj->Inventory[slot].m_Durability -= dur;
- 
+-
 -	for (int sy = 0; sy < ItemInfo.Height; sy++)
 -	{
 -		for (int sx = 0; sx < ItemInfo.Width; sx++)
 -		{
 -			gObj[aIndex].ChaosBoxMap[(((sy + y) * 8) + (sx + x))] = type;
 -		}
-+		this->GCItemDurSend(lpObj->Index, slot, (BYTE)lpObj->Inventory[slot].m_Durability, 0);
- 	}
+-	}
 -}
 -
 -BYTE CItemManager::ChaosBoxRectCheck(int aIndex, int x, int y, int width, int height)
 -{
 -	if ((x + width) > 8 || (y + height) > 4)
-+	else
- 	{
+-	{
 -		return 0xFF;
 -	}
-+		this->InventoryDelItem(lpObj->Index, slot);
- 
+-
 -	for (int sy = 0; sy < height; sy++)
 -	{
 -		for (int sx = 0; sx < width; sx++)
@@ -11668,23 +12875,20 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
 -				return 0xFF;
 -			}
 -		}
-+		this->GCItemDeleteSend(lpObj->Index, slot, 1);
- 	}
+-	}
 -
 -	return ((y * 8) + x);
- }
- 
+-}
+-
 -BYTE CItemManager::ChaosBoxInsertItem(int aIndex, CItem item)
-+BYTE CItemManager::MoveItemToInventoryFromInventory(LPOBJ lpObj, BYTE SourceSlot, BYTE TargetSlot, BYTE TargetFlag)
- {
+-{
 -	ITEM_INFO ItemInfo;
 -
 -	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
-+	if (INVENTORY_RANGE(SourceSlot) == 0)
- 	{
- 		return 0xFF;
- 	}
- 
+-	{
+-		return 0xFF;
+-	}
+-
 -	for (int y = 0; y < 4; y++)
 -	{
 -		for (int x = 0; x < 8; x++)
@@ -11711,11 +12915,10 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
 -BYTE CItemManager::ChaosBoxAddItem(int aIndex, CItem item, int slot)
 -{
 -	if (CHAOS_BOX_RANGE(slot) == 0)
-+	if (INVENTORY_RANGE(TargetSlot) == 0)
- 	{
- 		return 0xFF;
- 	}
- 
+-	{
+-		return 0xFF;
+-	}
+-
 -	LPOBJ lpObj = &gObj[aIndex];
 -
 -	if (lpObj->ChaosBox[slot].IsItem() != 0 || item.IsItem() == 0)
@@ -13140,7 +14343,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3196,88 +1357,88 @@ void CItemManager::CGItemStackUnstackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aIn
+@@ -3196,88 +1227,88 @@ void CItemManager::CGItemStackUnstackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aIn
  		return;
  	}
  
@@ -13271,7 +14474,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3286,67 +1447,149 @@ void CItemManager::CGItemStackStackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aInde
+@@ -3286,67 +1317,149 @@ void CItemManager::CGItemStackStackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aInde
  		return;
  	}
  
@@ -13438,7 +14641,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3355,90 +1598,121 @@ void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
+@@ -3355,90 +1468,121 @@ void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -13612,7 +14815,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3447,223 +1721,140 @@ void CItemManager::CGItemSellRecv(PMSG_ITEM_SELL_RECV* lpMsg, int aIndex)
+@@ -3447,223 +1591,140 @@ void CItemManager::CGItemSellRecv(PMSG_ITEM_SELL_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -13897,7 +15100,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  }
  
  void CItemManager::GCItemChangeSend(int aIndex, BYTE slot)
-@@ -3778,21 +1969,12 @@ void CItemManager::GCItemListSend(int aIndex)
+@@ -3778,21 +1839,12 @@ void CItemManager::GCItemListSend(int aIndex)
  
  	for (int n = 0; n < INVENTORY_SIZE; n++)
  	{
@@ -13925,7 +15128,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  	}
  
  	pMsg.header.size[0] = SET_NUMBERHB(size);
-@@ -3804,23 +1986,6 @@ void CItemManager::GCItemListSend(int aIndex)
+@@ -3804,23 +1856,6 @@ void CItemManager::GCItemListSend(int aIndex)
  	DataSend(aIndex, send, size);
  }
  
@@ -13950,10 +15153,18 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb049019
  {
  	LPOBJ lpObj = &gObj[aIndex];
 diff --git a/server/Source/MuServer/GameServer/ItemManager.h b/server/Source/MuServer/GameServer/ItemManager.h
-index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b168ff47e89 100644
+index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..79a4fdb96f627ed3166040ba2af00a5f7a6b772b 100644
 --- a/server/Source/MuServer/GameServer/ItemManager.h
 +++ b/server/Source/MuServer/GameServer/ItemManager.h
-@@ -44,16 +44,13 @@ constexpr int GetItemSub(int index)
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "ItemExtras.h"
++#include <memory>
+ #include "DefaultClassInfo.h"
+ #include "Protocol.h"
+ #include "User.h"
+@@ -44,16 +45,13 @@ constexpr int GetItemSub(int index)
  #define INVENTORY_RANGE(x) (((x)<0)?0:((x)>=INVENTORY_SIZE)?0:1)
  #define INVENTORY_WEAR_RANGE(x) (((x)<0)?0:((x)>=INVENTORY_WEAR_SIZE)?0:1)
  #define INVENTORY_MAIN_RANGE(x) (((x)<INVENTORY_WEAR_SIZE)?0:((x)>=INVENTORY_SIZE)?0:1)
@@ -13971,7 +15182,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  // calcula él: requisitos, durabilidad máxima, precios y reparación.  El item va
  // como en ItemByteConvert: Level = byte 1, Option1 = byte 3, Durability = byte 2.
  #define MAX_ITEM_INFO_QUERY 6
-@@ -84,10 +81,6 @@ struct ITEM_INFO_ANSWER
+@@ -84,10 +82,6 @@ struct ITEM_INFO_ANSWER
  	WORD RequireEnergy;
  	WORD RequireLevel;
  	WORD MaxDurability;
@@ -13982,7 +15193,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  };
  
  struct PMSG_ITEM_INFO_ANSWER_SEND
-@@ -136,25 +129,6 @@ struct PMSG_ITEM_UNSTACK_RECV
+@@ -136,25 +130,6 @@ struct PMSG_ITEM_UNSTACK_RECV
  	BYTE Count;
  };
  
@@ -14008,7 +15219,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  //**********************************************//
  //************ GameServer -> Client ************//
  //**********************************************//
-@@ -201,15 +175,6 @@ struct PMSG_GLOW_VIEWPORT_SEND
+@@ -201,15 +176,6 @@ struct PMSG_GLOW_VIEWPORT_SEND
  	BYTE glow[GLOW_VIEWPORT_SLOTS];
  };
  
@@ -14024,7 +15235,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  struct PMSG_ITEM_DELETE_SEND
  {
  	PBMSG_HEAD header; // C1:28
-@@ -225,26 +190,6 @@ struct PMSG_ITEM_DUR_SEND
+@@ -225,26 +191,6 @@ struct PMSG_ITEM_DUR_SEND
  	BYTE flag;
  };
  
@@ -14051,7 +15262,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  struct PMSG_ITEM_LIST_SEND
  {
  	PSWMSG_HEAD header; // C4:F3:10
-@@ -257,14 +202,6 @@ struct PMSG_ITEM_LIST
+@@ -257,14 +203,6 @@ struct PMSG_ITEM_LIST
  	BYTE ItemInfo[MAX_ITEM_INFO];
  };
  
@@ -14066,7 +15277,33 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  struct PMSG_ITEM_MODIFY_SEND
  {
  	PSBMSG_HEAD header; // C1:F3:14
-@@ -299,8 +236,6 @@ struct ITEM_INFO
+@@ -276,6 +214,15 @@ struct PMSG_ITEM_MODIFY_SEND
+ //**********************************************//
+ //**********************************************//
+ 
++// Only items with custom visuals need paths. This is not a wire record.
++struct ITEM_MODELS
++{
++	char ModelFolder[64]{};
++	char ModelName[32]{};
++	char EntityFolder[64]{};
++	char EntityName[32]{};
++};
++
+ struct ITEM_INFO
+ {
+ 	int Index;
+@@ -283,9 +230,7 @@ struct ITEM_INFO
+ 	int Skill;
+ 	int Width;
+ 	int Height;
+-	int HaveSerial;
+ 	int HaveOption;
+-	int DropItem;
+ 	char Name[32];
+ 	int Level;
+ 	int DamageMin;
+@@ -299,8 +244,6 @@ struct ITEM_INFO
  	int WalkSpeed;
  	BYTE Durability;
  	BYTE MagicDurability;
@@ -14075,7 +15312,35 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  	int Resistance[MAX_RESISTANCE_TYPE];
  	int RequireLevel;
  	int RequireStrength;
-@@ -339,7 +274,7 @@ public:
+@@ -310,26 +253,17 @@ struct ITEM_INFO
+ 	int RequireClass[MAX_CLASS];
+ 	// Columnas opcionales (0.97.20).  Ver ContentCatalog.h.
+ 	int Behavior;          // vanilla cuyo comportamiento usa; -1 = el propio
+-	char ModelFolder[64];  // bajo Data\ ; vacío = el modelo vanilla del índice
+-	char ModelName[32];
+ 	int GlowColor;         // 0xRRGGBB; -1 = el brillo vanilla
+-	char EntityFolder[64]; // modelo puesto (montura, pet) si no es el del inventario
+-	char EntityName[32];
+ 	int UseGate;           // gate al que lleva al usarlo (pergamino); -1 = el comportamiento
++	std::unique_ptr<ITEM_MODELS> Models;
+ };
+ 
+ class CItemManager
+ {
+ public:
+ 
+-	CItemManager();
+-
+-	~CItemManager();
+-
+ 	void Load(const char* path);
+ 
+-	bool GetInfo(int index, ITEM_INFO* lpInfo);
+-
+ 	ITEM_INFO* GetInfoPtr(int index);
+ 
+ 	const std::map<int, ITEM_INFO>& GetInfoMap() const { return this->m_ItemInfo; }
+@@ -339,7 +273,7 @@ public:
  	const std::map<int, std::string>& GetLongNames() const { return this->m_LongName; }
  
  	// Gate a la que lleva un pergamino de portal: la de su nivel ("levels" de
@@ -14084,7 +15349,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  	int GetUseGate(int index, int level) const;
  
  	void SetLevelInfo(const std::vector<ItemExtraDef>& items);
-@@ -353,20 +288,11 @@ public:
+@@ -353,20 +287,11 @@ public:
  
  	int GetItemSkill(int index);
  
@@ -14105,7 +15370,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  	int GetInventoryMaxValue(LPOBJ lpObj);
  
  	bool CheckItemRequireLevel(LPOBJ lpObj, CItem* lpItem);
-@@ -383,12 +309,6 @@ public:
+@@ -383,12 +308,6 @@ public:
  
  	bool CheckItemMoveToInventory(LPOBJ lpObj, CItem* lpItem, int slot);
  
@@ -14118,7 +15383,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  	bool CheckItemInventorySpace(LPOBJ lpObj, int index);
  
  	bool CheckItemInventorySpace(LPOBJ lpObj, int width, int height);
-@@ -407,72 +327,16 @@ public:
+@@ -407,72 +326,16 @@ public:
  
  	bool InventoryAddItemStack(LPOBJ lpObj, int SourceSlot, int TargetSlot);
  
@@ -14191,7 +15456,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  	void CGItemGetRecv(PMSG_ITEM_GET_RECV* lpMsg, int aIndex);
  
  	void CGItemDropRecv(PMSG_ITEM_DROP_RECV* lpMsg, int aIndex);
-@@ -485,14 +349,6 @@ public:
+@@ -485,14 +348,6 @@ public:
  
  	void CGItemStackStackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aIndex);
  
@@ -14206,7 +15471,7 @@ index 9c33ae88ed04797aa74bf0be25dd0dfac55bb813..41cf074fbc89ee98c14525b8ac8c0b16
  	void GCItemChangeSend(int aIndex, BYTE slot);
  
  	// El F3:DA de `aIndex`: a `receiver`, o (con -1) a él y a los que lo ven.
-@@ -505,8 +361,6 @@ public:
+@@ -505,8 +360,6 @@ public:
  
  	void GCItemListSend(int aIndex);
  

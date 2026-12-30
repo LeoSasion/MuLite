@@ -1,5 +1,5 @@
 diff --git a/client/src/platform/ClientEntry.cpp b/client/src/platform/ClientEntry.cpp
-index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bbb1721fc3 100644
+index 87497c5548c87662f3f59848f9c6a84546f0b56a..30ef172f89e26d63d73be8cacb411eb8d29d71de 100644
 --- a/client/src/platform/ClientEntry.cpp
 +++ b/client/src/platform/ClientEntry.cpp
 @@ -7,7 +7,6 @@
@@ -138,15 +138,17 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
  // ── WinMain @ 0x0041FC00 (1497 líneas, completo) ─────────────────────────────
  //
  // SECUENCIA REAL DE INICIALIZACIÓN (del decompile, líneas 1-560):
-@@ -255,7 +220,6 @@ void GameGuard_TickCheck(void)
+@@ -255,9 +220,7 @@ void GameGuard_TickCheck(void)
  //  18.  srand(crt_time(NULL))       — time() seed; + obfuscación rand()
  //
  //  19.  BUFFER ALLOCATIONS:
 -//         GateAttribute = new(900)             → cleared 0xe1*4 bytes
  //         SkillAttribute = new(0xa00)         → cleared 0x280*4 bytes
- //         DAT_07cf1ff8 = new(0xa00)           → cleared 0x280*4 bytes
+-//         DAT_07cf1ff8 = new(0xa00)           → cleared 0x280*4 bytes
  //         DAT_055c9e44 = new(0x18000)         → DAT_07d78068 = base + rand()%0x400 * 0x40
-@@ -272,7 +236,6 @@ void GameGuard_TickCheck(void)
+ //                                               cleared 0x2000*4 bytes
+ //         DAT_07cf1ff0 = new(0x8000)          → cleared 0x2000*4 bytes
+@@ -272,7 +235,6 @@ void GameGuard_TickCheck(void)
  //  21.  DAT_07abf5d8 = DAT_07abf5d0  — player ptr = entity array base (slot 0)
  //  22.  vtable constructions:
  //         new(0x5c8) → FUN_0040c7d0 → DAT_055c9ff0
@@ -154,7 +156,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
  //         new(0xc)   → exception_ctor → DAT_055c9ff8
  //  23.  SystemParametersInfoA(0x61, 1, ...)  — ajusta velocidad del ratón
  //
-@@ -414,9 +377,6 @@ static void DbgLog(const char* msg)
+@@ -414,9 +376,6 @@ static void DbgLog(const char* msg)
          }();
          if (!log || std::fwrite(buf, 1, n, log) != static_cast<size_t>(n)) s_killed = 1;
          if (log) std::fflush(log);
@@ -164,7 +166,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
  #endif
      }
      s_inside = false;
-@@ -459,12 +419,10 @@ extern "C" void ChkHeapPublic(const char* tag)
+@@ -459,12 +418,10 @@ extern "C" void ChkHeapPublic(const char* tag)
  #endif
  }
  
@@ -179,7 +181,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
  
  // Silent CRT invalid_parameter handler — sin esto, snprintf con format
  // inválido (NULL fmt, etc.) recursa infinitamente vía ucrtbased y crashea.
-@@ -510,7 +468,7 @@ void Client_SocketEvent(uint16_t event, uint16_t error) { gNetwork.OnSocketEvent
+@@ -510,7 +467,7 @@ void Client_SocketEvent(uint16_t event, uint16_t error) { gNetwork.OnSocketEvent
  void Client_ClosePortable() {
      gPing.Reset(); gFrameLimiter.Shutdown();
      DAT_055ca018 = 1;
@@ -188,7 +190,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
      for (int buffer = 0; buffer < 420; ++buffer) Sound_ReleaseBuffer(buffer);
      OpenGL_Release();
  }
-@@ -527,13 +485,6 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -527,13 +484,6 @@ int main(int, [[maybe_unused]] char** argv)
          return 1;
      }
  #endif
@@ -202,7 +204,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
      // Todos los paths de datos del original son relativos (p.ej. Data\\Skill\\Fire01.bmd).
      // El binario reconstruido lo puede lanzar un debugger o una app con el
      // workspace como directorio actual, a diferencia del launcher retail. Anclamos
-@@ -555,23 +506,9 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -555,23 +505,9 @@ int main(int, [[maybe_unused]] char** argv)
          Platform::GetWindow().ShowError("No se pudo inicializar el diagnóstico de crashes", "Mu Online", false, true);
          return 1;
      }
@@ -227,7 +229,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
  #if defined(_DEBUG) && defined(_WIN32)
      // DIAG: CRT debug heap con guard bytes. La corrupción se detecta en el
      // siguiente alloc/free que toque el bloque dañado — rápido sin O(n^2) de
-@@ -644,9 +581,11 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -644,9 +580,11 @@ int main(int, [[maybe_unused]] char** argv)
      // del canal cifrado.
  
      if (!Config_Load()) { DbgLog("Config_Load FAILED"); return 0; }
@@ -241,7 +243,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
      // El WinMain original llama OpenTextData() antes del chequeo de versión/integridad.
      // Lo invocamos acá para que todo camino de UI que lea GlobalText[N] (mensajes de
      // error, confirmaciones, cuentas regresivas...) tenga datos reales en vez de vacíos.
-@@ -677,36 +616,7 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -677,36 +615,7 @@ int main(int, [[maybe_unused]] char** argv)
          HRESULT hrDS = InitDirectSound(gWindow.GetHwnd());
          DbgLog(SUCCEEDED(hrDS) ? "InitDirectSound OK" : "InitDirectSound FAILED");
          // Volúmenes de Config.ini [Sound] (CSound, Sound/SoundManager.h).
@@ -279,7 +281,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
      }
  
      // 15: fuentes (CFont, Core/Font.h). El tamaño depende de la resolución.
-@@ -715,7 +625,13 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -715,7 +624,13 @@ int main(int, [[maybe_unused]] char** argv)
      // 16: WSAStartup — obligatorio antes de cualquier operación de socket
      {
          uint16_t socketVersion = 0;
@@ -294,7 +296,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
      }
  
      // 17: GameGuard watchdog timer (20s period)
-@@ -726,13 +642,8 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -726,15 +641,9 @@ int main(int, [[maybe_unused]] char** argv)
      // 18: seed RNG
      srand((unsigned int)time(NULL));
  
@@ -306,18 +308,31 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
      // 19: alocación de buffers (tamaños sacados del decompile)
 -    GateAttribute = static_cast<GATE_ATTRIBUTE*>(malloc(900)); memset(GateAttribute, 0, 0xe1 * 4);
      // SkillAttribute (0x07D29D20) es estática en este build: no se reserva.
-     DAT_07cf1ff8 = static_cast<BYTE*>(malloc(0xa00)); memset(DAT_07cf1ff8, 0, 0x280 * 4);
+-    DAT_07cf1ff8 = static_cast<BYTE*>(malloc(0xa00)); memset(DAT_07cf1ff8, 0, 0x280 * 4);
  
-@@ -769,7 +680,7 @@ int main(int, [[maybe_unused]] char** argv)
-     // InitPath (0x0043F2D0, PathFinder_ResetContext en Path/Path_LegacyReset.cpp) NO
-     // se llama aca: la llama OpenFont (World_Init) desde Scene_Intro, igual que en
-     // el binario. Este ctor corre antes, que es el orden correcto.
+     // ItemAttribute — base aleatorizada (anti-tamper, pero igual necesitamos el alloc)
+     // DESVIACION (0.97.20): la tabla tiene ITEM_MAX_EX filas (agregados del
+@@ -759,19 +668,6 @@ int main(int, [[maybe_unused]] char** argv)
+     CharacterAttribute = CharacterMachine;
+     Hero = (char*)CharactersClient;  // player ptr = entity array slot 0
+ 
+-    // Contexto del pathfinder (DAT_05826df4).
+-    //
+-    // Se construye igual que el binario (0x0043F280..0x0043F2C7: reserva de 0x424
+-    // bytes, vtable de la cola de prioridad en +0x414 y campos en cero); con un
+-    // malloc + memset el vtable queda en NULL y PATH_FindPath (PATH::FindPath) no
+-    // se puede usar.
+-    //
+-    // InitPath (0x0043F2D0, PathFinder_ResetContext en Path/Path_LegacyReset.cpp) NO
+-    // se llama aca: la llama OpenFont (World_Init) desde Scene_Intro, igual que en
+-    // el binario. Este ctor corre antes, que es el orden correcto.
 -    extern void __cdecl PathContext_Create(void);   // src/game/core/PathFinder.cpp
-+    extern void __cdecl PathContext_Create(void);   // src/game/path/PathFinder.cpp
-     PathContext_Create();
- 
+-    PathContext_Create();
+-
      // 22: vtable object construction (font/UI system objects)
-@@ -779,12 +690,6 @@ int main(int, [[maybe_unused]] char** argv)
+     // DAT_055c9ff0 es el objeto del motor del chat-listbox (no un HGLRC): lo
+     // construye sub_40C7D0 (ctor) sobre operator_new(0x5C8). Sin el ctor la vtable
+@@ -779,12 +675,6 @@ int main(int, [[maybe_unused]] char** argv)
      // UIChatLogWindow_AddText +0x70, CreateChat +0x70) crashean.
      // ChatListBox_Construct portea sub_40C5D0+sub_40C7D0 1:1.
      DAT_055c9ff0 = static_cast<BYTE*>(ChatListBox_Construct());
@@ -330,7 +345,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
  
      // Los slots vacíos del inventario tienen que tener Type=0xFFFF, no 0: los
      // scanners de grilla del motor (Item_FindQuickSlotByCategory/sub_482850/
-@@ -802,7 +707,7 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -802,7 +692,7 @@ int main(int, [[maybe_unused]] char** argv)
          Models = reinterpret_cast<std::uintptr_t>(ModelsDump);
      }
  
@@ -339,7 +354,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
      // copia aparte (DAT_07d2b494) que se llenaba acá con los nombres en inglés.
  
      SceneFlag = 1;  // SceneFlag: 1=Intro, 2=Login, 3=Loading, 4=CharSelect, 5=InGame
-@@ -854,30 +759,22 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -854,30 +744,22 @@ int main(int, [[maybe_unused]] char** argv)
              }
              // No hay mensajes pendientes: ejecutar frame
              Scene_Dispatch(gWindow.GetHdc());
@@ -374,7 +389,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bb
  #endif
  
  #ifdef _WIN32
-@@ -887,7 +784,6 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -887,7 +769,6 @@ int main(int, [[maybe_unused]] char** argv)
  #endif
  }
  
@@ -2668,10 +2683,10 @@ index 412ef16739decbd6eb7053afdbaa2a26c9378a96..f779996048d499e030d4902cf6887e2a
 -    return true;
 -}
 diff --git a/client/src/platform/input/Mouse_Hover.cpp b/client/src/platform/input/Mouse_Hover.cpp
-index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e6e9d7a71 100644
+index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..3ff782951d775f49ed81b85b458fadddba72c5e4 100644
 --- a/client/src/platform/input/Mouse_Hover.cpp
 +++ b/client/src/platform/input/Mouse_Hover.cpp
-@@ -5,46 +5,28 @@
+@@ -5,46 +5,29 @@
  //   1. Render the cursor as a 2D billboard sprite.
  //   2. Determine which entity/item is under the cursor and store hover targets.
  //
@@ -2711,7 +2726,9 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
 +#include "game/terrain/TowerConfig.h"
  #include <algorithm>
  #include "game/party/Party.h"
- #include "game/entity/EntityName.h"
+-#include "game/entity/EntityName.h"
++#include "game/entity/EntityView.h"
++#include "game/combat/SkillSlots.h"
  #include "render/BufferedDraw.h"
 -#include "render/WaterProfiles.h"
  #include "platform/ITimer.h"
@@ -2722,7 +2739,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
  #include "globals.h"
  #include "functions.h"
  #include "platform/PlatformHeaders.h"
-@@ -65,7 +47,7 @@ void Mouse_UpdateHoverTargets(void)
+@@ -65,7 +48,7 @@ void Mouse_UpdateHoverTargets(void)
      // ── 2. Reset hover targets ────────────────────────────────────────────────
  
      // `SelectedCharacter >= 0` evita leer entity[+0x2fd] con indice -1 (estado inicial).
@@ -2731,7 +2748,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
          // Cursor disabled or spectator state
          SelectedCharacter = -1;
          Attacking = -1;
-@@ -111,7 +93,6 @@ void Mouse_UpdateHoverTargets(void)
+@@ -111,7 +94,6 @@ void Mouse_UpdateHoverTargets(void)
  
      SelectedItem = -1;
      SelectedNpc = -1;
@@ -2739,7 +2756,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
  
      // ── 3. Hover target detection ─────────────────────────────────────────────
  
-@@ -131,32 +112,15 @@ void Mouse_UpdateHoverTargets(void)
+@@ -131,32 +113,15 @@ void Mouse_UpdateHoverTargets(void)
                      if (SelectedCharacter != -1) goto done;
                      SelectedCharacter = Entity_SelectNearest(1);
                      if (SelectedCharacter != -1) goto done;
@@ -2773,7 +2790,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
              // item solo se elige si el cursor no esta sobre ningun personaje ni NPC.
              // No adelantar el item: con un item debajo del monstruo el cursor mostraria el
              // de levantar en vez del de ataque (RenderCursor le da prioridad a
-@@ -178,12 +142,8 @@ void Mouse_UpdateHoverTargets(void)
+@@ -178,12 +143,8 @@ void Mouse_UpdateHoverTargets(void)
                      SelectedCharacter = Entity_SelectNearest(secondKind);
                      if (SelectedCharacter != -1) goto done;
                      SelectedNpc = Entity_SelectNearest(4);  // NPC
@@ -2788,7 +2805,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
                      goto check_click;
                  }
              }
-@@ -206,7 +166,7 @@ done:
+@@ -206,7 +167,7 @@ done:
      // el cursor; el objetivo es el monstruo más cercano.
      if (PadControls_ActionHeld()) {
          SelectedCharacter = PadControls_Target();
@@ -2797,7 +2814,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
      }
      if (SelectedCharacter == -1)
          Attacking = -1;
-@@ -224,54 +184,25 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
+@@ -224,54 +185,25 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
      float param_2 = *(float*)&iparam_2;
      *(float*)&DAT_07feb258 = param_1 * 100.0f;
      *(float*)&DAT_07feb25c = param_2 * 100.0f;
@@ -2840,7 +2857,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
 -                *height = (std::min)(*height, Floor);
 -        }
 -        if (((unsigned char)TerrainWall[TerrainIndex1] & 8) != 8)
-+        if (((unsigned char)TerrainWall[wallIndex] & 8) != 8)
++        if (((unsigned char)TowerGrid::WallAt(wallIndex) & 8) != 8)
              RenderTerrainFace(param_1, param_2, param_3, param_4, param_5);   // RenderTerrainFace(xf,yf,xi,yi,lodf)
          return 0;
      }
@@ -2859,19 +2876,19 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
      if (EditFlag != 5) {
          GL_SetAlphaTest('\0');
          BufferedDraw::Color3f(0.0f, 0.0f, 0.0f);
-@@ -304,9 +235,9 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
+@@ -304,9 +236,9 @@ int __cdecl RenderTerrainTile(int iparam_1, int iparam_2, int param_3, int param
      if (EditFlag == 3) {
          bool draw = false;
          if (SelectWall == 0) {
 -            if (((unsigned char)TerrainWall[TerrainIndex1] & 4) == 4) draw = true;
-+            if (((unsigned char)TerrainWall[wallIndex] & 4) == 4) draw = true;
++            if (((unsigned char)TowerGrid::WallAt(wallIndex) & 4) == 4) draw = true;
          } else if (SelectWall == 2) {
 -            if (((unsigned char)TerrainWall[TerrainIndex1] & 1) == 1) draw = true;
-+            if (((unsigned char)TerrainWall[wallIndex] & 1) == 1) draw = true;
++            if (((unsigned char)TowerGrid::WallAt(wallIndex) & 1) == 1) draw = true;
          }
          if (draw) {
              GL_DisableDepthTest();
-@@ -345,7 +276,6 @@ void Map_InitRayCast()
+@@ -345,7 +277,6 @@ void Map_InitRayCast()
  int __cdecl Entity_SelectNearest(int param_1_int)
  {
      byte param_1 = (byte)param_1_int;
@@ -2879,7 +2896,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
  
      // Pass 1: set highlight flags and color tints for visible entities
      byte *pbVar4 = (byte *)(CharactersClient + 0x84);
-@@ -374,18 +304,8 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+@@ -374,45 +305,16 @@ int __cdecl Entity_SelectNearest(int param_1_int)
      float best_perp = 1e12f;
      int   best_idx  = -1;
      int   ent_idx   = 0;
@@ -2887,7 +2904,8 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
 -    static DWORD s_lastFilt[5] = {0,0,0,0,0};
 -    bool diagFilt = (SceneFlag == 4);
 -
-     for (int ofs = 0; ofs < 400 * CHARACTER_STRIDE; ofs += CHARACTER_STRIDE, ent_idx++) {
+-    for (int ofs = 0; ofs < 400 * CHARACTER_STRIDE; ofs += CHARACTER_STRIDE, ent_idx++) {
++    for (int ofs = 0; ofs < EntityView::Capacity * CHARACTER_STRIDE; ofs += CHARACTER_STRIDE, ent_idx++) {
          char *ent = (char *)(ofs + CharactersClient);
 -        if (diagFilt && ent_idx < 5) {
 -            DWORD now = Platform::GetTimer().Ticks();
@@ -2898,8 +2916,28 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
          if ((*ent == '\0') || (*(char *)&AsObject(ent)->Visible == '\0') ||
              (!(0.0f < AsObject(ent)->Alpha)) || (FieldAs(ent, AsCharacter(ent)->Dead) != '\0'))
              continue;
-@@ -412,7 +332,7 @@ int __cdecl Entity_SelectNearest(int param_1_int)
-         }
+ 
+-        // Party name matching for DarkLord entities
+-        if ((AsObject(ent)->Type == 0x186) && (*(char *)&AsObject(ent)->Kind == '\x01') && (0 < (int)DAT_07eaa0e0)) {
+-            char *slot = (char *)&DAT_07e11e80;
+-            for (int pi = 0; pi < (int)DAT_07eaa0e0; pi++, slot += 0x24) {
+-                if (*(int *)(slot + 0x1c) == -2) {
+-                    const char *eName = EntityName::Get(ent);
+-                    size_t sVar7 = strlen(eName);
+-                    const char *slotName = Party_NameOf(slot);
+-                    size_t m     = strlen(slotName);
+-                    if (m > sVar7) sVar7 = m;
+-                    if (sVar7 == 0) sVar7 = 1;
+-                    *(int *)(slot + 0x20) = 0;
+-                    if (strncmp(slotName, eName, sVar7) == 0) {
+-                        *(int  *)(slot + 0x1c) = ent_idx;
+-                        *(DWORD *)(slot + 0x20) = *(DWORD *)(ent + 0x78);
+-                        break;
+-                    }
+-                }
+-            }
+-        }
++        if (PartyNumber) Party_LinkVisiblePlayer(ent_idx);
  
          // Visibility + nearest check
 -        if ((!bVar17) && (ent == (char *)Hero)) continue;
@@ -2907,7 +2945,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
          if ((*(char *)&AsObject(ent)->Kind & param_1) != *(char *)&AsObject(ent)->Kind) continue;
  
          // IDA sub_4AFDC0 L38-52: test del RAYO del mouse contra la OBB de la
-@@ -430,21 +350,6 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+@@ -430,45 +332,13 @@ int __cdecl Entity_SelectNearest(int param_1_int)
              const float d2 = dz * dz + dy * dy + dx * dx;
              if (!(d2 < best_perp)) continue;
  
@@ -2929,7 +2967,32 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
              best_perp = d2;
          }
  
-@@ -525,56 +430,7 @@ int __cdecl ItemOnGround_HoverTest(void)
+         best_idx  = ent_idx;
+     }
+ 
+-    // Pass 3: sync party HP bar entity IDs by player name
+-    if (0 < (int)DAT_07eaa0e0) {
+-        int *piVar12 = (int *)((char *)&DAT_07e11e80 + 0x1c);
+-        for (int pi = 0; pi < (int)DAT_07eaa0e0; pi++, piVar12 += 9) {
+-            if (*piVar12 < 0) {
+-                const char *playerName = EntityName::Get(Hero);
+-                const char *partyName  = Party_NameOf(piVar12 - 7);
+-                size_t n = strlen(playerName);
+-                size_t m = strlen(partyName);
+-                size_t sVar7 = (n < m) ? m : n;
+-                if (sVar7 == 0) sVar7 = 1;
+-                piVar12[1] = 0;
+-                int cmp = strncmp(partyName, playerName, sVar7);
+-                // IDA sub_4AFDC0 L250: -3 = el héroe, -1 = miembro fuera del viewport.
+-                *piVar12 = (cmp != 0) ? -1 : -3;
+-            }
+-        }
+-    }
++    if (PartyNumber) Party_ResolveMissingPlayers();
+     return best_idx;
+ }
+ 
+@@ -525,113 +395,34 @@ int __cdecl ItemOnGround_HoverTest(void)
      return best;
  }
  
@@ -2983,11 +3046,85 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..8a79378139d47006173ed371eede745e
 -    return -1;
 -}
 -// FUN_004afb00 — implemented in src/game/core/Party_NameMatch.cpp (Party_MatchEntityNames)
-+// FUN_004afb00 — implemented in src/game/party/Party_NameMatch.cpp (Party_MatchEntityNames)
- // Party_HPBar_HoverCheck @ 0x004E5980 — Party_HPBar_HoverCheck(void)
- // Iterates the party HP bar array (DAT_07e11e9c, stride 0x24 = 9 uints) and checks
- // if the mouse cursor (MouseX, MouseY) is within any party member's
-@@ -634,4 +490,4 @@ char __cdecl Party_HPBar_HoverCheck(void)
+-// Party_HPBar_HoverCheck @ 0x004E5980 — Party_HPBar_HoverCheck(void)
+-// Iterates the party HP bar array (DAT_07e11e9c, stride 0x24 = 9 uints) and checks
+-// if the mouse cursor (MouseX, MouseY) is within any party member's
+-// screen rect. Sets SelectedCharacter (hover entity index) and returns 1 if hovering.
+-// SecondPassword UI state flags (PartyOpened..130) control which X position band is used.
+-// Anti-tamper HashTable blocks in the loop are skipped — only position comparison kept.
++// Compact party rows can target allies for wizard and elf support skills.
+ char __cdecl Party_HPBar_HoverCheck(void)
+ {
+-    if (PartyOpened != '\0') return 0;
+-
+-    // El HUD dibuja esta columna desde GetScreenWidth; compartir su origen
+-    // evita mantener una segunda lista de combinaciones de paneles abiertos.
+-    const int local_20 = GetScreenWidth();
+-
+-    float local_14 = (float)local_20 - 50.0f;   // left edge of HP bar column
+-    float local_24 = 5.0f;                              // top of first bar (Y)
++    if (PartyOpened || !PartyNumber || !Hero) return 0;
++    const auto* hero = AsCharacter(Hero);
++    const int heroClass = hero->Class & 7;
++    const auto* attributes = static_cast<const BYTE*>(CharacterAttribute);
++    constexpr int SkillOffset = 0x57;
++    const int skill = attributes && hero->CurrentSkill < SkillSlots::Count
++        ? attributes[SkillOffset + hero->CurrentSkill] : 0;
++    const bool canTarget = (heroClass == 0 || heroClass == 2) &&
++        (skill == 26 || skill == 27 || skill == 28 || skill == 15 || skill == 16);
++    const int right = GetScreenWidth();
++    int top = 5;
+     char result = 0;
+-
+-    UINT  uVar7 = *(BYTE*)&((CHARACTER*)(uintptr_t)(Hero))->Class & 7;  // clase del heroe (c->Class & 7)
+-    UINT *puVar5 = (UINT*)&DAT_07e11e9c;                // party slot base (stride 9 uints = 0x24)
+-
+-    for (int i = 0; i < (int)DAT_07eaa0e0; i++, puVar5 += 9) {
+-        // IDA L83-210: sólo los índices >= 0 se pueden señalar, y sólo para
+-        // DW o elfa; la fila baja 19 px para esos y para los -1, no para el
+-        // héroe sin resolver (-3).
+-        if (*puVar5 >= 0x80000000) {
+-            if ((int)*puVar5 == -1) local_24 += 19.0f;
+-            *puVar5 = 0xfffffffe;
+-            continue;
+-        }
+-        if (uVar7 == 2 || uVar7 == 0) {
+-            // [HashTable obfuscation block skipped — anti-tamper, not game logic]
+-
+-            // Get entity stat ID for this party slot
+-            // Es un byte (tipo de skill), no un puntero: Ghidra lo tipó UINT*.
+-            UINT pVal = (UINT)*(BYTE*)((UINT)*(BYTE*)&((CHARACTER*)(uintptr_t)(Hero))->CurrentSkill + 0x57 + (char*)CharacterAttribute);
+-
+-            // Check if entity type is a hoverable icon (0x1a/0x1b/0x1c/0xf/0x10)
+-            bool bTypeOk = (pVal == 0x1a || pVal == 0x1b || pVal == 0x1c ||
+-                            pVal == 0xf  || pVal == 0x10);
+-
+-            // Check mouse position within screen rect
+-            float mouseX = (float)MouseX;
+-            float mouseY = (float)MouseY;
+-            bool bPosOk = (mouseX >= local_14 - 3.0f) &&
+-                          (mouseX <= local_14 + 50.0f) &&
+-                          (mouseY >= local_24) &&
+-                          (mouseY <= local_24 + 19.0f);
+-
+-            if (bTypeOk && bPosOk) {
+-                result = 1;
+-                SelectedCharacter = *puVar5;
+-            }
++    for (int i = 0; i < PartyNumber; ++i) {
++        const int index = Party[i].EntityIndex;
++        Party[i].EntityIndex = PartyMember::Pending;
++        // The unresolved local hero does not consume a target row.
++        if (index < 0 && index != PartyMember::OutsideViewport) continue;
++        if (canTarget && index >= 0 && index < EntityView::Capacity &&
++            int(MouseX) >= right - 53 && int(MouseX) <= right &&
++            int(MouseY) >= top && int(MouseY) <= top + 19) {
++            SelectedCharacter = index;
++            result = 1;
+         }
+-        local_24 += 19.0f;
+-        *puVar5 = 0xfffffffe;
++        top += 19;
      }
      return result;
  }

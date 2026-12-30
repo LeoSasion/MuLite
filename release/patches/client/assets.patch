@@ -1,5 +1,5 @@
 diff --git a/client/src/assets/data/AssetList.cpp b/client/src/assets/data/AssetList.cpp
-index 10933cfbba70bdd635d93fef705dc552382df9ef..24b1c965ed23d18aa1a7686d4740ccf4efb774fc 100644
+index 10933cfbba70bdd635d93fef705dc552382df9ef..dce2b660dcccc543ae75c4041ddd9124e6bb6dd4 100644
 --- a/client/src/assets/data/AssetList.cpp
 +++ b/client/src/assets/data/AssetList.cpp
 @@ -114,12 +114,16 @@ void Apply(const Asset& asset)
@@ -13,7 +13,7 @@ index 10933cfbba70bdd635d93fef705dc552382df9ef..24b1c965ed23d18aa1a7686d4740ccf4
 +        const auto& model = AsModel(Models)[asset.Slot];
 +        constexpr float speeds[] = {0.25f, 0.20f, 0.34f, 0.33f, 0.33f, 0.50f, 0.55f};
 +        for (int i = 0; model.Actions && i < model.NumActions && i < 7; ++i)
-+            ModelActionSpeed(model.Actions, i) = speeds[i];
++            model.Actions[i].PlaySpeed = speeds[i];
          break;
 -    case Asset::Kind::ModelWithTextures:
 -        AccessModelWithTextures(asset.Slot, const_cast<char*>(asset.Path.c_str()),
@@ -51,7 +51,7 @@ index 7cd153462b216471ff8fce1e9f29d879b04a1016..6d1a30ebb954b796404635d677eadf2f
  inline void TextureList_Load(const char* section)
  {
 diff --git a/client/src/assets/data/ContentCatalog.cpp b/client/src/assets/data/ContentCatalog.cpp
-index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592f86fdc77 100644
+index b8f9e9e34bb51ce36b54502a665faef7593ef621..7aa8f847e7c38407d7167e64c157225e5a8d0af1 100644
 --- a/client/src/assets/data/ContentCatalog.cpp
 +++ b/client/src/assets/data/ContentCatalog.cpp
 @@ -1,19 +1,20 @@
@@ -89,7 +89,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  
  struct PendingSection
  {
-@@ -54,14 +53,6 @@ PendingSection s_PendingTooltips;
+@@ -54,20 +53,13 @@ PendingSection s_PendingTooltips;
  PendingSection s_PendingTexts;
  PendingSection s_PendingGates;
  
@@ -104,7 +104,14 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  // Skills del server (F3/F4): daño (+0x21), maná (+0x22), AG (+0x24) y rango
  // (+0x26) de cada registro de SkillAttribute; los nombres llegan en F3/F0.  El
  // catálogo es la única fuente de la tabla (ya no se carga skill.bmd): al
-@@ -78,74 +69,17 @@ void ClearSkillDamage()
+ // desconectar queda vacía.
+ constexpr int MAX_CATALOG_SKILL = 64;           // SkillAttribute: 64 x 0x28
+ constexpr int SKILL_RECORD = 0x28;
++static_assert(sizeof(SkillAttribute.Raw) == MAX_CATALOG_SKILL * SKILL_RECORD);
+ int s_SkillDamage[MAX_CATALOG_SKILL];           // -1 = sin dato del server
+ bool s_SkillDamageInit = false;
+ 
+@@ -78,74 +70,16 @@ void ClearSkillDamage()
  }
  PendingSection s_PendingSkills;
  
@@ -173,7 +180,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  
  // Textos del server (F3/F0).  Los nombres de items se escriben sobre los del
  // catálogo (F3/E7); los de skills son la única fuente de sus nombres.
- constexpr int MAX_SKILL_NAME = 64;            // SkillAttribute: 64 entradas x 40
+-constexpr int MAX_SKILL_NAME = 64;            // SkillAttribute: 64 entradas x 40
  constexpr int SKILL_NAME_SIZE = 32;
 -// Filas de GlobalText (Text.bmd) que reemplazó el server, con su texto original.
 +// Filas de GlobalText (Text.mltx) que reemplazó el server, con su texto original.
@@ -189,7 +196,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  std::map<int, std::vector<Proto::CATALOG_TOOLTIP>> s_Tooltips;   // item -> líneas
  // Traducciones de las líneas del tooltip: clave = item * 8 + número de línea.
  std::map<int, std::string> s_TooltipTexts;
-@@ -167,9 +101,6 @@ struct ItemEffect
+@@ -167,34 +101,44 @@ struct ItemEffect
      int Bitmap;          // slot de textura a usar
  };
  std::map<int, std::vector<ItemEffect>> s_Effects;   // item -> efectos
@@ -198,11 +205,66 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
 -std::map<int, std::vector<ItemEffect>> s_ModelEffects;
  std::map<std::string, int> s_LoadedTextures;        // ruta -> slot
  
++// E7 es disperso. Sólo reservamos los datos de los items recibidos.
++// La posición más uno deja el cero para los índices sin registro.
  struct ItemExtraData
-@@ -215,9 +146,9 @@ void InitEntityParts()
+ {
+-    bool  Present = false;
+-    WORD  Behavior = 0;
+-    BYTE  Skill = 0;
++    WORD  Index;
++    WORD  Behavior;
++    BYTE  Skill;
++    signed char Slot;
+     bool  HasGlow = false;
+-    float Glow[3] = {};
+     bool  HasPose = false;
++    float Glow[3] = {};
+     CatalogItemPose Pose = {};
+     int   Model = -1;
+-    bool  HasWing = false;
+-    CatalogWing Wing = {};
+     int   EntityModel = -1;
+-    int   Slot = -1;
++    CatalogWing Wing = {};
++    bool  HasWing = false;
++    char  BaseName[sizeof(ITEM_ATTRIBUTE::Name)];
+ };
+ 
++static_assert(ITEM_MAX_EX <= 0xffff);
++std::vector<ItemExtraData> s_Items;
++std::array<WORD, ITEM_MAX_EX> s_ItemIndex{};
++std::array<WORD, 255> s_WingItems{}; // CustomWing de E7: 1..255
++
++const ItemExtraData* FindItem(int type)
++{
++    const WORD pos = (size_t)type < s_ItemIndex.size() ? s_ItemIndex[type] : 0;
++    return pos ? &s_Items[pos - 1] : nullptr;
++}
++
+ // Piezas puestas: por entidad, modelo lógico -> modelo propio.
+ constexpr int MAX_ENTITY = 400;
+ constexpr int ENTITY_STRIDE = CHARACTER_STRIDE;
+ constexpr int ENTITY_PARTS = 9;
+ struct EntityPart { short Logic; short Own; };
+ EntityPart s_EntityParts[MAX_ENTITY][ENTITY_PARTS];
+-bool s_EntityPartsInit = false;
+ 
+ int EntityIndex(const void* c)
+ {
+@@ -206,50 +150,38 @@ int EntityIndex(const void* c)
+     return (int)(off / ENTITY_STRIDE);
  }
  
- std::vector<ItemExtraData> s_Items(ITEM_MAX_EX);
+-void InitEntityParts()
+-{
+-    if (s_EntityPartsInit) return;
+-    for (EntityPart (&row)[ENTITY_PARTS] : s_EntityParts)
+-        for (EntityPart& part : row) part = { -1, -1 };
+-    s_EntityPartsInit = true;
+-}
+-
+-std::vector<ItemExtraData> s_Items(ITEM_MAX_EX);
 -CatalogMonster s_Monsters[MAX_CATALOG_MONSTER] = {};
 +CatalogNpc s_Npcs[kNpcCount] = {};
  struct FogEntry { bool Present; float Day[3]; float Night[3]; float Start, End; };
@@ -211,19 +273,69 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  std::map<std::string, int> s_LoadedModels;   // ruta -> slot
  std::map<int, int> s_DynamicModelItem;        // slot dinámico -> primer item que lo usa
  std::map<int, unsigned int> s_TwoSidedMeshes;  // slot -> bits de las mallas de dos caras
-@@ -241,8 +172,9 @@ unsigned int FindTwoSidedMeshes(const BYTE* model)
+ 
+-// Cuenta los triángulos cuya orientación contradice sus normales.  Un modelo
++// Busca triángulos cuya orientación contradice sus normales.  Un modelo
+ // hecho para dibujarse de los dos lados los tiene; con el descarte de caras
+ // del 0.97k esas caras desaparecen y la malla se ve a través.
+-unsigned int FindTwoSidedMeshes(const BYTE* model)
++unsigned int FindTwoSidedMeshes(const BMD& model)
+ {
+     unsigned int bits = 0;
+-    const short meshCount = *(const short*)(model + 0x24);
+-    const BYTE* meshes = (const BYTE*)(uintptr_t)(intptr_t)((BMD*)(uintptr_t)(model))->Meshs;
++    const auto* meshes = reinterpret_cast<const ClothModelMesh*>(model.Meshs);
+     if (!meshes) return 0;
+-    for (int m = 0; m < meshCount && m < 32; ++m) {
+-        const BYTE* mesh = meshes + m * sizeof(ClothModelMesh);
+-        const short vCount = *(const short*)(mesh + 4), nCount = *(const short*)(mesh + 6);
+-        const short fCount = *(const short*)(mesh + 10);
+-        const BYTE* verts = (const BYTE*)(uintptr_t)(intptr_t)((ClothModelMesh*)(uintptr_t)mesh)->Vertices;
+-        const BYTE* norms = (const BYTE*)(uintptr_t)(intptr_t)((ClothModelMesh*)(uintptr_t)mesh)->Normals;
+-        const BYTE* faces = (const BYTE*)(uintptr_t)(intptr_t)((ClothModelMesh*)(uintptr_t)mesh)->Triangles;
++    for (int m = 0; m < model.NumMeshs && m < 32; ++m) {
++        const auto& mesh = meshes[m];
++        const auto* verts = reinterpret_cast<const ModelRuntimeVertex*>(mesh.Vertices);
++        const auto* norms = static_cast<const BYTE*>(mesh.Normals);
++        const auto* faces = reinterpret_cast<const ModelRuntimeTriangle*>(mesh.Triangles);
          if (!verts || !norms || !faces) continue;
-         int inverted = 0;
-         for (int f = 0; f < fCount; ++f) {
+-        int inverted = 0;
+-        for (int f = 0; f < fCount; ++f) {
 -            const short* vi = (const short*)(faces + f * 0x24 + 2);
 -            const short* ni = (const short*)(faces + f * 0x24 + 10);
-+            const auto& tri = reinterpret_cast<const ModelRuntimeTriangle*>(faces)[f];
++        for (int f = 0; f < mesh.TriangleCount; ++f) {
++            const auto& tri = faces[f];
 +            const auto* vi = tri.VertexIndex;
 +            const auto* ni = tri.NormalIndex;
              bool valid = true;
              for (int k = 0; k < 3; ++k)
-                 if (vi[k] < 0 || vi[k] >= vCount || ni[k] < 0 || ni[k] >= nCount) valid = false;
-@@ -331,27 +263,27 @@ bool ReadSection(PendingSection& section, const BYTE* msg, int size)
+-                if (vi[k] < 0 || vi[k] >= vCount || ni[k] < 0 || ni[k] >= nCount) valid = false;
++                if (vi[k] < 0 || vi[k] >= mesh.VertexCount || ni[k] < 0 || ni[k] >= mesh.NormalCount) valid = false;
+             if (!valid) continue;
+-            const float* a = (const float*)(verts + vi[0] * 0x10 + 4);
+-            const float* b = (const float*)(verts + vi[1] * 0x10 + 4);
+-            const float* c = (const float*)(verts + vi[2] * 0x10 + 4);
++            const float* a = verts[vi[0]].Position;
++            const float* b = verts[vi[1]].Position;
++            const float* c = verts[vi[2]].Position;
+             const float u[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+             const float v[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+             const float face[3] = { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0] };
+@@ -258,9 +190,11 @@ unsigned int FindTwoSidedMeshes(const BYTE* model)
+                 const float* n = (const float*)(norms + ni[k] * 0x14 + 4);
+                 dot += face[0] * n[0] + face[1] * n[1] + face[2] * n[2];
+             }
+-            if (dot < 0.0f) ++inverted;
++            if (dot < 0.0f) {
++                bits |= 1u << m;
++                break;
++            }
+         }
+-        if (inverted > 0) bits |= 1u << m;
+     }
+     return bits;
+ }
+@@ -331,27 +265,27 @@ bool ReadSection(PendingSection& section, const BYTE* msg, int size)
      return true;
  }
  
@@ -268,28 +380,57 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  }
  
  // ---- Caché en disco ----------------------------------------------------
-@@ -376,7 +308,7 @@ SectionHash HashOf(std::uint16_t recordSize, const std::vector<BYTE>& records)
+@@ -376,7 +310,20 @@ SectionHash HashOf(std::uint16_t recordSize, const std::vector<BYTE>& records)
      return hash;
  }
  
 -const BYTE kCachedSections[] = { 0xE4, 0xE7, 0xE8, 0xE9, 0xEC, 0xEE, 0xEF, 0xF3, 0xF4, 0xF5, 0xF7, 0xF8, 0xF9, 0xFD, 0xFE };
-+const BYTE kCachedSections[] = { 0xE7, 0xE8, 0xE9, 0xEC, 0xEE, 0xEF, 0xF3, 0xF4, 0xF8, 0xFD, 0xFE };
++struct CachedSection { BYTE id; PendingSection* pending; };
++const CachedSection kCachedSections[] = {
++    { 0xE7, &s_PendingItems },
++    { 0xE8, &s_PendingMonsters },
++    { 0xE9, &s_PendingFog },
++    { 0xEC, &s_PendingEffects },
++    { 0xEE, &s_PendingPets },
++    { 0xEF, &s_PendingTooltips },
++    { 0xF3, &s_PendingGates },
++    { 0xF4, &s_PendingSkills },
++    { 0xF8, &s_PendingItemStacks },
++    { 0xFD, &s_PendingItemOptions },
++    { 0xFE, &s_PendingCombatRates },
++};
  std::string s_CacheDir;                   // "Cache/<ip>_<puerto>", vacío = sin caché
  std::map<int, SectionHash> s_SyncHash;    // hash de cada sección del último F3:F6
  
-@@ -462,11 +394,7 @@ PendingSection* PendingFor(BYTE subh)
-         case 0xEF: return &s_PendingTooltips;
-         case 0xF3: return &s_PendingGates;
-         case 0xF4: return &s_PendingSkills;
+@@ -453,24 +400,9 @@ bool ReceiveSection(PendingSection& section, BYTE subh, const BYTE* msg, int siz
+ 
+ PendingSection* PendingFor(BYTE subh)
+ {
+-    switch (subh) {
+-        case 0xE7: return &s_PendingItems;
+-        case 0xE8: return &s_PendingMonsters;
+-        case 0xE9: return &s_PendingFog;
+-        case 0xEC: return &s_PendingEffects;
+-        case 0xEE: return &s_PendingPets;
+-        case 0xEF: return &s_PendingTooltips;
+-        case 0xF3: return &s_PendingGates;
+-        case 0xF4: return &s_PendingSkills;
 -        case 0xE4: return &s_PendingQuests;
 -        case 0xF5: return &s_PendingMoveList;
 -        case 0xF7: return &s_PendingMapMusic;
-         case 0xF8: return &s_PendingItemStacks;
+-        case 0xF8: return &s_PendingItemStacks;
 -        case 0xF9: return &s_PendingItemValues;
-         case 0xFD: return &s_PendingItemOptions;
-         case 0xFE: return &s_PendingCombatRates;
-         default:   return nullptr;
-@@ -506,65 +434,7 @@ void CContentCatalog::ReceiveTooltips(const BYTE* msg, int size)
+-        case 0xFD: return &s_PendingItemOptions;
+-        case 0xFE: return &s_PendingCombatRates;
+-        default:   return nullptr;
+-    }
++    for (const auto& section : kCachedSections)
++        if (section.id == subh) return section.pending;
++    return nullptr;
+ }
+ } // namespace
+ 
+@@ -506,65 +438,7 @@ void CContentCatalog::ReceiveTooltips(const BYTE* msg, int size)
  
  void CContentCatalog::ReceiveGates(const BYTE* msg, int size)
  {
@@ -356,7 +497,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  }
  
  void CContentCatalog::ReceiveItemStacks(const BYTE* msg, int size)
-@@ -572,51 +442,18 @@ void CContentCatalog::ReceiveItemStacks(const BYTE* msg, int size)
+@@ -572,51 +446,18 @@ void CContentCatalog::ReceiveItemStacks(const BYTE* msg, int size)
      if (ReceiveSection(s_PendingItemStacks, 0xF8, msg, size)) ApplyItemStacks();
  }
  
@@ -409,7 +550,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  
  void CContentCatalog::ReceiveItemOptions(const BYTE* msg, int size)
  {
-@@ -693,41 +530,6 @@ void CContentCatalog::ApplySkills()
+@@ -693,41 +534,6 @@ void CContentCatalog::ApplySkills()
      Log("ContentCatalog: %d skills", count);
  }
  
@@ -451,7 +592,17 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  std::string CContentCatalog::CacheId(const char* ip, unsigned int port)
  {
      std::string id;
-@@ -891,13 +693,9 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
+@@ -764,7 +570,8 @@ void CContentCatalog::SendCacheList()
+ {
+     BYTE pkt[Proto::CATALOG_CACHE_LIST_OFFSET + Proto::CATALOG_CACHE_MAX * sizeof(Proto::CATALOG_CACHE_ENTRY)] = {};
+     int count = 0;
+-    for (BYTE subh : kCachedSections) {
++    for (const auto& section : kCachedSections) {
++        const BYTE subh = section.id;
+         if (count >= Proto::CATALOG_CACHE_MAX) break;
+         CacheFileHead head;
+         std::vector<BYTE> records;
+@@ -891,31 +698,21 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
          section->recordSize = head.RecordSize;
          section->received = 1;
          section->total = 1;
@@ -466,7 +617,11 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
          if (entry.subh == 0xFD) ApplyItemOptions();
          if (entry.subh == 0xFE) ApplyCombatRates();
          ++loaded;
-@@ -908,12 +706,6 @@ void CContentCatalog::ReceiveSync(const BYTE* msg, int size)
+     }
+     if (broken) {
+-        for (BYTE subh : kCachedSections) remove(CacheFile(subh).c_str());
++        for (const auto& section : kCachedSections) remove(CacheFile(section.id).c_str());
+     }
      Log("ContentCatalog: F3/F6 %d secciones, %d desde la caché", count, loaded);
  }
  
@@ -477,9 +632,28 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
 -}
 -
  namespace {
- char* SkillName(char* table, int index) { return table + index * 0x28; }
+-char* SkillName(char* table, int index) { return table + index * 0x28; }
++char* SkillName(int index) { return SkillAttribute.Raw + index * SKILL_RECORD; }
  
-@@ -951,9 +743,10 @@ std::vector<std::string> FormatSpecifiers(const char* text)
+ // Un texto del server saneado entero, sin el corte de las tablas del binario.
+ std::string LongName(const std::string& text)
+@@ -925,12 +722,11 @@ std::string LongName(const std::string& text)
+     return std::string(clean.data());
+ }
+ 
+-// Borra los nombres de las dos tablas de skills (los 32 bytes de cada registro).
++// Borra sólo el nombre, sin tocar los datos de combate de F3/F4.
+ void ClearSkillNames()
+ {
+-    for (int i = 0; i < MAX_SKILL_NAME; ++i) {
+-        memset(SkillName(SkillAttribute.Raw, i), 0, SKILL_NAME_SIZE);
+-        if (DAT_07cf1ff8) memset(SkillName((char*)DAT_07cf1ff8, i), 0, SKILL_NAME_SIZE);
++    for (int i = 0; i < MAX_CATALOG_SKILL; ++i) {
++        memset(SkillName(i), 0, SKILL_NAME_SIZE);
+     }
+ }
+ 
+@@ -951,9 +747,10 @@ std::vector<std::string> FormatSpecifiers(const char* text)
      return specs;
  }
  
@@ -491,7 +665,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
      for (const auto& row : s_VanillaGlobalText)
          Platform::TextCopySecure(GlobalText[row.first], sizeof(GlobalText[row.first]), row.second.c_str(), sizeof(GlobalText[row.first]) - 1);
      const bool changed = !s_VanillaGlobalText.empty();
-@@ -963,7 +756,7 @@ void RestoreGlobalText()
+@@ -963,7 +760,7 @@ void RestoreGlobalText()
  
  // Reemplaza una fila de GlobalText.  Muchas filas son formatos de printf: la
  // traducción tiene que traer los mismos %d/%s, en el mismo orden, que la fila
@@ -500,7 +674,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  bool ApplyGlobalText(int index, const std::string& text)
  {
      if (index < 0 || index >= GLOBALTEXT_ROWS) return false;
-@@ -974,10 +767,11 @@ bool ApplyGlobalText(int index, const std::string& text)
+@@ -974,10 +771,11 @@ bool ApplyGlobalText(int index, const std::string& text)
      const auto saved = s_VanillaGlobalText.find(index);
      if (saved != s_VanillaGlobalText.end()) original = saved->second.c_str();
      if (FormatSpecifiers(row) != FormatSpecifiers(original)) {
@@ -514,7 +688,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
      Platform::TextCopySecure(GlobalText[index], sizeof(GlobalText[index]), row, sizeof(GlobalText[index]) - 1);
      return true;
  }
-@@ -989,7 +783,7 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
+@@ -989,7 +787,7 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
  {
      RestoreGlobalText();
      ClearSkillNames();
@@ -523,7 +697,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
      s_TooltipTexts.clear();
      s_LongItemNames.clear();
      s_ItemLevelTexts.clear();
-@@ -1032,8 +826,8 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
+@@ -1032,13 +830,12 @@ void ApplyTexts(ITEM_ATTRIBUTE* attr)
              s_ItemLevelTexts[(row.Index << 8) | row.Reserved] = LongName(text);
              break;
          case Proto::CATALOG_TEXT_MONSTER:
@@ -533,35 +707,64 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
 +            NetText::FromServer(s_NpcTexts[NpcSlot(row.Index)], sizeof(s_NpcTexts[NpcSlot(row.Index)]), text.data(), text.size());
              break;
          case Proto::CATALOG_TEXT_SKILL:
-             if (row.Index >= MAX_SKILL_NAME) continue;
-@@ -1090,7 +884,7 @@ void CContentCatalog::ReceiveEnd(const BYTE* msg, int size)
+-            if (row.Index >= MAX_SKILL_NAME) continue;
+-            NetText::FromServer(SkillName(SkillAttribute.Raw, row.Index), SKILL_NAME_SIZE, text.data(), text.size());
+-            NetText::FromServer(SkillName((char*)DAT_07cf1ff8, row.Index), SKILL_NAME_SIZE, text.data(), text.size());
++            if (row.Index >= MAX_CATALOG_SKILL) continue;
++            NetText::FromServer(SkillName(row.Index), SKILL_NAME_SIZE, text.data(), text.size());
+             if (text.size() >= SKILL_NAME_SIZE) s_LongSkillNames[row.Index] = LongName(text);
+             break;
+         case Proto::CATALOG_TEXT_CLIENT: {
+@@ -1090,56 +887,44 @@ void CContentCatalog::ReceiveEnd(const BYTE* msg, int size)
      }
      Publish();
      s_SyncHash.clear();
 -    Log("ContentCatalog: %d items, %d monstruos, hash %08X", items, monsters, end.hash);
 +    Log("ContentCatalog: %d items, %d NPC, hash %08X", items, monsters, end.hash);
++}
++
++static void ResetItems()
++{
++    std::vector<ItemExtraData>().swap(s_Items);
++    s_ItemIndex.fill(0);
++    s_WingItems.fill(0);
++    s_DynamicModelItem.clear();
  }
  
  void CContentCatalog::Clear()
-@@ -1100,8 +894,8 @@ void CContentCatalog::Clear()
-     memset(SkillAttribute.Raw, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
-     if (DAT_07cf1ff8) memset(DAT_07cf1ff8, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
-     for (ItemExtraData& item : s_Items) item = ItemExtraData();
+ {
+     // Sin catálogo no hay tabla de items ni de skills: la llena sólo el server.
+     if (ITEM_ATTRIBUTE* attr = Attributes()) memset(attr, 0, ITEM_MAX_EX * sizeof(ITEM_ATTRIBUTE));
+-    memset(SkillAttribute.Raw, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
+-    if (DAT_07cf1ff8) memset(DAT_07cf1ff8, 0, (size_t)MAX_CATALOG_SKILL * SKILL_RECORD);
+-    for (ItemExtraData& item : s_Items) item = ItemExtraData();
 -    memset(s_Monsters, 0, sizeof(s_Monsters));
 -    memset(s_Fog, 0, sizeof(s_Fog));
+-    s_PendingItems = PendingSection();
+-    s_PendingMonsters = PendingSection();
+-    s_PendingFog = PendingSection();
+-    s_PendingEffects = PendingSection();
++    memset(SkillAttribute.Raw, 0, sizeof(SkillAttribute.Raw));
++    ResetItems();
++    memset(s_EntityParts, 0, sizeof(s_EntityParts));
 +    memset(s_Npcs, 0, sizeof(s_Npcs));
 +    s_Fog = {};
-     s_PendingItems = PendingSection();
-     s_PendingMonsters = PendingSection();
-     s_PendingFog = PendingSection();
-@@ -1117,25 +911,15 @@ void CContentCatalog::Clear()
++    for (const auto& section : kCachedSections) *section.pending = {};
+     s_Effects.clear();
+-    s_PendingPets = PendingSection();
+     s_Pets.clear();
+-    s_PendingTooltips = PendingSection();
+     s_Tooltips.clear();
+     s_PendingTexts = PendingSection();
+     s_LongItemNames.clear();
+     s_ItemLevelTexts.clear();
      s_LongSkillNames.clear();
      s_SyncHash.clear();
-     s_PendingGates = PendingSection();
+-    s_PendingGates = PendingSection();
 -    if (s_HasGates && s_HasVanillaGates && GateAttribute)
 -        memcpy(GateAttribute, s_VanillaGates, sizeof(s_VanillaGates));
 -    s_HasGates = false;
-     s_PendingSkills = PendingSection();
+-    s_PendingSkills = PendingSection();
      ClearSkillDamage();
 -    s_PendingQuests = PendingSection();
 -    if (s_HasQuests && !s_VanillaQuests.empty()) {
@@ -569,8 +772,8 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
 -    }
 -    s_HasQuests = false;
 -    s_PendingMapMusic = PendingSection();
-     s_PendingItemOptions = PendingSection();
-     s_PendingCombatRates = PendingSection();
+-    s_PendingItemOptions = PendingSection();
+-    s_PendingCombatRates = PendingSection();
      s_HasCombatRates = false;
 -    gMapManager.ClearServerMusic();
      gClientText.ClearServerTexts();
@@ -581,7 +784,29 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
      // Los modelos y texturas ya cargados se conservan: si el server vuelve a
      // mandar las mismas rutas se reusan sin volver a leer el disco.
      m_Loaded = false;
-@@ -1192,6 +976,7 @@ void RestoreItemNames(ITEM_ATTRIBUTE* attr)
+-    m_HasFog = false;
+ }
+ 
+ namespace {
+@@ -1175,15 +960,8 @@ void BuildTooltips()
+ // Los nombres del Item.txt del server, antes de volver a aplicar una traducción.
+ void RestoreItemNames(ITEM_ATTRIBUTE* attr)
+ {
+-    const int itemSize = s_PendingItems.recordSize;
+-    if (!SectionComplete(s_PendingItems) || itemSize <= 0) return;
+-    for (size_t off = 0; off + itemSize <= s_PendingItems.records.size(); off += itemSize) {
+-        Proto::CATALOG_ITEM row = {};
+-        memcpy(&row, &s_PendingItems.records[off], (std::min)((int)sizeof(row), itemSize));
+-        if (row.Index >= ITEM_MAX_EX) continue;
+-        memset(attr[row.Index].Name, 0, sizeof(attr[row.Index].Name));
+-        NetText::FromServer(attr[row.Index].Name, sizeof(attr[row.Index].Name), row.Name, sizeof(row.Name));
+-    }
++    for (const auto& item : s_Items)
++        memcpy(attr[item.Index].Name, item.BaseName, sizeof(item.BaseName));
+ }
+ } // namespace
+ 
+@@ -1192,6 +970,7 @@ void RestoreItemNames(ITEM_ATTRIBUTE* attr)
  // valen: hasta que llegue su reenvío se ven los propios del cliente.
  void CContentCatalog::LanguageChanged()
  {
@@ -589,9 +814,24 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
      s_VanillaGlobalText.clear();
      gClientText.ClearServerTexts();
  }
-@@ -1226,34 +1011,25 @@ void CContentCatalog::Publish()
+@@ -1218,42 +997,36 @@ void CContentCatalog::Publish()
+     // La tabla entera sale del catálogo: un item que el server ya no manda no
+     // queda con los datos de una conexión anterior.
+     memset(attr, 0, ITEM_MAX_EX * sizeof(ITEM_ATTRIBUTE));
+-    for (ItemExtraData& item : s_Items) item = ItemExtraData();
+-    s_DynamicModelItem.clear();
+-    s_TwoSidedMeshes.clear();
+-
++    ResetItems();
+     const int itemSize = s_PendingItems.recordSize;
++    s_Items.reserve((std::min)(size_t(ITEM_MAX_EX), s_PendingItems.records.size() / itemSize));
      for (size_t off = 0; off + itemSize <= s_PendingItems.records.size(); off += itemSize)
          ApplyItem(&s_PendingItems.records[off], itemSize);
++    for (const auto& item : s_Items) {
++        if (!item.HasWing) continue;
++        WORD& wing = s_WingItems[item.Wing.Index];
++        if (!wing || item.Index + 1 < wing) wing = item.Index + 1;
++    }
  
 -    memset(s_Monsters, 0, sizeof(s_Monsters));
 +    memset(s_Npcs, 0, sizeof(s_Npcs));
@@ -633,26 +873,31 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
          fog.Present = true;
          for (int c = 0; c < 3; ++c) {
              fog.Day[c] = row.DayRGB[c] / 255.0f;
-@@ -1264,8 +1040,7 @@ void CContentCatalog::Publish()
+@@ -1264,8 +1037,6 @@ void CContentCatalog::Publish()
          fog.Start = range ? row.Start : 2000.0f;
          fog.End = range ? row.End : 2700.0f;
      }
 -    m_HasFog = false;
 -    for (const FogEntry& fog : s_Fog) m_HasFog = m_HasFog || fog.Present;
-+    m_HasFog = s_Fog.Present;
  
      // Textos traducidos: sección opcional.
      ApplyTexts(attr);
-@@ -1300,7 +1075,7 @@ void CContentCatalog::Publish()
+@@ -1300,7 +1071,13 @@ void CContentCatalog::Publish()
              s_Effects[data.Item].push_back(effect);
          }
      }
 -    m_FogMap = -1;
++    // Para los cambios de idioma sólo hacen falta BaseName y los tooltips.
++    s_PendingItems = {};
++    s_PendingMonsters = {};
++    s_PendingFog = {};
++    s_PendingEffects = {};
++    s_PendingPets = {};
 +    m_FogValid = false;
      m_Loaded = true;
  }
  
-@@ -1335,8 +1110,6 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
+@@ -1335,13 +1112,17 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
      attr->RequireAgility = row.RequireDexterity;
      attr->RequireEnergy = ClampByte(row.RequireEnergy);
      attr->RequireLevel = ClampByte(row.RequireLevel);
@@ -661,9 +906,27 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
      memcpy(attr->RequireClass, row.RequireClass, sizeof(attr->RequireClass));
      memcpy(attr->Resistance, row.Resistance, sizeof(attr->Resistance));
  
-@@ -1367,7 +1140,10 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
-         if (extra.EntityModel >= MODEL_MAX_VANILLA && !s_DynamicModelItem.count(extra.EntityModel))
-             s_DynamicModelItem[extra.EntityModel] = row.Index;
+-    ItemExtraData& extra = s_Items[row.Index];
+-    extra.Present = true;
++    WORD& pos = s_ItemIndex[row.Index];
++    if (!pos) {
++        s_Items.emplace_back();
++        pos = (WORD)s_Items.size();
++    }
++    ItemExtraData& extra = s_Items[pos - 1];
++    extra.Index = row.Index;
++    memcpy(extra.BaseName, attr->Name, sizeof(extra.BaseName));
+     extra.Skill = row.Skill;
+     extra.Behavior = (row.Behavior < ITEM_MAX_EX) ? row.Behavior : row.Index;
+     extra.Slot = (row.Slot < 12) ? row.Slot : -1;
+@@ -1364,18 +1145,21 @@ void CContentCatalog::ApplyItem(const BYTE* record, int recordSize)
+         row.EntityFolder[sizeof(row.EntityFolder) - 1] = 0;
+         row.EntityName[sizeof(row.EntityName) - 1] = 0;
+         extra.EntityModel = LoadItemModel(row.Index, row.EntityFolder, row.EntityName, -1);
+-        if (extra.EntityModel >= MODEL_MAX_VANILLA && !s_DynamicModelItem.count(extra.EntityModel))
+-            s_DynamicModelItem[extra.EntityModel] = row.Index;
++        if (extra.EntityModel >= MODEL_MAX_VANILLA)
++            s_DynamicModelItem.emplace(extra.EntityModel, int(row.Index));
      }
 -    if (row.Flags & Proto::CATALOG_ITEM_HAS_MODEL) {
 +    if (row.Index == ITEM_ROLE_CARD) {
@@ -673,7 +936,64 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
          row.ModelFolder[sizeof(row.ModelFolder) - 1] = 0;
          row.ModelName[sizeof(row.ModelName) - 1] = 0;
          // Un vanilla (o un índice libre por debajo de 512) usa su slot de
-@@ -1546,29 +1322,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
+         // siempre, type + 400: así lo dibujan todos los caminos del binario.
+         const int fixedSlot = (row.Index < ITEM_MAX_VANILLA) ? row.Index + ITEM_MODEL_BASE : -1;
+         extra.Model = LoadItemModel(row.Index, row.ModelFolder, row.ModelName, fixedSlot);
+-        if (extra.Model >= MODEL_MAX_VANILLA && !s_DynamicModelItem.count(extra.Model))
+-            s_DynamicModelItem[extra.Model] = row.Index;
++        if (extra.Model >= MODEL_MAX_VANILLA)
++            s_DynamicModelItem.emplace(extra.Model, int(row.Index));
+     }
+ }
+ 
+@@ -1389,10 +1173,9 @@ static bool DefaultItemFolder(int index, char* out, size_t size)
+         "swords", "axes", "maces", "spears", "bows", "staffs", "shields", "helms",
+         "armors", "pants", "gloves", "boots", "wings", "helpers", "potions", "scrolls",
+     };
+-    int section, sub;
+-    if (index < 512) { section = index / 32; sub = index % 32; }
+-    else             { section = (index - 512) / 480; sub = (index - 512) % 480 + 32; }
+-    if (section < 0 || section >= 16) return false;
++    if (index < 0 || index >= ITEM_MAX_EX) return false;
++    const int section = GetItemSection(index);
++    const int sub = GetItemSub(index);
+     Platform::TextFormatTruncated(out, size, Platform::TruncateText, "Item\\%02d-%s\\%03d\\", section, kSections[section], sub);
+     return true;
+ }
+@@ -1434,6 +1217,7 @@ int CContentCatalog::LoadModel(const char* folder, const char* name, int fixedSl
+     // char-select (Scene_RefreshCharSelectBackdrop): primero las mallas
+     // residentes, que guardan punteros a la topología.
+     if (fixedSlot >= 0) {
++        s_TwoSidedMeshes.erase(slot);
+         BMD* previous = AsModel(Models) + slot;
+         if (previous->NumBones > 0) {
+             MeshDraw::Release();
+@@ -1443,14 +1227,13 @@ int CContentCatalog::LoadModel(const char* folder, const char* name, int fixedSl
+     char dir[128];
+     Platform::TextFormatTruncated(dir, sizeof(dir), Platform::TruncateText, "Data\\%s", sub);
+     AccessModel(slot, dir, name, -1);
+-    const BYTE* model = (const BYTE*)(uintptr_t)Models + slot * BMD_STRIDE;
+-    if (*(const short*)(model + 0x24) <= 0) {
++    const auto& model = AsModel(Models)[slot];
++    if (model.NumMeshs <= 0) {
+         Log("ContentCatalog: no se pudo cargar %s%s.bmd", dir, name);
+         s_LoadedModels[key] = -1;
+         return -1;
+     }
+ 
+-    if (m_NextTexture == 0) m_NextTexture = BITMAP_CATALOG_BEGIN;
+     const DWORD savedBegin = TextureBegin;
+     const DWORD savedCurrent = TextureCurrent;
+     TextureBegin = BITMAP_CATALOG_BEGIN;
+@@ -1482,7 +1265,6 @@ int CContentCatalog::LoadTexture(const char* path)
+     std::map<std::string, int>::iterator it = s_LoadedTextures.find(sub);
+     if (it != s_LoadedTextures.end()) return it->second;
+ 
+-    if (m_NextTexture == 0) m_NextTexture = BITMAP_CATALOG_BEGIN;
+     const int slot = m_NextTexture++;
+     ResourceTables::EnsureTextures(std::size_t(slot)+1);
+     const char* ext = strrchr(sub, '.');
+@@ -1546,29 +1328,10 @@ static void RunItemEffects(const std::map<int, std::vector<ItemEffect>>& effects
  
  void CContentCatalog::RunEquippedEffects(const void* c, int model, void* modelPtr) const
  {
@@ -703,7 +1023,7 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  void CContentCatalog::RunGroundEffects(const void* object, int model, void* modelPtr) const
  {
      if (s_Effects.empty()) return;
-@@ -1577,10 +1334,6 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
+@@ -1577,36 +1340,32 @@ void CContentCatalog::RunGroundEffects(const void* object, int model, void* mode
  
  void CContentCatalog::RunInventoryEffects(int model, void* modelPtr, float scale) const
  {
@@ -714,7 +1034,66 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
      if (s_Effects.empty()) return;
      RunItemEffects(s_Effects, GetModelItemType(model), EffectPlace::Inventory, nullptr, modelPtr, scale);
  }
-@@ -1651,6 +1404,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
+ 
+ int CContentCatalog::GetItemSkill(int type) const
+ {
+-    if (type < 0 || type >= ITEM_MAX_EX || !s_Items[type].Present) return -1;
+-    return s_Items[type].Skill;
++    const auto* item = FindItem(type);
++    return item ? item->Skill : -1;
+ }
+ 
+ int CContentCatalog::GetItemBehavior(int type) const
+ {
+-    if (type < 0 || type >= ITEM_MAX_EX || !s_Items[type].Present) return type;
+-    return s_Items[type].Behavior;
++    const auto* item = FindItem(type);
++    return item ? item->Behavior : type;
+ }
+ 
+ int CContentCatalog::GetItemModel(int type) const
+ {
+-    if (type < 0 || type >= ITEM_MAX_EX) return type + ITEM_MODEL_BASE;
+-    const ItemExtraData& extra = s_Items[type];
+-    if (extra.Model >= 0) return extra.Model;
+-    if (type < ITEM_MAX_VANILLA) return type + ITEM_MODEL_BASE;
+-    // Agregado sin modelo propio: el de su comportamiento, o el primero de
+-    // su sección.
+-    const int behavior = extra.Present ? extra.Behavior : type;
+-    if (behavior != type && behavior >= 0 && behavior < ITEM_MAX_EX) return GetItemModel(behavior);
++    // Limitar la cadena de alias incluso si un catálogo contiene un ciclo.
++    for (size_t depth = 0; depth <= s_Items.size(); ++depth) {
++        const auto* item = FindItem(type);
++        if (item && item->Model >= 0) return item->Model;
++        if (type < ITEM_MAX_VANILLA || type >= ITEM_MAX_EX) return type + ITEM_MODEL_BASE;
++        if (!item || item->Behavior == type) break;
++        type = item->Behavior;
++    }
+     return GetItemSection(type) * ITEM_MAX_TYPE_VANILLA + ITEM_MODEL_BASE;
+ }
+ 
+@@ -1626,15 +1385,16 @@ int CContentCatalog::GetModelItemType(int model) const
+ 
+ bool CContentCatalog::GetItemGlow(int type, float rgb[3]) const
+ {
+-    if (type < 0 || type >= ITEM_MAX_EX || !s_Items[type].HasGlow) return false;
+-    memcpy(rgb, s_Items[type].Glow, sizeof(float) * 3);
++    const auto* item = FindItem(type);
++    if (!item || !item->HasGlow) return false;
++    memcpy(rgb, item->Glow, sizeof(item->Glow));
+     return true;
+ }
+ 
+ const CatalogItemPose* CContentCatalog::GetItemPose(int type) const
+ {
+-    if (type < 0 || type >= ITEM_MAX_EX || !s_Items[type].HasPose) return nullptr;
+-    return &s_Items[type].Pose;
++    const auto* item = FindItem(type);
++    return item && item->HasPose ? &item->Pose : nullptr;
+ }
+ 
+ const char* CContentCatalog::GetLongItemName(int type) const
+@@ -1651,6 +1411,18 @@ const char* CContentCatalog::GetItemLevelName(int type, int level) const
  const char* CContentCatalog::GetItemLevelTooltip(int type, int level, int line) const
  {
      if (type < 0 || level < 0 || level > 15 || line < -1 || line > 14) return nullptr;
@@ -733,7 +1112,14 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
      const std::map<int, std::string>::const_iterator it = s_ItemLevelTexts.find((type << 8) | ((line + 1) << 4) | level);
      return it != s_ItemLevelTexts.end() ? it->second.c_str() : nullptr;
  }
-@@ -1684,42 +1449,36 @@ const char* CContentCatalog::GetSkillName(int index) const
+@@ -1679,47 +1451,46 @@ const char* CContentCatalog::GetItemName(int type) const
+ const char* CContentCatalog::GetSkillName(int index) const
+ {
+     if (const char* name = GetLongSkillName(index)) return name;
+-    if (index < 0 || index >= MAX_SKILL_NAME) return "";
+-    const char* name = SkillName(SkillAttribute.Raw, index);
++    if (index < 0 || index >= MAX_CATALOG_SKILL) return "";
++    const char* name = SkillName(index);
      return memchr(name, 0, SKILL_NAME_SIZE) ? name : "";
  }
  
@@ -751,16 +1137,18 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
  {
 -    if (index < 0 || index >= MAX_CATALOG_MONSTER || !s_Monsters[index].Present) return nullptr;
 -    return &s_Monsters[index];
--}
--
++    const int slot = NpcSlot(id);
++    return slot >= 0 && s_Npcs[slot].Present ? &s_Npcs[slot] : nullptr;
+ }
+ 
 -bool CContentCatalog::GetMapFog(int map, float day[3], float night[3]) const
--{
++bool CContentCatalog::HasMapFog() const
+ {
 -    if (map < 0 || map >= MAX_CATALOG_MAP || !s_Fog[map].Present) return false;
 -    memcpy(day, s_Fog[map].Day, sizeof(float) * 3);
 -    memcpy(night, s_Fog[map].Night, sizeof(float) * 3);
 -    return true;
-+    const int slot = NpcSlot(id);
-+    return slot >= 0 && s_Npcs[slot].Present ? &s_Npcs[slot] : nullptr;
++    return s_Fog.Present;
  }
  
 -void CContentCatalog::GetFogRange(int map, float& start, float& end) const
@@ -792,10 +1180,59 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
          const auto time = Platform::GetTimer().LocalTime();
          const float minute = time.wMinute / 60.0f;
          float t = 0.0f;
-@@ -1775,23 +1534,6 @@ void CContentCatalog::ClearEntityParts(const void* c)
-     for (EntityPart& part : s_EntityParts[idx]) part = { -1, -1 };
+@@ -1734,79 +1505,52 @@ void CContentCatalog::GetFogColor(int map, float rgba[4])
+ 
+ const CatalogWing* CContentCatalog::GetItemWing(int type) const
+ {
+-    if (type < 0 || type >= ITEM_MAX_EX || !s_Items[type].HasWing) return nullptr;
+-    return &s_Items[type].Wing;
++    const auto* item = FindItem(type);
++    return item && item->HasWing ? &item->Wing : nullptr;
  }
  
+ int CContentCatalog::GetWingItem(int index) const
+ {
+-    for (int type = 0; type < ITEM_MAX_EX; ++type)
+-        if (s_Items[type].HasWing && s_Items[type].Wing.Index == index) return type;
+-    return -1;
+-}
+-
+-bool CContentCatalog::HasOwnModel(int type) const
+-{
+-    return type >= 0 && type < ITEM_MAX_EX && s_Items[type].Model >= 0;
++    return (size_t)index < s_WingItems.size() ? int(s_WingItems[index]) - 1 : -1;
+ }
+ 
+ void CContentCatalog::SetEntityPart(const void* c, int part, int itemType)
+ {
+-    InitEntityParts();
+     const int idx = EntityIndex(c);
+     if (idx < 0 || part < 0 || part >= ENTITY_PARTS) return;
+     EntityPart& entry = s_EntityParts[idx][part];
+-    entry = { -1, -1 };
+-    if (itemType < 0 || itemType >= ITEM_MAX_EX) return;
+-    const ItemExtraData& extra = s_Items[itemType];
+-    const int own = (extra.EntityModel >= 0) ? extra.EntityModel : extra.Model;
++    entry = {};
++    const auto* extra = FindItem(itemType);
++    if (!extra) return;
++    const int own = (extra->EntityModel >= 0) ? extra->EntityModel : extra->Model;
+     if (own < 0) return;
+     // El helper guarda el pet vanilla (816..819); el resto, el modelo lógico.
+-    const int logic = (part == 8) ? ItemModel(GetItemBehavior(itemType)) : ItemEntityModel(itemType);
++    const int logic = (part == 8) ? ItemModel(extra->Behavior) : ItemEntityModel(itemType);
+     if (logic == own) return;
+     entry = { (short)logic, (short)own };
+ }
+ 
+ void CContentCatalog::ClearEntityParts(const void* c)
+ {
+-    InitEntityParts();
+     const int idx = EntityIndex(c);
+     if (idx < 0) return;
+-    for (EntityPart& part : s_EntityParts[idx]) part = { -1, -1 };
+-}
+-
 -void CContentCatalog::GetEntityPartModels(const void* c, int part, short& logic, short& own) const
 -{
 -    logic = own = -1;
@@ -811,13 +1248,43 @@ index b8f9e9e34bb51ce36b54502a665faef7593ef621..7dd3b05338530983e17b6da50d6ad592
 -    const int idx = EntityIndex(c);
 -    if (idx < 0 || part < 0 || part >= ENTITY_PARTS) return;
 -    s_EntityParts[idx][part] = { logic, own };
--}
--
++    for (EntityPart& part : s_EntityParts[idx]) part = {};
+ }
+ 
  int CContentCatalog::EntityDrawModel(const void* c, int model) const
  {
-     if (!s_EntityPartsInit || model < 0) return model;
+-    if (!s_EntityPartsInit || model < 0) return model;
++    if (model < 0) return model;
+     const int idx = EntityIndex(c);
+     if (idx < 0) return model;
+     for (const EntityPart& part : s_EntityParts[idx])
+-        if (part.Logic == model && part.Own >= 0) return part.Own;
++        if (part.Logic == model && part.Own > 0) return part.Own;
+     return model;
+ }
+ 
+ int CContentCatalog::EntityHelperModel(const void* c) const
+ {
+-    if (!s_EntityPartsInit) return -1;
+     const int idx = EntityIndex(c);
+-    return (idx < 0) ? -1 : s_EntityParts[idx][8].Own;
++    return idx >= 0 && s_EntityParts[idx][8].Own > 0 ? s_EntityParts[idx][8].Own : -1;
+ }
+ 
+ int CContentCatalog::LogicModel(int model) const
+@@ -1820,8 +1564,8 @@ int CContentCatalog::LogicModel(int model) const
+ 
+ int CContentCatalog::GetItemSlot(int type) const
+ {
+-    if (type < 0 || type >= ITEM_MAX_EX || !s_Items[type].Present) return -1;
+-    return s_Items[type].Slot;
++    const auto* item = FindItem(type);
++    return item ? item->Slot : -1;
+ }
+ 
+ const Proto::CATALOG_PET* CContentCatalog::GetPet(int itemType) const
 diff --git a/client/src/assets/data/ContentCatalog.h b/client/src/assets/data/ContentCatalog.h
-index 52b7eeeb1d4465737336220bbed299a1dabb99a2..ae9753d54bc2edaf166a48fc0f0d7e0a8aa3b410 100644
+index 52b7eeeb1d4465737336220bbed299a1dabb99a2..194b48eb998a88e8dcee432f15f4d7d61cf43f4b 100644
 --- a/client/src/assets/data/ContentCatalog.h
 +++ b/client/src/assets/data/ContentCatalog.h
 @@ -37,14 +37,11 @@ struct CatalogWing
@@ -876,7 +1343,16 @@ index 52b7eeeb1d4465737336220bbed299a1dabb99a2..ae9753d54bc2edaf166a48fc0f0d7e0a
      // Vanilla cuyo comportamiento hardcodeado usa el item (el propio si no
      // tiene columna Behavior).
      int GetItemBehavior(int type) const;
-@@ -133,11 +118,6 @@ public:
+@@ -107,8 +92,6 @@ public:
+     // Slot de modelo para dibujar el item: type + 400 para los vanilla,
+     // el slot dinámico o el del comportamiento para los agregados.
+     int GetItemModel(int type) const;
+-    // true si el catálogo le da al item un modelo propio.
+-    bool HasOwnModel(int type) const;
+ 
+     // Item que se dibuja con ese slot de modelo, o -1.
+     int GetModelItemType(int model) const;
+@@ -133,11 +116,6 @@ public:
      // 7 alas, 8 helper.
      void SetEntityPart(const void* c, int part, int itemType);
      void ClearEntityParts(const void* c);
@@ -888,7 +1364,7 @@ index 52b7eeeb1d4465737336220bbed299a1dabb99a2..ae9753d54bc2edaf166a48fc0f0d7e0a
      // Modelo a dibujar para una pieza cuyo modelo lógico es `model`.
      int  EntityDrawModel(const void* c, int model) const;
      // Modelo propio del helper puesto (pet o montura), o -1.
-@@ -151,15 +131,11 @@ public:
+@@ -151,15 +129,11 @@ public:
      // RenderLinkObject después de dibujar la pieza.
      void RunEquippedEffects(const void* c, int model, void* modelPtr) const;
      // Lo mismo para un item tirado en el suelo (`object` es el del suelo) o
@@ -904,7 +1380,7 @@ index 52b7eeeb1d4465737336220bbed299a1dabb99a2..ae9753d54bc2edaf166a48fc0f0d7e0a
  
      // Wear slot (0..11) de un agregado sin comportamiento vanilla (columna
      // Slot de Item.txt), o -1.
-@@ -173,9 +149,8 @@ public:
+@@ -173,9 +147,8 @@ public:
      const Proto::CATALOG_TOOLTIP* GetTooltipLine(int itemType, int index) const;
      const Proto::CATALOG_PET* GetPetByModel(int model) const;
  
@@ -916,7 +1392,7 @@ index 52b7eeeb1d4465737336220bbed299a1dabb99a2..ae9753d54bc2edaf166a48fc0f0d7e0a
      // Nombre de un item o de un skill para mostrar: el que mandó el server si
      // no entra en el campo de la tabla del 0.97k (29 y 31 bytes), si no el de
      // la tabla.  Nunca devuelve nullptr.
-@@ -194,16 +169,10 @@ public:
+@@ -194,46 +167,28 @@ public:
      // byte +0x21 de SkillAttribute (un server viejo que no lo manda).
      int GetSkillDamage(int index) const;
  
@@ -926,17 +1402,20 @@ index 52b7eeeb1d4465737336220bbed299a1dabb99a2..ae9753d54bc2edaf166a48fc0f0d7e0a
 -    // DLL MapFog: hay niebla si el server mandó alguna fila.  El color del
 -    // mapa mezcla día y noche según la hora local; los mapas sin fila usan los
 -    // colores por defecto del DLL.  Se recalcula al cambiar de mapa o cada 10 s.
-+    // The tower has a single day/night fog profile.
-     bool HasMapFog() const { return m_HasFog; }
+-    bool HasMapFog() const { return m_HasFog; }
 -    // Distancias de la niebla del server (2000..2700 si no las manda).
 -    void GetFogRange(int map, float& start, float& end) const;
 -    void GetFogColor(int map, float rgba[4]);
+-
+-    // Modelo propio del cliente (no del catálogo) en un slot dinámico; una vez por
+-    // ruta.  -1 si no se pudo cargar.
+-    int LoadClientModel(const char* folder, const char* name) { return LoadModel(folder, name, -1); }
+-    // Una textura suelta del cliente (ventanas propias); una vez por ruta.
+-    int LoadClientTexture(const char* path) { return LoadTexture(path); }
++    // The tower has a single day/night fog profile.
++    bool HasMapFog() const;
 +    void GetFogRange(float& start, float& end) const;
 +    void GetFogColor(float rgba[4]);
- 
-     // Modelo propio del cliente (no del catálogo) en un slot dinámico; una vez por
-     // ruta.  -1 si no se pudo cargar.
-@@ -213,15 +182,10 @@ public:
  
  private:
      void Publish();
@@ -952,15 +1431,20 @@ index 52b7eeeb1d4465737336220bbed299a1dabb99a2..ae9753d54bc2edaf166a48fc0f0d7e0a
      void ApplyItem(const BYTE* record, int recordSize);
      int  LoadModel(const char* folder, const char* name, int fixedSlot);
      int  LoadItemModel(int index, const char* folder, const char* name, int fixedSlot);
-@@ -229,7 +193,7 @@ private:
+     int  LoadTexture(const char* path);
  
      bool m_Loaded = false;
-     bool m_HasFog = false;
+-    bool m_HasFog = false;
 -    int  m_FogMap = -1;
 +    bool m_FogValid = false;
      DWORD m_FogTick = 0;
      float m_FogColor[4] = {};
      int  m_NextDynamicModel = 0;
+-    int  m_NextTexture = 0;
++    int  m_NextTexture = BITMAP_CATALOG_BEGIN;
+ };
+ 
+ extern CContentCatalog gContentCatalog;
 diff --git a/client/src/assets/data/TomlLines.h b/client/src/assets/data/TomlLines.h
 index 21144d2b683febef5a0b192b0e7e12dd27cd9d2d..7032ea447da70dad9fb07e0fa829eaeb7fb386f0 100644
 --- a/client/src/assets/data/TomlLines.h
@@ -1232,10 +1716,10 @@ index 0000000000000000000000000000000000000000..0486d6c9f33da1e6dc6c13b07ce9c567
 +}
 +}
 diff --git a/client/src/assets/model/ModelTypes.h b/client/src/assets/model/ModelTypes.h
-index d71f633e844c3cae6e674334254e454a5521e874..5bdc996530b45733408a0cd7dba5c6efe1de6544 100644
+index d71f633e844c3cae6e674334254e454a5521e874..7bdf8ed0bbfaa433bf523d04503932f85741354f 100644
 --- a/client/src/assets/model/ModelTypes.h
 +++ b/client/src/assets/model/ModelTypes.h
-@@ -15,20 +15,24 @@
+@@ -15,43 +15,39 @@
  #pragma pack(push, 1)
  // Registros de ejecución consumidos por BMD_Animation (IDA 0x00440060).
  // No son cabeceras de archivo: el cargador debe decodificar sus datos por separado.
@@ -1267,11 +1751,15 @@ index d71f633e844c3cae6e674334254e454a5521e874..5bdc996530b45733408a0cd7dba5c6ef
 +    std::uint8_t Reserved;
 +    const ModelAnimationKeys* Keys;
  };
++// Runtime only. Root locking uses the first key of the root bone.
  struct ModelAnimationAction {
-     std::uint8_t Unknown0[8];
-@@ -37,17 +41,12 @@ struct ModelAnimationAction {
-     std::uint8_t Padding11;
-     float* Positions;
+-    std::uint8_t Unknown0[8];
++    float PlaySpeed;
+     std::int16_t FrameCount;
+     std::uint8_t LockPositions;
+-    std::uint8_t Padding11;
+-    float* Positions;
++    std::uint8_t StopAtEnd;
  };
 -static_assert(sizeof(ModelAnimationKeys) == 3 * sizeof(void*));
 +static_assert(sizeof(ModelAnimationKeys) == 2 * sizeof(void*) + 4);
@@ -1285,11 +1773,16 @@ index d71f633e844c3cae6e674334254e454a5521e874..5bdc996530b45733408a0cd7dba5c6ef
 -static_assert(offsetof(ModelAnimationBone, Parent) == 32);
 -static_assert(offsetof(ModelAnimationBone, Dummy) == 34);
 -static_assert(offsetof(ModelAnimationBone, Keys) == 36);
+-static_assert(sizeof(ModelAnimationAction) == 12 + sizeof(void*));
+-static_assert(offsetof(ModelAnimationAction, FrameCount) == 8);
+-static_assert(offsetof(ModelAnimationAction, LockPositions) == 10);
+-static_assert(offsetof(ModelAnimationAction, Positions) == 12);
 +static_assert(sizeof(ModelAnimationBone) == 4 + sizeof(void*));
- static_assert(sizeof(ModelAnimationAction) == 12 + sizeof(void*));
- static_assert(offsetof(ModelAnimationAction, FrameCount) == 8);
- static_assert(offsetof(ModelAnimationAction, LockPositions) == 10);
-@@ -60,21 +59,15 @@ struct ModelRuntimeVertex {
++static_assert(sizeof(ModelAnimationAction) == 8);
+ 
+ // Vistas de ejecución sin punteros; no sustituyen la descripción del archivo .bmd.
+ struct ModelRuntimeVertex {
+@@ -60,21 +56,15 @@ struct ModelRuntimeVertex {
      float Position[3];
  };
  struct ModelRuntimeTriangle {
@@ -1315,52 +1808,194 @@ index d71f633e844c3cae6e674334254e454a5521e874..5bdc996530b45733408a0cd7dba5c6ef
  
  // Las anotaciones siguientes son del x86 original; los asserts también verifican x64.
  struct BMD {
-@@ -85,7 +78,7 @@ struct BMD {
+@@ -85,8 +75,8 @@ struct BMD {
      short    NumMeshs;              // 0x24
      short    NumActions;            // 0x26
      std::uint8_t*    Meshs;                 // 0x28  Mesh_t[NumMeshs], 40 bytes cada uno
 -    std::uint8_t*    Bones;                 // 0x2C  Bone_t[NumBones], 140 bytes cada uno
+-    std::uint8_t*    Actions;               // 0x30  Action_t[NumActions], 16 bytes cada uno
 +    std::uint8_t*    Bones;                 // 0x2C  ModelAnimationBone[NumBones] + shared tracks
-     std::uint8_t*    Actions;               // 0x30  Action_t[NumActions], 16 bytes cada uno
++    ModelAnimationAction* Actions;          // 0x30  NumActions records
      std::uint8_t*    Textures;              // 0x34  Texture_t[NumMeshs], 32 bytes cada uno
      short*   IndexTexture;          // 0x38  en el 0.97k son shorts (new 2 * NumMeshs)
+     short    NumLightMaps;          // 0x3C
+@@ -116,6 +106,11 @@ struct BMD {
+     short    CurrentAnimationFrame; // 0xA8
+     short    Sounds[5];             // 0xAA  paso x2, ataque x2, muerte
+     std::uint8_t     _unkB4[8];
++
++    bool HasAction(int index) const { return Actions && index >= 0 && index < NumActions; }
++    float ActionSpeed(int index, float fallback = 0.0f) const {
++        return HasAction(index) ? Actions[index].PlaySpeed : fallback;
++    }
+ };
+ #pragma pack(pop)
+ 
+@@ -159,13 +154,3 @@ inline const BMD* AsModel(const void* p) { return static_cast<const BMD*>(p); }
+ // Desplazamiento de los campos de BMD posteriores a LightMaps respecto del x86.
+ constexpr int BMD_STRIDE = (int)sizeof(BMD);
+ constexpr int BMD_FIELD_SHIFT = BMD_STRIDE - 0xBC;
+-
+-// Traduce un offset x86 de la tabla de acciones (stride 16) al registro nativo.
+-constexpr std::size_t ModelActionByte(std::size_t x86) {
+-    return x86 / 16 * sizeof(ModelAnimationAction) + x86 % 16;
+-}
+-
+-// Velocidad de la accion: Unknown0+4 del registro (x86: 16*accion + 4).
+-inline float& ModelActionSpeed(void* actions, int action) {
+-    return *reinterpret_cast<float*>(static_cast<char*>(actions) + action * sizeof(ModelAnimationAction) + 4);
+-}
 diff --git a/client/src/assets/model/PlayerModels.cpp b/client/src/assets/model/PlayerModels.cpp
-index 2e8aa966c70703f20006cedaccce92c6ba5614b7..d618d9d877c31c12ea9e581f900cf1b11e3b5178 100644
+index 2e8aa966c70703f20006cedaccce92c6ba5614b7..125f3ab56ac30988381da7f4bc2385377f9919a1 100644
 --- a/client/src/assets/model/PlayerModels.cpp
 +++ b/client/src/assets/model/PlayerModels.cpp
-@@ -5,12 +5,11 @@
+@@ -1,114 +1,44 @@
+-// IDA: OpenPlayers @ 0x00506170 — Model_LoadPlayerAndItemMeshes
+-// Arma el pool de modelos, carga el cuerpo del jugador (slot 0x186), las
+-// armaduras de cada clase y la sombra (Content/player/models.toml), y fija las
+-// velocidades de animación del jugador.  Termina con SetAttackSpeed.
  #include "stdafx.h"
  #include "assets/data/AssetList.h"
  #include "render/ResourceTables.h"
 -#include "render/Skinning.h"
 -#include "game/core/RenderDerivedState.h"
+-#include "game/item/ItemDefines.h"
+-#include "globals.h"
+-#include "functions.h"
+-#include "assets/model/Model_CustomAnim.h"
 +#include "render/model/Skinning.h"
 +#include "game/frame/RenderDerivedState.h"
- #include "game/item/ItemDefines.h"
- #include "globals.h"
- #include "functions.h"
--#include "assets/model/Model_CustomAnim.h"
++
++namespace {
++struct ActionRange { int first, last; float speed; };
++
++// Later ranges override earlier ones. Dynamic combat speeds are applied
++// once player attributes exist. The original idle and support poses remain.
++constexpr ActionRange defaults[] = {
++    {1, 12, 0.28f}, {3, 3, 0.26f}, {4, 5, 0.24f}, {7, 8, 0.22f},
++    {13, 33, 0.30f}, {21, 21, 0.35f}, {29, 29, 0.35f},
++    {64, 65, 0.20f}, {67, 67, 0.45f}, {68, 73, 0.32f},
++    {78, 81, 0.24f}, {79, 80, 0.30f},
++    {92, 129, 0.32f}, {111, 112, 0.28f},
++    {130, 140, 0.40f}, {131, 132, 0.45f}, {137, 138, 0.20f}
++};
++}
  
- // Model_LoadItems — loads player body + all equipment model slots.
- // Called once from OpenWorld (Map_LoadResources) during startup.
-@@ -40,7 +39,7 @@ void __cdecl Model_LoadPlayerAndItemMeshes(void)
-     {
-         BYTE* playerModelBase = (BYTE*)(uintptr_t)Models;
-         // Aux fields del struct player (no son acciones; offsets internos del modelo)
+-// Model_LoadItems — loads player body + all equipment model slots.
+-// Called once from OpenWorld (Map_LoadResources) during startup.
+-// IDA: OpenPlayers
+-void __cdecl Model_LoadPlayerAndItemMeshes(void)
++void __cdecl Model_LoadPlayerAndItemMeshes()
+ {
+-    // DESVIACION: base estable y páginas bajo demanda. Conservar la muestra
+-    // RNG del offset original para no alterar la secuencia de simulación.
+-    (void)rand();
+-    // La base ya no cambia: invalidar explícitamente snapshots de la carga anterior.
+-    RenderDerivedState_Cancel();Skinning::Invalidate();
++    (void)rand(); // Preserve the simulation's original startup sequence.
++    RenderDerivedState_Cancel();
++    Skinning::Invalidate();
+     ResourceTables::ResetModels();
+-    ModelsDump=ResourceTables::ModelBase();
++    ModelsDump = ResourceTables::ModelBase();
+     Models = reinterpret_cast<std::uintptr_t>(ModelsDump);
+-
+-    // Modelos del cuerpo, las armaduras de cada clase y la sombra:
+-    // [models] de Content/player/models.toml.  Sale la rama que cargaba los .smd
+-    // de Data2/Player: sólo corría con DAT_0055a7c4 == 0, que a esta altura vale 1.
+     AssetList_Load("player/models.toml", "models");
+ 
+-    // Velocidades de animación del jugador: IDA OpenPlayers, 0x5073AB..0x507622.
+-    // BMD::Open no inicializa PlaySpeed. Los bucles originales incrementan el
+-    // offset ANTES de escribir (offset - 12), incluida la última entrada. Se usan
+-    // índices de acción para respetar esos límites, sobre todo la pose de apoyo
+-    // de la elfa (140).
+-    // Modelo del jugador = Models + 188 * 390; Actions en +48, stride 16, speed en +4.
+-    {
+-        BYTE* playerModelBase = (BYTE*)(uintptr_t)Models;
+-        // Aux fields del struct player (no son acciones; offsets internos del modelo)
 -        *(DWORD*)(playerModelBase + BMD_STRIDE * 390 + 0x54 + BMD_FIELD_SHIFT) = 20;
-+        AsModel(playerModelBase + BMD_STRIDE * 390)->BoneHead = ModelAnimationKeys::PlayerHead;
-         *(DWORD*)(playerModelBase + BMD_STRIDE * 390 + 0x58 + BMD_FIELD_SHIFT) = 6;
-         *(DWORD*)(playerModelBase + BMD_STRIDE * 390 + 0x5c + BMD_FIELD_SHIFT) = 13;
- 
-@@ -106,8 +105,6 @@ void __cdecl Model_LoadPlayerAndItemMeshes(void)
-         }
+-        *(DWORD*)(playerModelBase + BMD_STRIDE * 390 + 0x58 + BMD_FIELD_SHIFT) = 6;
+-        *(DWORD*)(playerModelBase + BMD_STRIDE * 390 + 0x5c + BMD_FIELD_SHIFT) = 13;
+-
+-        BYTE* actions = AsModel(playerModelBase + BMD_STRIDE * 390)->Actions;
+-        if (actions) {
+-            BYTE* A = actions;
+-
+-            // action[1..12].speed = 0.28f  (idle/stop / walk variants)
+-            for (int action = 1; action <= 12; ++action) {
+-                *(DWORD*)(A + ModelActionByte(16 * action + 4)) = 0x3E8F5C29;  // 0.28f
+-            }
+-            // Spot speeds for stop/walk hands variants
+-            *(DWORD*)(A + ModelActionByte(52)) = 0x3E851EB8;  // 0.26f  action[3]
+-            *(DWORD*)(A + ModelActionByte(68)) = 0x3E75C28F;  // 0.24f  action[4]
+-            *(DWORD*)(A + ModelActionByte(84)) = 0x3E75C28F;  // 0.24f  action[5]
+-            *(DWORD*)(A + ModelActionByte(116)) = 0x3E6147AE;  // 0.22f  action[7]
+-            *(DWORD*)(A + ModelActionByte(132)) = 0x3E6147AE;  // 0.22f  action[8]
+-
+-            // action[13..33].speed = 0.30f
+-            for (int action = 13; action <= 33; ++action) {
+-                *(DWORD*)(A + ModelActionByte(16 * action + 4)) = 0x3E99999A;
+-            }
+-            *(DWORD*)(A + ModelActionByte(340)) = 0x3EB33333;  // 0.35f action[21]
+-            *(DWORD*)(A + ModelActionByte(468)) = 0x3EB33333;  // 0.35f action[29]
+-
+-            // action[92..130].speed = 0.32f
+-            for (int action = 92; action <= 130; ++action) {
+-                *(DWORD*)(A + ModelActionByte(16 * action + 4)) = 0x3EA3D70A;
+-            }
+-            // action[68..73]: gestos originales de 5.2 (HUSTLE, PROVOCATION, LOOK_AROUND,
+-            // CHEERS, RUSH1 largo, COME_UP) en los huecos de player.bmd. 5.2 les da 0.32f
+-            // (rango DEFENSE1..SHOCK de ZzzOpenData.cpp). Sin bandera de no-loop: terminan solos.
+-            for (int action = 68; action <= 73; ++action) {
+-                *(DWORD*)(A + ModelActionByte(16 * action + 4)) = 0x3EA3D70A;  // 0.32f
+-            }
+-            // action[131..132].speed = 0.45f
+-            for (int action = 131; action <= 132; ++action) {
+-                *(DWORD*)(A + ModelActionByte(16 * action + 4)) = 0x3EE66666;
+-            }
+-            // action[133..140].speed = 0.40f, incluidas las dos poses de apoyo.
+-            for (int action = 133; action <= 140; ++action) {
+-                *(DWORD*)(A + ModelActionByte(16 * action + 4)) = 0x3ECCCCCD;
+-            }
+-
+-            // Per-action overrides
+-            *(DWORD*)(A + ModelActionByte(2084)) = 0x3ECCCCCD;  // 0.40f
+-            *(DWORD*)(A + ModelActionByte(1780)) = 0x3E8F5C29;  // 0.28f
+-            *(DWORD*)(A + ModelActionByte(1796)) = 0x3E8F5C29;  // 0.28f
+-            *(DWORD*)(A + ModelActionByte(2196)) = 0x3E4CCCCD;  // 0.20f
+-            *(DWORD*)(A + ModelActionByte(2212)) = 0x3E4CCCCD;  // 0.20f
+-            *(DWORD*)(A + ModelActionByte(1028)) = 0x3E4CCCCD;  // 0.20f
+-            *(DWORD*)(A + ModelActionByte(1044)) = 0x3E4CCCCD;  // 0.20f
+-            *(DWORD*)(A + ModelActionByte(1252)) = 0x3E75C28F;  // 0.24f  PLAYER_STOP_TWO_HAND_SWORD_TWO
+-            *(DWORD*)(A + ModelActionByte(1268)) = 0x3E99999A;  // 0.30f  PLAYER_WALK_TWO_HAND_SWORD_TWO
+-            *(DWORD*)(A + ModelActionByte(1284)) = 0x3E99999A;  // 0.30f  PLAYER_RUN_TWO_HAND_SWORD_TWO
+-            *(DWORD*)(A + ModelActionByte(1300)) = 0x3E75C28F;  // 0.24f  PLAYER_ATTACK_TWO_HAND_SWORD_TWO
+-            *(DWORD*)(A + ModelActionByte(1076)) = 0x3EE66666;  // 0.45f
+-
+-            // Flag de no-loop (action+0): 1 = se detiene en el último frame.
+-            *(BYTE*)(A + ModelActionByte(2096)) = 1;
+-            *(BYTE*)(A + ModelActionByte(2112)) = 1;
+-            *(BYTE*)(A + ModelActionByte(2064)) = 1;
+-        }
++    auto& player = AsModel(Models)[390];
++    player.BoneHead = ModelAnimationKeys::PlayerHead;
++    player.BoneFoot[0] = 6;
++    player.BoneFoot[1] = 13;
++    for (const auto& range : defaults) {
++        for (int i = range.first; i <= range.last && player.HasAction(i); ++i)
++            player.Actions[i].PlaySpeed = range.speed;
++    }
++    for (int i : {129, 131, 132}) {
++        if (player.HasAction(i)) player.Actions[i].StopAtEnd = 1;
      }
- 
+-
 -    // Acciones propias (Data/Player/CustomAnim.bmd), anexadas al final del jugador.
 -    CustomAnim_AppendToPlayer();
- 
-     // Lock animation state machine
+-
+-    // Lock animation state machine
      SetAttackSpeed();
+ }
 diff --git a/client/src/assets/text/ClientText.cpp b/client/src/assets/text/ClientText.cpp
 index e4866db10597f2c9793802af92636221c0074106..784c530712e2c6a7dfd024ad92b649ee36733cb4 100644
 --- a/client/src/assets/text/ClientText.cpp

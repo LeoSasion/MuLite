@@ -1169,10 +1169,19 @@ index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..4d46210ad9e45f307877819fc5d274a7
  #ifdef MU_RENDER_WEBGPU
      if (RenderBackend::IsWebGPU()) { WebGPU::SubmitFrame(); return; }
 diff --git a/client/src/app/debug/Benchmark.cpp b/client/src/app/debug/Benchmark.cpp
-index bde5ee0b3e37f9f1fdfc7a95e17d12f7e2df91ba..d751cfd1141354c51e1d150ed23b745c912265fe 100644
+index bde5ee0b3e37f9f1fdfc7a95e17d12f7e2df91ba..140b3be466bc051f95e72b0e35a70147621201a5 100644
 --- a/client/src/app/debug/Benchmark.cpp
 +++ b/client/src/app/debug/Benchmark.cpp
-@@ -17,7 +17,7 @@
+@@ -1,6 +1,8 @@
+ // Benchmark.cpp — modo benchmark de render.  Ver Debug/Benchmark.h.
+ 
+ #include "stdafx.h"
++#include "game/terrain/TowerGrid.h"
++
+ #include "app/debug/Benchmark.h"
+ 
+ #if defined(MU_BENCHMARK)
+@@ -17,7 +19,7 @@
  #include "platform/IInput.h"
  #include "globals.h"
  #include "functions.h"
@@ -1181,7 +1190,7 @@ index bde5ee0b3e37f9f1fdfc7a95e17d12f7e2df91ba..d751cfd1141354c51e1d150ed23b745c
  
  namespace Benchmark {
  namespace {
-@@ -25,7 +25,7 @@ namespace {
+@@ -25,7 +27,7 @@ namespace {
  constexpr int kKeyBase   = 0x6000;   // lejos de los índices que reparte el server
  constexpr int kMaxCount  = 350;      // el pool tiene 400 slots; dejamos lugar a lo real
  constexpr int kNameSize  = (int)NetText::CharacterNameSize;
@@ -1190,7 +1199,18 @@ index bde5ee0b3e37f9f1fdfc7a95e17d12f7e2df91ba..d751cfd1141354c51e1d150ed23b745c
  
  struct Bot {
      WORD key;
-@@ -239,7 +239,7 @@ void Spawn()
+@@ -92,8 +94,8 @@ int PickLevelCode() { return Rand(3) == 0 ? Rand(8) : 5 + Rand(3); }
+ 
+ bool Walkable(int x, int y)
+ {
+-    if (x < 1 || y < 1 || x > 254 || y > 254 || !TerrainWall) return false;
+-    return (TerrainWall[x + y * 256] & 0x0C) == 0;   // sin NOMOVE ni NOGROUND
++    if (x < 1 || y < 1 || x > 254 || y > 254) return false;
++    return (TowerGrid::WallAt(x, y) & 0x0C) == 0;   // sin NOMOVE ni NOGROUND
+ }
+ 
+ BYTE* FindSlot(WORD key)
+@@ -239,7 +241,7 @@ void Spawn()
          g_bots.push_back(b);
          SendViewport(b, x, y);
      }
@@ -1199,7 +1219,7 @@ index bde5ee0b3e37f9f1fdfc7a95e17d12f7e2df91ba..d751cfd1141354c51e1d150ed23b745c
      g_active = true;
  }
  
-@@ -274,7 +274,7 @@ void Tick()
+@@ -274,7 +276,7 @@ void Tick()
      if (!g_active) return;
  
      // Cambio de mapa o relog: el pool de entidades ya se vació.

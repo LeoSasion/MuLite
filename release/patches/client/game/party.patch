@@ -1,8 +1,8 @@
 diff --git a/client/src/game/party/Party.cpp b/client/src/game/party/Party.cpp
-index 08bb8393107c6327f397708c0ced199d866ddd53..8712f60eb131a19d7eed3d39e38051772ef9f54f 100644
+index 08bb8393107c6327f397708c0ced199d866ddd53..b00b8ecdf02daad31f9e2bd17425a1c47353ccaf 100644
 --- a/client/src/game/party/Party.cpp
 +++ b/client/src/game/party/Party.cpp
-@@ -1,136 +1,11 @@
+@@ -1,482 +1,85 @@
 -// Party.cpp
 -// Sistema de Party/grupo — handlers de paquetes y datos de barras de HP
 -//
@@ -127,23 +127,176 @@ index 08bb8393107c6327f397708c0ced199d866ddd53..8712f60eb131a19d7eed3d39e3805177
 -//   packet[3] == 0 → SetErrorMessage(0x90)  — guild join accept UI
 -//   packet[3] == 1 → SetErrorMessage(0x91)  — guild join decline UI
 -
-+// Party membership, viewport links and HP bars.
  #include "stdafx.h"
- #include "render/text/TextCore.h"
- #include "net/NetText.h"
- #include "platform/Text.h"
+-#include "render/text/TextCore.h"
+-#include "net/NetText.h"
+-#include "platform/Text.h"
  #include "Party.h"
 -#include "net/Net.h"    // Net_Disconnect, SocketClientSocket / WSAEWOULDBLOCK queue
- 
- // World está declarado en globals.h.
+-
+-// World está declarado en globals.h.
 -extern BYTE* g_PartyHPTable;           // DAT_07e11e98  stride 0x24
+-
+-#define PARTY_HP_STRIDE  0x24
++#include "net/NetText.h"
++#include <cstring>
  
- #define PARTY_HP_STRIDE  0x24
+-// DESVIACION (0.97.40): el registro de 36 bytes de la party guarda el nombre en
+-// +0..10; el completo (hasta 40 bytes) vive en esta tabla, una entrada por fila.
+-static char s_PartyName[2048 / 36][NetText::CharacterNameSize + 1] = {};
++PartyMember Party[MaxPartyMembers]{};
  
-@@ -239,244 +114,3 @@ void PacketHandler_0x44(BYTE* pkt, int size)
-         }
-     }
+ extern "C" const char* Party_GetName(int index)
+ {
+-    return (index >= 0 && index < (int)(sizeof(s_PartyName) / sizeof(s_PartyName[0])))
+-        ? s_PartyName[index] : "";
++    return index >= 0 && index < PartyNumber ? Party[index].Name : "";
  }
+ 
+-extern "C" const char* Party_NameOf(const void* slot)
++void Party_RefreshViewportLinks()
+ {
+-    const BYTE* p = (const BYTE*)slot;
+-    if (p < Party || p >= Party + sizeof(Party)) return "";
+-    return Party_GetName((int)((p - Party) / 36));
++    for (int i = 0; i < PartyNumber; ++i)
++        Party[i].EntityIndex = PartyMember::Pending;
++    Party_MatchEntityNames();
+ }
+ 
+-// sub_4AFDC0/sub_4E5980 re-arm these runtime fields with -2 whenever the
+-// viewport may have changed. sub_4AFB00 resolves them strictly by name against
+-// currently visible players; these fields never represent Party membership.
+-void Party_RefreshViewportLinks(void)
++namespace {
++// Server PMSG_PARTY_LIST. Copy from the packet since the header is unaligned.
++struct WireMember {
++    char name[Proto::kCharacterNameSize];
++    std::uint8_t number, map, x, y;
++    std::uint32_t life, maxLife;
++};
++static_assert(sizeof(WireMember) == 52);
++
++PartyMember* FindMember(int number)
+ {
+-    for (int i = 0; i < PartyNumber; ++i) {
+-        BYTE* const slot = Party + i * 36;
+-        *(int*)(slot + 28) = -2;
+-        *(int*)(slot + 32) = 0;
+-    }
+-    Party_MatchEntityNames();
++    for (int i = 0; i < PartyNumber; ++i)
++        if (Party[i].Number == number) return &Party[i];
++    return nullptr;
++}
+ }
+ 
+-// ============================================================
+-// ReceivePartyList97k  (ReceivePartyList @ 00434660, opcode 0x42)
+-//
+-// MuEmu PMSG_PARTY_LIST_SEND (0.97.40, C2):
+-//   [C2][size:2][42][result][count][members...]
+-// Native-aligned PMSG_PARTY_LIST members have a 52-byte stride:
+-//   name[40], number, map, x, y, CurLife(DWORD), MaxLife(DWORD).
+-//
+-// The client party table is the original 36-byte slot layout.  Its first
+-// 24 bytes are populated exactly as 00434660; the remaining UI-only fields
+-// are maintained by the existing HUD/HP-bar paths.
+-// ============================================================
+-void ReceivePartyList97k(BYTE* pkt, int size)
++// 0x42, header followed by result, count and the member records.
++void ReceivePartyList97k(const BYTE* pkt, int size)
+ {
+-    if (!pkt || size < 6) return;
+-
+-    const int hdrOff = (pkt[0] == 0xC1) ? 0 : 1;
+-    const int count = pkt[4 + hdrOff];
+-    constexpr int kMaxPartyMembers = 5; // MuEmu MAX_PARTY_USER
+-    constexpr int NAME = (int)NetText::CharacterNameSize;
+-    const int kHeaderSize = 5 + hdrOff;
+-    constexpr int kWireStride = NAME + 12;
+-    if (count < 0 || count > kMaxPartyMembers ||
+-        kHeaderSize + count * kWireStride > size) {
+-        return;
+-    }
+-
+-    // 00434660 writes PartyNumber before its per-member copy loop.  The
+-    // trailing two dwords are runtime link fields used by sub_4AFB00; the
+-    // original table starts them at -2 (unmatched), rather than zero.
+-    PartyNumber = count;
++    if (!pkt || size < 5) return;
++    const int headerSize = pkt[0] == 0xC1 ? 5 : 6;
++    if (size < headerSize) return;
++    const int count = pkt[headerSize - 1];
++    if (count > MaxPartyMembers || count > (size - headerSize) / int(sizeof(WireMember))) return;
++
++    // Commit only a complete list. The periodic 0x44 can lag behind a refresh.
++    PartyMember next[MaxPartyMembers]{};
++    bool used[MaxPartyMembers]{};
+     for (int i = 0; i < count; ++i) {
+-        const BYTE* const wire = pkt + kHeaderSize + i * kWireStride;
+-        BYTE* const local = Party + i * 36;
+-
+-        NetText::FromServer(s_PartyName[i], sizeof(s_PartyName[i]), wire, NAME);
+-        TextEngine::CopyTruncated((char*)local, 11, s_PartyName[i]);
+-        local[11] = wire[NAME];               // member number
+-        local[12] = wire[NAME + 1];           // map
+-        local[13] = wire[NAME + 2];           // X
+-        local[14] = wire[NAME + 3];           // Y
+-        memcpy(local + 16, wire + NAME + 4, 4);   // CurLife
+-        memcpy(local + 20, wire + NAME + 8, 4);   // MaxLife
+-        *(int*)(local + 28) = -2;             // CharactersClient index sentinel
+-        *(int*)(local + 32) = 0;              // cached entity status
++        WireMember wire;
++        std::memcpy(&wire, pkt + headerSize + i * sizeof(wire), sizeof(wire));
++        if (wire.number >= MaxPartyMembers || used[wire.number]) return;
++        used[wire.number] = true;
++
++        auto& member = next[i];
++        NetText::FromServer(member.Name, sizeof(member.Name), wire.name, sizeof(wire.name));
++        member.Number = wire.number;
++        member.Map = wire.map;
++        member.X = wire.x;
++        member.Y = wire.y;
++        member.Life = wire.life;
++        member.MaxLife = wire.maxLife;
++        const auto* previous = FindMember(member.Number);
++        if (previous && std::strcmp(previous->Name, member.Name) == 0)
++            member.LifeSteps = previous->LifeSteps;
+     }
+-
++    for (int i = 0; i < MaxPartyMembers; ++i) Party[i] = next[i];
++    PartyNumber = count;
+     Party_MatchEntityNames();
+ }
+ 
+-
+-// ============================================================
+-// PacketHandler_0x44  (inline in Net_Process)
+-// Party member HP bar update.
+-// Packet: [C1][len][44][count][byte...]
+-//   Each byte: high nibble = member slot (0-9), low nibble = HP step (0-10)
+-//   Stored: Party[slot * 36 + 24] = min(hp_step, 10)
+-// ============================================================
+-void PacketHandler_0x44(BYTE* pkt, int size)
++// 0x44 uses the original server slot, even when the display rows have gaps.
++void PacketHandler_0x44(const BYTE* pkt, int size)
+ {
+     if (!pkt || size < 4) return;
+-    int count = (BYTE)pkt[3];
+-    if (count < 0 || 4 + count > size) return;
+-    for (int i = 0; i < count; i++)
+-    {
+-        // ProtocolCore @ 004389A0: entries begin at ReceiveBuffer+4.
+-        BYTE b = pkt[4 + i];
+-        int  slot    = (b >> 4) & 0xF;
+-        int  hp_step = (b & 0xF);
+-        if (hp_step > 10) hp_step = 10;
+-        if (slot < 5) {
+-            Party[slot * 36 + 24] = (BYTE)hp_step;
+-        }
+-    }
+-}
 -
 -
 -// ============================================================
@@ -260,9 +413,16 @@ index 08bb8393107c6327f397708c0ced199d866ddd53..8712f60eb131a19d7eed3d39e3805177
 -        {
 -            Platform::TextFormat(buf, &param_2_07d68268, (UINT)pkt[4]);
 -            CreateOkMessageBox((char*)buf);
--        }
--    }
--}
++    const int count = pkt[3];
++    if (count > MaxPartyMembers || count > size - 4) return;
++    for (int i = 0; i < count; ++i) {
++        const BYTE value = pkt[4 + i];
++        if (auto* member = FindMember(value >> 4)) {
++            const BYTE steps = value & 0x0F;
++            member->LifeSteps = steps > 10 ? 10 : steps;
+         }
+     }
+ }
 -
 -
 -// ============================================================
@@ -386,17 +546,17 @@ index 08bb8393107c6327f397708c0ced199d866ddd53..8712f60eb131a19d7eed3d39e3805177
 -        SetErrorMessage(MESSAGE_SERVER_IMMIGRATION_DB);
 -}
 diff --git a/client/src/game/party/Party.h b/client/src/game/party/Party.h
-index 46f7cb1d8f02a483e95e152d39e31da28eb4e045..a5a202e08ba9bfce6a3edab289e7c75ef78919f1 100644
+index 46f7cb1d8f02a483e95e152d39e31da28eb4e045..4ba1cdaeb8f512a90ca522a484808a1d1535cfef 100644
 --- a/client/src/game/party/Party.h
 +++ b/client/src/game/party/Party.h
-@@ -1,18 +1,7 @@
+@@ -1,18 +1,26 @@
  #pragma once
 -// Party.h — barras de HP (0x44), actualización de terreno (0x46) y keepalive (0x71).
 -void Terrain_TileUpdate(BYTE* pkt);
 -void Party_Keepalive(void);
- // Rebuilds only runtime viewport links (+28/+32); Party membership remains
- // authoritative in the server's 0x42/0x43 lifecycle.
- void Party_RefreshViewportLinks(void);
+-// Rebuilds only runtime viewport links (+28/+32); Party membership remains
+-// authoritative in the server's 0x42/0x43 lifecycle.
+-void Party_RefreshViewportLinks(void);
 -// Guild handlers
 -void Guild_AddMemberResult(BYTE* pkt);
 -void Guild_MemberList(BYTE* pkt);
@@ -404,7 +564,140 @@ index 46f7cb1d8f02a483e95e152d39e31da28eb4e045..a5a202e08ba9bfce6a3edab289e7c75e
 -void Guild_UpdatePos(BYTE* pkt);
 -void Guild_SetTargetPos(BYTE* pkt);
 -void Guild_JoinToggle(BYTE* pkt);
--
- // Nombre completo del miembro (0.97.40); el registro de 36 bytes sólo guarda 10.
++#include "net/Protocol/ProtocolBase.h"
+ 
+-// Nombre completo del miembro (0.97.40); el registro de 36 bytes sólo guarda 10.
++// Server MAX_PARTY_USER. The display row can differ from the server slot
++// after a member leaves. Both 0x43 and the high nibble of 0x44 use Number.
++inline constexpr int MaxPartyMembers = 5;
++struct PartyMember {
++    static constexpr int Pending = -2;
++    static constexpr int OutsideViewport = -1;
++    static constexpr int LocalHero = -3;
++
++    char Name[Proto::kCharacterNameSize + 1]{};
++    std::uint8_t Number{}, Map{}, X{}, Y{}, LifeSteps{};
++    std::uint32_t Life{}, MaxLife{};
++    int EntityIndex = Pending;
++};
++
++extern PartyMember Party[MaxPartyMembers];
  extern "C" const char* Party_GetName(int index);
- extern "C" const char* Party_NameOf(const void* slot);
+-extern "C" const char* Party_NameOf(const void* slot);
++// The server owns membership via 0x42/0x43. Viewport changes only invalidate links.
++void Party_RefreshViewportLinks();
++// The mouse picker can reuse its own viewport scan.
++void Party_LinkVisiblePlayer(int index);
++void Party_ResolveMissingPlayers();
++void ReceivePartyList97k(const std::uint8_t* packet, int size);
++void PacketHandler_0x44(const std::uint8_t* packet, int size);
+diff --git a/client/src/game/party/Party_NameMatch.cpp b/client/src/game/party/Party_NameMatch.cpp
+index 4bf43c5620e7bcc8d2fabd7303fb795c2e77593a..1696295c4c3fddcb9c9b5a4d2003ac8448097a7e 100644
+--- a/client/src/game/party/Party_NameMatch.cpp
++++ b/client/src/game/party/Party_NameMatch.cpp
+@@ -1,70 +1,46 @@
+-// Party_NameMatch.cpp
+-// IDA: FUN_004afb00 @ 0x004afb00
+-//
+-// Party_MatchEntityNames — matches party slot names to live entity indices.
+-//
+-// Scans the entity array (base DAT_07abf5d0, stride 0x394) for entries with
+-// entity_type == 0x186 (player) and pcVar7[0x84] == 1 (active/visible).
+-// For each party slot starting at DAT_07e11e9c (stride 0x24):
+-//   - Compares slot name (_Str1) with entity name at pcVar7+0x1c1 via strncmp
+-//   - On match: writes entity index into *(int*)(_Str1+0x1c), entity pos ptr into *(int*)(_Str1+0x20)
+-// Second loop: for slots with index < 0 ("unmatched"),
+-//   - Checks if hero entity name matches → writes -3 (matched hero) or -1 (no match)
+-
+ #include "stdafx.h"
+ #include "game/party/Party.h"
+-#include "game/entity/EntityName.h"
++#include "game/entity/EntityView.h"
++#include <cstring>
+ 
+-// IDA: FUN_004afb00
+-void __cdecl Party_MatchEntityNames(void)
++void Party_LinkVisiblePlayer(int index)
+ {
+-    // sub_4AFB00 scans the 400-entry CharactersClient array (0x394 bytes
+-    // per entry), not the address of the DAT_07abf5d0 pointer variable.
+-    // The last two predicates are material: a party member that is merely
+-    // allocated but not on-screen must not receive an overhead HP bar.
+-    char* entity = (char*)(uintptr_t)CharactersClient;
+-    if (!entity)
+-        return;
++    const auto* character = AsCharacter(CharactersClient) + index;
++    const auto& object = character->Object;
++    constexpr int PlayerModel = 390;
++    if (object.Type != PlayerModel || object.Kind != EntityView::PlayerKind) return;
+ 
+-    for (int entityIndex = 0; entityIndex < 400; ++entityIndex, entity += CHARACTER_STRIDE) {
+-        if (AsObject(entity)->Type != 390 || *(char *)&AsObject(entity)->Kind != 1 || !*(char *)&AsObject(entity)->Live ||
+-            !*(char *)&AsObject(entity)->Visible || AsObject(entity)->Alpha <= 0.0f || FieldAs(entity, AsCharacter(entity)->Dead)) {
+-            continue;
+-        }
+-
+-        for (int partyIndex = 0; partyIndex < PartyNumber; ++partyIndex) {
+-            char* slot = (char*)Party + partyIndex * 36;
+-            if (*(int*)(slot + 28) != -2)
+-                continue;
+-
+-            const char* slotName = Party_NameOf(slot);
+-            const size_t nameLength = strlen(EntityName::Get(entity)) ? strlen(EntityName::Get(entity)) : 1;
+-            const size_t compareLength = strlen(slotName) <= nameLength
+-                ? nameLength : strlen(slotName);
+-            *(int*)(slot + 32) = 0;
+-            if (strncmp(slotName, EntityName::Get(entity), compareLength) == 0) {
+-                *(int*)(slot + 28) = entityIndex;
+-                *(int*)(slot + 32) = *(int*)(entity + 120);
+-                break;
+-            }
++    for (int i = 0; i < PartyNumber; ++i) {
++        auto& member = Party[i];
++        if (member.EntityIndex == PartyMember::Pending &&
++            std::strcmp(member.Name, EntityName::Get(character)) == 0) {
++            member.EntityIndex = index;
++            return;
+         }
+     }
++}
+ 
+-    // The local hero is intentionally represented by -3.  RenderPartyHP
+-    // ignores it, while the party panel uses the sentinel to distinguish the
+-    // hero from an entity that has not entered the viewport yet.
+-    for (int partyIndex = 0; partyIndex < PartyNumber; ++partyIndex) {
+-        char* slot = (char*)Party + partyIndex * 36;
+-        if (*(int*)(slot + 28) >= 0)
+-            continue;
++void Party_ResolveMissingPlayers()
++{
++    const char* heroName = Hero ? EntityName::Get(Hero) : nullptr;
++    for (int i = 0; i < PartyNumber; ++i) {
++        auto& member = Party[i];
++        if (member.EntityIndex >= 0) continue;
++        member.EntityIndex = heroName && std::strcmp(member.Name, heroName) == 0
++            ? PartyMember::LocalHero : PartyMember::OutsideViewport;
++    }
++}
+ 
+-        const char* heroName = Hero ? EntityName::Get(Hero) : "";
+-        const size_t heroLength = strlen(heroName) ? strlen(heroName) : 1;
+-        const char* slotName = Party_NameOf(slot);
+-        const size_t compareLength = strlen(slotName) <= heroLength
+-            ? heroLength : strlen(slotName);
+-        *(int*)(slot + 32) = 0;
+-        *(int*)(slot + 28) = (Hero && strncmp(slot, heroName, compareLength) == 0)
+-            ? -3 : -1;
++// Only visible players can receive an overhead HP bar.
++void __cdecl Party_MatchEntityNames()
++{
++    if (!CharactersClient || !PartyNumber) return;
++    const auto* characters = AsCharacter(CharactersClient);
++    for (int i = 0; i < EntityView::Capacity; ++i) {
++        const auto& character = characters[i];
++        const auto& object = character.Object;
++        if (object.Live && object.Visible && object.Alpha > 0 && !character.Dead)
++            Party_LinkVisiblePlayer(i);
+     }
++    Party_ResolveMissingPlayers();
+ }

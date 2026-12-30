@@ -2,7 +2,7 @@
 #include "stdafx.h"
 #include "game/frame/RenderDerivedState.h"
 #include "game/frame/RenderFxSnapshots.h"
-#include "game/terrain/Tower.h"
+#include "game/terrain/TowerGrid.h"
 #include "net/PacketInbox.h"
 #include "ui/inventory/InventoryPoseTable.h"
 #include <cassert>
@@ -93,8 +93,38 @@ static void CheckInventoryFrame()
     assert(!inbox.Split(pending));
 }
 
+namespace TowerGrid { Surface floor{}; }
+
+static void CheckTowerGrid()
+{
+    constexpr int x = TowerGrid::Left;
+    constexpr int y = TowerGrid::Height - 1;
+    static_assert(TowerGrid::Index(x, 0) == 0);
+    static_assert(TowerGrid::Index(255, y) == TowerGrid::Count - 1);
+
+    TowerGrid::floor.wall[0] = 1; // safe zone
+    TowerGrid::floor.wall[TowerGrid::Count - 1] = 0x24;
+    TowerGrid::Occupy(x, 0);
+    TowerGrid::Occupy(255, y);
+    assert(TowerGrid::WallAt(x) == 3);
+    assert(TowerGrid::WallAt(255 | (y << 8)) == 0x26);
+    TowerGrid::ClearOccupants();
+    assert(TowerGrid::WallAt(x, 0) == 1);
+    assert(TowerGrid::WallAt(255, y) == 0x24);
+
+    // Columns outside the tower must never alias the preceding or next row.
+    TowerGrid::Occupy(x - 1, 1);
+    TowerGrid::Occupy(256, 0);
+    assert(TowerGrid::WallAt(255, 0) == 0 && TowerGrid::WallAt(x, 1) == 0);
+    assert(TowerGrid::WallAt(x - 1, 1) == LiteMaps::Blocked);
+    assert(TowerGrid::WallAt(256, 0) == LiteMaps::Blocked);
+    assert(TowerGrid::WallAt(x, -1) == LiteMaps::Blocked);
+    assert(TowerGrid::WallAt(255, y + 1) == LiteMaps::Blocked);
+}
+
 int main()
 {
+    CheckTowerGrid();
     static_assert(InventoryAnchorFor(145, 0).x == 0.50f);
     static_assert(InventoryAnchorFor(259, 0).y == 1.10f);
     static_assert(InventoryAnchorFor(459, 3 << 3).y == 0.50f);
@@ -102,5 +132,5 @@ int main()
     static_assert(InventoryAnchorFor(469, 2 << 3).y == 0.00f);
     CheckInventoryFrame();
     CheckSnapshots();
-    std::puts("PASS inventory framing, preview anchors, live FX, slot reuse and reload");
+    std::puts("PASS tower collisions, inventory framing, preview anchors, live FX, slot reuse and reload");
 }
