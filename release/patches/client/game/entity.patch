@@ -5559,6 +5559,331 @@ index 0000000000000000000000000000000000000000..cc7c1089be9ae4fb5ad4435c8035f5ad
 +    View view(float alpha) const { return id<0 ? View{} : View{&previous,&current,alpha}; }
 +};
 +}
+diff --git a/client/src/game/entity/PaladinTravel.h b/client/src/game/entity/PaladinTravel.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..88e8ea0877a77b4c991f9d5cf790e30f0884112a
+--- /dev/null
++++ b/client/src/game/entity/PaladinTravel.h
+@@ -0,0 +1,137 @@
++#pragma once
++#include "game/entity/PaladinSword.h"
++
++// Optional local controller for the sword-and-shield review. A caller owns
++// collision, target selection and the simulator clock. Never apply the output
++// on top of a position already supplied by the server or normal path finding.
++namespace PaladinTravel {
++using namespace PaladinSword;
++
++struct Offset {
++    float forward=0, left=0, height=0;
++};
++
++// Position, not speed. Differencing this integral is independent of tick
++// rate, and a pause or a repeated frame cannot spend travel twice.
++inline float progress(float t,float start,float hit) {
++    return ease((t-start)/(hit-start));
++}
++
++inline float duration(int id) {
++    switch (id) {
++        case Cut1: return 1.2667f;
++        case Cut2: return 1.4f;
++        case Combo: return 2.9333f;
++        case AirCombo: return 4.5333f;
++        case SkillK: return 3.1f;
++        case SkillL: return 2.5667f;
++        case SkillD: return 1.8333f;
++        case SkillH: return 1.5333f;
++        case SkillB: return 1.8333f;
++        case SkillG: return 3.9333f;
++        case GuardUp: return .4333f;
++        case GuardDown: return .7667f;
++        case Parry: return .8f;
++        case EvadeForward: case EvadeLeft: case EvadeBack: case EvadeRight:
++            return .38f;
++        case Roll: return .7667f;
++        case HeavyHit: return .369f;
++        case Hit: return .36f;
++        case Death: return 2.3f;
++        default: return 0.f;
++    }
++}
++
++// In source units. The approach budget and impact times are the authored
++// sword/shield data. The per-hit split, anticipation, landing and carry are
++// local timing choices. Reaction.push describes the victim, not the attacker.
++inline Offset action(int id,float seconds,float entryHeight=0.f) {
++    const float t=(std::max)(seconds,0.f);
++    auto reach=[=](float start,float hit) { return progress(t,start,hit); };
++    switch (id) {
++        case Cut1: return {.52f*reach(.048f,.28f)};
++        case Cut2: return {.56f*reach(0.f,.18f)};
++        case Combo:
++            return {.42f*reach(.03f,.28f)+.39f*reach(.45f,.63f)+.79f*reach(.99f,1.522f)};
++        case AirCombo: {
++            // Carry up from the running jump. The shield contact, not the
++            // original unarmed landing time, ends this airborne state.
++            const float entry=(std::clamp)(entryHeight,0.f,1.8f);
++            const float rise=1.f-(std::max)(0.f,1.f-t/.16f);
++            const float high=entry+(1.8f-entry)*rise*(2.f-rise)-.44f*reach(.32f,2.14f);
++            const float fall=(std::clamp)((t-2.14f)/.474f,0.f,1.f);
++            const float d=.48f*reach(0.f,.201f)+.34f*reach(.44f,.72f)
++                         +.33f*reach(1.12f,1.284f)+.25f*reach(1.67f,1.796f)
++                         +.60f*reach(2.14f,2.614f);
++            return {d,0.f,high*(1.f-fall*fall)};
++        }
++        case SkillK:
++            // Finish the rush at the shield contact, then drive the tip.
++            return {5.5f*reach(.065f,.638f)+1.5f*reach(.777f,1.075f)};
++        case SkillL: {
++            const float rise=(std::clamp)((t-.31f)/.52f,0.f,1.f);
++            const float fall=(std::clamp)((t-.83f)/.473f,0.f,1.f);
++            const float d=.84f*reach(.12f,.395f)+4.16f*reach(.395f,1.303f);
++            return {d,0.f,2.25f*(rise*(2.f-rise)-fall*fall)};
++        }
++        case SkillD: {
++            // Inherit an existing jump once. The airborne variant starts
++            // at least 1.2 units above ground and dives to the tip contact.
++            const float entry=(std::max)(1.2f,entryHeight);
++            const float fall=(std::clamp)((t-.095f)/.475f,0.f,1.f);
++            return {4.f*reach(.065f,.57f),0.f,entry*(1.f-fall*fall)};
++        }
++        case SkillH: return {1.53f*reach(.076f,.365f)+1.07f*reach(.548f,.835f)};
++        case SkillB: return {reach(.105f,.70f)};
++        case SkillG: {
++            // No approach field on the ultimate. Keep the four contacts
++            // and fit three short steps and a shield drop to their times.
++            const float d=.34f*reach(.09f,.31f)+.46f*reach(.52f,.75f)
++                         +.32f*reach(.89f,1.01f)+1.14f*reach(1.19f,1.647f);
++            return {d,0.f,.66f*reach(.54f,1.01f)*(1.f-reach(1.39f,1.647f))};
++        }
++        // GuardUp is driven only for a blocked impact, not while holding.
++        case GuardUp: return {-.27f*reach(.145f,.27f)+.07f*reach(.3f,.425f)};
++        case EvadeForward: return {11.f*(std::min)(.38f,t)};
++        case EvadeLeft: return {0,11.f*(std::min)(.38f,t)};
++        case EvadeBack: return {-11.f*(std::min)(.38f,t)};
++        case EvadeRight: return {0,-11.f*(std::min)(.38f,t)};
++        case Parry: return {-.36f*reach(.02f,.165f)+.81f*reach(.19f,.45f)};
++        case Roll: return {-3.10f*reach(.013f,.62f)};
++        case Hit: {
++            const float r=(std::max)(0.f,1.f-t/.36f);
++            return {-5.1f*.36f*(1.f-r*r*r)/3.f};
++        }
++        case HeavyHit: return {-1.10f*reach(0.f,.30f)};
++        case Death: return {-.97f*reach(.10f,.72f)-.39f*reach(.77f,1.12f)};
++        default: return {};
++    }
++}
++
++struct Motion {
++    int id=-1;
++    Offset last{};
++    float time=-1.f;
++    float limit=0.f, entry=0.f;
++
++    void begin(int clip,float available=1000.f,float startHeight=0.f) {
++        id=clip;
++        last={};
++        time=-1.f;
++        limit=(std::max)(0.f,available);
++        entry=(std::max)(0.f,startHeight);
++    }
++    // remaining space is measured to the target's stop radius, not its
++    // centre. Limit applies for the whole cast, not once per hit.
++    Offset advance(float seconds) {
++        if (!(seconds>=0.f && std::isfinite(seconds)) || seconds<=time)
++            return {0,0,last.height};
++        Offset at=action(id,seconds,entry);
++        at.forward=(std::min)(at.forward,limit);
++        Offset result{at.forward-last.forward,at.left-last.left,at.height};
++        time=seconds;
++        last=at;
++        return result;
++    }
++};
++} // namespace PaladinTravel
+diff --git a/client/src/game/entity/PaladinDisplace.h b/client/src/game/entity/PaladinDisplace.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..20cae957cefe69ea98f47852fa9765b26f2b49ae
+--- /dev/null
++++ b/client/src/game/entity/PaladinDisplace.h
+@@ -0,0 +1,176 @@
++#pragma once
++#include "game/entity/PaladinTravel.h"
++
++namespace PaladinTravel {
++// Coordinates, collision radius and floor height are in world units here.
++// A skill is advanced by animation time, never by an actor's walking speed.
++struct Point { float x=0, y=0; };
++struct Target { Point centre; float radius; };
++
++inline float dot(Point a,Point b) { return a.x*b.x+a.y*b.y; }
++
++// Sweep a square footprint through each candidate cell. The segment is
++// clipped at the first cell entry even if a tick crosses several whole cells.
++template<class IsSolid>
++float clearance(Point start,Point dir,float distance,float radius,IsSolid solid) {
++    if (!(distance>0.f)) return 0.f;
++    const Point end{start.x+distance*dir.x,start.y+distance*dir.y};
++    auto tile=[](float x) { return int(std::floor(x/100.f)); };
++    const int x0=tile((std::min)(start.x,end.x)-radius);
++    const int y0=tile((std::min)(start.y,end.y)-radius);
++    const int x1=tile((std::max)(start.x,end.x)+radius);
++    const int y1=tile((std::max)(start.y,end.y)+radius);
++    for (int y=y0;y<=y1;++y) for (int x=x0;x<=x1;++x) {
++        if (!solid(x,y)) continue;
++        float enter=0.f, leave=distance;
++        auto slab=[&](float p,float v,int i) {
++            const float low=100.f*i-radius, high=100.f*(i+1)+radius;
++            if (std::abs(v)<1.e-6f) return p>low && p<high;
++            float a=(low-p)/v, b=(high-p)/v;
++            if (a>b) std::swap(a,b);
++            enter=(std::max)(enter,a);
++            leave=(std::min)(leave,b);
++            return leave>enter;
++        };
++        if (slab(start.x,dir.x,x) && slab(start.y,dir.y,y))
++            distance=(std::max)(0.f,enter-.05f);
++    }
++    return distance;
++}
++
++// The target radius includes the desired clearance between both centres.
++inline float beforeTarget(Point start,Point dir,float d,const Target* target) {
++    if (!target || !(target->radius>0)) return d;
++    const Point relative{target->centre.x-start.x,target->centre.y-start.y};
++    const float along=dot(relative,dir);
++    if (along<=0.f) return d;
++    const float cross=relative.x*dir.y-relative.y*dir.x;
++    const float h=target->radius*target->radius-cross*cross;
++    if (h<=0.f) return d;
++    return (std::clamp)(along-std::sqrt(h),0.f,d);
++}
++
++// Spend the normal wind-up and contact times even when there is less room.
++// Match the incoming velocity at the start of braking and reach zero at rest.
++inline float brake(float x,float distance,float cap) {
++    if (cap>=distance || x<=0) return x;
++    const float width=(std::min)({.65f,cap,distance-cap});
++    if (width<=1.e-5f) return (std::min)(x,cap);
++    if (x<=cap-width) return x;
++    const float left=(std::max)(0.f,cap+width-x);
++    return cap-left*left/(4.f*width);
++}
++
++inline bool aimable(int id) {
++    return id==SkillL || id==SkillD || id==AirCombo;
++}
++
++// Lock once at launch. Never drag the character along with the pointer.
++// A jump from the ground can turn on the plant, an airborne cast can
++// only trim the existing heading. A backward click is rejected.
++struct Landing {
++    float turn=0, fraction=1;
++    bool select(int id,Point origin,float yaw,float unit,Point cursor) {
++        if (!aimable(id) || !std::isfinite(yaw) || !(unit>0)) return false;
++        const float dx=cursor.x-origin.x,dy=cursor.y-origin.y;
++        const float d=std::hypot(dx,dy);
++        if (!std::isfinite(d) || d<.15f*unit) return false;
++        const float angle=wrap(std::atan2(dx,-dy)-yaw*Radians)/Radians;
++        const float cone=id==SkillL ? 42.f : 25.f;
++        if (std::abs(angle)>cone+20.f) return false;
++        turn=(std::clamp)(angle,-cone,cone);
++        const float projected=d*std::cos((angle-turn)*Radians);
++        fraction=(std::min)(1.f,projected/(unit*action(id,duration(id)).forward));
++        return true;
++    }
++};
++
++struct Skill {
++    Point pos{}, front{};
++    float unit=0, height=0, elapsed=0, peak=0, cap=0;
++    float verticalSpeed=0, initialYaw=0;
++    Landing aim{};
++    float facing() const {
++        const float turnTime=clip==SkillL ? .21f : .14f;
++        return initialYaw+aim.turn*ease(elapsed/turnTime);
++    }
++    Offset previous{};
++    int clip=-1;
++    bool falling=false;
++
++    bool active() const { return clip>=0 || falling; }
++    float phase() const { return clip>=0 ? elapsed/duration(clip) : 0.f; }
++    void cancel() {
++        // Commit the current position. A midair interruption loses forward
++        // drive, but vertical position is continuous through the descent.
++        clip=-1;
++        falling=height>.001f;
++        verticalSpeed=0.f;
++        if (!falling) height=0;
++    }
++
++    template<class IsSolid>
++    bool start(int id,Point at,float yaw,float scale,float above,IsSolid solid,
++               const Target* target=nullptr,const Point* landing=nullptr) {
++        if (active() || !(duration(id)>0.f && scale>.01f && scale<=4.f) ||
++            !std::isfinite(yaw) || !std::isfinite(above) ||
++            !(at.x>=0 && at.y>=0 && at.x<25600 && at.y<25600)) return false;
++        // The aerial clips are follow-ups, never teleport up from idle.
++        if (id==SkillD || id==AirCombo) {
++            const float startHeight=above/(scale*Unit);
++            if (startHeight<(id==SkillD ? 1.2f : .1f) || startHeight>1.801f) return false;
++        } else if (above>.001f) return false;
++        const int tx=int(at.x/100), ty=int(at.y/100);
++        if (solid(tx,ty)) return false;
++        Landing locked;
++        if (landing && !locked.select(id,at,yaw,scale*Unit,*landing)) return false;
++        *this=Skill{};
++        aim=locked;
++        initialYaw=yaw;
++        yaw+=aim.turn;
++        clip=id;
++        unit=Unit*scale;
++        pos=at;
++        front={std::sin(yaw*Radians),-std::cos(yaw*Radians)};
++        height=(std::max)(0.f,above);
++        entry=height/unit;
++        peak=(std::max)(0.f,action(id,duration(id),entry).forward)*aim.fraction;
++        const float room=beforeTarget(at,front,peak*unit,target);
++        cap=clearance(at,front,room,.18f*unit,solid)/unit;
++        return true;
++    }
++
++    template<class IsSolid>
++    void advance(float seconds,IsSolid solid,const Target* target=nullptr) {
++        if (!(seconds>0.f && std::isfinite(seconds))) return;
++        if (falling) {
++            constexpr float gravity=24.f;
++            height=(std::max)(0.f,height+unit*seconds*(verticalSpeed-.5f*gravity*seconds));
++            verticalSpeed-=gravity*seconds;
++            falling=height>0.f;
++            return;
++        }
++        if (clip<0) return;
++        elapsed=(std::min)(elapsed+seconds,duration(clip));
++        Offset now=action(clip,elapsed,entry);
++        now.forward=brake(now.forward*aim.fraction,peak,cap);
++        const float df=now.forward-previous.forward;
++        const float dl=now.left-previous.left;
++        const float span=std::hypot(df,dl);
++        if (span>1.e-7f) {
++            const Point dir{(front.x*df-front.y*dl)/span,(front.y*df+front.x*dl)/span};
++            float room=beforeTarget(pos,dir,unit*span,target);
++            room=clearance(pos,dir,room,.18f*unit,solid);
++            pos.x+=dir.x*room;
++            pos.y+=dir.y*room;
++        }
++        // Advance the source phase even when the step is blocked. No banked
++        // movement can burst out after an obstacle is removed.
++        previous=now;
++        height=now.height*unit;
++        if (elapsed>=duration(clip)) clip=-1;
++    }
++private:
++    float entry=0.f;
++};
++}
 diff --git a/client/src/game/entity/PaladinTracks.h b/client/src/game/entity/PaladinTracks.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..6c4e70308952eec36d5121d973aa85ca58e4c56a

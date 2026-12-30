@@ -12,7 +12,9 @@ if [[ ! -d "$src" && $# -lt 2 ]]; then
     # A bare MuLite checkout only contains the patch. Extract the new,
     # standalone headers into a temporary tree without fetching any assets.
     git init -q "$tmp"
-    git -C "$tmp" apply --include=client/src/game/entity/PaladinSword.h --include=client/src/game/entity/PaladinTracks.h \
+    git -C "$tmp" apply --include=client/src/game/entity/PaladinDisplace.h \
+        --include=client/src/game/entity/PaladinTravel.h \
+        --include=client/src/game/entity/PaladinSword.h --include=client/src/game/entity/PaladinTracks.h \
         "$root/release/patches/client/game/entity.patch"
     src="$tmp/client/src"
 fi
@@ -21,6 +23,8 @@ flags=(-std=c++17 -O2 -I"$src")
 "$tmp/bank" "$tmp/test.bin" "${1:-}"
 "${CXX:-c++}" "${flags[@]}" -Wall -Wextra -Wpedantic "$tests/sword_test.cpp" -o "$tmp/sword"
 "$tmp/sword" "$tmp/sword.bin" "${3:-}"
+"${CXX:-c++}" "${flags[@]}" -Wall -Wextra -Wpedantic -I"$root/tools/paladin_motion" "$tests/travel_test.cpp" -o "$tmp/travel"
+"$tmp/travel"
 if [[ "$src" == "$tmp/client/src" ]]; then
     echo "Skipping engine poses until tools/prepare.py --apply supplies Mu-Linux."
     exit 0

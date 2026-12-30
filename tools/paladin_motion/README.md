@@ -1,3 +1,55 @@
+# 圣骑士单手剑盾 V8 · 技能位移与鼠标落点
+
+本次为 PC 单机开发场景，使用 V7 的 B 版骨长与 46 段动作。无需增加或替换任何动作包文件。只操作离线场景中的圣骑士，沿用原剑士、其他武器、47 号技能及服务器逻辑。正式客户端和联机输入没有注册这些测试入口。将资源包放入普通客户端不会自动开放选点技能。
+
+## 位移规则
+
+`PaladinTravel.h` 用出招时间计算水平累计位移和离地高度。速度随各段动作的发力时刻变化。初始数据取自剑盾包的接近距离、命中时间和抬升参数。分段配速、空中滞留、受力后撤、刹停和选点角度是本地调校值。录像中 1 个动作单位为 114.195 × 角色缩放 0.90，约合 102.78 个 MU 世界单位。每格 100 个世界单位。
+
+| 动作 | 无阻挡最大前进量 | 关键时刻（秒） | 选点 |
+| --- | ---: | --- | --- |
+| 盾冲接突刺 | 7.00 | 0.638 盾面接触，1.075 突刺到位 | 沿出招方向 |
+| 跃起盾砸 | 5.00 | 0.830 达到 2.25 高度，1.303 落地 | 地面起手，最多转 42° |
+| 空中下刺 | 4.00 | 继承起跳高度，0.570 落地 | 已在空中，最多修正 25° |
+| 空中连击 | 2.00 | 2.140 开始下落，2.614 盾砸着地 | 已在空中，最多修正 25° |
+| 两段盾击 | 2.60 | 0.365 与 0.835 | 沿出招方向 |
+| 三连斩 | 1.60 | 0.280、0.630 与 1.522 | 沿出招方向 |
+
+`PaladinDisplace.h` 在技能开始时锁定一次目标。偏转超过上限的 20° 以内按边界方向投影，再远的侧向或背向输入拒绝发动。近于 0.15 单位的输入、UI 上的点击和未命中地形的选点也不发动。可达落点缩放水平距离，保留垂直曲线和接触时刻。下刺需要至少 1.2 单位的起跳高度，空中连击至少 0.1，避免站在地面时突然升空。
+
+碰撞采用半宽 0.18 单位的方形足迹，沿每次位移检查途经的阻挡格。静止目标可传入包含双方安全距离的圆。遇到动态阻挡时不累积剩余位移。地面中断保留当前位置，空中中断停止水平推进并下落。待机和持续举盾保持原地，受力格挡才调用 GuardUp 的后撤曲线。
+
+## 单机接入
+
+在已有离线测试场景使用 `MU_BENCHMARK`，把本目录加入头文件搜索路径。在 `stdafx.h` 之后包含 `skill_local.h`。以下示例每个模拟帧调用一次，在 UI 处理后、`MoveCharactersClient()` 之前执行。施放事件按按键按下沿触发。空中招式由原有跳跃驱动交接高度，接管期间停用原路径和跳跃更新。
+
+```cpp
+static PaladinReview::LocalSkill skill;
+if (interrupt) skill.interrupt();
+else if (leapPressed) skill.startFromCursor(hero, PaladinSword::SkillL);
+else if (divePressed) skill.startFromCursor(hero, PaladinSword::SkillD);
+else if (comboPressed) skill.startFromCursor(hero, PaladinSword::AirCombo);
+else if (rushPressed) skill.start(hero, PaladinSword::SkillK);
+if (skill.body.active()) skill.tick(hero, .04f);
+```
+
+`LocalSkill` 同步写入 Object.Position、PositionX/Y 和 TargetX/Y，且清除旧寻路。限制为徒步、未变身、右手单手剑、左手盾的圣骑士。离线测试只验证移动与动作，敌人受伤、技能消耗和服务器位置同步暂未接入。
+
+## 复现录像
+
+```bash
+python3 -B tools/paladin_motion/route.py
+python3 -B tools/paladin_motion/side.py
+(cd tools/paladin_motion && sha256sum -c v8.sha256)
+bash tests/paladin_motion/run.sh
+```
+
+每次以 25 Hz 运行独立的失落之塔单机场景，出生格 (214, 8)，角色缩放 0.90。先预热 6 帧。测试驱动互斥，切换时重新初始化场景和驱动。
+
+- 默认镜头与固定镜头回放共用 `offline_travel.h` 中的 `PaladinReview::Playback`。将 `pack/review-v8/demo.inc` 或 `side.inc` 包含到静态 `PaladinReview::Cue` 数组，每帧调用 `playback.update(hero, cues)`。共 1,747 帧或 730 帧。回放由动作时钟驱动，路线预设，不做鼠标选点。
+- 选点与碰撞用 `travel_trials.h`。固定视角沿用俯角 −48.5°，偏航 0°，视场角 40°，相机跟随基准固定在 (21810, 835, 300)，画面 1280 × 1024。创建 `PaladinReview::Trials test(PaladinReview::Trials::Aim)`，每帧调用 `test.update(hero)`。共 416 帧使用屏幕像素模拟鼠标，实际落点走客户端射线和地形拾取。重新加载场景后用 `Trials::Stops` 录制 339 帧，依次测试空地、近目标圆、中断和地图阻挡格。近目标是几何测试点。中断在第 203 帧直接触发。
+- 以下 V7、V6 说明保留原安装和动作重建流程。资源文件独立存放，源码仓库不附带动作资源。
+
 # 圣骑士单手剑盾 V7 · B 版身材
 
 沿用 V6 的 46 段动作和 MU 的 60 个骨槽。可选的 B 版文件单独给出 18 个关节的父级偏移与局部缩放。客户端在计算关节世界位置前替换骨长，算完子骨位置后再调整对应网格的尺寸。武器和盾的挂点沿用原编号。这样可以复用原装备与动作，不必再分发一套 46 段的动画数据。
