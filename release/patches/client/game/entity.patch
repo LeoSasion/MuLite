@@ -442,7 +442,7 @@ index 0000000000000000000000000000000000000000..851280fe5ff5e74e3e4a177893168d8b
 +    SetCharacterScale(AsCharacter(c));
 +}
 diff --git a/client/src/game/entity/CharacterCloth.cpp b/client/src/game/entity/CharacterCloth.cpp
-index cbf640027b569be91df76ddbc5a226cf3cb86a72..6573f09fdd0cb8d278beb3981588c04e7dbca500 100644
+index cbf640027b569be91df76ddbc5a226cf3cb86a72..ceefa632b3dce612c22b7ccac178dcd3213b05f4 100644
 --- a/client/src/game/entity/CharacterCloth.cpp
 +++ b/client/src/game/entity/CharacterCloth.cpp
 @@ -1,11 +1,10 @@
@@ -459,7 +459,7 @@ index cbf640027b569be91df76ddbc5a226cf3cb86a72..6573f09fdd0cb8d278beb3981588c04e
  // El owner se transporta como puntero nativo, sin pasar sus bits por float.
  // IDA aloca los widgets de tela con el prefijo de count del `eh vector
  // constructor iterator`: `raw = operator_new(sizeof(ClothWidget)+4); *raw = 1; obj = raw + 1;`
-@@ -19,126 +18,57 @@ static inline void *ClothNew(void) {
+@@ -19,126 +18,58 @@ static inline void *ClothNew(void) {
      return Widget_CtorBase(raw + 1);     // el ctor recibe el objeto, no el bloque
  }
  
@@ -609,9 +609,10 @@ index cbf640027b569be91df76ddbc5a226cf3cb86a72..6573f09fdd0cb8d278beb3981588c04e
 +    const Vec normal={-neck[0][1],-neck[1][1],-neck[2][1]};
 +    const float yaw=owner.Angle[2]*.01745329252f;
 +    const Vec back={-std::sin(yaw),std::cos(yaw),0};
-+    const Vec collar=joint(19)+normal*(17.f*owner.Scale);
++    const Vec up={neck[0][0],neck[1][0],neck[2][0]};
++    const Vec collar=joint(19)+(normal*NeckOffset+up*12.f)*owner.Scale;
 +    Frame frame{collar,yoke,back,joint(17),{joint(4),joint(11)},{joint(5),joint(12)},
-+                owner.Position[2]+3.f*owner.Scale,owner.Scale};
++                owner.Position[2]+3.f*owner.Scale,owner.Scale,normal};
 +    ClothPresentation_Before(&w);
 +    if (!step(w.Nodes,frame,MoveSceneFrame)) ClothPresentation_Forget(&w);
 +    ClothPresentation_After(&w);
@@ -633,7 +634,7 @@ index cbf640027b569be91df76ddbc5a226cf3cb86a72..6573f09fdd0cb8d278beb3981588c04e
          PART_t *piVar16 = character->BodyPart;
          for (int slot = 0; slot < 6; ++slot, ++piVar16) {
              const short raw = piVar16->Type;
-@@ -168,63 +98,27 @@ void CharacterCloth_Tick(CHARACTER* entity)
+@@ -168,63 +99,27 @@ void CharacterCloth_Tick(CHARACTER* entity)
  
          }
      }
@@ -719,7 +720,7 @@ index cbf640027b569be91df76ddbc5a226cf3cb86a72..6573f09fdd0cb8d278beb3981588c04e
 +        DeleteCloth(character, &character->Object, nullptr);
  }
 diff --git a/client/src/game/entity/CharacterCloth.h b/client/src/game/entity/CharacterCloth.h
-index 1ed91f43e11c133b70c6a9f5f1b56455b33f868a..b03887e9e8791bda2fc03f8dcfe866f58d978e4c 100644
+index 1ed91f43e11c133b70c6a9f5f1b56455b33f868a..8d514952b8937e385e7715d669c9eb9b18663c03 100644
 --- a/client/src/game/entity/CharacterCloth.h
 +++ b/client/src/game/entity/CharacterCloth.h
 @@ -3,3 +3,7 @@
@@ -728,7 +729,7 @@ index 1ed91f43e11c133b70c6a9f5f1b56455b33f868a..b03887e9e8791bda2fc03f8dcfe866f5
  void CharacterCloth_Tick(CHARACTER* entity);
 +
 +namespace PaladinCape {
-+constexpr int Columns = 13, Rows = 16;
++constexpr int Columns = 25, Rows = 21;
 +}
 diff --git a/client/src/game/entity/CharacterEffects.cpp b/client/src/game/entity/CharacterEffects.cpp
 index 1bea14204107def9b51c516d4e51c4b6e4e3c17b..5c4ab5cc924be5d9ba2d3329ed9f554377cb6ed4 100644
@@ -4508,10 +4509,10 @@ index 0000000000000000000000000000000000000000..560cf199ee4998cb1da8dae58cafc5b2
 +}
 diff --git a/client/src/game/entity/PaladinDrape.h b/client/src/game/entity/PaladinDrape.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121f81f0bc7
+index 0000000000000000000000000000000000000000..0cb3f3b2c3f1e4d48235f5bc3f939f558c9c3281
 --- /dev/null
 +++ b/client/src/game/entity/PaladinDrape.h
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,254 @@
 +#pragma once
 +#include "game/entity/CharacterCloth.h"
 +#include "game/physics/ClothTypes.h"
@@ -4528,19 +4529,29 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +    Vec operator*(float f) const { return {x*f,y*f,z*f}; }
 +    float dot(Vec b) const { return x*b.x+y*b.y+z*b.z; }
 +    float length() const { return std::sqrt(dot(*this)); }
++    Vec cross(Vec b) const { return {y*b.z-z*b.y,z*b.x-x*b.z,x*b.y-y*b.x}; }
 +    void store(float* p) const { p[0]=x; p[1]=y; p[2]=z; }
 +};
 +inline Vec load(const float* p) { return {p[0],p[1],p[2]}; }
 +constexpr int Count = Columns*Rows;
 +
++constexpr float NeckOffset = 14.0f;
++constexpr int Clasp = 3;
++constexpr bool pinned(int i) {
++    return i==Clasp || i==Columns/2 || i==Columns-1-Clasp;
++}
++
 +struct Frame {
 +    Vec collar, shoulder, back, hip, knees[2], ankles[2];
 +    float floor, scale;
++    Vec neckBack=back;
 +};
 +
 +struct Weave {
 +    struct Link { int a,b; float length, stiffness; };
 +    Vec seam[Count]{};
++    float warpLimit[Count]{};
++    float pleat[Count]{};
 +    Link links[Count*6];
 +    int size = 0;
 +    Weave() {
@@ -4552,17 +4563,28 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +            for (int c=0; c<Columns; ++c) {
 +                int i=r*Columns+c;
 +                float u=2.f*c/(Columns-1)-1.f;
-+                // A single flared panel, 48 units across the yoke and 132 at
-+                // the hem. The same continuous UVs span every row of cloth.
-+                float fold=(1-std::cos(9.424778f*u))*(1.f+2.6f*v);
-+                seam[i]={u*(24+42*v), 20*v-6*u*u+fold, -3*u*u-v*(129-11*u*u)};
-+                if (r) edge(i,i-Columns,.98f);
-+                if (c) edge(i,i-1,.92f);
++                // Soft roll at the nape, then five flutes spreading into the skirt.
++                // Keep the narrow centre panel quieter under the embroidered sun.
++                const float t=v-.025f*std::sin(3.14159265f*(std::min)(v*5.f,1.f));
++                const float wave=1.f-std::cos(15.707963f*u+.55f*u*t);
++                const float field=(std::min)(1.f,u*u*2.7f+2.f*std::abs(t-.41f));
++                const float fold=wave*(.42f+2.5f*t+.86f*u*u)*(.25f+.84f*field);
++                const float roll=r==0 ? 0.f : (r==1 ? 4.2f : (r==2 ? 2.4f : 3.5f));
++                const float rise=9.f*(std::min)(1.f,5.f*v);
++                seam[i]={u*(24+42*t),19*t-9.f*u*u*(1.f-t)+fold+roll,
++                         -11.f*u*u-t*(130-16*u*u)-rise};
++                if (r) {
++                    edge(i,i-Columns,.99f);
++                    warpLimit[i]=1.09f*links[size-1].length;
++                }
++                if (c) edge(i,i-1,.94f);
++                if (c>=2)
++                    pleat[i-1]=seam[i-1].y-.5f*(seam[i-2].y+seam[i].y);
 +                if (r && c) edge(i,i-Columns-1,.38f);
 +                if (r && c+1<Columns) edge(i,i-Columns+1,.38f);
 +                // Allow the skirt to bend without stretching its warp/weft.
-+                if (r>1) edge(i,i-2*Columns,.22f-.12f*v);
-+                if (c>1) edge(i,i-2,.16f-.08f*v);
++                if (r>1) edge(i,i-2*Columns,.19f-.13f*v);
++                if (c>1) edge(i,i-2,.14f-.09f*v);
 +            }
 +        }
 +    }
@@ -4579,7 +4601,8 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +        const float t=(std::clamp)((q-start).dot(axis)*invSquare,0.f,1.f);
 +        Vec offset=q-(start+axis*t);
 +        float dist=offset.dot(back);
-+        float radius=21.f-4.f*t;
++        // Flared boot plates extend beyond the ankle on heavy sets.
++        const float radius=22.f+13.f*t;
 +        float depth=radius*radius-offset.dot(offset)+dist*dist;
 +        if (depth>0 && (dist<=0 || dist*dist<depth))
 +            q=q+back*(std::sqrt(depth)-dist);
@@ -4598,7 +4621,7 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +    const float inv=1.f/f.scale;
 +    const Vec oldCollar=load(nodes[Columns/2].Position);
 +    const Vec shift=(f.collar-oldCollar)*inv;
-+    const bool reset=!(nodes[0].Flags&1) || shift.dot(shift)>145.f*145.f;
++    const bool reset=!(nodes[Columns/2].Flags&1) || shift.dot(shift)>145.f*145.f;
 +    const Vec hip=(f.hip-f.collar)*inv;
 +    const Shin legs[]={
 +        {(f.knees[0]-f.collar)*inv,(f.ankles[0]-f.collar)*inv},
@@ -4608,71 +4631,112 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +    const Vec side={f.back.y,-f.back.x,0};
 +    // Keep a little angular lag in the hem, but advect the cloth through
 +    // abrupt facing changes (e.g. an instant reversal on a new path).
-+    const Vec before=load(nodes[Columns-1].Position)-load(nodes[0].Position);
++    const Vec before=load(nodes[Columns-1-Clasp].Position)-load(nodes[Clasp].Position);
 +    const Vec after=f.shoulder;
 +    const float turn=reset ? 0.f : std::atan2(before.x*after.y-before.y*after.x,
 +                                       before.x*after.x+before.y*after.y);
-+    // The yoke sits 17 units behind the neck. Its arc during a pivot is
++    // The collar's offset during a pivot is
 +    // already applied by rotate(), and must not also drive the wind or drag.
 +    const Vec oldBack=f.back*std::cos(turn)+side*std::sin(turn);
-+    const Vec travel=shift-(f.back-oldBack)*17.f;
++    const Vec travel=shift-(f.back-oldBack)*NeckOffset;
 +    const float speed=reset ? 0.f : (std::clamp)(-travel.dot(f.back)/21.f,0.f,1.f);
 +    const float follow=turn-(std::clamp)(turn*.47f,-.26f,.26f);
 +    const float cs=std::cos(follow),sn=std::sin(follow);
 +    const auto rotate=[&](Vec a) -> Vec { return {a.x*cs-a.y*sn,a.x*sn+a.y*cs,a.z}; };
++    // The pinned centre has no free velocity. Retain its last displacement
++    // to transfer a fraction of a sudden start or stop to the lower panel.
++    const Vec acceleration=reset ? Vec{} : travel-rotate(load(nodes[Columns/2].Velocity));
++    const Vec neckUp=f.shoulder.cross(f.neckBack);
 +    Vec p[Count],velocity[Count],rest[Count],previous[Count];
 +    for (int i=0; i<Count; ++i) {
 +        const float v=float(i/Columns)/(Rows-1);
 +        Vec seam=cut.seam[i];
-+        Vec span=f.shoulder*(1-v)+side*v;
-+        rest[i]=span*seam.x+f.back*seam.y+Vec{0,0,seam.z};
++        // Follow the neck in all three axes. Blend toward gravity below
++        // the scapulae so leaning into a run does not tilt the whole cloth.
++        const float blend=(std::max)(0.f,1-v*3.5f);
++        const Vec span=f.shoulder*(1-v)+side*v;
++        const Vec normal=f.back+(f.neckBack-f.back)*blend;
++        const Vec up=Vec{0,0,1}+(neckUp-Vec{0,0,1})*blend;
++        rest[i]=span*seam.x+normal*seam.y+up*seam.z;
 +        p[i]=reset ? rest[i] : rotate((load(nodes[i].Position)-oldCollar)*inv)-travel;
 +        velocity[i]=reset ? Vec{} : rotate(load(nodes[i].Velocity));
 +    }
 +    // 25 Hz game tick, two 20 ms substeps. No dependence on draw rate or RNG.
 +    const float time=float(tick%2500)*.04f;
 +    for (int sub=0; sub<2; ++sub) {
-+        for (int i=0; i<Columns; ++i)
-+            p[i]=p[i]+(rest[i]-p[i])*(sub ? 1.f : .5f);
-+        for (int r=1; r<Rows; ++r) {
++        for (int r=0; r<Rows; ++r) {
 +            float v=float(r)/(Rows-1);
 +            float gust=std::sin(1.884956f*time-3.8f*v);
 +            float flutter=std::sin(4.39823f*time-6.f*v);
++            float ripple=std::sin(6.2831853f*time-9.2f*v);
 +            for (int c=0; c<Columns; ++c) {
 +                int i=r*Columns+c;
++                if (pinned(i)) {
++                    p[i]=sub ? rest[i] : (p[i]+rest[i])*.5f;
++                    continue;
++                }
 +                float u=2.f*c/(Columns-1)-1.f;
-+                float pressure=.25f+speed*(1.65f+.49f*flutter)+.19f*gust+.19f*flutter*u;
-+                Vec wind=f.back*pressure+side*(v*(.24f*gust+.12f*flutter));
-+                wind.z=-.64f+speed*(.56f+.28f*flutter)*v;
++                float pressure=.20f+speed*(1.55f+.48f*flutter)+.21f*gust+.26f*flutter*u
++                             +v*(.14f+.28f*speed)*ripple*(u*u*2.f-.6f);
++                Vec wind=f.back*pressure+side*(v*(.31f*gust+.13f*flutter));
++                wind.z=-.64f+speed*(.50f+.32f*flutter)*v;
 +                previous[i]=p[i];
 +                // Drag carries the cloth with the wearer. The lower edge
 +                // retains more momentum when the wearer stops or changes yaw.
-+                float drag=.30f-.18f*v;
-+                Vec drift=velocity[i]*(1-drag)+(reset ? Vec{} : travel*(.5f*drag));
-+                p[i]=p[i]+drift+wind+(rest[i]-p[i])*(.047f-.042f*v);
++                float drag=.305f-.187f*v;
++                Vec drift=velocity[i]*(1-drag)+(reset ? Vec{} : travel*(.5f*drag)+acceleration*(.19f*v));
++                const float memory=.041f-.036f*v+.23f*(std::max)(0.f,1.f-6.f*v);
++                p[i]=p[i]+drift+wind+(rest[i]-p[i])*memory;
++                // A running skirt catches lateral air along its flared edges.
++                p[i]=p[i]+side*(speed*v*(rest[i]-p[i]).dot(side)*.019f);
 +            }
 +        }
 +        for (int pass=0; pass<3; ++pass) {
 +            for (int k=0; k<cut.size; ++k) {
 +                const auto& link=cut.links[pass==1 ? cut.size-k-1 : k];
-+                if (link.a<Columns) continue;
++                if (pinned(link.a) && pinned(link.b)) continue;
 +                Vec d=p[link.b]-p[link.a];
 +                float length=d.length();
 +                if (length<.0001f) continue;
 +                Vec delta=d*((1-link.length/length)*link.stiffness);
-+                if (link.b<Columns) p[link.a]=p[link.a]+delta;
++                if (pinned(link.b)) p[link.a]=p[link.a]+delta;
++                else if (pinned(link.a)) p[link.b]=p[link.b]-delta;
 +                else {
 +                    p[link.a]=p[link.a]+delta*.5f;
 +                    p[link.b]=p[link.b]-delta*.5f;
 +                }
 +            }
++            // Only the centre and two clasps are fixed. The rest of the
++            // neckline can gather and shift locally, without leaving the armour.
++            for (int i=0; i<Columns; ++i) {
++                if (pinned(i)) continue;
++                Vec d=p[i]-rest[i];
++                const float maxTravel=.95f;
++                if (d.dot(d)>maxTravel*maxTravel) p[i]=rest[i]+d*(maxTravel/d.length());
++            }
 +            for (int i=Columns; i<Count; ++i) {
 +                Vec& q=p[i];
++                // Restore transverse curvature, not an absolute position.
++                // Equal motion on all three columns leaves this spring idle.
++                const int c=i%Columns;
++                if (c>0 && c+1<Columns) {
++                    const Vec d=q-(p[i-1]+p[i+1])*.5f;
++                    q=q+f.back*((cut.pleat[i]-d.dot(f.back))*.16f);
++                }
 +                // A length limit down the warp resists the weight of
 +                // the entire skirt acting on the first row of stitches.
 +                Vec warp=q-p[i-Columns];
-+                constexpr float limit=9.85f;
++                const float limit=cut.warpLimit[i];
 +                if (warp.dot(warp)>limit*limit) q=p[i-Columns]+warp*(limit/warp.length());
++                // Keep a loaded fold from turning back through the panel above
++                // when the raised heel sweeps past the waist in a single tick.
++                const float drop=limit*(i<10*Columns ? .49f : .26f);
++                q.z=(std::min)(q.z,p[i-Columns].z-drop);
++                if (i<5*Columns) {
++                    const float u=2.f*c/(Columns-1)-1.f;
++                    const float clearance=3.6f-7.f*u*u;
++                    if (float gap=clearance-q.dot(f.neckBack); gap>0) q=q+f.neckBack*gap;
++                }
 +                separate(q,hip,27.f);
 +                for (const auto& leg:legs) leg.resolve(q,f.back);
 +                float v=float(i/Columns)/(Rows-1);
@@ -4680,8 +4744,16 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +                if (float d=clearance-q.dot(f.back); d>0) q=q+f.back*d;
 +                if (q.z<floor) q.z=floor;
 +            }
++            // Distribute a boot contact up the warp, so a fast heel bends
++            // several rows instead of stretching one strip across the knee.
++            for (int i=Count-1; i>=3*Columns; --i) {
++                const int j=i-Columns;
++                float pull=(p[i]-p[j]).dot(f.back)-cut.warpLimit[i];
++                if (pull>0.f) p[j]=p[j]+f.back*(.86f*pull);
++            }
 +        }
-+        for (int i=Columns; i<Count; ++i) {
++        for (int i=0; i<Count; ++i) {
++            if (pinned(i)) continue;
 +            Vec d=p[i]-previous[i];
 +            velocity[i]=d.dot(d)>400 ? d*(20.f/d.length()) : d;
 +        }
@@ -4689,8 +4761,9 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +    for (int i=0; i<Count; ++i) {
 +        (f.collar+p[i]*f.scale).store(nodes[i].Position);
 +        velocity[i].store(nodes[i].Velocity);
-+        nodes[i].Flags=i<Columns ? 1 : 0;
++        nodes[i].Flags=pinned(i) ? 1 : 0;
 +    }
++    (reset ? Vec{} : travel).store(nodes[Columns/2].Velocity);
 +    return !reset;
 +}
 +}

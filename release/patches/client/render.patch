@@ -9921,7 +9921,7 @@ index 421c9f9468ba3e9e73d1add675247f1e8fb17821..b13e3e34dc6ffa2f923cb7f3565306cc
      for (std::size_t index=0;index<published.size();++index) {
 diff --git a/client/src/render/entity/PaladinBrocade.h b/client/src/render/entity/PaladinBrocade.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7a63a34ec9c626002f02235db60f66a82f873fd7
+index 0000000000000000000000000000000000000000..4b18f57611c1498e06a4d8dcf023501fd01ea3ef
 --- /dev/null
 +++ b/client/src/render/entity/PaladinBrocade.h
 @@ -0,0 +1,113 @@
@@ -9933,7 +9933,7 @@ index 0000000000000000000000000000000000000000..7a63a34ec9c626002f02235db60f66a8
 +#include <vector>
 +
 +namespace PaladinBrocade {
-+constexpr int Size = 256;
++constexpr int Size = 256, FineSize = 512;
 +
 +// Optional pack texture. Bound the encoded input before the JPEG decoder
 +// allocates its buffer. A failed load leaves the built-in design available.
@@ -9944,8 +9944,8 @@ index 0000000000000000000000000000000000000000..7a63a34ec9c626002f02235db60f66a8
 +    if (bytes < 4 || bytes > 256 * 1024) return false;
 +    if (std::fseek(stream, -2, SEEK_END) ||
 +        std::fgetc(stream) != 0xff || std::fgetc(stream) != 0xd9) return false;
-+    return ImageCodec::Decode(stream, 0, ImageCodec::Format::Jpeg, Size, image)
-+        && image.width == Size && image.height == Size;
++    return ImageCodec::Decode(stream, 0, ImageCodec::Format::Jpeg, FineSize, image)
++        && image.width == image.height && (image.width == Size || image.width == FineSize);
 +}
 +
 +// Mirrored half-pattern, drawn in loom coordinates (128 across by 192 down).
@@ -10123,10 +10123,10 @@ index 0000000000000000000000000000000000000000..965a0d9a2e55839a22f4ccc90c5ece2b
 +}
 diff --git a/client/src/render/entity/PaladinLighting.h b/client/src/render/entity/PaladinLighting.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..bec932d58ada4b1961797fe887866b688be62ad3
+index 0000000000000000000000000000000000000000..29daa2ff104ea999dd7de1ed04abd462db652e0b
 --- /dev/null
 +++ b/client/src/render/entity/PaladinLighting.h
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,84 @@
 +#pragma once
 +#include <algorithm>
 +#include <cmath>
@@ -10175,8 +10175,9 @@ index 0000000000000000000000000000000000000000..bec932d58ada4b1961797fe887866b68
 +    static float key(Vec n) { return std::abs(n.x-n.y+n.z)*.57735027f; }
 +    Vec fabric(Vec p,Vec n,float depth) const {
 +        const float edge=1.f-saturate(std::abs(n.dot((eye-p).unit())));
-+        const float diffuse=.78f+.59f*key(n)-.12f*depth;
-+        const float sheen=.30f*edge*edge;
++        // Preserve contrast between velvet valleys and ridges in strong light.
++        const float diffuse=.64f+.59f*key(n)-.09f*depth;
++        const float sheen=.24f*edge*edge;
 +        return bounded(fill*(diffuse+sheen)+Vec{.055f,.045f,.04f});
 +    }
 +
@@ -10379,7 +10380,7 @@ index 0000000000000000000000000000000000000000..21eb0e5fced0f8ef4a278222a5021cf1
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..7e7ae75a43ca307fd486524f6691b7ed94b49c11
+index 0000000000000000000000000000000000000000..7572c6c70c88d511bc433ad2c6cf6dc427b279cf
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
 @@ -0,0 +1,251 @@
@@ -10425,7 +10426,7 @@ index 0000000000000000000000000000000000000000..7e7ae75a43ca307fd486524f6691b7ed
 +    Gfx::BindTexture(capeAtlas);
 +    constexpr int extent=PaladinBrocade::Size;
 +    if (custom) {
-+        Gfx::TexImage2D(3,extent,extent,Gfx::Format::RGB,cloth.pixels);
++        Gfx::TexImage2D(3,cloth.width,cloth.height,Gfx::Format::RGB,cloth.pixels);
 +    } else {
 +        const auto rgba=PaladinBrocade::weave();
 +        Gfx::TexImage2D(4,extent,extent,Gfx::Format::RGBA,rgba.data());

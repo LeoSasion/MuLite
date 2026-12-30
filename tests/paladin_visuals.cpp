@@ -14,7 +14,7 @@ static Frame pose(Vec pos, float yaw, float scale) {
     auto joint=[&](float x,float y,float z) {
         return pos+(side*x+back*y+Vec{0,0,z})*scale;
     };
-    return {joint(0,17,158),side,back,joint(0,0,110),
+    return {joint(0,NeckOffset,170),side,back,joint(0,0,110),
             {joint(-17,-5,58),joint(17,-5,58)},
             {joint(-20,10,12),joint(20,7,12)},pos.z+3*scale,scale};
 }
@@ -34,12 +34,14 @@ static void checkDrape(float scale) {
             Vec p=load(nodes[i].Position);
             assert((p-f.collar).length()<185*scale);
             assert(p.z>=f.floor-.01f);
-            assert((nodes[i].Flags!=0)==(i<Columns));
+            assert((nodes[i].Flags!=0)==(i==3 || i==12 || i==21));
         }
         Vec span=load(nodes[Count-1].Position)-load(nodes[Count-Columns].Position);
         const Vec yoke=load(nodes[Columns-1].Position)-load(nodes[0].Position);
         const float width=yoke.dot(f.shoulder);
-        assert(std::abs(width-48*scale)<.02f);
+        assert(std::abs(width-48*scale)<2.f*scale);
+        Vec clasps=load(nodes[Columns-1-Clasp].Position)-load(nodes[Clasp].Position);
+        assert((clasps-f.shoulder*(36*scale)).length()<.02f);
         assert(span.dot(f.shoulder)>1.9f*width);
         Vec hem=load(nodes[Count-1-Columns/2].Position);
         // A pivot in place must not launch the skirt into the air.
@@ -51,6 +53,45 @@ static void checkDrape(float scale) {
         if (tick==155) settled=trail;
     }
     assert(run>idle+20 && run>settled+20);
+}
+
+static void checkNeckAndStride() {
+    static_assert(Columns==25 && Rows==21 && Count==525);
+    Frame f=pose({0,0,0},0,1);
+    ClothNode nodes[Count]{};
+    const Weave weave;
+    assert(weave.size<=Count*6);
+    float movement=0;
+    // Pitch the neck forward, keeping the world-facing direction fixed.
+    f.neckBack={0,.8f,.6f};
+    const Vec up=f.shoulder.cross(f.neckBack);
+    for (int tick=0;tick<110;++tick) {
+        if (tick==70) f.ankles[0]={-12,81,94};
+        if (tick==73) f.ankles[0]={-20,10,12};
+        step(nodes,f,tick);
+        for (int c=0;c<Columns;++c) {
+            const Vec s=weave.seam[c];
+            const Vec goal=f.collar+f.shoulder*s.x+f.neckBack*s.y+up*s.z;
+            const Vec p=load(nodes[c].Position);
+            const float delta=(p-goal).length();
+            if (pinned(c)) assert(delta<.001f);
+            else {
+                assert(delta<.96f);
+                movement=std::max(movement,delta);
+            }
+            if (c==0 || c==Columns-1) {
+                assert((p-f.collar).dot(up)<-9.f);
+                assert((p-f.collar).dot(f.neckBack)<-4.f);
+            }
+        }
+        for (int i=Columns;i<Count;++i) {
+            const Vec p=load(nodes[i].Position);
+            assert(std::isfinite(p.x+p.y+p.z));
+            assert(p.z<=nodes[i-Columns].Position[2]+.001f);
+            assert(p.z>=f.floor);
+        }
+    }
+    assert(movement>.1f);
 }
 
 static void checkLance() {
@@ -117,13 +158,15 @@ static void checkPack(const char* tmp) {
     constexpr int n=PaladinBrocade::Size;
     ImageCodec::Image image;
     assert(!PaladinBrocade::readOverride(nullptr,image));
-    const std::vector<unsigned char> rgb(n*n*3,155);
-    for (int h : {n-1,n}) {
+    constexpr int hd=PaladinBrocade::FineSize;
+    const std::vector<unsigned char> rgb(hd*hd*3,155);
+    for (int h : {n-1,n,n+1,hd}) {
+        const int w=h==hd ? hd : n;
         auto* f=std::fopen(tmp,"w+b");
-        assert(f && ImageCodec::WriteJpeg(f,n,h,rgb.data(),90));
-        assert(PaladinBrocade::readOverride(f,image)==(h==n));
-        if (h==n) {
-            assert(image.pixels && image.width==n && image.height==n && image.channels==3);
+        assert(f && ImageCodec::WriteJpeg(f,w,h,rgb.data(),90));
+        assert(PaladinBrocade::readOverride(f,image)==(h==w));
+        if (h==w) {
+            assert(image.pixels && image.width==w && image.height==h && image.channels==3);
             assert(image.pixels[0]==155);
             // The regular JPEG loader can repair missing end markers. Packs
             // should instead fall back when a download was interrupted.
@@ -181,6 +224,7 @@ int main(int argc,char** argv) {
     checkPack(argv[1]);
     checkLance();
     checkLighting();
+    checkNeckAndStride();
     checkDrape(.85f);
     checkDrape(1.f);
     checkDrape(1.3f);
