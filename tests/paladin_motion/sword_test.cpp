@@ -32,8 +32,47 @@ static bool readSword(Bank& bank,const Bytes& data,const char* path) {
     return valid;
 }
 
+static void testRig(const char* path) {
+    auto read=[&](Rig& rig, const std::vector<unsigned char>& data) {
+        auto* f=std::fopen(path,"w+b");
+        assert(f && std::fwrite(data.data(),1,data.size(),f)==data.size());
+        std::rewind(f);
+        const bool ok=rig.load(f);
+        std::fclose(f);
+        return ok;
+    };
+    Bytes bytes{'P','R','G','1',18,0,0,0};
+    for (unsigned b:{2,3,4,5,10,11,12,17,18,19,25,26,27,28,34,35,36,37}) {
+        const Rig::Pivot p{b,{b==27 ? 29.85f : 0.f,0,0},b==26 ? .8f : 1.f,1.f};
+        const auto* raw=reinterpret_cast<const unsigned char*>(&p);
+        bytes.insert(bytes.end(),raw,raw+sizeof(p));
+    }
+    Rig rig;
+    assert(!rig.load(nullptr) && bytes.size()==440);
+    assert(read(rig,bytes));
+    near(rig.offsets[27].xyz[0],29.85f);
+    float m[60*12];
+    std::fill_n(m,60*12,1.f);
+    rig.scaleSegments(m);
+    for (int i=0;i<60*12;++i)
+        near(m[i],i/12==26 && i%4==0 ? .8f : 1.f);
+    // Invalid profiles must not replace a previously loaded one.
+    for (int i:{0,4,8,32,439}) {
+        auto bad=bytes;
+        bad[i]^=0xff;
+        assert(!read(rig,bad));
+    }
+    auto bad=bytes;
+    bad.push_back(1);
+    assert(!read(rig,bad));
+    bad.resize(429);
+    assert(!read(rig,bad));
+    near(rig.offsets[27].xyz[0],29.85f);
+}
+
 int main(int argc,char** argv) {
     assert(argc==3);
+    testRig(argv[1]);
     Bank bank;
     const auto original=makeSword();
     assert(readSword(bank,original,argv[1]));
@@ -78,6 +117,41 @@ int main(int argc,char** argv) {
     assert(g.weights[Sprint-Walk]>.9f);
     for (int i=0;i<10;++i) g.step(-30.f,0.f,0.f,83);
     assert(g.weights[WideR-Walk]>.99f);
+    // A walking plant, a normal lateral jog, a wide step and a sprint
+    // should all remain independently reachable at review speeds.
+    for (int side:{-1,1}) {
+        Gait lateral;
+        for (int n=0;n<12;++n) lateral.step(side*3.10f*Unit*Tick,0,0,83);
+        near(lateral.weights[(side>0 ? JogL : JogR)-Walk],ease((3.1f-1.78f)/2.67f));
+        for (int n=0;n<12;++n) lateral.step(side*4.45f*Unit*Tick,0,0,83);
+        near(lateral.weights[(side>0 ? WideL : WideR)-Walk],1.f);
+    }
+    Gait sprint;
+    sprint.step(0,-7.69f*Unit*Tick,0,83);
+    near(sprint.weights[Sprint-Walk],1.f);
+    near(sprint.phase,7.69f*Unit*Tick/cycle(Sprint));
+    State running, jump;
+    for (int n=0;n<20;++n) {
+        const float d=-4.45f*Unit*Tick;
+        assert(running.advance(bank,{Jog},0,d));
+        Cue cue=n<10 ? Cue{Jog} : Cue{Takeoff,(n-10)*15.f/(9*28)};
+        assert(jump.advance(bank,cue,0,d));
+        for (int i=0;i<3;++i) near(jump.current.root[i],running.current.root[i]);
+        for (int bone:{0,2,3,4,5,6,10,11,12,13})
+            for (int i=0;i<4;++i) near(jump.current.q[bone][i],running.current.q[bone][i]);
+    }
+    assert(jump.advance(bank,{Takeoff,.9f,54.f},0,-20.f));
+    assert(!jump.gait.active);
+    // The torso smooths through release and reaches its target two
+    // ticks later. Elevation is never delayed by this blend.
+    assert(jump.current.root[0]>Takeoff && jump.current.root[0]<Jog);
+    near(jump.current.lift,54.f);
+    assert(jump.advance(bank,{Takeoff,.95f,68.f},0,-20.f));
+    assert(jump.advance(bank,{Takeoff,1.f,75.f},0,-20.f));
+    near(jump.view(1).root(0),Takeoff);
+    near(jump.current.lift,75.f);
+    assert(jump.advance(bank,{Land,.4f}));
+    assert(!jump.gait.active);
     State state;
     assert(state.advance(bank,{Walk,.25f}));
     near(state.progress,.25f);
@@ -94,6 +168,13 @@ int main(int argc,char** argv) {
     assert(!state.advance(bank,{},0.f) && !state.view(0).b);
     assert(state.advance(bank,{Air,.5f,75.f},0.f));
     near(state.view(.5f).groundHeight(),165.5f);
+    // Identical pose, different ID. Height must not be delayed by the
+    // action fade when a jump switches to an airborne guard.
+    assert(state.advance(bank,{AirGuard,.5f,120.f}));
+    near(state.view(1).root(2),210.5f);
+    near(state.view(.5f).root(2),188.f);
+    assert(state.advance(bank,{Land,.5f,0.f}));
+    near(state.view(1).root(2),90.5f);
     if (*argv[2]) {
         auto* file=std::fopen(argv[2],"rb");
         assert(file && bank.load(file,true));
@@ -118,5 +199,5 @@ int main(int argc,char** argv) {
         }
         std::puts("PLS1 real bank: 46 clips, 24 joints, all gait seams and subframe samples OK.");
     }
-    std::puts("PLS1 validation, gait phase, interrupted fades, ground and lift checks OK.");
+    std::puts("PRG1 validation and local scales, PLS1 validation, gait phase, interrupted fades, ground and lift checks OK.");
 }

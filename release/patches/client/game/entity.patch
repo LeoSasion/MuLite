@@ -3819,7 +3819,7 @@ index 0000000000000000000000000000000000000000..3090f12648ff6249c38db523764bdd6f
 +}
 +}
 diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
-index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625cffd69626 100644
+index 29a113dab332e0f661a852263e44cdaed24f8ff1..66066d5a89bbb6ca767764d50438a1ddc753137a 100644
 --- a/client/src/game/entity/ObjectPose.cpp
 +++ b/client/src/game/entity/ObjectPose.cpp
 @@ -1,6 +1,14 @@
@@ -3837,7 +3837,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
  #include "game/entity/ObjectBounds.h"
  #include "functions.h"
  #include "globals.h"
-@@ -22,24 +30,227 @@ static void PrepareContext(OBJECT* entity, void* model)
+@@ -22,24 +30,238 @@ static void PrepareContext(OBJECT* entity, void* model)
      memcpy(&context.BodyScale, &entity->Scale, sizeof(context.BodyScale));
      context.CurrentAction = entity->CurrentAction;
      memcpy(context.BodyOrigin, entity->Position, sizeof(context.BodyOrigin));
@@ -3931,7 +3931,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
 +    if (cast.op==3) {
 +        if (cast.t<.6f) return {Sprint};
 +        return {SkillK,.26f+.36f*(cast.t-.6f)/.4f};
-     }
++    }
 +    const int skill=static_cast<const void*>(&c)==Hero ? CurrentSkill : c.Skill;
 +    if ((action==61 && skill==55) || (action==81 && skill==56)) return {};
 +    switch (action) {
@@ -3949,8 +3949,8 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
 +        case 59: case 61: return {SkillB,t};
 +        case 67: return {Combo,.37f+.44f*t};
 +        default: return {};
-+    }
-+}
+     }
+ }
 +void AdvanceSword(const CHARACTER* c,const BMD& model) {
 +    auto& slot=SwordSlot(c);
 +    if (!UsesSword(*c) || model.NumBones!=PaladinTracks::Bones) { slot.reset(); return; }
@@ -3980,11 +3980,22 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
 +    const float invScale=reset ? 0.f : 1.f/(o.Scale>0.f ? o.Scale : 1.f);
 +    const auto cue=SwordAction(*c,model);
 +    actor.pose.advance(bank,cue,dx*invScale,dy*invScale,o.Angle[2]);
- }
++}
 +View SwordView(const CHARACTER* c) {
 +    const auto& actor=SwordSlot(c);
 +    if (!actor || actor->key!=c->Key || actor->spawn!=c->Object.InitialSceneFrame || !UsesSword(*c)) return {};
-+    return actor->pose.view(RenderInterpolation_Alpha());
++    // Read optional equipment proportions before dispatching render jobs.
++    static const Rig profile=[] {
++        Rig result;
++        if (auto* f=Platform::GetFileSystem().Open("Data/player/paladin-rig.bin","rb")) {
++            result.load(f);
++            std::fclose(f);
++        }
++        return result;
++    }();
++    auto view=actor->pose.view(RenderInterpolation_Alpha());
++    if (profile.offsets[2].bone) view.rig=&profile;
++    return view;
 +}
 +}
 +
@@ -4076,7 +4087,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
  }
  
  // La caja normal no depende de mallas ni huesos. Sólo el editor 2 necesita
-@@ -53,8 +264,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
+@@ -53,8 +275,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
          return;
      }
      float origin[3] = { o.Position[0], o.Position[1], o.Position[2] };
@@ -4085,7 +4096,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
      ObjectBounds_Build(o.BoundingBoxMin, o.BoundingBoxMax, origin, o.OBB);
  }
  
-@@ -67,113 +276,114 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
+@@ -67,113 +287,114 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
          return;
      }
      BMD* model = AsModel(Models) + o.Type;
@@ -4291,7 +4302,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
                  }
                  // slerp between quatA and quatB
                  // IDA: `(char *)&unk_5826E18 + 16 * boneIdx` — paso de 16 BYTES.
-@@ -185,6 +395,20 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -185,6 +406,20 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                  if (!same)
                      QuatSlerp(quatA, quatB, fFrac, outQuat);
                  else { outQuat[0]=quatA[0]; outQuat[1]=quatA[1]; outQuat[2]=quatA[2]; outQuat[3]=quatA[3]; }
@@ -4312,7 +4323,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
                  // quaternion to 3x3 rotation matrix, embedded in a 3x4.
                  // QuatToMatrix solo escribe posiciones [0,1,2,4,5,6,8,9,10] (9 floats de
                  // 3x3). Las posiciones 3,7,11 (columna de translación) las lee
-@@ -192,17 +416,22 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -192,17 +427,22 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                  float rot33[12] = {0};
                  QuatToMatrix(outQuat, rot33, 0, 0);
                  // get translation from frame keys (3 floats × priorFrameInt)
@@ -4345,7 +4356,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
                      tX = animPtrB->Positions[0];
                      tY = animPtrB->Positions[1];
                      tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2] + model.BodyHeight;
-@@ -210,14 +439,41 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -210,14 +450,45 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                      tX = fFrac2 * ptransA[0] + fFrac * ptransB[0];
                      tY = fFrac * ptransB[1] + fFrac2 * ptransA[1];
                      tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2];
@@ -4376,6 +4387,10 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
 +                        tZ += skill.run*(height-tZ);
 +                    }
 +                    tZ -= skill.weight*(.52f*skill.bend+.17f*skill.step);
++                }
++                if (sword && layer.sword.rig) {
++                    const auto& p=layer.sword.rig->offsets[boneIdx];
++                    if (p.bone) { tX=p.xyz[0]; tY=p.xyz[1]; tZ=p.xyz[2]; }
                  }
                  // apply parent transform
                  short parentIdx = bonePtr->Parent;
@@ -4389,7 +4404,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
                              // Se escalan los 9 elementos rotacionales (3x3 completa), no sólo la
                              // diagonal (cross-ref con 5.2 ZzzBMD.cpp:153-159; el decompile de IDA se lee
                              // mal ahí):
-@@ -242,13 +498,13 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -242,29 +513,34 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                      }
                      parentMat = parentScratch;
                  } else {
@@ -4404,8 +4419,12 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
 +                R_ConcatTransforms(parentMat, rot33, matrices + boneIdx * 12);
              }
          }
++        if (sword && layer.sword.rig) layer.sword.rig->scaleSegments(matrices);
      }
-@@ -258,13 +514,18 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+ }
+-
+-
++// The generic BMD path below uses the unmodified skeleton.
  void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int priorFrame,
      unsigned char priorAction, unsigned int* angles, float* head, char special, char translate)
  {
@@ -4427,7 +4446,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
      std::vector<std::vector<unsigned char>> vertices,normals;
      std::array<bool,200> usedBones{};
      std::size_t epoch=0;
-@@ -292,6 +553,7 @@ struct PreparedBones {
+@@ -292,6 +568,7 @@ struct PreparedBones {
      int boneCount=0;
      bool geometry=false;
      bool valid=false, writesParent=false;
@@ -4435,7 +4454,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
  };
  // Cada slot conserva capacidad y resultados propios; nunca se escriben los
  // huesos ni los modelos vivos durante la preparación paralela.
-@@ -307,10 +569,9 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
+@@ -307,10 +584,9 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
      for(std::size_t slot=begin;slot<end;++slot) {
          auto& p=*jobs[slot];
          auto* o=AsObject(p.object.data());
@@ -4449,7 +4468,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
          if(p.geometry) {
              BMD* model=AsModel(p.model.data());
              p.direction={0,0,0};
-@@ -355,7 +616,7 @@ void ObjectPose_BeginBatch() {
+@@ -355,7 +631,7 @@ void ObjectPose_BeginBatch() {
          if(base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
              const auto* mesh=reinterpret_cast<const ClothModelMesh*>(base)+m;
              const int vc=mesh->VertexCount,nc=mesh->NormalCount;
@@ -4458,7 +4477,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
          }
      }
      if(visible<4 || (vertexWork<16384 && boneWork<1024)) return;
-@@ -387,14 +648,14 @@ void ObjectPose_BeginBatch() {
+@@ -387,14 +663,14 @@ void ObjectPose_BeginBatch() {
          if(fresh) {
              const auto* boneBytes=reinterpret_cast<const unsigned char*>(rawBones);
              frozen.boneHeaders.assign(boneBytes,boneBytes+count*sizeof(ModelAnimationBone));
@@ -4475,7 +4494,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
          p.originalModel=model; p.boneCount=count; p.valid=true;
          // Congelar fuentes: tela u otra pasada puede modificarlas antes del draw.
          // La validación de consumo detecta ese caso y usa la ruta original.
-@@ -412,7 +673,7 @@ void ObjectPose_BeginBatch() {
+@@ -412,7 +688,7 @@ void ObjectPose_BeginBatch() {
              auto& mesh=p.meshes[m];
              mesh.vertices=source->Vertices;
              mesh.normals=static_cast<const unsigned char*>(source->Normals);
@@ -4484,7 +4503,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
                 (uintptr_t)mesh.vertices<0x10000 || (uintptr_t)mesh.normals<0x10000) { p.geometry=false;break; }
              if(fresh) {
                  frozen.vertices[m].assign(mesh.vertices,mesh.vertices+vc*16);
-@@ -433,7 +694,7 @@ void ObjectPose_BeginBatch() {
+@@ -433,7 +709,7 @@ void ObjectPose_BeginBatch() {
                  mesh.rotatedNormals.data(),mesh.light.data(),(std::size_t)vc,(std::size_t)nc});
          }
          if(fresh) { frozen.geometry=p.geometry;frozen.usedBones=p.usedBones; }
@@ -4493,7 +4512,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
          p.coefficients={0.8f,0.4f,0.2f};
          jobs.push_back(&p);
          actualBones+=p.boneCount;
-@@ -454,7 +715,9 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+@@ -454,7 +730,9 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
      const auto base=(uintptr_t)CharactersClient, address=(uintptr_t)entity;
      if(address<base || address-base>=400*sizeof(CHARACTER) || (address-base)%sizeof(CHARACTER)) return false;
      auto& p=prepared[(address-base)/sizeof(CHARACTER)];
@@ -4504,7 +4523,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
      const BMD* current=AsModel(model);
      // Sólo entradas leídas por BMD_Animation; BodyLight/material no intervienen.
      const std::size_t modelRanges[][2]={{offsetof(BMD,NumBones),2},{offsetof(BMD,NumActions),2},
-@@ -464,7 +727,8 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+@@ -464,7 +742,8 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
      for(const auto& range:modelRanges)
          if(memcmp(reinterpret_cast<const unsigned char*>(current)+range[0],p.inputModel.data()+range[0],range[1])) return false;
      if(memcmp(reinterpret_cast<const void*>(current->Bones),p.frozen->boneHeaders.data(),p.frozen->boneHeaders.size()) ||
@@ -4514,7 +4533,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..7e77d534ecabcd62b06c6601e555625c
      const OBJECT& o=*AsObject(entity); const OBJECT& old=*AsObject(p.object.data());
      if(memcmp(&o.AnimationFrame,&old.AnimationFrame,4) ||
         memcmp(&o.PriorAnimationFrame,&old.PriorAnimationFrame,4) || o.PriorAction!=old.PriorAction ||
-@@ -510,9 +774,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+@@ -510,9 +789,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
      }
      for(std::size_t m=0;m<p.meshes.size();++m) {
          const auto& mesh=p.meshes[m];
@@ -5226,10 +5245,10 @@ index 0000000000000000000000000000000000000000..cca628678877dc32b39cc709a0f13296
 +}
 diff --git a/client/src/game/entity/PaladinSword.h b/client/src/game/entity/PaladinSword.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..30010cbc4be4485e9fbbd9a5af71b3457704084b
+index 0000000000000000000000000000000000000000..cc7c1089be9ae4fb5ad4435c8035f5ad9b991993
 --- /dev/null
 +++ b/client/src/game/entity/PaladinSword.h
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,310 @@
 +#pragma once
 +#include "game/entity/PaladinTracks.h"
 +
@@ -5287,7 +5306,7 @@ index 0000000000000000000000000000000000000000..30010cbc4be4485e9fbbd9a5af71b345
 +        yaw=wrap(yaw+turn);
 +        idle+=Tick*40.f/(idleFrames-1);
 +        idle-=std::floor(idle);
-+        const float velocity=(std::min)(7.2f,std::hypot(dx,dy)/(Unit*Tick));
++        const float velocity=(std::min)(7.69f,std::hypot(dx,dy)/(Unit*Tick));
 +        const float pivot=(std::clamp)((std::abs(turn)/Tick-.32f)*.34f,0.f,1.55f);
 +        const bool turning=velocity<.08f && pivot>0.f;
 +        const float speed=turning ? pivot : velocity;
@@ -5340,13 +5359,50 @@ index 0000000000000000000000000000000000000000..30010cbc4be4485e9fbbd9a5af71b345
 +    const float inv=1.f/std::sqrt(length);
 +    for (int i=0;i<4;++i) dst[i]*=inv;
 +}
++// PRG1 is an optional proportion profile on the 60-slot MU hierarchy.
++// The bind offsets change before FK. Segment scales are applied after FK
++// so the arms cannot also stretch the sword and shield or child bones.
++struct Rig {
++    struct Pivot { std::uint32_t bone; float xyz[3],sx,sz; };
++    static_assert(sizeof(Pivot)==24);
++    std::array<Pivot,PaladinTracks::Bones> offsets{};
++    bool load(std::FILE* f) {
++        constexpr unsigned bones[]={2,3,4,5,10,11,12,17,18,19,25,26,27,28,34,35,36,37};
++        std::uint32_t count=0;
++        char magic[4];
++        if (!f || std::fread(magic,1,4,f)!=4 || std::memcmp(magic,"PRG1",4) ||
++            std::fread(&count,4,1,f)!=1 || count!=std::size(bones)) return false;
++        Rig next;
++        for (unsigned i:bones) {
++            auto& p=next.offsets[i];
++            if (std::fread(&p,sizeof(p),1,f)!=1 || p.bone!=i ||
++                !(p.sx>=.6f && p.sx<=1.4f && p.sz>=.6f && p.sz<=1.4f)) return false;
++            for (float v:p.xyz) if (!(std::abs(v)<90.f)) return false;
++        }
++        if (std::fgetc(f)!=EOF || std::ferror(f)) return false;
++        *this=next;
++        return true;
++    }
++    void scaleSegments(float* matrices) const {
++        for (const auto& p:offsets) if (p.bone) {
++            for (int row=0;row<3;++row) {
++                float* a=matrices+12*p.bone+4*row;
++                a[0]*=p.sx;
++                a[2]*=p.sz;
++            }
++        }
++    }
++};
++
 +struct Pose {
++    float lift=0.f;
 +    float turn=0.f;
 +    float root[3]{}, q[PaladinTracks::Bones][4]{};
 +};
 +struct View {
 +    const Pose *a=nullptr, *b=nullptr;
 +    float t=1.f;
++    const Rig* rig=nullptr;
 +    bool rotation(int bone,float* out) const {
 +        // Only authored channels are nonzero.
 +        const auto* v=b->q[bone];
@@ -5355,7 +5411,10 @@ index 0000000000000000000000000000000000000000..30010cbc4be4485e9fbbd9a5af71b345
 +        return true;
 +    }
 +    float turn() const { return a->turn+t*std::remainder(b->turn-a->turn,360.f); }
-+    float root(int k) const { return a->root[k]+t*(b->root[k]-a->root[k]); }
++    float root(int k) const {
++        const float offset=k==2 ? a->lift+t*(b->lift-a->lift) : 0.f;
++        return a->root[k]+t*(b->root[k]-a->root[k])+offset;
++    }
 +    // Evaluate the sole after BOTH the action fade and the render interpolation.
 +    // Project world up through the leg chain, using the same dimensions as
 +    // the baker. Two valid endpoint poses can intersect the floor in between.
@@ -5383,7 +5442,9 @@ index 0000000000000000000000000000000000000000..30010cbc4be4485e9fbbd9a5af71b345
 +            const Axis thigh=project(hip,bone);
 +            const Axis shin=project(thigh,bone+1);
 +            const Axis ankle=project(shin,bone+2);
-+            const float z=side*10.28154f*hip.z+49.43047f*(thigh.x+shin.x);
++            const float z=rig ? rig->offsets[bone].xyz[2]*hip.z+
++                    rig->offsets[bone+1].xyz[0]*thigh.x+rig->offsets[bone+2].xyz[0]*shin.x
++                : side*10.28154f*hip.z+49.43047f*(thigh.x+shin.x);
 +            for (Axis v:sole)
 +                height=(std::max)(height,.2f-z-ankle.x*v.x-ankle.y*v.y-ankle.z*v.z*side);
 +        }
@@ -5415,6 +5476,21 @@ index 0000000000000000000000000000000000000000..30010cbc4be4485e9fbbd9a5af71b345
 +    int id=-1;
 +    float progress=0.f, age=0.f, fade=0.f;
 +
++    void sampleStride(const Bank& bank,Pose& out,float dx,float dy,float yawDegrees) {
++        const float heading=yawDegrees*Radians;
++        const auto* idle=bank.find(Idle);
++        gait.step(dx,dy,heading,idle->frames);
++        out.turn=wrap(gait.yaw-heading)/Radians;
++        accumulate(out,idle,gait.idle,1.f);
++        float sum=1.f-gait.amount;
++        for (int i=Walk;i<=Sprint;++i) {
++            const float w=gait.amount*gait.weights[i-Walk];
++            if (!w) continue;
++            sum+=w;
++            accumulate(out,bank.find(i),gait.phase,w/sum);
++        }
++    }
++
 +    // Real movement uses dx,dy regardless of the discrete MU walk/run flag.
 +    // An explicit phase samples a single authored clip (attacks or review).
 +    bool advance(const Bank& bank,Cue cue,float dx=0.f,float dy=0.f,float yawDegrees=0.f) {
@@ -5423,8 +5499,9 @@ index 0000000000000000000000000000000000000000..30010cbc4be4485e9fbbd9a5af71b345
 +        const bool fresh=id<0;
 +        previous=current;
 +        const bool ground=cue.phase<0.f && (locomotion(cue.id) || cue.id==Idle);
-+        const bool continuous=!fresh && ground && gait.active;
-+        if (!continuous && (cue.id!=id || ground!=gait.active)) {
++        const bool wasGround=gait.active && id!=Takeoff;
++        const bool continuous=!fresh && ground && wasGround;
++        if (!continuous && (cue.id!=id || ground!=wasGround)) {
 +            // Interruptions start at the already mixed pose, never a stale
 +            // endpoint from the action that started an earlier transition.
 +            start=current;
@@ -5432,36 +5509,49 @@ index 0000000000000000000000000000000000000000..30010cbc4be4485e9fbbd9a5af71b345
 +            fade=fresh ? 0.f : cue.id==Idle ? 6.f :
 +                 cue.id==Hit || cue.id==HeavyHit || cue.id==Parry ? 2.f :
 +                 locomotion(cue.id) || cue.id==Land ? 4.f : 3.f;
++        } else if (gait.active && id==Takeoff) {
++            // The lower body is still striding. Ease the torso toward each
++            // moving target from the last displayed pose. Once the stride
++            // releases, finish the remaining fade over the next two ticks.
++            start=current;
++            age=0.f;
 +        }
 +        id=cue.id;
 +        current.turn=0.f;
++        // Keep the actual stride through the last grounded part of a
++        // running jump. The source takeoff is planted when played in place.
++        // At speed that would drag both soles forward for the entire windup.
++        const bool runUp=!fresh && gait.active && cue.id==Takeoff &&
++            cue.phase>=0.f && cue.phase<24.f/28.f && std::hypot(dx,dy)>.6f*Unit*Tick;
 +        if (ground) {
-+            const float heading=yawDegrees*Radians;
-+            const auto* idle=bank.find(Idle);
 +            if (fresh) gait.active=false;
-+            gait.step(dx,dy,heading,idle->frames);
-+            current.turn=wrap(gait.yaw-heading)/Radians;
++            sampleStride(bank,current,dx,dy,yawDegrees);
 +            progress=gait.phase;
-+            accumulate(current,idle,gait.idle,1.f);
-+            float sum=1.f-gait.amount;
-+            for (int i=Walk;i<=Sprint;++i) {
-+                const float w=gait.amount*gait.weights[i-Walk];
-+                if (!w) continue;
-+                sum+=w;
-+                accumulate(current,bank.find(i),gait.phase,w/sum);
-+            }
 +        } else {
-+            gait.active=false;
++            if (!runUp) gait.active=false;
 +            progress=(std::clamp)(cue.phase,0.f,1.f);
 +            accumulate(current,clip,progress,1.f);
 +        }
-+        current.root[2]+=cue.lift;
++        // A jump trajectory spans multiple clips. Fading it on each switch
++        // used to distort the arc at takeoff, guard and landing.
++        current.lift=cue.lift;
 +        if (age<fade && ++age<fade) {
 +            const float w=ease(age/fade);
 +            for (int i:PaladinTracks::SwordBones)
 +                mix(start.q[i],current.q[i],w,current.q[i]);
 +            for (int i=0;i<3;++i) current.root[i]=start.root[i]+w*(current.root[i]-start.root[i]);
 +            current.turn=start.turn+w*std::remainder(current.turn-start.turn,360.f);
++        }
++        if (runUp) {
++            Pose stride;
++            sampleStride(bank,stride,dx,dy,yawDegrees);
++            // Blend the legs back into the authored jump after push-off.
++            // The torso and sword are already following takeoff above.
++            const float w=1.f-ease((progress*28.f-15.f)/9.f);
++            for (int i:{0,2,3,4,5,6,10,11,12,13})
++                mix(current.q[i],stride.q[i],w,current.q[i]);
++            for (int i=0;i<3;++i) current.root[i]+=w*(stride.root[i]-current.root[i]);
++            current.turn+=w*std::remainder(stride.turn-current.turn,360.f);
 +        }
 +        if (fresh) previous=current;
 +        return true;
