@@ -33,7 +33,7 @@ def smooth(t,v=1.):
 def poseQuat(x):
     return Rotation.from_matrix(x.reshape(-1,3,3)).as_quat().reshape(*x.shape[:-2],4)
 @lru_cache(None)
-def convert(name):
+def convert(name, sword=False):
     p,r,a=src.sample(name)
     p=p@M.T
     R=M@r@B.T
@@ -68,7 +68,7 @@ def convert(name):
     # The weapon track is the measured -X axis of compact track 65.
     blade=-M@r[:,65,:,0,None]
     blade=blade[...,0]
-    if name.startswith('stride'):
+    if name.startswith('stride') and not sword:
         # Calm vertical sword pumping for the long dragon lance.
         blade=unit(smooth(blade,1.5)*.44+np.array([-.18,-.58,.06]))
     G[33]=xy(blade,(M@r[:,65,:,1,None])[:,:,0])@tri(back,-side,up)
