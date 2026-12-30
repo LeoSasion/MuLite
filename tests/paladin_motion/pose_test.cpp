@@ -4,6 +4,23 @@
 
 using namespace Tests;
 
+std::uintptr_t DAT_055c9e44=0, DAT_07d78068=0;
+
+static void testSwordSelection() {
+    ITEM_ATTRIBUTE items[32]{};
+    CHARACTER c{};
+    items[17].TwoHand=true;
+    c.Weapon[0].Type=MODEL_SWORD+17;
+    assert(!HasHeavySword(c));
+    DAT_055c9e44=DAT_07d78068=reinterpret_cast<std::uintptr_t>(items);
+    assert(HasHeavySword(c));
+    c.Weapon[0].Type=MODEL_SWORD+20;
+    assert(!HasHeavySword(c));
+    c.Weapon[0].Type=MODEL_AXE+17;
+    assert(!HasHeavySword(c));
+    DAT_055c9e44=DAT_07d78068=0;
+}
+
 // The test model has no world rotation. All bone transforms use the client math.
 void __cdecl Matrix_BuildFromEuler(float*,float* dest) {
     const float q[12]={1,0,0,0,0,1,0,0,0,0,1,0};
@@ -13,7 +30,15 @@ void __cdecl Matrix_BuildFromEuler(float*,float* dest) {
 int main(int argc,char** argv) {
     assert(argc==2);
     PaladinTracks::Bank bank;
-    assert(load(bank,make(),argv[1]));
+    testSwordSelection();
+    auto data=make();
+    // Deliberately share a clip. The grip depends on action and weapon,
+    // never on which clip happened to be installed first.
+    for (int action:{3,4,15,16,23,25,39,78,79,80}) {
+        addAlias(data,action,6);
+        ++data[4];
+    }
+    assert(load(bank,data,argv[1]));
 
     BMD model{};
     model.NumActions=141;
@@ -106,5 +131,23 @@ int main(int argc,char** argv) {
     animate(paladin,44,2.1f);
     near(matrices[0][11],3);
     near(matrices[33][3],1);
+    PaladinLayer heavy=paladin;
+    heavy.heavySword=true;
+    for (int action:{3,4,6,15,16,23,25,26,39,78,79,80}) {
+        animate(paladin,action,3);
+        float reference[60][12];
+        std::memcpy(reference,matrices,sizeof(reference));
+        animate(heavy,action,3);
+        const bool carry=action==4 || action==16 || action==25 ||
+                         action==78 || action==79 || action==80;
+        for (int bone=0; bone<60; ++bone) {
+            // Of the six packed test channels, only the sword socket changes.
+            const bool changed=std::memcmp(reference[bone],matrices[bone],sizeof(matrices[bone]))!=0;
+            assert(changed==(carry && bone==33));
+        }
+    }
+    heavy.cast={1,.5f};
+    animate(heavy,4,3);
+    near(matrices[33][4],std::sin(.5f));
     std::puts("Runtime action, socket, continuous sampling, root, head, skill, mount and fallback checks OK.");
 }
