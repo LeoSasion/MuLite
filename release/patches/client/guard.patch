@@ -1,9 +1,16 @@
 diff --git a/client/src/guard/Guardian.cpp b/client/src/guard/Guardian.cpp
-index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac8104b3acb1 100644
+index ed57769f4ee266d39efdb28e36271422f159ffd3..2d02c2f9b6c7cd3175153697108761ba43a0727c 100644
 --- a/client/src/guard/Guardian.cpp
 +++ b/client/src/guard/Guardian.cpp
-@@ -8,7 +8,9 @@
- #endif
+@@ -1,14 +1,11 @@
+ // Ver Guardian.h.
+ 
+ #include "stdafx.h"
+-// stdafx.h redirige send() al hook del tráfico del juego (net/MuEmu.h); el pipe
+-// con el guardián no es tráfico del juego.
+-#ifdef send
+-#undef send
+-#endif
  #include "guard/Guardian.h"
  
 -#include "guard/GuardBanner.h"
@@ -13,7 +20,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  #include "guard/GuardDetect.h"
  #include "guard/GuardProtocol.h"
  #include "guard/GuardSocket.h"
-@@ -167,7 +169,7 @@ void MachineHash(std::uint8_t out[GuardProto::MachineSize])
+@@ -167,7 +164,7 @@ void MachineHash(std::uint8_t out[GuardProto::MachineSize])
  	crypto_blake2b_final(&ctx, out);
  }
  
@@ -22,7 +29,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  std::string LocalTime(std::int64_t when)
  {
  	const std::time_t t = static_cast<std::time_t>(when);
-@@ -567,20 +569,17 @@ void Serve(int in, int out, GuardConnection& guard)
+@@ -567,20 +564,17 @@ void Serve(int in, int out, GuardConnection& guard)
  	}
  }
  
@@ -50,7 +57,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  	switch (finding.code)
  	{
  	case GuardProto::Debugger: return kNames[lang][0];
-@@ -594,15 +593,15 @@ std::string ThreatName(const Guard::Detector& detector, const Guard::Finding& fi
+@@ -594,15 +588,15 @@ std::string ThreatName(const Guard::Detector& detector, const Guard::Finding& fi
  	}
  }
  
@@ -72,7 +79,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  	auto fill = [](std::string text, const std::string& a, const std::string& b) {
  		std::size_t at = text.find("{0}");
  		if (at != std::string::npos) text.replace(at, 3, a);
-@@ -617,28 +616,26 @@ std::string NoticeText(const GuardNotice& notice, int language)
+@@ -617,28 +611,26 @@ std::string NoticeText(const GuardNotice& notice, int language)
  	                        : fill(kWarningNoLimit[lang], std::to_string(notice.number), "");
  }
  
@@ -111,7 +118,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  	std::string text = until == 0 ? kForever[lang] : kUntil[lang];
  	std::size_t at = text.find("{0}");
  	if (at != std::string::npos) text.replace(at, 3, kWho[lang][(flags & GuardProto::BanMachine) ? 0 : 1]);
-@@ -794,8 +791,8 @@ bool Watch(Guard::Detector& detector, GuardConnection& guard, Vigil& vigil, Guar
+@@ -794,8 +786,8 @@ bool Watch(Guard::Detector& detector, GuardConnection& guard, Vigil& vigil, Guar
  
  constexpr int kWatchMs = 2000;
  
@@ -122,7 +129,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  int LanguageIndex()
  {
  	FILE* file = std::fopen((std::string(Platform::UserDir()) + "Config.ini").c_str(), "r");
-@@ -805,8 +802,7 @@ int LanguageIndex()
+@@ -805,8 +797,7 @@ int LanguageIndex()
  	while (std::fgets(line, sizeof(line), file))
  	{
  		if (std::strncmp(line, "LangSelection=", 14) != 0) continue;
@@ -132,7 +139,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  		break;
  	}
  	std::fclose(file);
-@@ -861,29 +857,6 @@ private:
+@@ -861,29 +852,6 @@ private:
  	PSECURITY_DESCRIPTOR m_Descriptor = nullptr;
  };
  
@@ -162,7 +169,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  struct ServeArgs { HANDLE in, out; GuardConnection* guard; };
  
  DWORD WINAPI ServeThread(LPVOID p)
-@@ -1063,50 +1036,38 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+@@ -1063,50 +1031,38 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
  	GuardConnection guard;
  	guard.Configure(host, guardPort, mainHash);
  
@@ -226,7 +233,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  
  #ifdef _WIN32
  	SECURITY_ATTRIBUTES sa{ sizeof(sa), nullptr, TRUE };
-@@ -1163,7 +1124,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+@@ -1163,7 +1119,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
  		Log("MU-Guard: no se pudo lanzar el juego (%lu)", error);
  		CloseHandle(toGameWrite);
  		CloseHandle(fromGameRead);
@@ -234,7 +241,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  		return false;
  	}
  
-@@ -1182,14 +1142,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+@@ -1182,14 +1137,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
  	Vigil vigil;
  	ResumeThread(pi.hThread);
  
@@ -249,7 +256,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  
  	// Vigilancia: el guardián queda por debajo de lo normal, no frena al juego.
  	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
-@@ -1215,7 +1167,7 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+@@ -1215,7 +1162,7 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
  		GuardNotice notice;
  		if (guard.AwaitNotice(notice, 2000))
  			Log("MU-Guard: aviso %d de %d (baneado %u)", notice.number, notice.limit, static_cast<unsigned>(notice.banned));
@@ -258,7 +265,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  		code = 1;
  	}
  	// El juego terminó.  No se espera el fin del pipe: otro proceso que el juego
-@@ -1238,7 +1190,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+@@ -1238,7 +1185,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
  	if (::socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0)
  	{
  		Log("MU-Guard: no se pudo crear el pipe (%d)", errno);
@@ -266,7 +273,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  		return false;
  	}
  	// Nadie del mismo usuario lee la memoria del guardián (tiene las claves de
-@@ -1260,7 +1211,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+@@ -1260,7 +1206,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
  	{
  		Log("MU-Guard: no se pudo lanzar el juego (%d)", spawned);
  		::close(pair[0]);
@@ -274,7 +281,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  		return false;
  	}
  
-@@ -1271,8 +1221,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+@@ -1271,8 +1216,6 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
  	detector.SetFilesCloses((guard.Options() & GuardProto::FilesCloses) != 0);
  	detector.Attach(nullptr, nullptr, static_cast<unsigned long>(pid), gameDir);
  	Vigil vigil;
@@ -283,7 +290,7 @@ index ed57769f4ee266d39efdb28e36271422f159ffd3..1a03f74cb030522a43612a899bc8ac81
  
  	// Vigilancia, con el guardián por debajo de lo normal.
  	::setpriority(PRIO_PROCESS, 0, 5);
-@@ -1305,7 +1253,7 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
+@@ -1305,7 +1248,7 @@ bool Run(const char* host, unsigned short port, char** argv, int* exitCode)
  		GuardNotice notice;
  		if (guard.AwaitNotice(notice, 2000))
  			Log("MU-Guard: aviso %d de %d (baneado %u)", notice.number, notice.limit, static_cast<unsigned>(notice.banned));

@@ -3276,7 +3276,7 @@ index 5557bde82da39e621254278e0bd1cc18a6129bba..c5acc3b586113701866ac1bff272aca9
      const char* Name() const { return EntityName::Get(m_Data); }
      float X() const { return Character()->Object.Position[0]; }
 diff --git a/client/src/game/entity/Entity_ActionLegacy.cpp b/client/src/game/entity/Entity_ActionLegacy.cpp
-index 9e5c0f36ccb3bff9160a0beeea26b9174027329c..d12ff3a67c21965664fa02555a353a1f9f2f6a8c 100644
+index 9e5c0f36ccb3bff9160a0beeea26b9174027329c..cfcf5aa8be8f0af9108223ef986ba2156788b3b0 100644
 --- a/client/src/game/entity/Entity_ActionLegacy.cpp
 +++ b/client/src/game/entity/Entity_ActionLegacy.cpp
 @@ -1,21 +1,11 @@
@@ -3301,6 +3301,25 @@ index 9e5c0f36ccb3bff9160a0beeea26b9174027329c..d12ff3a67c21965664fa02555a353a1f
  // SetAction @ 0x0043E820 — SetAction(object_ptr, action)
  // Sets animation action on an OBJECT. Checks action < Models[type].numActions,
  // with exceptions for actions 77 and 76. If action changes, saves prior state.
+@@ -49,3 +39,18 @@ void* __cdecl SetAction(OBJECT* entity_ptr, int anim_id)
+     }
+     return (void*)entity_ptr;
+ }
++
++// World props, players and the tower flock share the same alpha transition.
++void __cdecl Alpha(OBJECT* object)
++{
++    if (!object->AlphaEnable) {
++        object->Alpha += (object->AlphaTarget - object->Alpha) * 0.1f;
++    } else if (object->AlphaTarget < object->Alpha) {
++        object->Alpha -= 0.05f;
++        if (object->Alpha < 0) object->Alpha = 0;
++    } else if (object->AlphaTarget > object->Alpha) {
++        object->Alpha += 0.05f;
++        if (object->Alpha > 1) object->Alpha = 1;
++    }
++    if (object->Alpha < object->BlendMeshLight) object->BlendMeshLight = object->Alpha;
++}
 diff --git a/client/src/game/entity/Entity_LegacyEffects.cpp b/client/src/game/entity/Entity_LegacyEffects.cpp
 index ea5a1ad24f4279a1678a262317ecd7f469b1bd2f..d972989aa315864366bb7d02c882dfc7bcf009fc 100644
 --- a/client/src/game/entity/Entity_LegacyEffects.cpp
@@ -3378,12 +3397,14 @@ index b484f331fc7abca041431bec5fbdaace11baffae..a7f9e7d6d1b97c025f16e4940c8c0cd1
  extern "C" void __cdecl DeleteJoint(int Type, intptr_t Target, int SubType)
  {
 diff --git a/client/src/game/entity/Entity_Lookup.cpp b/client/src/game/entity/Entity_Lookup.cpp
-index 3d71de5aec49957bc5dc5224097b18edfef3ef22..cde8543a875bd18d3d1f8cda4e53ef1bd17adab3 100644
+index 3d71de5aec49957bc5dc5224097b18edfef3ef22..fe1b2b901581a87e237c0b050eac26971d1f497d 100644
 --- a/client/src/game/entity/Entity_Lookup.cpp
 +++ b/client/src/game/entity/Entity_Lookup.cpp
-@@ -5,7 +5,7 @@
+@@ -3,9 +3,8 @@
+ #include "stdafx.h"
+ #include "globals.h"
  #include "functions.h"
- #include "net/MuEmu.h"
+-#include "net/MuEmu.h"
  #include "net/Net.h"
 -#include "render/Camera.h"
 +#include "render/camera/Camera.h"

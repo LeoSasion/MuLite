@@ -1151,10 +1151,10 @@ index c9073e791f7c26f5642895a6e1f4e71aba07233e..944f81e3fc563dd40f215c8fcf301e67
  set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
 diff --git a/client/cmake/sources/Client.cmake b/client/cmake/sources/Client.cmake
 new file mode 100644
-index 0000000000000000000000000000000000000000..8b5c439c83fc46d445f141b16a01be4382489aff
+index 0000000000000000000000000000000000000000..71957f257ac532142ee2a12e50c950d90c3cf9b6
 --- /dev/null
 +++ b/client/cmake/sources/Client.cmake
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,207 @@
 +# Explicit target inventory. Keep platform filters in CMakeLists.txt.
 +
 +# base
@@ -1243,16 +1243,13 @@ index 0000000000000000000000000000000000000000..8b5c439c83fc46d445f141b16a01be43
 +list(APPEND MU_SOURCES
 +    src/net/LegacyValueTable.cpp
 +    src/net/HWID.cpp
-+    src/net/MuEmu.cpp
 +    src/net/Net_Connect.cpp
-+    src/net/Net_Disconnect.cpp
 +    src/net/Net_LegacyRuntime.cpp
 +    src/net/Net_PacketSession.cpp
 +    src/net/Net_Process.cpp
 +    src/net/NetChannel.cpp
 +    src/net/Network.cpp
 +    src/net/PacketFrame.cpp
-+    src/net/PacketStream.cpp
 +    src/net/Ping.cpp
 +    src/net/SecureChannel.cpp
 +    src/net/ServerCharacterStats.cpp
@@ -1271,7 +1268,6 @@ index 0000000000000000000000000000000000000000..8b5c439c83fc46d445f141b16a01be43
 +list(APPEND MU_HEADERS
 +    src/net/GuestKey.h
 +    src/net/HWID.h
-+    src/net/MuEmu.h
 +    src/net/Net.h
 +    src/net/NetChannel.h
 +    src/net/NetText.h
@@ -1368,10 +1364,10 @@ index 0000000000000000000000000000000000000000..8b5c439c83fc46d445f141b16a01be43
 +)
 diff --git a/client/cmake/sources/Game.cmake b/client/cmake/sources/Game.cmake
 new file mode 100644
-index 0000000000000000000000000000000000000000..845fbfd7f6e3f7c160b9aa14fee9f0cc6ef7ea0f
+index 0000000000000000000000000000000000000000..bb57ea1f50cc6360d1f628145deb021367b6ea76
 --- /dev/null
 +++ b/client/cmake/sources/Game.cmake
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,139 @@
 +# Explicit target inventory. Keep platform filters in CMakeLists.txt.
 +
 +# game
@@ -1424,11 +1420,9 @@ index 0000000000000000000000000000000000000000..845fbfd7f6e3f7c160b9aa14fee9f0cc
 +    src/game/item/Item_EquipSlots.cpp
 +    src/game/item/Item_Inventory.cpp
 +    src/game/item/Item_InventoryGrid.cpp
-+    src/game/item/Item_LegacyGridInsert.cpp
-+    src/game/item/Item_LegacyLinker.cpp
++    src/game/item/Item_Attributes.cpp
 +    src/game/item/Item_Move.cpp
 +    src/game/item/Item_SpecialOption.cpp
-+    src/game/item/Item_TypeLegacy.cpp
 +    src/game/item/ItemGlow.cpp
 +    src/game/item/ItemOptionTable.cpp
 +    src/game/item/ItemServerInfo.cpp
@@ -1515,10 +1509,10 @@ index 0000000000000000000000000000000000000000..845fbfd7f6e3f7c160b9aa14fee9f0cc
 +)
 diff --git a/client/cmake/sources/Render.cmake b/client/cmake/sources/Render.cmake
 new file mode 100644
-index 0000000000000000000000000000000000000000..e4505e2d1bc805ddb1006eec7a8e8d7304c99993
+index 0000000000000000000000000000000000000000..3fd2dec4b9057183c40e2b3bd9d9cc30dfc61950
 --- /dev/null
 +++ b/client/cmake/sources/Render.cmake
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,161 @@
 +# Explicit target inventory. Keep platform filters in CMakeLists.txt.
 +
 +# render
@@ -1529,7 +1523,6 @@ index 0000000000000000000000000000000000000000..e4505e2d1bc805ddb1006eec7a8e8d73
 +    src/render/GL_LegacyState.cpp
 +    src/render/GL_State.cpp
 +    src/render/Render_Frame.cpp
-+    src/render/Render_LegacyLinker.cpp
 +    src/render/Render_LegacyTransforms.cpp
 +    src/render/Render_MatrixStack.cpp
 +    src/render/RenderProfile.cpp
@@ -1548,7 +1541,6 @@ index 0000000000000000000000000000000000000000..e4505e2d1bc805ddb1006eec7a8e8d73
 +    src/render/effects/MoveEffect.cpp
 +    src/render/effects/MoveEffect_Helpers.cpp
 +    src/render/effects/MoveJoint.cpp
-+    src/render/effects/Particle.cpp
 +    src/render/effects/Particle_Draw.cpp
 +    src/render/effects/Particle_Move.cpp
 +    src/render/effects/Particle_Render.cpp
@@ -1684,15 +1676,14 @@ index 0000000000000000000000000000000000000000..e4505e2d1bc805ddb1006eec7a8e8d73
 +)
 diff --git a/client/cmake/sources/UI.cmake b/client/cmake/sources/UI.cmake
 new file mode 100644
-index 0000000000000000000000000000000000000000..59dbf74060cba77b1b7bfea425371204bac8179c
+index 0000000000000000000000000000000000000000..aa6cbc606ad230a978a50b0e8e7658665b73565d
 --- /dev/null
 +++ b/client/cmake/sources/UI.cmake
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,61 @@
 +# Explicit target inventory. Keep platform filters in CMakeLists.txt.
 +
 +# ui
 +list(APPEND MU_SOURCES
-+    src/ui/Cover.cpp
 +    src/ui/UI_DialogHelpers.cpp
 +    src/ui/UI_LegacyExterns.cpp
 +    src/ui/UI_LegacyGameHelpers.cpp
@@ -1734,7 +1725,6 @@ index 0000000000000000000000000000000000000000..59dbf74060cba77b1b7bfea425371204
 +    src/ui/menu/UI_StatsPanel.cpp
 +)
 +list(APPEND MU_HEADERS
-+    src/ui/Cover.h
 +    src/ui/DialogMessage.h
 +    src/ui/PanelAnchor.h
 +    src/ui/UI.h

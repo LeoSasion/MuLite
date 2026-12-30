@@ -86,7 +86,7 @@ index 391f0382ce6c4f5f9826fda73b7232b722ababe5..7118d88c9a5fd858889ed23647ee4aaf
  // CORRECCION: 0xb71 es GL_DEPTH_TEST, NO GL_SCISSOR_TEST (que es 0x0c11).
  // EnableDepthTest @ 0x005114D0 — GL_EnableDepthTest
 diff --git a/client/src/render/GL_State.cpp b/client/src/render/GL_State.cpp
-index 8abb3de9fbd3583b3f4cfbdb85acbcdc7ee32a7c..0579037edc2854fdce239add43cd0e303453eb46 100644
+index 8abb3de9fbd3583b3f4cfbdb85acbcdc7ee32a7c..5ebdd50f64f1b9a9289862f5218c4562eeb04b14 100644
 --- a/client/src/render/GL_State.cpp
 +++ b/client/src/render/GL_State.cpp
 @@ -33,7 +33,7 @@
@@ -98,8 +98,16 @@ index 8abb3de9fbd3583b3f4cfbdb85acbcdc7ee32a7c..0579037edc2854fdce239add43cd0e30
  #include "render/ResourceTables.h"
  #include "platform/ITimer.h"
  
+@@ -306,3 +306,7 @@ int GL_CaptureScreenshot(void)
+   GrabScreen = iVar1 % 10000;
+   return iVar1 / 10000;
+ }
++
++// Both UI and world draws must update the same blend/depth cache.
++void __cdecl EnableAlphaBlend() { GL_SetBlendAdditive(); }
++void __cdecl EnableAlphaTest(bool writeDepth) { GL_SetBlendSrcOver(writeDepth); }
 diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
-index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..7f6912274e3e8f540302d59b0769295dd6f34141 100644
+index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..48535d1c818f68242bf264c6224784afd8b8b675 100644
 --- a/client/src/render/Gfx.cpp
 +++ b/client/src/render/Gfx.cpp
 @@ -7,7 +7,7 @@
@@ -111,7 +119,25 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..7f6912274e3e8f540302d59b0769295d
  #include "render/RenderBackend.h"
  #include <algorithm>
  #include <chrono>
-@@ -218,128 +218,6 @@ void Atmosphere(int mode, const float color[3], float density, float start) {
+@@ -128,17 +128,6 @@ void Viewport(int x, int y, int width, int height) {
+     BufferedDraw::Flush();v[0] = x;v[1] = y;v[2] = width;v[3] = height;
+     GfxDevice::ApplyViewport(x, y, width, height);
+ }
+-void Clip(int x, int y, int width, int height) {
+-    auto& c = RenderState::Mutable().clip;
+-    if (width < 1) width = 1;   // 0 es "sin recorte"
+-    if (c[0] == x && c[1] == y && c[2] == width && c[3] == height) return;
+-    BufferedDraw::Flush();c[0] = x;c[1] = y;c[2] = width;c[3] = height;
+-}
+-void NoClip() {
+-    auto& c = RenderState::Mutable().clip;
+-    if (c[2] == 0) return;
+-    BufferedDraw::Flush();c[0] = c[1] = c[2] = c[3] = 0;
+-}
+ void ClearColor(float r, float g, float b, float a) { BufferedDraw::Flush();GfxDevice::ClearColor(r, g, b, a); }
+ void Clear(unsigned clearMask) { BufferedDraw::Flush();GfxDevice::Clear(clearMask); }
+ void Flush() { BufferedDraw::Flush();GfxDevice::Flush(); }
+@@ -218,128 +207,6 @@ void Atmosphere(int mode, const float color[3], float density, float start) {
      GfxDevice::Atmosphere(DepthFog() ? mode : 0, color, density, start);
  }
  namespace {
@@ -240,7 +266,7 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..7f6912274e3e8f540302d59b0769295d
  // Luces puntuales registradas por las ticks (ver DynamicLight en Gfx.h).
  constexpr int MaxDynamicLights = 128;   // las que se guardan
  constexpr int MaxSentLights = 64;       // las que van al shader (las más cercanas)
-@@ -426,12 +304,10 @@ void BeginLightTick() {
+@@ -426,12 +293,10 @@ void BeginLightTick() {
  }
  void Lighting(const SceneLight& light) {
      if (!shadowScene) return;
@@ -256,7 +282,7 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..7f6912274e3e8f540302d59b0769295d
      int count = 0;
      if (light.dynamicLights) {
          const double now = Seconds();
-@@ -456,7 +332,7 @@ void Lighting(const SceneLight& light) {
+@@ -456,7 +321,7 @@ void Lighting(const SceneLight& light) {
          count = std::min(live, MaxSentLights);
          for (int n = 0; n < count; ++n) {
              const PointLight& l = pointLights[order[n]];
@@ -265,7 +291,7 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..7f6912274e3e8f540302d59b0769295d
              p[0] = l.position[0]; p[1] = l.position[1]; p[2] = l.position[2]; p[3] = l.radius * (l.small ? 1.0f : light.radius);
              p[4] = l.color[0]; p[5] = l.color[1]; p[6] = l.color[2];
          }
-@@ -464,24 +340,10 @@ void Lighting(const SceneLight& light) {
+@@ -464,24 +329,10 @@ void Lighting(const SceneLight& light) {
      params[0] = (float)count;
      GfxDevice::Lighting(params);
  }
@@ -292,7 +318,7 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..7f6912274e3e8f540302d59b0769295d
      GfxDevice::PostEffects(params);
  }
  void SetShadowCasting(bool enabled) {
-@@ -489,19 +351,12 @@ void SetShadowCasting(bool enabled) {
+@@ -489,19 +340,12 @@ void SetShadowCasting(bool enabled) {
      BufferedDraw::Flush();
      GfxDevice::ShadowCasting(enabled);
  }
@@ -313,10 +339,30 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..7f6912274e3e8f540302d59b0769295d
  TexValue TexValueFromLegacy(int value) {
      switch (value) {
 diff --git a/client/src/render/Gfx.h b/client/src/render/Gfx.h
-index 3af9e4948796e9f1f8101c0304355ecd0a7c04a1..b6721e6f56796db818ef943f0f0fe90c9206c256 100644
+index 3af9e4948796e9f1f8101c0304355ecd0a7c04a1..d671d798761def4cf0393083ed7398281cce8c0d 100644
 --- a/client/src/render/Gfx.h
 +++ b/client/src/render/Gfx.h
-@@ -106,9 +106,6 @@ bool TextureMipmaps();
+@@ -10,7 +10,7 @@
+ // cubre estado, matrices, texturas, niebla y consultas.
+ namespace Gfx {
+ 
+-enum class Cap { Texture2D, Blend, AlphaTest, DepthTest, CullFace, Fog, ScissorTest, StencilTest, Lighting, Dither, PolygonSmooth, ColorLogicOp };
++enum class Cap { Texture2D, Blend, AlphaTest, DepthTest, CullFace, Fog, StencilTest, Lighting, Dither, PolygonSmooth, ColorLogicOp };
+ enum class Factor { Zero, One, SrcColor, OneMinusSrcColor, SrcAlpha, OneMinusSrcAlpha, DstAlpha, OneMinusDstAlpha, DstColor, OneMinusDstColor, SrcAlphaSaturate };
+ enum class Compare { Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual, Always };
+ enum class Matrix { ModelView, Projection, Texture };
+@@ -62,10 +62,6 @@ void GetMatrix(Matrix which, float out[16]);
+ 
+ // Marco
+ void Viewport(int x, int y, int width, int height);
+-// Recorte de lo que se dibuje desde acá (píxeles, origen abajo como el
+-// viewport).  En WebGPU el viewport solo no recorta.
+-void Clip(int x, int y, int width, int height);
+-void NoClip();
+ void ClearColor(float r, float g, float b, float a);
+ void Clear(unsigned clearMask);
+ void Flush();
+@@ -106,9 +102,6 @@ bool TextureMipmaps();
  bool TextureBicubic();
  // DESVIACION: muestras de MSAA del framebuffer (0 sin MSAA); se fija al crear la ventana.
  void SetMultisample(int samples);
@@ -326,7 +372,7 @@ index 3af9e4948796e9f1f8101c0304355ecd0a7c04a1..b6721e6f56796db818ef943f0f0fe90c
  int Multisample();
  // DESVIACION: sombras proyectadas con mapa de sombras (opción del jugador). El
  // mundo 3D del cuadro va entre BeginShadowScene y EndShadowScene: lo que se
-@@ -121,63 +118,13 @@ void EndShadowScene();
+@@ -121,63 +114,13 @@ void EndShadowScene();
  // Dentro de la escena, lo dibujado con casting en false recibe sombra pero no
  // la proyecta (p. ej. el pasto). Cada escena empieza con casting en true.
  void SetShadowCasting(bool enabled);
@@ -391,7 +437,7 @@ index 3af9e4948796e9f1f8101c0304355ecd0a7c04a1..b6721e6f56796db818ef943f0f0fe90c
  bool SceneEffectsSupported();
  void SetSceneEffects(bool wanted);
  // Luz puntual del mundo para la iluminación por píxel (la registran los mismos
-@@ -198,33 +145,20 @@ struct SmallLightScope {
+@@ -198,33 +141,20 @@ struct SmallLightScope {
      SmallLightScope(const SmallLightScope&) = delete;
      SmallLightScope& operator=(const SmallLightScope&) = delete;
  };
@@ -482,6 +528,28 @@ index b2afab9efe7e4051534eadfa9500e43e377ba6f3..85b1f4c0c8a251349bbe6af0c191ed90
  void AntiTamper_HashMaintain_B(void); // @ 0x004BF990
  void AntiTamper_HashMaintain_C(void); // @ 0x004BD650
  void AntiTamper_HashMaintain_D(void); // @ 0x004BCD20
+diff --git a/client/src/render/RenderState.h b/client/src/render/RenderState.h
+index a201c8de62ec83dfe9de279f26f3f68dc8c33ddc..02b840fb032e3a027e20e6fd561c1d6625153250 100644
+--- a/client/src/render/RenderState.h
++++ b/client/src/render/RenderState.h
+@@ -8,7 +8,7 @@
+ // y de atributos). Los backends lo leen para armar sus uniforms; ninguno
+ // consulta el estado al driver.
+ namespace RenderState {
+-constexpr int CapCount=12;
++constexpr int CapCount = static_cast<int>(Gfx::Cap::ColorLogicOp) + 1;
+ constexpr int StackDepth=32;
+ 
+ struct Fixed {
+@@ -29,8 +29,6 @@ struct Fixed {
+     // glRasterPos guarda también el color actual en el momento de fijarla.
+     float raster[4]{0,0,0,1},rasterColor[4]{1,1,1,1};bool rasterValid=true;
+     int viewport[4]{};
+-    // Recorte en píxeles con el origen abajo, como el viewport; ancho 0 = sin recorte.
+-    int clip[4]{};
+ };
+ 
+ const Fixed& Get();
 diff --git a/client/src/render/Render_Frame.cpp b/client/src/render/Render_Frame.cpp
 index ee231fe578f6b7e650c47478e9a4752fe403b736..ef09198034a12540232e484d30cf4c7be27f2b91 100644
 --- a/client/src/render/Render_Frame.cpp
@@ -984,196 +1052,6 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..ef09198034a12540232e484d30cf4c7b
      RenderInformation();                        // HUD/notices/chat/help/cursor/info3D
  
      if (g_pRenderText != 0 && *(BYTE*)(g_pRenderText + 8) == 1) {
-diff --git a/client/src/render/Render_LegacyLinker.cpp b/client/src/render/Render_LegacyLinker.cpp
-index f73cc84f51031648df4040d2e7f538a45b7074c1..f45a8d64df85e760d6745e9f036f97cbb3e82c20 100644
---- a/client/src/render/Render_LegacyLinker.cpp
-+++ b/client/src/render/Render_LegacyLinker.cpp
-@@ -1,7 +1,7 @@
- #include "stdafx.h"
- #include "assets/model/ModelTypes.h"
- #include "render/ResourceTables.h"
--#include "render/MaterialVisuals.h"
-+#include "render/material/MaterialVisuals.h"
- #include "render/Gfx.h"
- #include "render/RenderState.h"
- #include "ui/Cover.h"
-@@ -10,9 +10,6 @@
- #include "functions.h"
- #include "structs.h"
- 
--extern "C" DWORD GoldenArcherOpenType;
--extern void __cdecl operator_delete(void* ptr);
--extern void ClearActionObject(void);
- #define ITEM_SPECIAL_SKILL_OPTION 0
- #define ITEM_SPECIAL_LUCK_OPTION 1
- #define ITEM_OPTION_ADD_PHYSI_DAMAGE_CODE 60
-@@ -143,13 +140,7 @@ int ItemMaterials_ResolvePreviewModel(int itemType, int Level, int *adjustedLeve
-             if ((Level >> 3) == 1) modelId = 958;
-             break;
-         }
--        case 435: {
--            int lvl3 = Level >> 3;
--            if (lvl3 == 0)      { modelId = MODEL_STAFF + 10; levelArg = -1; }
--            else if (lvl3 == 1) { modelId = MODEL_SWORD + 19; levelArg = -1; }
--            else if (lvl3 == 2) { modelId = MODEL_BOW + 18;   levelArg = -1; }
--            break;
--        }
-+
-         }
- 
-     if (adjustedLevel) *adjustedLevel=levelArg;
-@@ -254,22 +245,9 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
-             }
-             case 431:
-                 ofsXmul = 0.60f; ofsYmul = 1.00f; resolved = true; break;
--            case 432:
--            case 433:
--                ofsXmul = 0.50f; ofsYmul = 0.90f; resolved = true; break;
--            case 434:
--                ofsXmul = 0.50f; ofsYmul = 0.75f; resolved = true; break;
-         }
-     }
- 
--    if (!resolved && Type == 435) {
--        int lvl3 = Level >> 3;
--        if (lvl3 == 0)      { ofsXmul = 0.50f; ofsYmul = 0.50f; }
--        else if (lvl3 == 1) { ofsXmul = 0.70f; ofsYmul = 0.80f; }
--        else if (lvl3 == 2) { ofsXmul = 0.70f; ofsYmul = 0.70f; }
--        resolved = true;
--    }
--
-     if (!resolved && Type >= 416 && Type < 448) {
-         ofsXmul = 0.50f; ofsYmul = 0.70f; resolved = true;
-     }
-@@ -293,11 +271,6 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
-                 resolved = true;
-                 break;
-             }
--            case 465:
--            case 466:
--            case 467:
--                // IDA: goto LABEL_62
--                ofsXmul = 0.50f; ofsYmul = 0.50f; resolved = true; break;
-             case 469: {
-                 // IDA: if (!(Level>>3)) LABEL_62 (0.5/0.5)
-                 //      else if ((Level>>3) == 1) { sx += W*0.4; LABEL_73: sy += H*0.8 }
-@@ -309,14 +282,7 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
-                 resolved = true;
-                 break;
-             }
--            // IDA: `if (Type >= 470) { if (Type < 473) LABEL_90; if (Type < 475) LABEL_79; }`
--            case 470:
--            case 471:
--            case 472:                      // faltaba 472 (el rango es [470,473))
--                ofsXmul = 0.50f; ofsYmul = 0.95f; resolved = true; break;
--            case 473:
--            case 474:
--                ofsXmul = 0.50f; ofsYmul = 0.90f; resolved = true; break;
-+            case 470: ofsXmul = 0.50f; ofsYmul = 0.95f; resolved = true; break;
-             // IDA no tiene casos 475/476/477/478/479: caen al final de la cadena y, por
-             // estar dentro de [448,480), terminan en `goto LABEL_90` = 0.50/0.95 (el
-             // mismo fallback de más abajo).
-@@ -379,100 +345,3 @@ static void RenderItem3DBody(float sx, float sy, float Width, float Height,
-     RenderObjectScreen(modelId, (unsigned int)levelArg, (unsigned char)Option1,
-                  0, Position, Success ? 1 : 0, PickUp ? 1 : 0);
- }
--
--// MoveObject_Special (IDA-activated)
--void __cdecl MoveObject_Special(OBJECT* object)
--{
--  BYTE* a1 = reinterpret_cast<BYTE*>(object);
--  int v1; // edi
--  short v2; // ax
--  float *v3; // edi
--  float v4; // ecx
--  float v5; // edx
--  bool v6; // zf
--  int v7; // ebx
--  float Position[3]; // [esp+8h] [ebp-Ch] BYREF
--
--  if ( DAT_0055a7b4 < 0 )
--  {
--    return;
--  }
--  if ( DAT_0055a7b0 < 0 )
--  {
--    return;
--  }
--  v1 = DAT_0055a7b8;
--  if ( DAT_0055a7b8 < 0 || gMapManager.GetCurrentMap() != DAT_0055a7b4 )
--  {
--    return;
--  }
--  v2 = *(WORD *)(a1 + 2);
--  if ( v2 != DAT_0055a7b0 )
--  {
--    if ( v2 == 9 )
--    {
--LABEL_9:
--      if ( !DAT_0055a7b8 )
--      {
--        *(DWORD *)(a1 + 88) = -1;
--        *(WORD *)(a1 + 134) = 4;
--      }
--      return;
--    }
--    if ( v2 != 10 )
--    {
--      return;
--    }
--  }
--  if ( v2 == 9 || v2 == 10 )
--  {
--    goto LABEL_9;
--  }
--  if ( v2 == DAT_0055a7b0 )
--  {
--    if ( DAT_0055a7b8 == 20 )
--    {
--      *(DWORD *)(a1 + 28) = 1108082688;
--      *(DWORD *)(a1 + 88) = -1;
--      PlayBuffer(108, 0, 0);
--      v1 = DAT_0055a7b8;
--    }
--    if ( v1 >= 0 )
--    {
--      v3 = (float *)(a1 + 28);
--      *(float *)(a1 + 28) = DAT_0055a7bc + *(float *)(a1 + 28);
--      DAT_0055a7bc = (float)(DAT_0055a7bc + 1.5);
--      if ( *(float *)(a1 + 28) >= 90.0 )
--      {
--        *v3 = (float)(*v3 - (double)DAT_0055a7b8);
--        DAT_0055a7bc = 2.0;
--        v4 = *(float *)(a1 + 20);
--        v5 = *(float *)(a1 + 24);
--        Position[0] = *(float *)(a1 + 16);
--        v6 = *(DWORD *)v3 == 1117782016;
--        Position[1] = v4;
--        Position[2] = v5;
--        if ( v6 )
--        {
--          v7 = 10;
--          do
--          {
--            Position[0] = (float)((double)(rand() % 300) - 150.0 + *(float *)(a1 + 16));
--            Position[1] = (float)(*(float *)(a1 + 20) - ((double)(rand() % 20) + 600.0));
--            Particle_Spawn(BITMAP_SMOKE + 1, Position, (float *)(a1 + 28), (float *)(a1 + 232), 0, 1.0, 0);
--            --v7;
--          }
--          while ( v7 );
--        }
--      }
--      if ( !DAT_0055a7b8 )
--      {
--        *(DWORD *)(a1 + 88) = -2;
--        *v3 = 90.0;
--        ClearActionObject();
--        AddTerrainAttributeRange(13, 70, 3, 6, 8u, 0);
--      }
--      --DAT_0055a7b8;
--    }
--  }
--}
 diff --git a/client/src/render/Render_LegacyTransforms.cpp b/client/src/render/Render_LegacyTransforms.cpp
 index 23031447a462f0b9e802c1efbdc963dc82c9e5e7..96980ed976f73e811c4fcd7768283e19b1740e4e 100644
 --- a/client/src/render/Render_LegacyTransforms.cpp
@@ -1233,18 +1111,46 @@ index 23031447a462f0b9e802c1efbdc963dc82c9e5e7..96980ed976f73e811c4fcd7768283e19
  double   __cdecl Math_Fabs(float v)                                  { return (double)(v >= 0.0f ? v : -v); }
  // Vector_AddRotated @ 0x0043E570 — Vector_AddRotated(pos, angle_ptr, offset_ptr)
 diff --git a/client/src/render/Render_MatrixStack.cpp b/client/src/render/Render_MatrixStack.cpp
-index a434b35ba3ef387f97bc5befc8fbfb2761a79579..fbd7b60d1042638415a3315e8226e5176f0d82b6 100644
+index a434b35ba3ef387f97bc5befc8fbfb2761a79579..64f302dc05405c8ac1099ce29d072fb607cdf7ae 100644
 --- a/client/src/render/Render_MatrixStack.cpp
 +++ b/client/src/render/Render_MatrixStack.cpp
-@@ -6,7 +6,7 @@
+@@ -4,9 +4,8 @@
+ #include "render/Gfx.h"
+ #include "globals.h"
  #include "functions.h"
- #include "net/MuEmu.h"
+-#include "net/MuEmu.h"
  #include "net/Net.h"
 -#include "render/Camera.h"
 +#include "render/camera/Camera.h"
  
  // ── GL_PopMatrixAll ───────────────────────────────────────────────────────────
  // Fuerza el reset completo de los stacks PROJECTION y MODELVIEW a identidad:
+diff --git a/client/src/render/ResourceTables.cpp b/client/src/render/ResourceTables.cpp
+index e2968bd3d44a6b7f2e75e7aa2c222be0e6d94b0b..e2d315b413dd97fb5df0b1d0e197588e3857b6b0 100644
+--- a/client/src/render/ResourceTables.cpp
++++ b/client/src/render/ResourceTables.cpp
+@@ -70,7 +70,6 @@ Table& Textures() { static Table table(sizeof(void*)==4?0x38:0x40);return table;
+ void EnsureModels(std::size_t count) { Models().Ensure(count); }
+ void EnsureTextures(std::size_t count) { Textures().Ensure(count); }
+ std::size_t ModelCount() { return Models().Count(); }
+-std::size_t TextureCount() { return Textures().Count(); }
+ void* ModelBase() { EnsureModels(MODEL_MAX_VANILLA);return Models().Base(); }
+ char* TextureBase() { EnsureTextures(BITMAP_MAX_VANILLA);return Textures().Base(); }
+ void ResetModels() { ModelBase();Models().Reset(); }
+diff --git a/client/src/render/ResourceTables.h b/client/src/render/ResourceTables.h
+index db7f3428796bb12fb6f8a0caba3a07c8edd27ed1..eb0319c10419ffad877a18f221fc80c4f9cf1115 100644
+--- a/client/src/render/ResourceTables.h
++++ b/client/src/render/ResourceTables.h
+@@ -7,7 +7,8 @@ namespace ResourceTables {
+ void EnsureModels(std::size_t count);
+ void EnsureTextures(std::size_t count);
+ std::size_t ModelCount();
+-std::size_t TextureCount();
++// Returns -1 if the catalog model cannot be drawn.
++int PreviewModel(int itemType, int level);
+ void* ModelBase();
+ char* TextureBase();
+ void ResetModels();
 diff --git a/client/src/render/Texture/ImageCodec.cpp b/client/src/render/Texture/ImageCodec.cpp
 index 40ee7173c6c99993e6e6134c46670d2c145b74e7..214b265c81394c26adc0b868014946f11962bf46 100644
 --- a/client/src/render/Texture/ImageCodec.cpp
@@ -2669,10 +2575,10 @@ index 01e4642ce7d90cede14598c33b43203599b2fabd..f2f6ff861843881f212fcf6f8b5ce1ec
  constexpr int BITMAP_POUNDING_BALL  = 1383;
 diff --git a/client/src/render/effects/EffectMotion.cpp b/client/src/render/effects/EffectMotion.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef0382b6b0e99bba28c2dce370a2ab29444b3280
+index 0000000000000000000000000000000000000000..7bab54d7973b0fdb389ce8bf5e772d57d6c31868
 --- /dev/null
 +++ b/client/src/render/effects/EffectMotion.cpp
-@@ -0,0 +1,406 @@
+@@ -0,0 +1,337 @@
 +#include "stdafx.h"
 +#include "render/effects/JointTypes.h"
 +#include "game/entity/EntityName.h"
@@ -2977,75 +2883,6 @@ index 0000000000000000000000000000000000000000..ef0382b6b0e99bba28c2dce370a2ab29
 +    return (float*)(uintptr_t)1;
 +}
 +
-+// Joint_SegmentTick @ 0x0046FE90 — Joint_SegmentTick(joint_ptr, mat)
-+// Pushes all existing vertex segments one position forward (scroll back),
-+// then computes 4 new billboard vertices (at ±half-width perpendicular offsets)
-+// using Vector_Rotate and the weapon-scale constants _DAT_00552a14/_DAT_00552504.
-+void __cdecl Joint_SegmentTick(intptr_t param_1, float *param_2) {
-+    // Ghidra produjo `float local_18[4], local_8, local_4;` y escribía la salida
-+    // de Vector_Rotate en `local_18 + 3`, esperando local_18[4]==local_8 y
-+    // local_18[5]==local_4: se expande el array a 6 para que sea contiguo.
-+    // Slots used: local_18[0..2] = input vec, local_18[3..5] = output vec.
-+    float local_18[6] = {0};
-+    #define local_8 local_18[4]
-+    #define local_4 local_18[5]
-+    // scroll: shift all existing segments one step back
-+    int iVar4 = AsJoint(param_1)->NumTails + 1;
-+    int iVar1 = AsJoint(param_1)->MaxTails - 1;
-+    AsJoint(param_1)->NumTails = iVar4;
-+    if (iVar1 < iVar4) AsJoint(param_1)->NumTails = iVar1;
-+    iVar1 = AsJoint(param_1)->NumTails;
-+    if (0 <= iVar1 - 1) {
-+        // IDA lleva DOS punteros: `v6` = base de la fila (retrocede 0x30 por
-+        // segmento) y `v7` = cursor que camina esa fila; `v7` se RE-INICIALIZA desde
-+        // `v6` en cada vuelta:
-+        //     v6 = 48*(count-1) + a1 + 136;
-+        //     do { v7 = v6; <4 × copiar vec3, v7 += 3>; v6 -= 48; } while(--v5);
-+        // No colapsarlos en uno: el paso neto por vuelta tiene que ser -48.
-+        char* rowBase = (char*)&AsJoint(param_1)->Tails[iVar1][0][0];
-+        do {
-+            unsigned int* puVar3 = (unsigned int*)rowBase;
-+            for (int k = 0; k < 4; k++) {
-+                puVar3[0] = puVar3[-0xc];
-+                puVar3[1] = puVar3[-0xb];
-+                puVar3[2] = puVar3[-10];
-+                puVar3 += 3;
-+            }
-+            rowBase -= 0x30;
-+            iVar1--;
-+        } while (iVar1 != 0);
-+    }
-+    // compute new tip vertices
-+    local_18[0] = AsJoint(param_1)->Scale * (-0.5f);
-+    local_18[1] = 0.0f; local_18[2] = 0.0f;
-+    Vector_Rotate(local_18, param_2, local_18 + 3);
-+    local_18[1] = 0.0f; local_18[2] = 0.0f;
-+    AsJoint(param_1)->Tails[0][0][0] = local_18[3] + AsJoint(param_1)->Position[0];
-+    AsJoint(param_1)->Tails[0][0][1] = local_8    + AsJoint(param_1)->Position[1];
-+    AsJoint(param_1)->Tails[0][0][2] = local_4    + AsJoint(param_1)->Position[2];
-+    local_18[0] = AsJoint(param_1)->Scale * 0.5f;
-+    Vector_Rotate(local_18, param_2, local_18 + 3);
-+    local_18[0] = 0.0f;
-+    AsJoint(param_1)->Tails[0][1][0] = local_18[3] + AsJoint(param_1)->Position[0];
-+    local_18[1] = 0.0f;
-+    AsJoint(param_1)->Tails[0][1][1] = local_8    + AsJoint(param_1)->Position[1];
-+    AsJoint(param_1)->Tails[0][1][2] = local_4    + AsJoint(param_1)->Position[2];
-+    local_18[2] = AsJoint(param_1)->Scale * (-0.5f);
-+    Vector_Rotate(local_18, param_2, local_18 + 3);
-+    local_18[0] = 0.0f;
-+    AsJoint(param_1)->Tails[0][2][0] = local_18[3] + AsJoint(param_1)->Position[0];
-+    local_18[1] = 0.0f;
-+    AsJoint(param_1)->Tails[0][2][1] = local_8    + AsJoint(param_1)->Position[1];
-+    AsJoint(param_1)->Tails[0][2][2] = local_4    + AsJoint(param_1)->Position[2];
-+    local_18[2] = AsJoint(param_1)->Scale * 0.5f;
-+    Vector_Rotate(local_18, param_2, local_18 + 3);
-+    AsJoint(param_1)->Tails[0][3][0] = local_18[3] + AsJoint(param_1)->Position[0];
-+    AsJoint(param_1)->Tails[0][3][1] = local_8    + AsJoint(param_1)->Position[1];
-+    AsJoint(param_1)->Tails[0][3][2] = local_4    + AsJoint(param_1)->Position[2];
-+    #undef local_8
-+    #undef local_4
-+}
-+
 +// MoveHumming @ 0x0043E4A0 — MoveHumming(Position, Angle, TargetPosition, Turn)
 +// Gira Angle hacia el target y **devuelve la distancia** al target.
 +// NO mueve la posicion (de eso se encarga el tick generico del joint).
@@ -3093,10 +2930,10 @@ index 959857259a8c7556e597129ef8efcb34b2ee19a1..bf6e0a97d43f2038f008ca44ac18c338
  #include "functions.h"
  
 diff --git a/client/src/render/effects/Effect_Create.cpp b/client/src/render/effects/Effect_Create.cpp
-index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d9444402c65fc4 100644
+index 82b30063febf3f58465fc050a360529e8bc3275d..eb7b307f7755571f83de096a3eeb99aec3a31d0b 100644
 --- a/client/src/render/effects/Effect_Create.cpp
 +++ b/client/src/render/effects/Effect_Create.cpp
-@@ -4,15 +4,14 @@
+@@ -4,15 +4,13 @@
  // CreateEffect -- spawns a visual effect by type ID.
  
  #include "stdafx.h"
@@ -3106,7 +2943,6 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
 +#include "game/item/ArenaSupplies.h"
 +#include "render/effects/JointTypes.h"
 +#include "game/frame/RenderFxSnapshots.h"
-+#include "game/frame/RenderDerivedState.h"
 +#include "render/effects/Particle_Render.h"
  
  
@@ -3117,7 +2953,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
  constexpr int EffectLifetimeIndex = 0x18; // DWORD, no float.
  constexpr int EffectBlendMeshIndex = 0x19; // Índice con signo, no float.
  // IDA: CreateEffect (0x00460DC0), flechas 216..224.
-@@ -40,43 +39,6 @@ constexpr EffectArrowPreset EffectArrowPresets[] = {
+@@ -40,43 +38,6 @@ constexpr EffectArrowPreset EffectArrowPresets[] = {
  
  /* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
  
@@ -3161,7 +2997,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
  // ── Handlers de CreateEffect (T9b) ────────────────────────────────────────────
  // Cada case limpio del switch principal (sin goto ni labels) vive en su propia
  // función.  Reciben por referencia las locales de CreateEffect que usan y
-@@ -304,67 +266,6 @@ static bool CreateEffect_Laser(float*& pfVar17, float*& pfVar8, float*& result)
+@@ -304,67 +265,6 @@ static bool CreateEffect_Laser(float*& pfVar17, float*& pfVar8, float*& result)
    return false;
  }
  
@@ -3229,7 +3065,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
  // IDA: CreateEffect (0x00460DC0), case 225.
  static bool CreateEffect_Type225(float*& pfVar17, float*& pfVar8, float*& result)
  {
-@@ -454,18 +355,6 @@ static bool CreateEffect_Earthquake(float *& param_7, float*& pfVar17, float*& p
+@@ -454,18 +354,6 @@ static bool CreateEffect_Earthquake(float *& param_7, float*& pfVar17, float*& p
    return false;
  }
  
@@ -3248,7 +3084,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
  // IDA: CreateEffect (0x00460DC0), case 1267.
  static bool CreateEffect_Type1267(float *& param_2, float& fVar27, float* const& local_3c, float& local_58, float& local_5c, float& local_60, float& local_64, float& local_68, float& local_6c, float*& pfVar12, float*& pfVar17, float*& result)
  {
-@@ -613,14 +502,6 @@ static bool CreateEffect_MagicCapsule2(float*& pfVar17, float*& pfVar8, float*&
+@@ -613,14 +501,6 @@ static bool CreateEffect_MagicCapsule2(float*& pfVar17, float*& pfVar8, float*&
    return false;
  }
  
@@ -3263,7 +3099,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
  // IDA: CreateEffect (0x00460DC0), case MODEL_SPEARSKILL.
  static bool CreateEffect_Spearskill(float10& fVar24, float*& pfVar17, float*& pfVar8, float*& result)
  {
-@@ -634,17 +515,6 @@ static bool CreateEffect_Spearskill(float10& fVar24, float*& pfVar17, float*& pf
+@@ -634,17 +514,6 @@ static bool CreateEffect_Spearskill(float10& fVar24, float*& pfVar17, float*& pf
    return false;
  }
  
@@ -3281,7 +3117,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
  // IDA: CreateEffect (0x00460DC0), case 238.
  static bool CreateEffect_Type238(float*& pfVar17, float*& result)
  {
-@@ -698,6 +568,13 @@ static bool CreateEffect_SkillBlast(float *& param_8, intptr_t& iVar9, float*& p
+@@ -698,6 +567,13 @@ static bool CreateEffect_SkillBlast(float *& param_8, intptr_t& iVar9, float*& p
    return false;
  }
  
@@ -3295,7 +3131,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
  // IDA: CreateEffect (0x00460DC0), case MODEL_ARROW_DOUBLE.
  static bool CreateEffect_ArrowDouble(float*& pfVar12, float*& pfVar17, float*& result)
  {
-@@ -712,7 +589,7 @@ static bool CreateEffect_ArrowDouble(float*& pfVar12, float*& pfVar17, float*& r
+@@ -712,7 +588,7 @@ static bool CreateEffect_ArrowDouble(float*& pfVar12, float*& pfVar17, float*& r
    pfVar17[0x10] = *pfVar12;
    pfVar17[0x11] = AsObject(pfVar17)->Position[1];
    pfVar17[0x12] = AsObject(pfVar17)->Position[2];
@@ -3304,7 +3140,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
    if (*(float *)&AsObject(pfVar17)->SubType != 0.0) {
      CreateEffect(MODEL_PIERCING,pfVar12,AsObject(pfVar17)->Angle,AsObject(pfVar17)->Light,(float *)0x0,pfVar17,(float *)(intptr_t)-1,
                   (float *)0x0,0);
-@@ -752,7 +629,7 @@ static bool CreateEffect_Type243(float& fVar27, intptr_t& iVar9, float* const& l
+@@ -752,7 +628,7 @@ static bool CreateEffect_Type243(float& fVar27, intptr_t& iVar9, float* const& l
    AsObject(pfVar17)->StartPosition[2] = local_58 + AsObject(pfVar17)->StartPosition[2];
    pfVar12[2] = AsObject(pfVar17)->Angle[2];
    do {
@@ -3313,7 +3149,15 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
      iVar9 = iVar9 + 1;
    } while (iVar9 < 4);
    *(char *)(pfVar17 + 0x22) = *(char *)((char*)CharacterMachine + 1408);   // serial de proyectiles
-@@ -836,7 +713,11 @@ LAB_00460dd8:
+@@ -827,7 +703,6 @@ LAB_00460dd8:
+     if (!found_slot) return (float *)0x0;
+   }
+   RenderFxSnapshots_New(pfVar17);
+-  RenderDerivedState_Forget(pfVar17);
+   Particle_InvalidateRender(pfVar17);
+   *(undefined1 *)pfVar17 = 1;
+   AsObject(pfVar17)->Type = (short)param_1;
+@@ -836,7 +711,11 @@ LAB_00460dd8:
    // every non-zero subtype/owner (notably all skill effects) instead of
    // preserving the original bit pattern.
    *(DWORD *)&AsObject(pfVar17)->SubType = (DWORD)(intptr_t)param_5;
@@ -3326,7 +3170,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
    AsObject(pfVar17)->HiddenMesh = -1;
    *(int*)&pfVar17[EffectBlendMeshIndex] = -1;
    AsObject(pfVar17)->BlendMeshLight = 1.0;
-@@ -872,10 +753,6 @@ LAB_00460dd8:
+@@ -872,10 +751,6 @@ LAB_00460dd8:
    AsObject(pfVar17)->Direction[0] = 0.0;
    AsObject(pfVar17)->Direction[1] = 0.0;
    AsObject(pfVar17)->Direction[2] = 0.0;
@@ -3337,7 +3181,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
    pfVar4 = (float*)CharacterMachine;
    pfVar3 = (float*)Hero;
    fVar27 = 0.0f;
-@@ -912,55 +789,9 @@ LAB_00460dd8:
+@@ -912,55 +787,9 @@ LAB_00460dd8:
        case MODEL_MAGIC_CAPSULE2:
          if (CreateEffect_MagicCapsule2(pfVar17, pfVar8, result)) return result;
          break;
@@ -3393,7 +3237,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
        }
  LAB_004649e0:
        AsObject(pfVar17)->Scale = fVar27 * 0.01f;
-@@ -979,23 +810,6 @@ LAB_004649e0:
+@@ -979,23 +808,6 @@ LAB_004649e0:
          goto switchD_00465549_caseD_4ba;
        default:
          return (float *)0x0;
@@ -3417,7 +3261,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
        case BITMAP_MAGIC + 1:
        case BITMAP_MAGIC + 2:
          *(int*)&pfVar17[EffectLifetimeIndex] = 20;
-@@ -1027,7 +841,7 @@ LAB_004649e0:
+@@ -1027,7 +839,7 @@ LAB_004649e0:
          *(int*)&pfVar17[EffectLifetimeIndex] = 8;
          AsObject(pfVar17)->Position[2] = AsObject(pfVar17)->Position[2] + 150.0f;
          return pfVar12;
@@ -3426,7 +3270,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
          *(int*)&pfVar17[EffectLifetimeIndex] = 10;
          AsObject(pfVar17)->Velocity = 1.0;
          pfVar12 = pfVar17 + 7;
-@@ -1258,7 +1072,7 @@ switchD_00464efe_caseD_4ab:
+@@ -1258,7 +1070,7 @@ switchD_00464efe_caseD_4ab:
      *param_4 = 0.4f;
      param_4[1] = 0.3f;
      param_4[2] = 0.2f;
@@ -3435,7 +3279,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
  LAB_00463e3d:
      AsObject(pfVar17)->StartPosition[0] = AsObject(pfVar17)->Position[0];
      AsObject(pfVar17)->StartPosition[1] = AsObject(pfVar17)->Position[1];
-@@ -1278,8 +1092,6 @@ LAB_00463e3d:
+@@ -1278,8 +1090,6 @@ LAB_00463e3d:
      break;
    case 0xc5:
    case 0xc6:
@@ -3444,7 +3288,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
      if (AsObject(pfVar17)->SubType == 5) {
        *(int*)&pfVar17[EffectLifetimeIndex] = 60;
        uVar10 = _rand() % 4;
-@@ -1289,71 +1101,6 @@ LAB_00463e3d:
+@@ -1289,71 +1099,6 @@ LAB_00463e3d:
    case 199:
    case 0xe7:
    case 0xe8:
@@ -3516,7 +3360,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
      if (param_1 == 199) {
        *(int*)&pfVar17[EffectBlendMeshIndex] = 0;
        AsObject(pfVar17)->BlendMeshLight = 0.3f;
-@@ -1388,11 +1135,34 @@ switchD_00461001_caseD_c7:
+@@ -1388,11 +1133,34 @@ switchD_00461001_caseD_c7:
      uVar10 = _rand() % 16;
      AsObject(pfVar17)->Gravity = (float)(int)(uVar10 + 8);
      return (float *)(uVar10 + 8);
@@ -3555,7 +3399,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
      break;
    case 0xd8:
    case 0xd9:
-@@ -1463,9 +1233,6 @@ switchD_00461001_caseD_c7:
+@@ -1463,9 +1231,6 @@ switchD_00461001_caseD_c7:
    case 0xe1:
      if (CreateEffect_Type225(pfVar17, pfVar8, result)) return result;
      break;
@@ -3565,7 +3409,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..4b200cd2ad1c12a04569490144d94444
    case 0xe4:
    case 0xe5:
    case 0xe6:
-@@ -1656,50 +1423,3 @@ LAB_00463ca2:
+@@ -1656,50 +1421,3 @@ LAB_00463ca2:
                                    sVar28);
    return pfVar12;
  }
@@ -3694,22 +3538,1560 @@ index 9cedc55ad704228f279de6fb19f656defeb5c3fd..a63185006b38e5cc8e4bb8c13a394c25
  // = IDA `MovePoints` @0x479380: tick de los NÚMEROS DE DAÑO. Por slot activo:
  // decrementa el contador de delay; cuando dispara, sube el número (pos.z +=
 diff --git a/client/src/render/effects/Joint_Create.cpp b/client/src/render/effects/Joint_Create.cpp
-index d2e22863f3ec6eb409a5dbb049552bedd0eafa97..95cdc8aec00eac5675d8ab9b743cf02b450bf3ad 100644
+index d2e22863f3ec6eb409a5dbb049552bedd0eafa97..62a25eec5a55680d957e4ef1fcbe5964ef87a2fa 100644
 --- a/client/src/render/effects/Joint_Create.cpp
 +++ b/client/src/render/effects/Joint_Create.cpp
-@@ -4,7 +4,7 @@
- // CreateJoint - creates a lightning/beam visual joint by type.
- 
+@@ -1,2011 +1,537 @@
+-// Joint_Create.cpp
+-// Joint_Create @ 0x0046d840
+-//
+-// CreateJoint - creates a lightning/beam visual joint by type.
+-
++// Lightning, weapon trails and other beam effects.
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
+-
+-
+-/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
 +#include "game/frame/RenderFxSnapshots.h"
  
+-// Salida común de CreateJoint (IDA 0x46D840: switchD_0046dee7_default): acota
+-// MaxTails y completa el anillo de segmentos.
+-static void* CreateJoint_Finish(char *pcVar14)
++namespace {
++void Set3(float* out, float x, float y, float z)
+ {
+-  if (0x32 < AsJoint(pcVar14)->MaxTails) {
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '2';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  }
+-  {
+-    // DESVIACION DOCUMENTADA (no esta en IDA 0x46D840).
+-    //
+-    // El binario inicializa UNICAMENTE la fila 0 del anillo de segmentos
+-    // (`v11+22..v11+33` = 0x58..0x87, los 4 vertices) y deja el resto como
+-    // estaba.  En el original el pool de joints se recicla sin parar y las filas
+-    // altas conservan coordenadas plausibles del joint anterior.  Aca el pool es
+-    // un global en BSS: la primera vez que se usa un slot esas filas valen 0 y el
+-    // renderer (0x00473710) dibujaria un quad hasta el origen del mapa.
+-    //
+-    // Se replica la fila 0 en el resto del anillo (quads sobrantes degenerados
+-    // sobre la posicion del joint), arrancando DESPUES de las filas que la
+-    // creacion ya construyo (0..segCount) para no pisar los segmentos armados por
+-    // los bucles de creacion (1254 sub 14 / 1253 sub 4 de las alas del MG, y
+-    // cualquier subtipo que llame a sub_46FE90 dentro de CreateJoint).
+-    const int __rowBytes = 0x30;
+-    const int __maxRows  = MAX_JOINT_TAILS;
+-    int __n = AsJoint(pcVar14)->MaxTails;
+-    if (__n > __maxRows) __n = __maxRows;
+-    const int __built = AsJoint(pcVar14)->NumTails;
+-    for (int __r = __built + 1; __r < __n; ++__r)
+-        memcpy(AsJoint(pcVar14)->Tails[__r], AsJoint(pcVar14)->Tails[0], __rowBytes);
+-  }
+-  return (void*)pcVar14;
++    out[0] = x;
++    out[1] = y;
++    out[2] = z;
+ }
  
- /* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
-@@ -1277,31 +1277,6 @@ static bool CreateJoint_JointSpirit(float *& param_3, float& param_7, intptr_t&
-     *(undefined4 *)&AsJoint(pcVar14)->StartPosition[1] = *(undefined4 *)&AsJoint(pcVar14)->Position[1];
-     *(undefined4 *)&AsJoint(pcVar14)->StartPosition[2] = *(undefined4 *)&AsJoint(pcVar14)->Position[2];
-     break;
+-// LAB_0046e043 de IDA: guarda la posición de salida del joint.
+-static void CreateJoint_SaveStart(char *pcVar14, float *pfVar1)
++void Copy3(float* out, const float* in)
+ {
+-  AsJoint(pcVar14)->StartPosition[0] = *pfVar1;
+-  *(undefined4 *)&AsJoint(pcVar14)->StartPosition[1] = *(undefined4 *)&AsJoint(pcVar14)->Position[1];
+-  *(undefined4 *)&AsJoint(pcVar14)->StartPosition[2] = *(undefined4 *)&AsJoint(pcVar14)->Position[2];
++    Set3(out, in[0], in[1], in[2]);
+ }
+ 
+-// LAB_0046e37e de IDA: el joint arranca en la posición destino.
+-static void CreateJoint_ResetPosition(char *pcVar14)
++// Each segment is a pair of crossed strips. Creation and subsequent ticks
++// must use the same order of the four vertices.
++void BuildTip(JOINT& j, float* matrix)
+ {
+-  *(undefined4 *)&AsJoint(pcVar14)->Position[0] = *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[0];
+-  *(undefined4 *)&AsJoint(pcVar14)->Position[1] = *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[1];
+-  *(undefined4 *)&AsJoint(pcVar14)->Position[2] = *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[2];
++    const float half = j.Scale * 0.5f;
++    vec3_t offsets[] = {{-half, 0, 0}, {half, 0, 0}, {0, 0, -half}, {0, 0, half}};
++    for (int v = 0; v < 4; ++v) {
++        float* point = j.Tails[0][v];
++        Vector_Rotate(offsets[v], matrix, point);
++        for (int axis = 0; axis < 3; ++axis)
++            point[axis] += j.Position[axis];
++    }
+ }
+ 
+-// ── Handlers de CreateJoint (T9g) ─────────────────────────────────────────────
+-// Cada case del despacho por tipo vive en su propia función.  Reciben por
+-// referencia las locales que usan y devuelven true cuando el case termina
+-// CreateJoint (con el slot en result); false sigue después del switch.
+-
+-// IDA: CreateJoint (0x0046D840): case BITMAP_JOINT_SPARK:
+-static bool CreateJoint_JointSpark(intptr_t& iVar6, byte*& local_98, byte*& pbVar10, char*& pcVar14, float*& pfVar3, intptr_t& uVar9, void*& result)
++void AdvanceTrail(JOINT& j, float* matrix)
+ {
+-  iVar6 = AsJoint(pcVar14)->SubType;
+-  if (iVar6 == 0) {
+-    pcVar14[0xc] = '\0';
+-    pcVar14[0xd] = '\0';
+-    pcVar14[0xe] = '\0';
+-    pcVar14[0xf] = '@';
+-    iVar6 = _rand();
+-    pbVar10 = (byte *)(iVar6 % 0x14 + 6);
+-    local_98 = pbVar10;
+-    AsJoint(pcVar14)->Velocity = (float)(intptr_t)pbVar10;
+-    uVar9 = _rand();
+-    uVar9 = uVar9 & 0x80000007;
+-    if ((int)uVar9 < 0) {
+-      uVar9 = (uVar9 - 1 | 0xfffffff8) + 1;
+-    }
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x02';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    *(uint *)&AsJoint(pcVar14)->LifeTime = (uint)(uVar9 + 8);
+-  }
+-  else {
+-    if (iVar6 != 1) {
+-      if (iVar6 == 2) {
+-        pcVar14[0xc] = '\0';
+-        pcVar14[0xd] = '\0';
+-        pcVar14[0xe] = -0x80;
+-        pcVar14[0xf] = '@';
+-        pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = -0x10;
+-        pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'A';
+-        uVar9 = _rand();
+-        uVar9 = uVar9 & 0x80000003;
+-        if ((int)uVar9 < 0) {
+-          uVar9 = (uVar9 - 1 | 0xfffffffc) + 1;
+-        }
+-        pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x02';
+-        pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-        *(uint *)&AsJoint(pcVar14)->LifeTime = (uint)(uVar9 + 4);
+-        *pfVar3 = 0.3f;
+-        pcVar14[0x38] = -0x66;
+-        pcVar14[0x39] = -0x67;
+-        pcVar14[0x3a] = -0x67;
+-        pcVar14[0x3b] = '>';
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = -0x80;
+-        pcVar14[0x3f] = '?';
+-      }
+-      { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-    }
+-    pcVar14[0xc] = '\0';
+-    pcVar14[0xd] = '\0';
+-    pcVar14[0xe] = '\0';
+-    pcVar14[0xf] = '@';
+-    iVar6 = _rand();
+-    local_98 = (byte *)(iVar6 % 0x14 + 0x10);
+-    AsJoint(pcVar14)->Velocity = (float)(intptr_t)local_98;
+-    uVar9 = _rand();
+-    uVar9 = uVar9 & 0x80000003;
+-    if ((int)uVar9 < 0) {
+-      uVar9 = (uVar9 - 1 | 0xfffffffc) + 1;
+-    }
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x02';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    *(uint *)&AsJoint(pcVar14)->LifeTime = (uint)(uVar9 + 4);
+-  }
+-  return false;
++    ++j.NumTails;
++    if (j.NumTails >= j.MaxTails)
++        j.NumTails = j.MaxTails - 1;
++    if (j.NumTails > 0)
++        memmove(j.Tails + 1, j.Tails, j.NumTails * sizeof(j.Tails[0]));
++    BuildTip(j, matrix);
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case BITMAP_JOINT_ENERGY:
+-static bool CreateJoint_JointEnergy(float& param_7, intptr_t& iVar6, char*& pcVar14, float*& pfVar1, float*& pfVar3, undefined4& uVar23, void*& result)
++void OffsetAlongY(JOINT& j, float* angles, float distance)
+ {
+-  iVar6 = AsJoint(pcVar14)->SubType;
+-  AsJoint(pcVar14)->Scale = param_7;
+-  switch(iVar6) {
+-  case 2:
+-  case 3:
+-  case 4:
+-  case 5:
+-  case 8:
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = -1;
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = -0x37;
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = -0x66;
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = ';';
+-    if (iVar6 == 5) {
+-      pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\n';
+-      pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    }
+-    else {
+-      pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x14';
+-      pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    }
+-    if (iVar6 == 3) {
+-      *pfVar1 = *(float *)((intptr_t)AsJoint(pcVar14)->Target + 0x4c);
+-      *(undefined4 *)&AsJoint(pcVar14)->Position[1] = *(undefined4 *)((intptr_t)AsJoint(pcVar14)->Target + 0x50);
+-      uVar23 = *(undefined4 *)((intptr_t)AsJoint(pcVar14)->Target + 0x54);
+-    }
+-    else {
+-      *pfVar1 = *(float *)((intptr_t)AsJoint(pcVar14)->Target + 0x40);
+-      *(undefined4 *)&AsJoint(pcVar14)->Position[1] = *(undefined4 *)((intptr_t)AsJoint(pcVar14)->Target + 0x44);
+-      uVar23 = *(undefined4 *)((intptr_t)AsJoint(pcVar14)->Target + 0x48);
+-    }
+-    *(undefined4 *)&AsJoint(pcVar14)->Position[2] = uVar23;
+-    break;
+-  case 9:
+-    *pfVar3 = 0.2f;
+-    pcVar14[0x38] = -0x33;
+-    pcVar14[0x39] = -0x34;
+-    pcVar14[0x3a] = 'L';
+-    pcVar14[0x3b] = '>';
+-    pcVar14[0x3c] = -0x33;
+-    pcVar14[0x3d] = -0x34;
+-    pcVar14[0x3e] = 'L';
+-    pcVar14[0x3f] = '>';
+-  case 0:
+-  case 1:
+-  case 6:
+-  case 7:
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = 'x';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\b';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = '@';
+-    pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = '@';
+-  }
+-  switch(*(undefined4 *)&AsJoint(pcVar14)->SubType) {
+-  case 0:
+-  case 6:
+-    *pfVar3 = 0.4f;
+-    pcVar14[0x38] = -0x66;
+-    pcVar14[0x39] = -0x67;
+-    pcVar14[0x3a] = -0x67;
+-    pcVar14[0x3b] = '>';
+-    pcVar14[0x3c] = -0x33;
+-    pcVar14[0x3d] = -0x34;
+-    pcVar14[0x3e] = 'L';
+-    pcVar14[0x3f] = '>';
+-    break;
+-  case 1:
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = '\0';
+-    pcVar14[0x3f] = '?';
+-    *pfVar3 = 0.1f;
+-    pcVar14[0x38] = -0x33;
+-    pcVar14[0x39] = -0x34;
+-    pcVar14[0x3a] = -0x34;
+-    pcVar14[0x3b] = '=';
+-    break;
+-  case 2:
+-  case 3:
+-  case 5:
+-    *pfVar3 = 0.5;
+-    pcVar14[0x38] = -0x33;
+-    pcVar14[0x39] = -0x34;
+-    pcVar14[0x3a] = -0x34;
+-    pcVar14[0x3b] = '=';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = -0x80;
+-    pcVar14[0x3f] = '?';
+-    break;
+-  case 4:
+-    *pfVar3 = 0.3f;
+-    pcVar14[0x38] = -0x66;
+-    pcVar14[0x39] = -0x67;
+-    pcVar14[0x3a] = '\x19';
+-    pcVar14[0x3b] = '>';
+-    pcVar14[0x3c] = -0x33;
+-    pcVar14[0x3d] = -0x34;
+-    pcVar14[0x3e] = -0x34;
+-    pcVar14[0x3f] = '=';
+-    break;
+-  case 8:
+-    *pfVar3 = 1.0;
+-    pcVar14[0x38] = '\0';
+-    pcVar14[0x39] = '\0';
+-    pcVar14[0x3a] = '\0';
+-    pcVar14[0x3b] = '\0';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = '\0';
+-    pcVar14[0x3f] = '?';
+-  }
+-  { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  return false;
++    float matrix[12];
++    vec3_t offset{0, distance, 0}, rotated;
++    Matrix_BuildFromEuler(angles, matrix);
++    Vector_Rotate(offset, matrix, rotated);
++    for (int axis = 0; axis < 3; ++axis)
++        j.Position[axis] += rotated[axis];
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case BITMAP_JOINT_HEALING:
+-static bool CreateJoint_JointHealing(float& param_7, intptr_t& iVar6, byte*& local_98, char*& pcVar14, float*& pfVar3, intptr_t& uVar9, void*& result)
++enum class TrailPath { Full, ToTarget, Lightning };
++
++void BuildTrail(JOINT& j, const float* end, float scale, TrailPath path)
+ {
+-  pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\f';
+-  pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-  AsJoint(pcVar14)->Scale = param_7;
+-  pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = '\0';
+-  iVar6 = AsJoint(pcVar14)->SubType;
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x02';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  if (iVar6 == 6) {
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x04';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    *pfVar3 = 1.0;
+-    pcVar14[0x38] = '\0';
+-    pcVar14[0x39] = '\0';
+-    pcVar14[0x3a] = -0x80;
+-    pcVar14[0x3b] = '?';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = '\0';
+-    pcVar14[0x3f] = '?';
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  }
+-  if (iVar6 == 7) {
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x04';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    *pfVar3 = 1.0;
+-    pcVar14[0x38] = '\0';
+-    pcVar14[0x39] = '\0';
+-    pcVar14[0x3a] = -0x80;
+-    pcVar14[0x3b] = '?';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = '\0';
+-    pcVar14[0x3f] = '\0';
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  }
+-  if (iVar6 == 4) {
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x1e';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-    uVar9 = _rand();
+-    uVar9 = uVar9 & 0x8000003f;
+-    if ((int)uVar9 < 0) {
+-      uVar9 = (uVar9 - 1 | 0xffffffc0) + 1;
++    Set3(j.Angle, 0, 0, 0);
++    j.LifeTime = 0;
++    j.Scale = scale;
++    j.MaxTails = 10;
++    for (int axis = 0; axis < 3; ++axis)
++        j.StartPosition[axis] = (end[axis] - j.Position[axis]) * 0.1f;
++    float matrix[12];
++    Matrix_BuildFromEuler(j.Angle, matrix);
++    const int count = path == TrailPath::Full ? 10 : 9;
++    for (int row = 0; row < count; ++row) {
++        float dx = j.StartPosition[0], dy = j.StartPosition[1];
++        if (path == TrailPath::Lightning) {
++            const int range = j.Target ? 16 : 8;
++            // Preserve the legacy strip without overlapping stack slots.
++            // In the 64-bit client the second pointer write zeroed the X
++            // displacement. Its Y bit pattern was subnormal on both clients
++            // and rounds out when subtracting the half-range. Both random
++            // draws must still advance the shared stream.
++            const int jitter = _rand() % range;
++            (void)_rand();
++            dx = sizeof(void*) == 8 ? 0.0f : (jitter + dx) - range / 2;
++            dy -= range / 2;
++        }
++        j.Position[0] += dx;
++        j.Position[1] += dy;
++        j.Position[2] += j.StartPosition[2];
++        AdvanceTrail(j, matrix);
++        if (path != TrailPath::Full) {
++            j.Position[0] = (j.Position[0] - dx) + j.StartPosition[0];
++            j.Position[1] = (j.Position[1] - dy) + j.StartPosition[1];
++        }
+     }
+-    pcVar14[0x48 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x49 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x4a + JOINT_FIELD_SHIFT] = ' ';
+-    pcVar14[0x4b + JOINT_FIELD_SHIFT] = -0x3f;
+-    pcVar14[0x4c + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x4d + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x4e + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x4f + JOINT_FIELD_SHIFT] = '\0';
+-    AsJoint(pcVar14)->TargetPosition[0] = (float)(int)(uVar9 - 0x20);
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  }
+-  if (iVar6 != 5) { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  iVar6 = _rand();
+-  local_98 = (byte *)(iVar6 % 10 + -5);
+-  AsJoint(pcVar14)->Scale = (float)(intptr_t)local_98 + AsJoint(pcVar14)->Scale;
+-  iVar6 = _rand();
+-  local_98 = (byte *)(iVar6 % 0x14 + 6);
+-  AsJoint(pcVar14)->Velocity = (float)(intptr_t)local_98;
+-  uVar9 = _rand();
+-  uVar9 = uVar9 & 0x80000007;
+-  if ((int)uVar9 < 0) {
+-    uVar9 = (uVar9 - 1 | 0xfffffff8) + 1;
+-  }
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\b';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  *(uint *)&AsJoint(pcVar14)->LifeTime = (uint)(uVar9 + 8);
+-  return false;
++    if (path != TrailPath::Full)
++        Copy3(j.Position, j.TargetPosition);
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case 0x4ec:
+-static bool CreateJoint_JointLaser(float& param_7, char*& pcVar14, void*& result)
++void ConfigureSpark(JOINT& j)
+ {
+-  pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = -0x74;
+-  pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-  pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '1';
+-  pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-  AsJoint(pcVar14)->Scale = param_7;
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x06';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  return false;
++    switch (j.SubType) {
++    case 0:
++    case 1:
++        j.Scale = 2;
++        j.Velocity = _rand() % 20 + (j.SubType ? 16 : 6);
++        j.MaxTails = 2;
++        j.LifeTime = j.SubType ? _rand() % 4 + 4 : _rand() % 8 + 8;
++        break;
++    case 2:
++        j.Scale = 4;
++        j.Velocity = 30;
++        j.MaxTails = 2;
++        j.LifeTime = _rand() % 4 + 4;
++        Set3(j.Light, 0.3f, 0.3f, 1);
++        break;
++    }
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case 0x48e:, case BITMAP_JOINT_LASER + 1:
+-static bool CreateJoint_MotionBlur(char*& pcVar14, float*& pfVar3, void*& result)
++void ConfigureEnergy(JOINT& j, float scale)
+ {
+-  pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = ' ';
+-  pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-  pcVar14[0xc] = '\0';
+-  pcVar14[0xd] = '\0';
+-  pcVar14[0xe] = 'p';
+-  pcVar14[0xf] = 'B';
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '2';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x02';
+-  pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-  if (AsJoint(pcVar14)->SubType != 0) {
+-    if (AsJoint(pcVar14)->Type == BITMAP_JOINT_LASER + 1) {
+-      *pfVar3 = 0.35f;
+-      pcVar14[0x38] = -0x33;
+-      pcVar14[0x39] = -0x34;
+-      pcVar14[0x3a] = -0x34;
+-      pcVar14[0x3b] = '=';
+-      pcVar14[0x3c] = '\0';
+-      pcVar14[0x3d] = '\0';
+-      pcVar14[0x3e] = -0x80;
+-      pcVar14[0x3f] = '?';
++    j.Scale = scale;
++    switch (j.SubType) {
++    case 2: case 3: case 4: case 5: case 8:
++        j.LifeTime = 999999999;
++        j.MaxTails = j.SubType == 5 ? 10 : 20;
++        // The legacy object stores two consecutive attachment points.
++        if (j.Target)
++            memcpy(j.Position, j.Target->_unk040 + (j.SubType == 3 ? sizeof(vec3_t) : 0), sizeof(vec3_t));
++        break;
++    case 0: case 1: case 6: case 7: case 9:
++        j.LifeTime = 120;
++        j.MaxTails = 8;
++        j.Velocity = 3;
++        break;
+     }
+-    else {
+-      *pfVar3 = 0.0;
+-      pcVar14[0x38] = -0x66;
+-      pcVar14[0x39] = -0x67;
+-      pcVar14[0x3a] = -0x67;
+-      pcVar14[0x3b] = '>';
+-      pcVar14[0x3c] = '\0';
+-      pcVar14[0x3d] = '\0';
+-      pcVar14[0x3e] = -0x80;
+-      pcVar14[0x3f] = '?';
++    switch (j.SubType) {
++    case 0: case 6: Set3(j.Light, 0.4f, 0.3f, 0.2f); break;
++    case 1: Set3(j.Light, 0.1f, 0.1f, 0.5f); break;
++    case 2: case 3: case 5: Set3(j.Light, 0.5f, 0.1f, 1); break;
++    case 4: Set3(j.Light, 0.3f, 0.15f, 0.1f); break;
++    case 8: Set3(j.Light, 1, 0, 0.5f); break;
++    case 9: Set3(j.Light, 0.2f, 0.2f, 0.2f); break;
+     }
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  }
+-  return false;
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case BITMAP_MOTION_BLUR_R2:
+-static bool CreateJoint_MotionBlurR2(float& param_7, float& fVar24, float* const& local_6c, float& local_70, float& local_74, float& local_78, byte*& local_88, byte*& local_8c, float& local_90, char*& pcVar14, float*& pfVar1, float*& pfVar2, void*& result)
++void ConfigureHealing(JOINT& j, float scale)
+ {
+-  pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = '\0';
+-  fVar24 = AsJoint(pcVar14)->Angle[2] + 30.0f;
+-  AsJoint(pcVar14)->Scale = param_7;
+-  *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[2] = *(undefined4 *)&AsJoint(pcVar14)->Position[2];
+-  AsJoint(pcVar14)->Angle[2] = fVar24;
+-  AsJoint(pcVar14)->Direction[2] = fVar24;
+-  AsJoint(pcVar14)->TargetPosition[0] = *pfVar1;
+-  *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[1] = *(undefined4 *)&AsJoint(pcVar14)->Position[1];
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x12';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x50 + JOINT_FIELD_SHIFT] = -1;
+-  pcVar14[0x51 + JOINT_FIELD_SHIFT] = -1;
+-  pcVar14[0x52 + JOINT_FIELD_SHIFT] = -1;
+-  pcVar14[0x53 + JOINT_FIELD_SHIFT] = -1;
+-  pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x14';
+-  pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-  local_78 = 0.0;
+-  local_74 = -180.0;
+-  local_70 = 0.0;
+-  AsJoint(pcVar14)->Direction[0] = *pfVar2;
+-  *(undefined4 *)&AsJoint(pcVar14)->Direction[1] = *(undefined4 *)&AsJoint(pcVar14)->Angle[1];
+-  Matrix_BuildFromEuler(pfVar2,local_6c);
+-  Vector_Rotate(&local_78,local_6c,(float *)&local_90);
+-  *pfVar1 = (float)local_90 + *pfVar1;
+-  AsJoint(pcVar14)->Position[1] = *(float*)&local_8c + AsJoint(pcVar14)->Position[1];
+-  AsJoint(pcVar14)->Position[2] = *(float*)&local_88 + AsJoint(pcVar14)->Position[2];
+-  return false;
++    j.LifeTime = 12;
++    j.Scale = scale;
++    j.MaxTails = 2;
++    switch (j.SubType) {
++    case 6: case 7:
++        j.MaxTails = 4;
++        j.Light[2] = j.SubType == 6 ? 0.5f : 0.0f;
++        break;
++    case 4:
++        j.LifeTime = 30;
++        Set3(j.TargetPosition, _rand() % 64 - 32, -10, 0);
++        break;
++    case 5:
++        j.Scale += _rand() % 10 - 5;
++        j.Velocity = _rand() % 20 + 6;
++        j.MaxTails = 8;
++        j.LifeTime = _rand() % 8 + 8;
++        break;
++    }
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case 0x4e1:, case BITMAP_FLARE_BLUE:
+-static bool CreateJoint_Flare(float *& param_3, float& param_7, float10& fVar20, float10& fVar21, float& fVar24, intptr_t& iVar6, float* const& local_3c, float* const& local_6c, float& local_70, float& local_74, float& local_78, byte*& local_88, byte*& local_8c, float& local_90, byte*& local_98, char*& pcVar14, float*& pfVar1, float*& pfVar2, float*& pfVar22, float*& pfVar3, undefined4& uVar23, undefined4& uVar25, intptr_t& uVar9, void*& result)
++void ConfigureFlare(JOINT& j, const float* end, float scale)
+ {
+-  iVar6 = AsJoint(pcVar14)->SubType;
+-  pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = 'd';
+-  pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x14';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0xc] = '\0';
+-  pcVar14[0xd] = '\0';
+-  pcVar14[0xe] = ' ';
+-  pcVar14[0xf] = 'A';
+-  if (iVar6 == 0) {
+-    AsJoint(pcVar14)->Scale = param_7;
+-    iVar6 = _rand();
+-    local_98 = (byte *)(iVar6 % 0x96);
+-    AsJoint(pcVar14)->Direction[2] = (float)(intptr_t)local_98 * 0.01f;
+-    iVar6 = _rand();
+-    local_98 = (byte *)(iVar6 % 500 + -0xfa);
+-    AsJoint(pcVar14)->Direction[1] = (float)(intptr_t)local_98;
+-    if (10.0f < AsJoint(pcVar14)->Scale) {
+-      pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '2';
+-      pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-      iVar6 = _rand();
+-      fVar24 = (float)(iVar6 % 0xfa + 200);
+-LAB_0046f54e:
+-      AsJoint(pcVar14)->Direction[2] = fVar24 * 0.01f;
+-    }
+-LAB_0046f55a:
+-    iVar6 = (intptr_t)AsJoint(pcVar14)->Target;
+-    *pfVar3 = *(float *)(iVar6 + 0xe8);
+-    *(undefined4 *)&AsJoint(pcVar14)->Light[1] = *(undefined4 *)(iVar6 + 0xec);
+-    *(undefined4 *)&AsJoint(pcVar14)->Light[2] = *(undefined4 *)(iVar6 + 0xf0);
+-  }
+-  else {
+-    if (iVar6 == 0xe) {
+-      AsJoint(pcVar14)->Scale = param_7;
+-      iVar6 = _rand();
+-      local_98 = (byte *)(iVar6 % 0x96);
+-      AsJoint(pcVar14)->Direction[2] = (float)(intptr_t)local_98 * 0.01f;
+-      iVar6 = _rand();
+-      local_98 = (byte *)(iVar6 % 500 + -0xfa);
+-      AsJoint(pcVar14)->Direction[1] = (float)(intptr_t)local_98;
+-      iVar6 = _rand();
+-      local_98 = (byte *)(iVar6 % 0x32);
+-      AsJoint(pcVar14)->Position[2] = (float)(intptr_t)local_98 + AsJoint(pcVar14)->Position[2];
+-      if (10.0f < AsJoint(pcVar14)->Scale) {
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '2';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        iVar6 = _rand();
+-        fVar24 = (float)(iVar6 % 0xfa + 200);
+-        goto LAB_0046f54e;
+-      }
+-      goto LAB_0046f55a;
+-    }
+-    if (iVar6 == 2) {
+-      iVar6 = _rand();
+-      local_98 = (byte *)(iVar6 % 0x14 + 0x23);
+-      AsJoint(pcVar14)->Scale = param_7;
+-      AsJoint(pcVar14)->Direction[2] = (float)(intptr_t)local_98;
+-      iVar6 = _rand();
+-      *pfVar3 = 1.0;
+-      pcVar14[0x38] = '\0';
+-      pcVar14[0x39] = '\0';
+-      pcVar14[0x3a] = -0x80;
+-      pcVar14[0x3b] = '?';
+-      pcVar14[0x3c] = '\0';
+-      pcVar14[0x3d] = '\0';
+-      pcVar14[0x3e] = -0x80;
+-      pcVar14[0x3f] = '?';
+-      AsJoint(pcVar14)->LifeTime = iVar6 % 0x32 + 0x19;
+-    }
+-    else if (iVar6 == 3) {
+-      pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = 'H';
+-      pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-      *pfVar2 = 0.0;
+-      AsJoint(pcVar14)->Scale = param_7;
+-      pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x05';
+-      pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\n';
+-      pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x2c] = '\0';
+-      pcVar14[0x2d] = '\0';
+-      pcVar14[0x2e] = '4';
+-      pcVar14[0x2f] = 'B';
+-      pcVar14[0x30] = '\0';
+-      pcVar14[0x31] = '\0';
+-      pcVar14[0x32] = -0x4c;
+-      pcVar14[0x33] = -0x3e;
+-      Matrix_BuildFromEuler(pfVar2,local_3c + 3);
+-      local_78 = 0.0;
+-      local_74 = 100.0;
+-      local_70 = 0.0;
+-      Vector_Rotate(&local_78,local_3c + 3,(float *)&local_90);
+-      uVar25 = 0;
+-      *pfVar1 = (float)local_90 + *pfVar1;
+-      AsJoint(pcVar14)->Position[1] = *(float*)&local_8c + AsJoint(pcVar14)->Position[1];
+-      AsJoint(pcVar14)->Position[2] = *(float*)&local_88 + AsJoint(pcVar14)->Position[2];
+-      iVar6 = _rand();
+-      local_98 = (byte *)(iVar6 % 0x168);
+-      fVar24 = (float)(int)(intptr_t)local_98;
+-      uVar23 = 0;
+-      pfVar22 = pfVar3;
+-      uVar9 = _rand();
+-      uVar9 = uVar9 & 0x80000007;
+-      if ((int)uVar9 < 0) {
+-        uVar9 = (uVar9 - 1 | 0xfffffff8) + 1;
+-      }
+-      local_98 = (byte *)(uVar9 + 8);
+-      CreateSprite(BITMAP_SHINY + 1,pfVar1,(float)(intptr_t)local_98 * 0.3f,pfVar22,uVar23,fVar24,uVar25)
+-      ;
+-      fVar24 = *pfVar2 * (-1.0f);
+-      *pfVar3 = 1.0;
+-      pcVar14[0x38] = '\0';
+-      pcVar14[0x39] = '\0';
+-      pcVar14[0x3a] = -0x80;
+-      pcVar14[0x3b] = '?';
+-      pcVar14[0x3c] = '\0';
+-      pcVar14[0x3d] = '\0';
+-      pcVar14[0x3e] = -0x80;
+-      pcVar14[0x3f] = '?';
+-      *pfVar2 = fVar24;
+-      AsJoint(pcVar14)->Angle[1] = AsJoint(pcVar14)->Angle[1] * (-1.0f);
+-      AsJoint(pcVar14)->Angle[2] = AsJoint(pcVar14)->Angle[2] * (-1.0f);
+-    }
+-    else if (((iVar6 == 4) || (iVar6 == 6)) || (iVar6 == 0xc)) {
+-      AsJoint(pcVar14)->Scale = param_7;
+-      if (iVar6 == 0xc) {
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = 'F';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x54 + JOINT_FIELD_SHIFT] = '2';
+-        pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-        *pfVar3 = 0.1f;
+-        pcVar14[0x38] = -0x33;
+-        pcVar14[0x39] = -0x34;
+-        pcVar14[0x3a] = -0x34;
+-        pcVar14[0x3b] = '=';
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = -0x80;
+-        pcVar14[0x3f] = '?';
+-        iVar6 = _rand();
+-        AsJoint(pcVar14)->Direction[0] = (float)(iVar6 % 0x168);
+-        fVar21 = (float10)(-0.017453292f);
+-        fVar20 = (float10)fsin((float10)AsJoint(pcVar14)->Angle[2] * fVar21);
+-        AsJoint(pcVar14)->Direction[1] = (float)(fVar20 * (float10)(-4.0f));
+-        fVar21 = (float10)fcos((float)((float10)AsJoint(pcVar14)->Angle[2] * fVar21));
+-        fVar21 = fVar21 * (float10)(-4.0f);
+-      }
+-      else {
+-        if (iVar6 == 6) {
+-          pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x14';
+-          pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x1e';
+-          pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-          *pfVar3 = 1.0;
+-          pcVar14[0x38] = '\0';
+-          pcVar14[0x39] = '\0';
+-          pcVar14[0x3a] = -0x80;
+-          pcVar14[0x3b] = '?';
+-          pcVar14[0x3c] = '\0';
+-          pcVar14[0x3d] = '\0';
+-          pcVar14[0x3e] = -0x80;
+-          pcVar14[0x3f] = '?';
+-        }
+-        else {
+-          iVar6 = (intptr_t)AsJoint(pcVar14)->Target;
+-          pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = 'n';
+-          pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x54 + JOINT_FIELD_SHIFT] = -0x38;
+-          pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-          *pfVar3 = *(float *)(iVar6 + 0xe8);
+-          *(undefined4 *)&AsJoint(pcVar14)->Light[1] = *(undefined4 *)(iVar6 + 0xec);
+-          *(undefined4 *)&AsJoint(pcVar14)->Light[2] = *(undefined4 *)(iVar6 + 0xf0);
++    j.LifeTime = 100;
++    j.MaxTails = 20;
++    j.Scale = 10;
++    switch (j.SubType) {
++    case 0: case 10: case 14:
++        j.Scale = scale;
++        j.Direction[2] = (_rand() % 150) * 0.01f;
++        j.Direction[1] = _rand() % 500 - 250;
++        if (j.SubType == 14)
++            j.Position[2] += _rand() % 50;
++        if (scale > 10) {
++            j.LifeTime = 50;
++            j.Direction[2] = (_rand() % 250 + 200) * 0.01f;
+         }
+-        iVar6 = _rand();
+-        AsJoint(pcVar14)->Direction[0] = (float)(iVar6 % 0x168);
+-        fVar21 = (float10)(-0.017453292f);
+-        fVar20 = (float10)fsin((float10)AsJoint(pcVar14)->Angle[2] * fVar21);
+-        AsJoint(pcVar14)->Direction[1] = (float)(fVar20 * (float10)(-2.0f));
+-        fVar21 = (float10)fcos((float)((float10)AsJoint(pcVar14)->Angle[2] * fVar21));
+-        fVar21 = fVar21 * (float10)(-2.0f);
+-      }
+-      AsJoint(pcVar14)->Direction[2] = (float)fVar21;
+-    }
+-    else if (iVar6 == 5) {
+-      pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x02';
+-      pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x03';
+-      pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-      iVar6 = _rand();
+-      *pfVar3 = 1.0;
+-      pcVar14[0x38] = '\0';
+-      pcVar14[0x39] = '\0';
+-      pcVar14[0x3a] = -0x80;
+-      pcVar14[0x3b] = '?';
+-      pcVar14[0x3c] = '\0';
+-      pcVar14[0x3d] = '\0';
+-      pcVar14[0x3e] = -0x80;
+-      pcVar14[0x3f] = '?';
+-      AsJoint(pcVar14)->Direction[2] = -(float)(iVar6 % 3 + 0x28);
+-    }
+-    else if (iVar6 == 7) {
+-      pcVar14[0x3c] = '\0';
+-      pcVar14[0x3d] = '\0';
+-      pcVar14[0x3e] = -0x80;
+-      pcVar14[0x3f] = '?';
+-      *pfVar3 = 0.2f;
+-      pcVar14[0x38] = -0x33;
+-      pcVar14[0x39] = -0x34;
+-      pcVar14[0x3a] = 'L';
+-      pcVar14[0x3b] = '>';
+-      iVar6 = _rand();
+-      pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x0f';
+-      pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-      AsJoint(pcVar14)->MultiUse = iVar6 % 10;
+-      AsJoint(pcVar14)->LifeTime = iVar6 % 10 + 0x1e;
+-      iVar6 = _rand();
+-      pcVar14[0xc] = '\0';
+-      pcVar14[0xd] = '\0';
+-      pcVar14[0xe] = -0x10;
+-      pcVar14[0xf] = 'A';
+-      AsJoint(pcVar14)->Direction[0] = (float)(iVar6 % 3000);
+-    }
+-    else if (iVar6 == 8) {
+-      local_78 = 0.0;
+-      *pfVar2 = 0.0;
+-      pcVar14[0x2c] = '\0';
+-      pcVar14[0x2d] = '\0';
+-      pcVar14[0x2e] = '\0';
+-      pcVar14[0x2f] = '\0';
+-      pcVar14[0x30] = '\0';
+-      pcVar14[0x31] = '\0';
+-      pcVar14[0x32] = '\0';
+-      pcVar14[0x33] = '\0';
+-      pcVar14[0x9c4 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9c5 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9c6 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9c7 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9c8 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9c9 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9ca + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9cb + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9cc + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9cd + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9ce + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9cf + JOINT_FIELD_SHIFT] = '\0';
+-      AsJoint(pcVar14)->StartPosition[0] = *pfVar1;
+-      *(undefined4 *)&AsJoint(pcVar14)->StartPosition[1] = *(undefined4 *)&AsJoint(pcVar14)->Position[1];
+-      *(undefined4 *)&AsJoint(pcVar14)->StartPosition[2] = *(undefined4 *)&AsJoint(pcVar14)->Position[2];
+-      local_74 = -50.0;
+-      local_70 = 0.0;
+-      Matrix_BuildFromEuler(AsJoint(pcVar14)->TargetPosition,local_6c);
+-      Vector_Rotate(&local_78,local_6c,(float *)&local_90);
+-      *pfVar1 = (float)local_90 + AsJoint(pcVar14)->StartPosition[0];
+-      AsJoint(pcVar14)->Position[1] = *(float*)&local_8c + AsJoint(pcVar14)->StartPosition[1];
+-      AsJoint(pcVar14)->Position[2] = *(float*)&local_88 + AsJoint(pcVar14)->StartPosition[2];
+-    }
+-    else if (iVar6 == 9) {
+-      *pfVar2 = 0.0;
+-      pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x2c] = '\0';
+-      pcVar14[0x2d] = '\0';
+-      pcVar14[0x2e] = '\0';
+-      pcVar14[0x2f] = '\0';
+-      pcVar14[0x30] = '\0';
+-      pcVar14[0x31] = '\0';
+-      pcVar14[0x32] = '\0';
+-      pcVar14[0x33] = '\0';
+-      AsJoint(pcVar14)->Scale = param_7;
+-      *pfVar3 = 0.3f;
+-      pcVar14[0x38] = -0x66;
+-      pcVar14[0x39] = -0x67;
+-      pcVar14[0x3a] = -0x67;
+-      pcVar14[0x3b] = '>';
+-      pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\n';
+-      pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x3c] = '\0';
+-      pcVar14[0x3d] = '\0';
+-      pcVar14[0x3e] = -0x80;
+-      pcVar14[0x3f] = '?';
+-      AsJoint(pcVar14)->StartPosition[0] = (*param_3 - *pfVar1) * 0.1f;
+-      AsJoint(pcVar14)->StartPosition[1] = (param_3[1] - AsJoint(pcVar14)->Position[1]) * 0.1f;
+-      AsJoint(pcVar14)->StartPosition[2] = (param_3[2] - AsJoint(pcVar14)->Position[2]) * 0.1f;
+-      Matrix_BuildFromEuler(pfVar2,local_6c);
+-      iVar6 = 0;
+-      if (0 < AsJoint(pcVar14)->MaxTails) {
+-        do {
+-          *pfVar1 = *pfVar1 + AsJoint(pcVar14)->StartPosition[0];
+-          AsJoint(pcVar14)->Position[1] = AsJoint(pcVar14)->Position[1] + AsJoint(pcVar14)->StartPosition[1];
+-          AsJoint(pcVar14)->Position[2] = AsJoint(pcVar14)->StartPosition[2] + AsJoint(pcVar14)->Position[2];
+-          Joint_SegmentTick((intptr_t)pcVar14,local_6c);
+-          iVar6 = iVar6 + 1;
+-        } while (iVar6 < AsJoint(pcVar14)->MaxTails);
+-      }
++        if (j.Target)
++            Copy3(j.Light, j.Target->Light);
++        break;
++    case 2: case 13:
++        j.Scale = scale;
++        j.Direction[2] = _rand() % 20 + 35;
++        j.LifeTime = _rand() % 50 + 25;
++        if (j.SubType == 13)
++            Set3(j.Light, 0.5f, 0.5f, 0.5f);
++        break;
++    case 3: {
++        j.Velocity = 50;
++        j.Scale = scale;
++        j.LifeTime = 5;
++        j.MaxTails = 10;
++        Set3(j.Angle, 0, 45, -90);
++        OffsetAlongY(j, j.Angle, 100);
++        const float rotation = _rand() % 360;
++        const float size = (_rand() % 8 + 8) * 0.3f;
++        CreateSprite(BITMAP_SHINY + 1, j.Position, size, j.Light, 0, rotation, 0);
++        Set3(j.Light, 1, 1, 1);
++        for (float& component : j.Angle)
++            component = -component;
++        break;
+     }
+-    else {
+-      if (iVar6 == 10) {
+-        AsJoint(pcVar14)->Scale = param_7;
+-        iVar6 = _rand();
+-        local_98 = (byte *)(iVar6 % 0x96);
+-        AsJoint(pcVar14)->Direction[2] = (float)(intptr_t)local_98 * 0.01f;
+-        iVar6 = _rand();
+-        local_98 = (byte *)(iVar6 % 500 + -0xfa);
+-        AsJoint(pcVar14)->Direction[1] = (float)(intptr_t)local_98;
+-        if (10.0f < AsJoint(pcVar14)->Scale) {
+-          pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '2';
+-          pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-          pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-          iVar6 = _rand();
+-          fVar24 = (float)(iVar6 % 0xfa + 200);
+-          goto LAB_0046f54e;
++    case 4: case 6: case 12: {
++        j.Scale = scale;
++        if (j.SubType == 12) {
++            j.LifeTime = 70;
++            j.MaxTails = 50;
++            Set3(j.Light, 0.1f, 0.1f, 1);
++        } else if (j.SubType == 6) {
++            j.LifeTime = 20;
++            j.MaxTails = 30;
++        } else {
++            j.LifeTime = 110;
++            j.MaxTails = MAX_JOINT_TAILS;
++            if (j.Target)
++                Copy3(j.Light, j.Target->Light);
+         }
+-        goto LAB_0046f55a;
+-      }
+-      if (iVar6 == 0xb) {
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = -0x80;
+-        pcVar14[0x3f] = '?';
+-        *pfVar3 = 0.2f;
+-        pcVar14[0x38] = -0x33;
+-        pcVar14[0x39] = -0x34;
+-        pcVar14[0x3a] = 'L';
+-        pcVar14[0x3b] = '>';
+-        pcVar14[0x9d4 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9d5 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9d6 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9d7 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x1e';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x0f';
+-        pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-        iVar6 = _rand();
+-        pcVar14[0xc] = '\0';
+-        pcVar14[0xd] = '\0';
+-        pcVar14[0xe] = -0x10;
+-        pcVar14[0xf] = 'A';
+-        AsJoint(pcVar14)->Direction[0] = (float)(iVar6 % 3000);
+-      }
+-      else if (iVar6 == 0xd) {
+-        iVar6 = _rand();
+-        local_98 = (byte *)(iVar6 % 0x14 + 0x23);
+-        AsJoint(pcVar14)->Scale = param_7;
+-        AsJoint(pcVar14)->Direction[2] = (float)(intptr_t)local_98;
+-        iVar6 = _rand();
+-        *pfVar3 = 0.5;
+-        pcVar14[0x38] = '\0';
+-        pcVar14[0x39] = '\0';
+-        pcVar14[0x3a] = '\0';
+-        pcVar14[0x3b] = '?';
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = '\0';
+-        pcVar14[0x3f] = '?';
+-        AsJoint(pcVar14)->LifeTime = iVar6 % 0x32 + 0x19;
+-      }
++        j.Direction[0] = _rand() % 360;
++        const double angle = double(j.Angle[2]) * -0.017453292f;
++        const float speed = j.SubType == 12 ? -4.0f : -2.0f;
++        j.Direction[1] = float(sin(angle) * speed);
++        j.Direction[2] = cosf(float(angle)) * speed;
++        break;
+     }
+-  }
+-  AsJoint(pcVar14)->TargetPosition[0] = *param_3;
+-  AsJoint(pcVar14)->TargetPosition[1] = param_3[1];
+-  AsJoint(pcVar14)->TargetPosition[2] = param_3[2];
+-  { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  return false;
+-}
+-
+-// IDA: CreateJoint (0x0046D840): case 0x4e8:
+-static bool CreateJoint_Type1256(float& fVar24, char*& pcVar14, void*& result)
+-{
+-  fVar24 = AsJoint(pcVar14)->TargetPosition[2] + 130.0f;
+-  pcVar14[0xc] = '\0';
+-  pcVar14[0xd] = '\0';
+-  pcVar14[0xe] = -0x74;
+-  pcVar14[0xf] = 'B';
+-  pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = 'H';
+-  pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\b';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x14';
+-  pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-  AsJoint(pcVar14)->TargetPosition[2] = fVar24;
+-  *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[0] = *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[0];
+-  *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[1] = *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[1];
+-  { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  return false;
++    case 5:
++        j.LifeTime = 2;
++        j.MaxTails = 3;
++        j.Direction[2] = -(_rand() % 3 + 40);
++        break;
++    case 7: case 11:
++        Set3(j.Light, 0.2f, 0.2f, 1);
++        j.MaxTails = 15;
++        j.MultiUse = j.SubType == 7 ? _rand() % 10 : 0;
++        j.LifeTime = j.MultiUse + 30;
++        j.Scale = 30;
++        j.Direction[0] = _rand() % 3000;
++        break;
++    case 8:
++        Set3(j.Angle, 0, 0, 0);
++        Set3(j.Direction, 0, 0, 0);
++        Copy3(j.StartPosition, j.Position);
++        OffsetAlongY(j, j.TargetPosition, -50);
++        break;
++    case 9:
++        Set3(j.Light, 0.3f, 0.3f, 1);
++        BuildTrail(j, end, scale, TrailPath::Full);
++        break;
++    }
++    Copy3(j.TargetPosition, end);
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case 0x498:
+-static bool CreateJoint_Type1176(intptr_t& iVar6, byte*& local_94, char*& pcVar14, float*& pfVar1, float*& pfVar3, void*& result)
++void ConfigureSpear(JOINT& j, const float* end, float scale)
+ {
+-  pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = 'd';
+-  pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x14';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0xc] = '\0';
+-  pcVar14[0xd] = '\0';
+-  pcVar14[0xe] = ' ';
+-  pcVar14[0xf] = 'A';
+-  if (AsJoint(pcVar14)->SubType == 0) {
+-    iVar6 = _rand();
+-    local_94 = (byte *)(iVar6 % 0x14 + 0x23);
+-    AsJoint(pcVar14)->Direction[2] = (float)(intptr_t)local_94;
+-    iVar6 = _rand();
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x19';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-    AsJoint(pcVar14)->Scale = (float)(iVar6 % 0x14) + 20.0f;
+-  }
+-  AsJoint(pcVar14)->TargetPosition[0] = *pfVar1;
+-  *pfVar3 = 1.0;
+-  pcVar14[0x38] = '\0';
+-  pcVar14[0x39] = '\0';
+-  pcVar14[0x3a] = -0x80;
+-  pcVar14[0x3b] = '?';
+-  pcVar14[0x3c] = '\0';
+-  pcVar14[0x3d] = '\0';
+-  pcVar14[0x3e] = -0x80;
+-  pcVar14[0x3f] = '?';
+-  *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[1] = *(undefined4 *)&AsJoint(pcVar14)->Position[1];
+-  *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[2] = *(undefined4 *)&AsJoint(pcVar14)->Position[2];
+-  { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  return false;
++    j.Scale = scale;
++    if (j.Target && j.SubType != 2)
++        Copy3(j.TargetPosition, j.Target->Position);
++    switch (j.SubType) {
++    case 0:
++        break;
++    case 1:
++        Set3(j.Light, 0.2f, 0.2f, 0.2f);
++        break;
++    case 2:
++        Copy3(j.TargetPosition, end);
++        Set3(j.Light, 1, 0.3f, 0.3f);
++        j.LifeTime = 20;
++        j.MaxTails = 5;
++        return;
++    case 3:
++        if (j.Target)
++            Copy3(j.Light, j.Target->Light);
++        else
++            Set3(j.Light, 0.5f, 0, 0);
++        Set3(j.Angle, -90, 0, 0);
++        Set3(j.Direction, 0, _rand() % 500, 0);
++        j.Velocity = _rand() % 5 + 5;
++        break;
++    case 4:
++        Set3(j.Light, 0.4f, 0.8f, 0.2f);
++        j.LifeTime = 10000;
++        j.MaxTails = 30;
++        return;
++    default:
++        return;
++    }
++    j.LifeTime = 999999;
++    j.MaxTails = 30;
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case 0x10a:
+-static bool CreateJoint_Type266(float *& param_3, float& param_7, intptr_t& iVar6, byte*& local_94, char*& pcVar14, float*& pfVar2, float*& pfVar3, void*& result)
++void ConfigureFlareRing(JOINT& j, const float* end, float scale)
+ {
+-  iVar6 = (intptr_t)AsJoint(pcVar14)->Target;
+-  *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[0] = *(undefined4 *)(iVar6 + 0x10);
+-  *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[1] = *(undefined4 *)(iVar6 + 0x14);
+-  *(undefined4 *)&AsJoint(pcVar14)->TargetPosition[2] = *(undefined4 *)(iVar6 + 0x18);
+-  switch(*(undefined4 *)&AsJoint(pcVar14)->SubType) {
+-  case 0:
+-    *pfVar3 = 1.0;
+-    pcVar14[0x38] = '\0';
+-    pcVar14[0x39] = '\0';
+-    pcVar14[0x3a] = -0x80;
+-    pcVar14[0x3b] = '?';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = -0x80;
+-    pcVar14[0x3f] = '?';
+-    break;
+-  case 1:
+-    *pfVar3 = 0.2f;
+-    pcVar14[0x38] = -0x33;
+-    pcVar14[0x39] = -0x34;
+-    pcVar14[0x3a] = 'L';
+-    pcVar14[0x3b] = '>';
+-    pcVar14[0x3c] = -0x33;
+-    pcVar14[0x3d] = -0x34;
+-    pcVar14[0x3e] = 'L';
+-    pcVar14[0x3f] = '>';
+-    break;
+-  case 2:
+-    AsJoint(pcVar14)->TargetPosition[0] = *param_3;
+-    AsJoint(pcVar14)->TargetPosition[1] = param_3[1];
+-    AsJoint(pcVar14)->TargetPosition[2] = param_3[2];
+-    *pfVar3 = 1.0;
+-    pcVar14[0x38] = -0x66;
+-    pcVar14[0x39] = -0x67;
+-    pcVar14[0x3a] = -0x67;
+-    pcVar14[0x3b] = '>';
+-    pcVar14[0x3c] = -0x66;
+-    pcVar14[0x3d] = -0x67;
+-    pcVar14[0x3e] = -0x67;
+-    pcVar14[0x3f] = '>';
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x14';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x05';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    AsJoint(pcVar14)->Scale = param_7;
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  case 3:
+-    if (iVar6 == 0) {
+-      *pfVar3 = 0.5;
+-      pcVar14[0x38] = '\0';
+-      pcVar14[0x39] = '\0';
+-      pcVar14[0x3a] = '\0';
+-      pcVar14[0x3b] = '\0';
+-      pcVar14[0x3c] = '\0';
+-      pcVar14[0x3d] = '\0';
+-      pcVar14[0x3e] = '\0';
+-      pcVar14[0x3f] = '\0';
++    j.LifeTime = j.PKKey;
++    j.PKKey = 0;
++    j.MaxTails = 50;
++    if (j.Skill == 0) {
++        j.Scale = 20;
++        Set3(j.Light, 0.5f, 0.5f, 0.5f);
++    } else if (j.Skill == 1) {
++        j.Scale = 40;
++        Set3(j.Light, 1, 0.5f, 0);
+     }
+-    else {
+-      *pfVar3 = *(float *)(iVar6 + 0xe8);
+-      *(undefined4 *)&AsJoint(pcVar14)->Light[1] = *(undefined4 *)(iVar6 + 0xec);
+-      *(undefined4 *)&AsJoint(pcVar14)->Light[2] = *(undefined4 *)(iVar6 + 0xf0);
++    if (j.SubType >= 0 && j.SubType <= 3) {
++        constexpr float speeds[] = {0, 90, 180, 240};
++        j.Velocity = speeds[j.SubType];
++        Set3(j.Direction, scale * 1.5f, 0, 0);
++    } else if (j.SubType == 4) {
++        Set3(j.Light, 1, 1, 1);
++        BuildTrail(j, end, scale, TrailPath::Full);
+     }
+-    *pfVar2 = -90.0;
+-    pcVar14[0x2c] = '\0';
+-    pcVar14[0x2d] = '\0';
+-    pcVar14[0x2e] = '\0';
+-    pcVar14[0x2f] = '\0';
+-    pcVar14[0x30] = '\0';
+-    pcVar14[0x31] = '\0';
+-    pcVar14[0x32] = '\0';
+-    pcVar14[0x33] = '\0';
+-    pcVar14[0x9c4 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c5 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c6 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c7 + JOINT_FIELD_SHIFT] = '\0';
+-    iVar6 = _rand();
+-    pcVar14[0x9cc + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9cd + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ce + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9cf + JOINT_FIELD_SHIFT] = '\0';
+-    local_94 = (byte *)(iVar6 % 500);
+-    AsJoint(pcVar14)->Direction[1] = (float)(intptr_t)local_94;
+-    iVar6 = _rand();
+-    AsJoint(pcVar14)->Velocity = (float)(iVar6 % 5) + 5.0f;
+-    break;
+-  case 4:
+-    *pfVar3 = 0.4f;
+-    pcVar14[0x38] = -0x33;
+-    pcVar14[0x39] = -0x34;
+-    pcVar14[0x3a] = 'L';
+-    pcVar14[0x3b] = '?';
+-    pcVar14[0x3c] = -0x33;
+-    pcVar14[0x3d] = -0x34;
+-    pcVar14[0x3e] = 'L';
+-    pcVar14[0x3f] = '>';
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x10';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\'';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x1e';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    AsJoint(pcVar14)->Scale = param_7;
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  default:
+-    AsJoint(pcVar14)->Scale = param_7;
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  }
+-  pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '?';
+-  pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = 'B';
+-  pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\x0f';
+-  pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x1e';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  AsJoint(pcVar14)->Scale = param_7;
+-  { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  return false;
++    Copy3(j.TargetPosition, end);
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case 0x4e2:
+-static bool CreateJoint_Type1250(float *& param_3, float& param_7, short& param_8, float& fVar24, intptr_t& iVar6, float* const& local_6c, char*& pcVar14, float*& pfVar1, float*& pfVar2, float*& pfVar3, void*& result)
++void ConfigureLaser(JOINT& j, float scale)
+ {
+-  pcVar14[0x9d0 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9d1 + JOINT_FIELD_SHIFT] = '\0';
+-  AsJoint(pcVar14)->LifeTime = (int)param_8;
+-  pcVar14[0x54 + JOINT_FIELD_SHIFT] = '2';
+-  pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-  if (*(char *)&AsJoint(pcVar14)->Skill == '\0') {
+-    pcVar14[0xc] = '\0';
+-    pcVar14[0xd] = '\0';
+-    pcVar14[0xe] = -0x60;
+-    pcVar14[0xf] = 'A';
+-    *pfVar3 = 0.5;
+-    pcVar14[0x38] = '\0';
+-    pcVar14[0x39] = '\0';
+-    pcVar14[0x3a] = '\0';
+-    pcVar14[0x3b] = '?';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = '\0';
+-    pcVar14[0x3f] = '?';
+-  }
+-  else if (*(char *)&AsJoint(pcVar14)->Skill == '\x01') {
+-    pcVar14[0xc] = '\0';
+-    pcVar14[0xd] = '\0';
+-    pcVar14[0xe] = ' ';
+-    pcVar14[0xf] = 'B';
+-    *pfVar3 = 1.0;
+-    pcVar14[0x38] = '\0';
+-    pcVar14[0x39] = '\0';
+-    pcVar14[0x3a] = '\0';
+-    pcVar14[0x3b] = '?';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = '\0';
+-    pcVar14[0x3f] = '\0';
+-  }
+-  switch(*(undefined4 *)&AsJoint(pcVar14)->SubType) {
+-  case 0:
+-    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = '\0';
+-    break;
+-  case 1:
+-    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = -0x4c;
+-    pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-    break;
+-  case 2:
+-    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = '4';
+-    pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'C';
+-    break;
+-  case 3:
+-    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = 'p';
+-    pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'C';
+-    break;
+-  case 4:
+-    *pfVar2 = 0.0;
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x2c] = '\0';
+-    pcVar14[0x2d] = '\0';
+-    pcVar14[0x2e] = '\0';
+-    pcVar14[0x2f] = '\0';
+-    pcVar14[0x30] = '\0';
+-    pcVar14[0x31] = '\0';
+-    pcVar14[0x32] = '\0';
+-    pcVar14[0x33] = '\0';
+-    AsJoint(pcVar14)->Scale = param_7;
+-    *pfVar3 = 1.0;
+-    pcVar14[0x38] = '\0';
+-    pcVar14[0x39] = '\0';
+-    pcVar14[0x3a] = -0x80;
+-    pcVar14[0x3b] = '?';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = -0x80;
+-    pcVar14[0x3f] = '?';
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\n';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    AsJoint(pcVar14)->StartPosition[0] = (*param_3 - *pfVar1) * 0.1f;
+-    AsJoint(pcVar14)->StartPosition[1] = (param_3[1] - AsJoint(pcVar14)->Position[1]) * 0.1f;
+-    AsJoint(pcVar14)->StartPosition[2] = (param_3[2] - AsJoint(pcVar14)->Position[2]) * 0.1f;
+-    Matrix_BuildFromEuler(pfVar2,local_6c);
+-    iVar6 = 0;
+-    if (0 < AsJoint(pcVar14)->MaxTails) {
+-      do {
+-        *pfVar1 = *pfVar1 + AsJoint(pcVar14)->StartPosition[0];
+-        AsJoint(pcVar14)->Position[1] = AsJoint(pcVar14)->Position[1] + AsJoint(pcVar14)->StartPosition[1];
+-        AsJoint(pcVar14)->Position[2] = AsJoint(pcVar14)->StartPosition[2] + AsJoint(pcVar14)->Position[2];
+-        Joint_SegmentTick((intptr_t)pcVar14,local_6c);
+-        iVar6 = iVar6 + 1;
+-      } while (iVar6 < AsJoint(pcVar14)->MaxTails);
+-    }
+-  default:
+-    AsJoint(pcVar14)->TargetPosition[0] = *param_3;
+-    AsJoint(pcVar14)->TargetPosition[1] = param_3[1];
+-    AsJoint(pcVar14)->TargetPosition[2] = param_3[2];
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  }
+-  fVar24 = param_7 * 1.5f;
+-  pcVar14[0x9c8 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c9 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9ca + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9cb + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9cc + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9cd + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9ce + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9cf + JOINT_FIELD_SHIFT] = '\0';
+-  AsJoint(pcVar14)->Direction[0] = fVar24;
+-  AsJoint(pcVar14)->TargetPosition[0] = *param_3;
+-  AsJoint(pcVar14)->TargetPosition[1] = param_3[1];
+-  AsJoint(pcVar14)->TargetPosition[2] = param_3[2];
+-  { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  return false;
++    j.Velocity = 70;
++    j.LifeTime = 49;
++    j.Scale = scale;
++    j.MaxTails = 6;
+ }
+ 
+-// IDA: CreateJoint (0x0046D840): case 0x4e5:
+-static bool CreateJoint_JointSpirit(float *& param_3, float& param_7, intptr_t& iVar6, float* const& local_6c, byte*& local_88, float& local_88f, byte*& local_8c, float& local_8cf, float& local_90, char*& pcVar14, float*& pfVar1, float*& pfVar2, float*& pfVar3, void*& result)
++void ConfigureSpirit(JOINT& j, const float* end, float scale)
+ {
+-  switch(*(undefined4 *)&AsJoint(pcVar14)->SubType) {
+-  case 0:
+-    // IDA (0x46D840): el case descifra CharacterMachine, copia el serial de
+-    // proyectiles a Weapon (v11[2515] = CharacterMachine[1408]) y lo vuelve
+-    // a cifrar.  Este port no cifra CharacterMachine: queda la copia.
+-    *(char *)&AsJoint(pcVar14)->Weapon = ((byte*)CharacterMachine)[0x580];
+-    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = -0x74;
+-    pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '1';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-      // Este slot es la **Scale** del joint (+0x0C): Ghidra lo tipo como `float**`
+-      // y le asignaba `param_4` (el PUNTERO al vec3 de angulos).  Confirmado con
+-      // MU 5.2 CreateJoint, case 0 de BITMAP_JOINT_SPIRIT:  Velocity = 70;
+-      // LifeTime = 49; Scale; MaxTails = 6.
+-      AsJoint(pcVar14)->Scale = param_7;
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x06';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  case 1:
+-    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = -0x74;
+-    pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '1';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-    AsJoint(pcVar14)->Scale = param_7;
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x06';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    PlayBuffer(0x2a,0,0);
+-    break;
+-  case 2:
+-    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = 'H';
+-    pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-    AsJoint(pcVar14)->Scale = param_7;
+-    *pfVar3 = 0.5;
+-    pcVar14[0x38] = '\0';
+-    pcVar14[0x39] = '\0';
+-    pcVar14[0x3a] = '\0';
+-    pcVar14[0x3b] = '?';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = '\0';
+-    pcVar14[0x3f] = '?';
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x14';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x03';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    AsJoint(pcVar14)->StartPosition[0] = *pfVar1;
+-    *(undefined4 *)&AsJoint(pcVar14)->StartPosition[1] = *(undefined4 *)&AsJoint(pcVar14)->Position[1];
+-    *(undefined4 *)&AsJoint(pcVar14)->StartPosition[2] = *(undefined4 *)&AsJoint(pcVar14)->Position[2];
+-    break;
 -  case 3:
 -    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
 -    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
@@ -3735,9 +5117,908 @@ index d2e22863f3ec6eb409a5dbb049552bedd0eafa97..95cdc8aec00eac5675d8ab9b743cf02b
 -    pcVar14[0x3f] = '=';
 -    PlayBuffer(0x49,0,0);
 -    break;
-   case 4:
-     *pfVar2 = 0.0;
-     pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\0';
+-  case 4:
+-    *pfVar2 = 0.0;
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x2c] = '\0';
+-    pcVar14[0x2d] = '\0';
+-    pcVar14[0x2e] = '\0';
+-    pcVar14[0x2f] = '\0';
+-    pcVar14[0x30] = '\0';
+-    pcVar14[0x31] = '\0';
+-    pcVar14[0x32] = '\0';
+-    pcVar14[0x33] = '\0';
+-    AsJoint(pcVar14)->Scale = param_7;
+-    *pfVar3 = 0.3f;
+-    pcVar14[0x38] = -0x66;
+-    pcVar14[0x39] = -0x67;
+-    pcVar14[0x3a] = -0x67;
+-    pcVar14[0x3b] = '>';
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\n';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x3c] = '\0';
+-    pcVar14[0x3d] = '\0';
+-    pcVar14[0x3e] = -0x80;
+-    pcVar14[0x3f] = '?';
+-    AsJoint(pcVar14)->StartPosition[0] = (*param_3 - *pfVar1) * 0.1f;
+-    local_90 = AsJoint(pcVar14)->StartPosition[0];
+-    AsJoint(pcVar14)->StartPosition[1] = (param_3[1] - AsJoint(pcVar14)->Position[1]) * 0.1f;
+-    local_8cf = AsJoint(pcVar14)->StartPosition[1];
+-    local_88f = (param_3[2] - AsJoint(pcVar14)->Position[2]) * 0.1f;
+-    AsJoint(pcVar14)->StartPosition[2] = local_88f;
+-    Matrix_BuildFromEuler(pfVar2,local_6c);
+-    iVar6 = 0;
+-    if (AsJoint(pcVar14)->MaxTails != 1 && -1 < AsJoint(pcVar14)->MaxTails + -1) {
+-      do {
+-        if ((intptr_t)AsJoint(pcVar14)->Target == 0) {
+-          local_90 = AsJoint(pcVar14)->StartPosition[0];
+-          local_8cf = AsJoint(pcVar14)->StartPosition[1];
++    switch (j.SubType) {
++    case 0: case 5:
++        // The movement code uses the projectile serial from CharacterMachine.
++        j.Weapon = CharacterMachine ? static_cast<byte*>(CharacterMachine)[0x580] : 0;
++        ConfigureLaser(j, scale);
++        if (j.SubType == 5) {
++            j.Velocity = 30;
++            j.MaxTails = 12;
+         }
+-        else {
+-          local_90 = AsJoint(pcVar14)->StartPosition[0];
+-          local_8cf = AsJoint(pcVar14)->StartPosition[1];
+-        }
+-        *pfVar1 = local_90 + *pfVar1;
+-        AsJoint(pcVar14)->Position[1] = local_8cf + AsJoint(pcVar14)->Position[1];
+-        AsJoint(pcVar14)->Position[2] = local_88f + AsJoint(pcVar14)->Position[2];
+-        Joint_SegmentTick((intptr_t)pcVar14,local_6c);
+-        iVar6 = iVar6 + 1;
+-        *pfVar1 = (*pfVar1 - local_90) + AsJoint(pcVar14)->StartPosition[0];
+-        AsJoint(pcVar14)->Position[1] =
+-             (AsJoint(pcVar14)->Position[1] - local_8cf) + AsJoint(pcVar14)->StartPosition[1];
+-      } while (iVar6 < AsJoint(pcVar14)->MaxTails + -1);
++        break;
++    case 1:
++        ConfigureLaser(j, scale);
++        PlayBuffer(0x2a, nullptr, 0);
++        break;
++    case 2:
++        j.Velocity = 50;
++        j.Scale = scale;
++        Set3(j.Light, 0.5f, 0.5f, 0.5f);
++        j.LifeTime = 20;
++        j.MaxTails = 3;
++        Copy3(j.StartPosition, j.Position);
++        break;
++    case 4:
++        Set3(j.Light, 0.3f, 0.3f, 1);
++        BuildTrail(j, end, scale, TrailPath::ToTarget);
++        break;
+     }
+-    CreateJoint_ResetPosition(pcVar14); { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  case 5:
+-    // IDA (0x46D840): el case descifra CharacterMachine, copia el serial de
+-    // proyectiles a Weapon (v11[2515] = CharacterMachine[1408]) y lo vuelve
+-    // a cifrar.  Este port no cifra CharacterMachine: queda la copia.
+-    *(char *)&AsJoint(pcVar14)->Weapon = ((byte*)CharacterMachine)[0x580];
+-    pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = -0x10;
+-    pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'A';
+-    pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '1';
+-    pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-      // Este slot es la **Scale** del joint (+0x0C): Ghidra lo tipo como `float**`
+-      // y le asignaba `param_4` (el PUNTERO al vec3 de angulos).  Confirmado con
+-      // MU 5.2 CreateJoint, case 0 de BITMAP_JOINT_SPIRIT:  Velocity = 70;
+-      // LifeTime = 49; Scale; MaxTails = 6.
+-      AsJoint(pcVar14)->Scale = param_7;
+-    pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\f';
+-    pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-    pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-    { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  }
+-  { result = (void*)(CreateJoint_Finish(pcVar14)); return true; }
+-  return false;
+ }
+ 
+-// IDA: CreateJoint
+-void * __cdecl
+-Joint_Create(int param_1,float *param_2,float *param_3,float *param_4,undefined4 param_5,intptr_t param_6
+-            ,float param_7,short param_8,byte param_9)
+-
++void ConfigureThunder(JOINT& j, const float* end, float scale)
+ {
+-  float *pfVar1;
+-  float *pfVar2;
+-  float *pfVar3;
+-  intptr_t iVar6;
+-  intptr_t uVar9;
+-  byte *pbVar10;
+-  char *pcVar14;
+-  float10 fVar20;
+-  float10 fVar21;
+-  float *pfVar22;
+-  undefined4 uVar23;
+-  float fVar24;
+-  undefined4 uVar25;
+-  // El frame original se reconstruye como UN bloque: el código depende de que
+-  // {local_90,local_8c,local_88} y {local_78,local_74,local_70} sean tríos
+-  // contiguos (vec3 de entrada y salida de Vector_Rotate):
+-  //     local_90 = Scale * -0.5f;  local_8c = 0;  local_88 = 0;
+-  //     Vector_Rotate(&local_90, local_6c, &local_78);   // in y out son vec3
+-  //     *(float*)(slot+0x58) = local_78 + Position.x;   // out[0]
+-  //     *(float*)(slot+0x5c) = local_74 + Position.y;   // out[1]
+-  //     *(float*)(slot+0x60) = local_70 + Position.z;   // out[2]
+-  // Varios de estos slots son dual-use (float o byte*), así que se respalda todo
+-  // con un bloque de bytes y los nombres quedan como referencias tipadas al
+-  // offset correcto: ebp-0x98 → __fr[0x00] … ebp-0x3C → __fr[0x5C], total 0x98.
+-  alignas(8) unsigned char __fr[0x98] = {0};
+-  byte *&local_98 = *(byte **)(__fr + 0x00);
+-  byte *&local_94 = *(byte **)(__fr + 0x04);
+-  float &local_90 = *(float  *)(__fr + 0x08);
+-  byte *&local_8c = *(byte **)(__fr + 0x0c);   // dual-use: float coord OR ptr
+-  byte *&local_88 = *(byte **)(__fr + 0x10);   // dual-use: float coord OR ptr
+-  byte *&local_84 = *(byte **)(__fr + 0x14);
+-  byte *&local_80 = *(byte **)(__fr + 0x18);
+-  byte *&local_7c = *(byte **)(__fr + 0x1c);
+-  float &local_78 = *(float  *)(__fr + 0x20);
+-  float &local_74 = *(float  *)(__fr + 0x24);
+-  float &local_70 = *(float  *)(__fr + 0x28);
+-  float *const local_6c = (float *)(__fr + 0x2c);   // 12 floats
+-  float *const local_3c = (float *)(__fr + 0x5c);   // 15 floats
+-  // Vistas FLOAT de los slots que Ghidra tipó como `byte*`: cuando forman el
+-  // vec3 de Vector_Rotate guardan FLOATS, así que hay que reinterpretar los bits
+-  // (no convertir el valor entero).
+-  float &local_94f = *(float *)(__fr + 0x04);
+-  float &local_8cf = *(float *)(__fr + 0x0c);
+-  float &local_88f = *(float *)(__fr + 0x10);
+-  // Ghidra ghost stack-slot variables (used as byte* for 4-byte comparisons)
+-  undefined4 stack0xffffff60 = 0;
+-  undefined4 stack0xffffff64 = 0;
+-  undefined4 stack0xffffff5c = 0;
+-
+-  void* result = nullptr;   // valor de retorno de los handlers
+-  pcVar14 = reinterpret_cast<char*>(Joints);
+-  const uintptr_t __jp_end = (uintptr_t)Joints + sizeof(Joints);
+-  while (*pcVar14 != '\0') {
+-    pcVar14 = pcVar14 + JOINT_STRIDE;
+-    if ((uintptr_t)pcVar14 >= __jp_end) {
+-      return nullptr;
+-    }
+-  }
+-  RenderFxSnapshots_New(pcVar14);
+-  *pcVar14 = '\x01';
+-  AsJoint(pcVar14)->Type = param_1;
+-  *(undefined4 *)&AsJoint(pcVar14)->SubType = param_5;
+-  *(char *)&AsJoint(pcVar14)->Collision = '\0';
+-  AsJoint(pcVar14)->PKKey = param_8;
+-  *(char *)&AsJoint(pcVar14)->Skill = param_9;
+-  pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = '\0';
+-  // DESVIACION DOCUMENTADA (no esta en IDA 0x46D840).
+-  // +0x9C8 y +0x9CC son el avance por tick de la TargetPosition que aplica
+-  // LABEL_439 de MoveJoint (`TargetPos.x += o+2504`, `TargetPos.y += o+2508`),
+-  // o sea la velocidad del joint.  El binario limpia +0x9C0 aca pero NO estos
+-  // dos, asi que un subtipo que no los escriba en su propio case (p.ej. el
+-  // 1249/sub7, los disparos de Alquamos) heredaria los del joint anterior que
+-  // ocupo el slot.  Limpiarlos deja a cada joint con la velocidad que define su
+-  // propio case.
+-  *(int *)&AsJoint(pcVar14)->Direction[1] = 0;
+-  *(int *)&AsJoint(pcVar14)->Direction[2] = 0;
+-  // Target es un puntero: en x64 son 8 bytes, y poner en cero sólo los 4 de
+-  // 0x40..0x43 (lo que hace el binario) dejaba la mitad alta del joint que
+-  // usó el slot antes.  Con un joint sin target, MoveJoint lo tomaba como no
+-  // nulo y lo deferenciaba.
+-  AsJoint(pcVar14)->Target = nullptr;
+-  pfVar1 = AsJoint(pcVar14)->Position;
+-  pfVar2 = AsJoint(pcVar14)->Angle;
+-  *pfVar1 = *param_2;
+-  AsJoint(pcVar14)->Position[1] = param_2[1];
+-  AsJoint(pcVar14)->Position[2] = param_2[2];
+-  *pfVar2 = *param_4;
+-  AsJoint(pcVar14)->Angle[1] = param_4[1];
+-  AsJoint(pcVar14)->Angle[2] = param_4[2];
+-  pfVar3 = AsJoint(pcVar14)->Light;
+-  *pfVar3 = 1.0;
+-  pcVar14[0x38] = '\0';
+-  pcVar14[0x39] = '\0';
+-  pcVar14[0x3a] = -0x80;
+-  pcVar14[0x3b] = '?';
+-  pcVar14[0x3c] = '\0';
+-  pcVar14[0x3d] = '\0';
+-  pcVar14[0x3e] = -0x80;
+-  pcVar14[0x3f] = '?';
+-  if (param_6 == 0) {
+-    AsJoint(pcVar14)->TargetPosition[0] = *param_3;
+-    AsJoint(pcVar14)->TargetPosition[1] = param_3[1];
+-    AsJoint(pcVar14)->TargetPosition[2] = param_3[2];
+-  }
+-  else {
+-    if ((param_1 == 0x10a) && (AsJoint(pcVar14)->SubType == 2)) {
+-      AsJoint(pcVar14)->TargetPosition[0] = *param_3;
+-      AsJoint(pcVar14)->TargetPosition[1] = param_3[1];
+-      AsJoint(pcVar14)->TargetPosition[2] = param_3[2];
+-    }
+-    AsJoint(pcVar14)->Target = (OBJECT*)param_6;
+-  }
+-  pcVar14[0x50 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x51 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x52 + JOINT_FIELD_SHIFT] = '\0';
+-  pcVar14[0x53 + JOINT_FIELD_SHIFT] = '\0';
+-  Matrix_BuildFromEuler(pfVar2,local_6c);
+-  local_90 = AsJoint(pcVar14)->Scale * (-0.5f);
+-  local_8c = (byte*)0x0;
+-  local_88 = (byte*)0x0;
+-  Vector_Rotate(&local_90,local_6c,&local_78);
+-  AsJoint(pcVar14)->Tails[0][0][0] = local_78 + *pfVar1;
+-  local_8c = (byte*)0x0;
+-  local_88 = (byte*)0x0;
+-  AsJoint(pcVar14)->Tails[0][0][1] = local_74 + AsJoint(pcVar14)->Position[1];
+-  AsJoint(pcVar14)->Tails[0][0][2] = local_70 + AsJoint(pcVar14)->Position[2];
+-  local_90 = AsJoint(pcVar14)->Scale * 0.5f;
+-  Vector_Rotate(&local_90,local_6c,&local_78);
+-  AsJoint(pcVar14)->Tails[0][1][0] = local_78 + *pfVar1;
+-  local_90 = 0.0f;
+-  local_8c = (byte*)0x0;
+-  AsJoint(pcVar14)->Tails[0][1][1] = local_74 + AsJoint(pcVar14)->Position[1];
+-  AsJoint(pcVar14)->Tails[0][1][2] = local_70 + AsJoint(pcVar14)->Position[2];
+-  local_88f = AsJoint(pcVar14)->Scale * (-0.5f);
+-  Vector_Rotate(&local_90,local_6c,&local_78);
+-  AsJoint(pcVar14)->Tails[0][2][0] = local_78 + *pfVar1;
+-  local_90 = 0.0f;
+-  local_8c = (byte*)0x0;
+-  AsJoint(pcVar14)->Tails[0][2][1] = local_74 + AsJoint(pcVar14)->Position[1];
+-  AsJoint(pcVar14)->Tails[0][2][2] = local_70 + AsJoint(pcVar14)->Position[2];
+-  local_88f = AsJoint(pcVar14)->Scale * 0.5f;
+-  Vector_Rotate(&local_90,local_6c,&local_78);
+-  AsJoint(pcVar14)->Tails[0][3][0] = local_78 + *pfVar1;
+-  AsJoint(pcVar14)->Tails[0][3][1] = local_74 + AsJoint(pcVar14)->Position[1];
+-  AsJoint(pcVar14)->Tails[0][3][2] = local_70 + AsJoint(pcVar14)->Position[2];
+-  pbVar10 = (byte*)CharacterMachine;
+-  // 0046D840, Type 1253 / SubType 0 (Evil Spirit): this is the joint
+-  // initialisation that feeds the per-frame 00470030 branch.  Without these
+-  // exact counters the slot is allocated but expires as an unconfigured beam.
+-  if (param_1 == 1253 && AsJoint(pcVar14)->SubType == 0) {
+-    *(char *)&AsJoint(pcVar14)->Weapon = pbVar10 ? pbVar10[1408] : 0; // CharacterMachine+1408
+-    AsJoint(pcVar14)->Velocity = 70.0f;
+-    AsJoint(pcVar14)->LifeTime = 49;
+-    AsJoint(pcVar14)->Scale = param_7;
+-    AsJoint(pcVar14)->MaxTails = 6;
+-  }
+-  // 0x4E1 y 0x48E comparten el cuerpo de BITMAP_FLARE_BLUE y BITMAP_JOINT_LASER + 1
+-  // (IDA salta a esos cases desde esta cadena): los atiende el switch de abajo.
+-  // Cadena de tipos de IDA, en forma de switch (cada case termina CreateJoint).
+-  if (param_1 < 0x4e9 && param_1 != 0x4e1 && param_1 != 0x48e) {
+-    switch (param_1) {
+-    case 0x4e8:
+-      if (CreateJoint_Type1256(fVar24, pcVar14, result)) return result;
+-      break;
+-    case 0x498:
+-      if (CreateJoint_Type1176(iVar6, local_94, pcVar14, pfVar1, pfVar3, result)) return result;
+-      break;
+-    case 0x10a:
+-      if (CreateJoint_Type266(param_3, param_7, iVar6, local_94, pcVar14, pfVar2, pfVar3, result)) return result;
+-      break;
+-    case 0x4e2:
+-      if (CreateJoint_Type1250(param_3, param_7, param_8, fVar24, iVar6, local_6c, pcVar14, pfVar1, pfVar2, pfVar3, result)) return result;
+-      break;
+-    case 0x4e5:
+-      if (CreateJoint_JointSpirit(param_3, param_7, iVar6, local_6c, local_88, local_88f, local_8c, local_8cf, local_90, pcVar14, pfVar1, pfVar2, pfVar3, result)) return result;
+-      break;
+-    case 0x4e7:
+-      pcVar14[0x54 + JOINT_FIELD_SHIFT] = '2';
+-      pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-      AsJoint(pcVar14)->Scale = param_7;
+-      iVar6 = _rand();
+-      pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x14';
+-      pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-      AsJoint(pcVar14)->Velocity = (float)(iVar6 % 0x14) + 80.0f;
+-      AsJoint(pcVar14)->Light[2] = (float)AsJoint(pcVar14)->MaxTails;
+-      CreateJoint_SaveStart(pcVar14, pfVar1); return CreateJoint_Finish(pcVar14);
+-    case 0x4e6:
+-      pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = 'H';
+-      pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-      AsJoint(pcVar14)->Scale = param_7;
+-      pcVar14[0x54 + JOINT_FIELD_SHIFT] = '2';
+-      pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-      pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-      switch(*(undefined4 *)&AsJoint(pcVar14)->SubType) {
+-      case 1:
+-        iVar6 = _rand();
+-        local_94 = (byte *)(iVar6 % 10);
+-        AsJoint(pcVar14)->Velocity = (float)(intptr_t)local_94 + 20.0f;
+-        uVar9 = _rand();
+-        uVar9 = uVar9 & 0x80000007;
+-        if ((int)uVar9 < 0) {
+-          uVar9 = (uVar9 - 1 | 0xfffffff8) + 1;
+-        }
+-        *(uint *)&AsJoint(pcVar14)->LifeTime = (uint)(uVar9 + 8);
++    j.Velocity = 50;
++    j.Scale = scale;
++    j.MaxTails = 50;
++    switch (j.SubType) {
++    case 0: case 11:
++        if (j.SubType == 11)
++            Set3(j.Light, 1, 0.5f, 0.1f);
++        j.LifeTime = 2;
+         break;
+-      case 2:
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x02';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        *pfVar3 = 1.0;
+-        pcVar14[0x38] = -0x33;
+-        pcVar14[0x39] = -0x34;
+-        pcVar14[0x3a] = -0x34;
+-        pcVar14[0x3b] = '=';
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = '\0';
+-        pcVar14[0x3f] = '\0';
+-        local_3c[0] = 0.0;
+-        local_3c[1] = -150.0;
+-        local_3c[2] = 0.0;
+-        // DAT_05828d58 + 0x11e68 = dirección absoluta 0x0583AB40 (artefacto Ghidra).
+-        // TransformPosition con base bogus; omitimos hasta resolver bone matrix real.
+-        // BMD_TransformPosition((void *)(DAT_05828d58 + 0x11e68),
+-        //              (float *)(*(int *)((intptr_t)AsJoint(pcVar14)->Target + 0x114) + 0x630),local_3c,
+-        //              AsJoint(pcVar14)->TargetPosition,'\x01');
++    case 1:
++        j.Velocity = _rand() % 10 + 20;
++        j.LifeTime = _rand() % 8 + 8;
+         break;
+-      case 3:
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = -0x80;
+-        pcVar14[0x3f] = '?';
+-        AsJoint(pcVar14)->LifeTime = (int)param_8;
+-        *(uint *)&AsJoint(pcVar14)->MaxTails = (uint)param_9;
+-        *pfVar3 = 0.5;
+-        pcVar14[0x38] = '\0';
+-        pcVar14[0x39] = '\0';
+-        pcVar14[0x3a] = '\0';
+-        pcVar14[0x3b] = '?';
+-        AsJoint(pcVar14)->Velocity = (float)param_9;
+-        pcVar14[0x9d0 + JOINT_FIELD_SHIFT] = -1;
+-        pcVar14[0x9d1 + JOINT_FIELD_SHIFT] = -1;
+-        CreateJoint_SaveStart(pcVar14, pfVar1); return CreateJoint_Finish(pcVar14);
+-      case 4:
+-      case 5:
+-        pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = 'p';
+-        pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = 'B';
+-        pcVar14[0x9c4 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c5 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c6 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c7 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c8 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ca + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9cb + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9cc + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9cd + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ce + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9cf + JOINT_FIELD_SHIFT] = '\0';
+-        *pfVar3 = 0.5;
+-        pcVar14[0x38] = '\0';
+-        pcVar14[0x39] = '\0';
+-        pcVar14[0x3a] = '\0';
+-        pcVar14[0x3b] = '?';
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '2';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\n';
+-        pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = -0x80;
+-        pcVar14[0x3f] = '?';
+-        AsJoint(pcVar14)->TargetPosition[0] = *param_3;
+-        AsJoint(pcVar14)->TargetPosition[1] = param_3[1];
+-        AsJoint(pcVar14)->TargetPosition[2] = param_3[2];
+-        AsJoint(pcVar14)->StartPosition[0] = *pfVar1;
+-        *(undefined4 *)&AsJoint(pcVar14)->StartPosition[1] = *(undefined4 *)&AsJoint(pcVar14)->Position[1];
+-        *(undefined4 *)&AsJoint(pcVar14)->StartPosition[2] = *(undefined4 *)&AsJoint(pcVar14)->Position[2];
++    case 2:
++        j.LifeTime = 2;
++        Set3(j.Light, 1, 0.1f, 0);
+         break;
+-      case 6:
+-        iVar6 = _rand();
+-        AsJoint(pcVar14)->LifeTime = iVar6 % 0x14 + 6;
+-        iVar6 = _rand();
+-        local_94 = (byte *)(iVar6 % 10);
+-        AsJoint(pcVar14)->Velocity = (float)(intptr_t)local_94 + 15.0f;
+-        iVar6 = _rand();
+-        fVar24 = (float)(iVar6 % 10) * 0.06666667f + 0.1f;
+-        *pfVar3 = fVar24;
+-        AsJoint(pcVar14)->Light[1] = fVar24;
+-        AsJoint(pcVar14)->Light[2] = fVar24;
+-        CreateJoint_SaveStart(pcVar14, pfVar1); return CreateJoint_Finish(pcVar14);
+-      case 7:
+-        pcVar14[0x9c0 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c1 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9c2 + JOINT_FIELD_SHIFT] = -0x60;
+-        pcVar14[0x9c3 + JOINT_FIELD_SHIFT] = '@';
+-        AsJoint(pcVar14)->StartPosition[0] = *pfVar1;
+-        *pfVar3 = 0.5;
+-        pcVar14[0x38] = '\0';
+-        pcVar14[0x39] = '\0';
+-        pcVar14[0x3a] = '\0';
+-        pcVar14[0x3b] = '?';
+-        pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x03';
+-        pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x01';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = -0x80;
+-        pcVar14[0x3f] = '?';
+-        *(undefined4 *)&AsJoint(pcVar14)->StartPosition[1] = *(undefined4 *)&AsJoint(pcVar14)->Position[1];
+-        *(undefined4 *)&AsJoint(pcVar14)->StartPosition[2] = *(undefined4 *)&AsJoint(pcVar14)->Position[2];
+-        MoveHumming(pfVar1,pfVar2,AsJoint(pcVar14)->TargetPosition,360.0);
++    case 3:
++        j.LifeTime = j.PKKey;
++        j.MaxTails = j.Skill;
++        Set3(j.Light, 0.5f, 0.5f, 1);
++        j.Velocity = j.Skill;
++        j.PKKey = -1;
++        Copy3(j.StartPosition, j.Position);
+         break;
+-      case 8:
+-        pcVar14[0xc] = '\0';
+-        pcVar14[0xd] = '\0';
+-        pcVar14[0xe] = -0x60;
+-        pcVar14[0xf] = '@';
+-        iVar6 = _rand();
+-        pbVar10 = (byte *)(iVar6 % 10 + 6);
+-        local_94 = pbVar10;
+-        // Misma cola que BITMAP_JOINT_SPARK SubType 0 (antes un goto a ese case).
+-        AsJoint(pcVar14)->Velocity = (float)(intptr_t)pbVar10;
+-        uVar9 = _rand();
+-        uVar9 = uVar9 & 0x80000007;
+-        if ((int)uVar9 < 0) {
+-          uVar9 = (uVar9 - 1 | 0xfffffff8) + 1;
+-        }
+-        pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\x02';
+-        pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-        *(uint *)&AsJoint(pcVar14)->LifeTime = (uint)(uVar9 + 8);
+-        *pfVar3 = 1.0;
+-        pcVar14[0x38] = '\0';
+-        pcVar14[0x39] = '\0';
+-        pcVar14[0x3a] = -0x80;
+-        pcVar14[0x3b] = '?';
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = -0x80;
+-        pcVar14[0x3f] = '?';
+-        return CreateJoint_Finish(pcVar14);
+-      case 9:
+-        iVar6 = _rand();
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x1e';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        local_94 = (byte *)(iVar6 % 0x14);
+-        AsJoint(pcVar14)->Velocity = (float)(intptr_t)local_94 + 80.0f;
+-        iVar6 = _rand();
+-        fVar24 = (float)(iVar6 % 10) * 0.06666667f + 0.1f;
+-        *pfVar3 = fVar24;
+-        AsJoint(pcVar14)->Light[1] = fVar24;
+-        AsJoint(pcVar14)->Light[2] = fVar24;
+-        CreateJoint_SaveStart(pcVar14, pfVar1);
++    case 4: case 5:
++        j.Velocity = 60;
++        Set3(j.Direction, 0, 0, 0);
++        Set3(j.Light, 0.5f, 0.5f, 1);
++        j.LifeTime = 50;
++        j.MaxTails = 10;
++        Copy3(j.TargetPosition, end);
++        Copy3(j.StartPosition, j.Position);
+         break;
+-      case 10:
+-        *pfVar2 = 0.0;
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x2c] = '\0';
++    case 6: case 9: {
++        j.LifeTime = j.SubType == 6 ? _rand() % 20 + 6 : 30;
++        j.Velocity = j.SubType == 6 ? _rand() % 10 + 15 : _rand() % 20 + 80;
++        const float gray = (_rand() % 10) * 0.06666667f + 0.1f;
++        Set3(j.Light, gray, gray, gray);
++        Copy3(j.StartPosition, j.Position);
++        break;
++    }
++    case 7:
++        j.Velocity = 5;
++        Copy3(j.StartPosition, j.Position);
++        Set3(j.Light, 0.5f, 0.5f, 1);
++        j.MaxTails = 3;
++        j.LifeTime = 1;
++        MoveHumming(j.Position, j.Angle, j.TargetPosition, 360);
++        break;
++    case 8:
++        j.Scale = 5;
++        j.Velocity = _rand() % 10 + 6;
++        j.MaxTails = 2;
++        j.LifeTime = _rand() % 8 + 8;
++        break;
++    case 10: case 14:
++        Set3(j.Light, 0.3f, 0.3f, 1);
++        BuildTrail(j, end, scale, j.SubType == 10 ? TrailPath::Lightning : TrailPath::ToTarget);
++        break;
++    case 12: case 13:
++        Set3(j.Light, 1, 0.1f, 0.1f);
++        j.LifeTime = j.SubType == 12 ? 10 : 2;
++        if (j.SubType == 13)
++            j.SubType = 11;
++        break;
++    }
++}
+ 
+-        pcVar14[0x2d] = '\0';
+-        pcVar14[0x2e] = '\0';
+-        pcVar14[0x2f] = '\0';
+-        pcVar14[0x30] = '\0';
+-        pcVar14[0x31] = '\0';
+-        pcVar14[0x32] = '\0';
+-        pcVar14[0x33] = '\0';
+-        AsJoint(pcVar14)->Scale = param_7;
+-        *pfVar3 = 0.3f;
+-        pcVar14[0x38] = -0x66;
+-        pcVar14[0x39] = -0x67;
+-        pcVar14[0x3a] = -0x67;
+-        pcVar14[0x3b] = '>';
+-        pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\n';
+-        pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = -0x80;
+-        pcVar14[0x3f] = '?';
+-        AsJoint(pcVar14)->StartPosition[0] = (*param_3 - *pfVar1) * 0.1f;
+-        AsJoint(pcVar14)->StartPosition[1] = (param_3[1] - AsJoint(pcVar14)->Position[1]) * 0.1f;
+-        local_90 = AsJoint(pcVar14)->StartPosition[0];
+-        local_8cf = AsJoint(pcVar14)->StartPosition[1];
+-        local_88f = (param_3[2] - AsJoint(pcVar14)->Position[2]) * 0.1f;
+-        AsJoint(pcVar14)->StartPosition[2] = local_88f;
+-        Matrix_BuildFromEuler(pfVar2,local_6c);
+-        iVar6 = 0;
+-        if (AsJoint(pcVar14)->MaxTails != 1 && -1 < AsJoint(pcVar14)->MaxTails + -1) {
+-          do {
+-            if ((intptr_t)AsJoint(pcVar14)->Target == 0) {
+-              uVar9 = _rand();
+-              local_94 = (byte *)(uVar9 & 0x80000007);
+-              if ((intptr_t)local_94 < 0) {
+-                local_94 = (byte *)(((intptr_t)local_94 - 1U | 0xfffffff8) + 1);
+-              }
+-              local_90 = ((float)(int)(intptr_t)local_94 + AsJoint(pcVar14)->StartPosition[0]) - 4.0f;
+-              uVar9 = _rand();
+-              local_94 = (byte *)(uVar9 & 0x80000007);
+-              if ((intptr_t)local_94 < 0) {
+-                local_94 = (byte *)(intptr_t)(int)(((uint)(uintptr_t)(local_94 + -1) | 0xfffffff8) + 1);
+-              }
+-              local_8cf = (local_94f + AsJoint(pcVar14)->StartPosition[1]) - 4.0f;
+-            }
+-            else {
+-              uVar9 = _rand();
+-              local_94 = (byte *)(uVar9 & 0x8000000f);
+-              if ((intptr_t)local_94 < 0) {
+-                local_94 = (byte *)(((intptr_t)local_94 - 1U | 0xfffffff0) + 1);
+-              }
+-              local_90 = ((float)(int)(intptr_t)local_94 + AsJoint(pcVar14)->StartPosition[0]) - 8.0f;
+-              uVar9 = _rand();
+-              local_94 = (byte *)(uVar9 & 0x8000000f);
+-              if ((intptr_t)local_94 < 0) {
+-                local_94 = (byte *)(intptr_t)(int)(((uint)(uintptr_t)(local_94 + -1) | 0xfffffff0) + 1);
+-              }
+-              local_8cf = (local_94f + AsJoint(pcVar14)->StartPosition[1]) - 8.0f;
+-            }
+-            *pfVar1 = local_90 + *pfVar1;
+-            AsJoint(pcVar14)->Position[1] = local_8cf + AsJoint(pcVar14)->Position[1];
+-            AsJoint(pcVar14)->Position[2] = local_88f + AsJoint(pcVar14)->Position[2];
+-            Joint_SegmentTick((intptr_t)pcVar14,local_6c);
+-            iVar6 = iVar6 + 1;
+-            *pfVar1 = (*pfVar1 - local_90) + AsJoint(pcVar14)->StartPosition[0];
+-            AsJoint(pcVar14)->Position[1] =
+-                 (AsJoint(pcVar14)->Position[1] - local_8cf) + AsJoint(pcVar14)->StartPosition[1];
+-          } while (iVar6 < AsJoint(pcVar14)->MaxTails + -1);
+-        }
+-        CreateJoint_ResetPosition(pcVar14); return CreateJoint_Finish(pcVar14);
+-      case 0xb:
+-        *pfVar3 = 1.0;
+-        pcVar14[0x38] = '\0';
+-        pcVar14[0x39] = '\0';
+-        pcVar14[0x3a] = '\0';
+-        pcVar14[0x3b] = '?';
+-        pcVar14[0x3c] = -0x33;
+-        pcVar14[0x3d] = -0x34;
+-        pcVar14[0x3e] = -0x34;
+-        pcVar14[0x3f] = '=';
+-      case 0:
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x02';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
++void ConfigureJoint(JOINT& j, const float* end, float scale)
++{
++    switch (j.Type) {
++    case MODEL_SPEARSKILL: ConfigureSpear(j, end, scale); break;
++    case BITMAP_FLARE: case BITMAP_FLARE_BLUE: ConfigureFlare(j, end, scale); break;
++    case BITMAP_FLARE + 1: ConfigureFlareRing(j, end, scale); break;
++    case BITMAP_JOINT_SPIRIT: ConfigureSpirit(j, end, scale); break;
++    case BITMAP_JOINT_THUNDER: ConfigureThunder(j, end, scale); break;
++    case BITMAP_JOINT_SPARK: ConfigureSpark(j); break;
++    case BITMAP_JOINT_ENERGY: ConfigureEnergy(j, scale); break;
++    case BITMAP_JOINT_HEALING: ConfigureHealing(j, scale); break;
++    case BITMAP_JOINT_LASER: ConfigureLaser(j, scale); break;
++    case BITMAP_JOINT_THUNDER + 1:
++        j.MaxTails = 50;
++        j.Scale = scale;
++        j.LifeTime = 20;
++        j.Velocity = _rand() % 20 + 80;
++        j.Light[2] = float(j.MaxTails);
++        Copy3(j.StartPosition, j.Position);
+         break;
+-      case 0xc:
+-        *pfVar3 = 1.0;
+-        pcVar14[0x38] = -0x33;
+-        pcVar14[0x39] = -0x34;
+-        pcVar14[0x3a] = -0x34;
+-        pcVar14[0x3b] = '=';
+-        pcVar14[0x3c] = -0x33;
+-        pcVar14[0x3d] = -0x34;
+-        pcVar14[0x3e] = -0x34;
+-        pcVar14[0x3f] = '=';
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\n';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
++    case BITMAP_JOINT_THUNDER + 2:
++        j.Scale = 70;
++        j.Velocity = 50;
++        j.MaxTails = 8;
++        j.LifeTime = 20;
++        j.TargetPosition[2] += 130;
+         break;
+-      case 0xd:
+-        *pfVar3 = 1.0;
+-        pcVar14[0x38] = -0x33;
+-        pcVar14[0x39] = -0x34;
+-        pcVar14[0x3a] = -0x34;
+-        pcVar14[0x3b] = '=';
+-        pcVar14[0x3c] = -0x33;
+-        pcVar14[0x3d] = -0x34;
+-        pcVar14[0x3e] = -0x34;
+-        pcVar14[0x3f] = '=';
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\x02';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[8] = '\v';
+-        pcVar14[9] = '\0';
+-        pcVar14[10] = '\0';
+-        pcVar14[0xb] = '\0';
++    case BITMAP_SPARK + 1:
++        j.LifeTime = 100;
++        j.MaxTails = 20;
++        j.Scale = 10;
++        if (j.SubType == 0) {
++            j.Direction[2] = _rand() % 20 + 35;
++            j.LifeTime = 25;
++            j.Scale = _rand() % 20 + 20;
++        }
++        Copy3(j.TargetPosition, j.Position);
+         break;
+-      case 0xe:
+-        *pfVar2 = 0.0;
+-        pcVar14[0x9b8 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9b9 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9ba + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x9bb + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x2c] = '\0';
+-        pcVar14[0x2d] = '\0';
+-        pcVar14[0x2e] = '\0';
+-        pcVar14[0x2f] = '\0';
+-        pcVar14[0x30] = '\0';
+-        pcVar14[0x31] = '\0';
+-        pcVar14[0x32] = '\0';
+-        pcVar14[0x33] = '\0';
+-        AsJoint(pcVar14)->Scale = param_7;
+-        *pfVar3 = 0.3f;
+-        pcVar14[0x38] = -0x66;
+-        pcVar14[0x39] = -0x67;
+-        pcVar14[0x3a] = -0x67;
+-        pcVar14[0x3b] = '>';
+-        pcVar14[0x54 + JOINT_FIELD_SHIFT] = '\n';
+-        pcVar14[0x55 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x56 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x57 + JOINT_FIELD_SHIFT] = '\0';
+-        pcVar14[0x3c] = '\0';
+-        pcVar14[0x3d] = '\0';
+-        pcVar14[0x3e] = -0x80;
+-        pcVar14[0x3f] = '?';
+-        AsJoint(pcVar14)->StartPosition[0] = (*param_3 - *pfVar1) * 0.1f;
+-        local_90 = AsJoint(pcVar14)->StartPosition[0];
+-        AsJoint(pcVar14)->StartPosition[1] = (param_3[1] - AsJoint(pcVar14)->Position[1]) * 0.1f;
+-        local_8cf = AsJoint(pcVar14)->StartPosition[1];
+-        local_88f = (param_3[2] - AsJoint(pcVar14)->Position[2]) * 0.1f;
+-        AsJoint(pcVar14)->StartPosition[2] = local_88f;
+-        Matrix_BuildFromEuler(pfVar2,local_6c);
+-        iVar6 = 0;
+-        if (AsJoint(pcVar14)->MaxTails != 1 && -1 < AsJoint(pcVar14)->MaxTails + -1) {
+-          do {
+-            if ((intptr_t)AsJoint(pcVar14)->Target == 0) {
+-              local_90 = AsJoint(pcVar14)->StartPosition[0];
+-              local_8cf = AsJoint(pcVar14)->StartPosition[1];
+-            }
+-            else {
+-              local_90 = AsJoint(pcVar14)->StartPosition[0];
+-              local_8cf = AsJoint(pcVar14)->StartPosition[1];
+-            }
+-            *pfVar1 = local_90 + *pfVar1;
+-            AsJoint(pcVar14)->Position[1] = local_8cf + AsJoint(pcVar14)->Position[1];
+-            AsJoint(pcVar14)->Position[2] = local_88f + AsJoint(pcVar14)->Position[2];
+-            Joint_SegmentTick((intptr_t)pcVar14,local_6c);
+-            iVar6 = iVar6 + 1;
+-            *pfVar1 = (*pfVar1 - local_90) + AsJoint(pcVar14)->StartPosition[0];
+-            AsJoint(pcVar14)->Position[1] =
+-                 (AsJoint(pcVar14)->Position[1] - local_8cf) + AsJoint(pcVar14)->StartPosition[1];
+-          } while (iVar6 < AsJoint(pcVar14)->MaxTails + -1);
++    case BITMAP_MOTION_BLUR: case BITMAP_JOINT_LASER + 1:
++        j.Velocity = 40;
++        j.Scale = 60;
++        j.MaxTails = 50;
++        j.LifeTime = 2;
++        if (j.SubType != 0) {
++            if (j.Type == BITMAP_JOINT_LASER + 1)
++                Set3(j.Light, 0.35f, 0.1f, 1);
++            else
++                Set3(j.Light, 0, 0.3f, 1);
+         }
+-        CreateJoint_ResetPosition(pcVar14);
+-      }
+-      return CreateJoint_Finish(pcVar14);
+-    default:
+-      return CreateJoint_Finish(pcVar14);
++        break;
++    case BITMAP_MOTION_BLUR_R2:
++        j.Scale = scale;
++        Copy3(j.TargetPosition, j.Position);
++        j.Angle[2] += 30;
++        Copy3(j.Direction, j.Angle);
++        j.MaxTails = 18;
++        j.NumTails = -1;
++        j.LifeTime = 20;
++        OffsetAlongY(j, j.Angle, -180);
++        break;
++    }
++}
++} // namespace
++
++void __cdecl Joint_SegmentTick(intptr_t joint, float* matrix)
++{
++    AdvanceTrail(*AsJoint(joint), matrix);
++}
++
++void* __cdecl Joint_Create(int type, float* start, float* end, float* angles, unsigned int subType,
++                          intptr_t owner, float scale, short link, unsigned char flag)
++{
++    for (JOINT& j : Joints) {
++        if (j.Live)
++            continue;
++        RenderFxSnapshots_New(&j);
++        j.Live = 1;
++        j.Type = type;
++        j.SubType = static_cast<int>(subType);
++        j.Collision = 0;
++        j.PKKey = link;
++        j.Skill = flag;
++        j.Velocity = 0;
++        j.Direction[1] = j.Direction[2] = 0;
++        j.Target = reinterpret_cast<OBJECT*>(owner);
++        Copy3(j.Position, start);
++        Copy3(j.Angle, angles);
++        Set3(j.Light, 1, 1, 1);
++        if (!j.Target)
++            Copy3(j.TargetPosition, end);
++
++        // Preserve the first strip's width before the subtype changes Scale.
++        j.NumTails = 0;
++        float matrix[12];
++        Matrix_BuildFromEuler(j.Angle, matrix);
++        BuildTip(j, matrix);
++        ConfigureJoint(j, end, scale);
++
++        // Do not overwrite pre-built wing/beam segments. Degenerate rows at
++        // the tip keep a recycled slot from drawing a strip to the map origin.
++        if (j.MaxTails > MAX_JOINT_TAILS)
++            j.MaxTails = MAX_JOINT_TAILS;
++        const int firstUnused = j.NumTails < 0 ? 1 : j.NumTails + 1;
++        for (int row = firstUnused; row < j.MaxTails; ++row)
++            memcpy(j.Tails[row], j.Tails[0], sizeof(j.Tails[0]));
++        return &j;
+     }
+-  }
+-  switch(param_1) {
+-  case BITMAP_JOINT_SPARK:
+-    if (CreateJoint_JointSpark(iVar6, local_98, pbVar10, pcVar14, pfVar3, uVar9, result)) return result;
+-    break;
+-  case BITMAP_JOINT_ENERGY:
+-    if (CreateJoint_JointEnergy(param_7, iVar6, pcVar14, pfVar1, pfVar3, uVar23, result)) return result;
+-    break;
+-  case BITMAP_JOINT_HEALING:
+-    if (CreateJoint_JointHealing(param_7, iVar6, local_98, pcVar14, pfVar3, uVar9, result)) return result;
+-    break;
+-  case 0x4ec:
+-    if (CreateJoint_JointLaser(param_7, pcVar14, result)) return result;
+-    break;
+-  case 0x48e:
+-  case BITMAP_JOINT_LASER + 1:
+-    if (CreateJoint_MotionBlur(pcVar14, pfVar3, result)) return result;
+-    break;
+-  case BITMAP_MOTION_BLUR_R2:
+-    if (CreateJoint_MotionBlurR2(param_7, fVar24, local_6c, local_70, local_74, local_78, local_88, local_8c, local_90, pcVar14, pfVar1, pfVar2, result)) return result;
+-    break;
+-  default:
+-    return CreateJoint_Finish(pcVar14);
+-  case 0x4e1:
+-  case BITMAP_FLARE_BLUE:
+-    if (CreateJoint_Flare(param_3, param_7, fVar20, fVar21, fVar24, iVar6, local_3c, local_6c, local_70, local_74, local_78, local_88, local_8c, local_90, local_98, pcVar14, pfVar1, pfVar2, pfVar22, pfVar3, uVar23, uVar25, uVar9, result)) return result;
+-    break;
+-  }
+-  *pfVar3 = 1.0;
+-  pcVar14[0x38] = '\0';
+-  pcVar14[0x39] = '\0';
+-  pcVar14[0x3a] = -0x80;
+-  pcVar14[0x3b] = '?';
+-  pcVar14[0x3c] = '\0';
+-  pcVar14[0x3d] = '\0';
+-  pcVar14[0x3e] = -0x80;
+-  pcVar14[0x3f] = '?';
+-  return CreateJoint_Finish(pcVar14);
++    return nullptr;
+ }
+ 
+-// Puente de compatibilidad IDA: conserva el nombre ABI CreateJoint y delega en Joint_Create.
+-void* __cdecl CreateJoint(int type, float* p1, float* p2, float* p3, unsigned int subType,
+-                            intptr_t owner, float scale, short link, unsigned char flag)
++void* __cdecl CreateJoint(int type, float* start, float* end, float* angles, unsigned int subType,
++                          intptr_t owner, float scale, short link, unsigned char flag)
+ {
+-  return Joint_Create(type, p1, p2, p3, subType, owner, scale, link, flag);
++    return Joint_Create(type, start, end, angles, subType, owner, scale, link, flag);
+ }
 diff --git a/client/src/render/effects/MoveEffect.cpp b/client/src/render/effects/MoveEffect.cpp
 index 91ba9f34dc808067b6c32b5198c9ba5302938608..61914cd81d2e49cfd7e97cdb4fe3f4c5d5d41083 100644
 --- a/client/src/render/effects/MoveEffect.cpp
@@ -4591,93 +6872,6 @@ index 12c203d5cd50b338f3469bbdf2e034b982215383..325d492c1668ca026973b3a027941628
  
          float step[3] = { 0.0f, -AsJoint(param_1)->Velocity, 0.0f };
          Vector_Rotate(step, matrix, rotated);
-diff --git a/client/src/render/effects/Particle.cpp b/client/src/render/effects/Particle.cpp
-index da1369e568d344786aba93ed353a2de8259717e5..85c91f509f4823cce175541944b5494378df31bb 100644
---- a/client/src/render/effects/Particle.cpp
-+++ b/client/src/render/effects/Particle.cpp
-@@ -1,8 +1,6 @@
- #include <cstdint>
- // Particle.cpp
- #include "stdafx.h"
--#include "platform/Text.h"
--extern "C" { void DbgLogPublic(const char* msg); }
- // IDA: Alpha (0x0043E5C0)
- // Particle_PathUpdate @ 0x0043e680  — Particle_PathUpdate
- // SetAction @ 0x0043e820  — Particle_SetAnimation
-@@ -139,73 +137,3 @@ void __cdecl Particle_PathUpdate(OBJECT* object, int param_2, const void* table,
- // SetAction @ 0x0043E820 — definicion unica en Entity/Entity_ActionLegacy.cpp.
- // No agregar otra con firma distinta: C++ las trata como sobrecargas y cada
- // caller elegiria una segun el tipo de sus argumentos.
--
--
--// IDA: CreateSprite (0x004795C0)
--//
--// Effect_Spawn — allocates a free slot in the effect pool and initialises it.
--//
--// Scans the effect pool starting at Sprites (stride 0x1bc = 444 bytes)
--// for the first inactive slot (byte 0 == 0).  On finding one, fills fields:
--//   +0x02 (short) = param_1 (effect type)
--//   +0x04        = param_7
--//   +0xfc        = param_5 (flags)
--//   +0x0c        = param_3 (sub-type)
--//   +0x24        = param_6 (scale)
--//   +0x00        = 1 (mark active)
--//   +0x108..10b  = 0x3f800000 (1.0f alpha)
--//   +0x10..18    = position (param_2)
--//   +0x170..178  = prev position (param_2 copy)
--//   +0xe8..f0    = direction (param_4)
--// Returns slot index (0-based), or 0 if pool is full.
--//
--// Globals:
--//   Sprites — effect pool base (stride 0x1bc, ends at 0x7cf1ef0)
--
--int __cdecl
--CreateSprite(unsigned short param_1, float *param_2, float param_3, float *param_4,
--             intptr_t param_5, float param_6, int param_7)
--{
--  // El pool Sprites (kSpritePoolSize slots; IDA: 1002) se itera por índice acotado, no
--  // por la dirección absoluta del binario.
--
--  // DESVIACION: guard de NULL en param_2 (pos) y param_4 (dir); el binario no lo
--  // tiene. Algún caller del char-select pasaba NULL. Se loguea una vez y se
--  // devuelve 0 (slot inválido).
--  if (!param_2 || !param_4) {
--    static bool s_logged = false;
--    if (!s_logged) {
--      s_logged = true;
--      char b[256];
--      Platform::TextFormatTruncated(b, sizeof(b), Platform::TruncateText,
--        "CreateSprite NULL-arg: type=0x%x scale=%.3f param_2=%p param_4=%p param_5=%d param_7=%d",
--        param_1, param_3, param_2, param_4, param_5, param_7);
--      DbgLogPublic(b);
--    }
--    return 0;
--  }
--  const int kPoolSlots = kSpritePoolSize;
--  char *pcVar2 = reinterpret_cast<char*>(Sprites);
--  for (int iVar1 = 0; iVar1 < kPoolSlots; ++iVar1, pcVar2 += OBJECT_STRIDE) {
--    if (*pcVar2 == '\0') {
--      *(unsigned short *)(pcVar2 + 2) = param_1;
--      *(int *)(pcVar2 + 4) = param_7;
--      *(OBJECT**)&((OBJECT*)(uintptr_t)(pcVar2))->Owner = (OBJECT*)param_5;
--      *(float *)(pcVar2 + 0xc) = param_3;
--      *(float *)(pcVar2 + 0x24) = param_6;
--      *pcVar2 = '\x01';
--      AsObject(pcVar2)->AnimationFrame = 1.0f;   // 00 00 80 3F
--      *(float *)(pcVar2 + 0x10) = param_2[0];
--      *(float *)(pcVar2 + 0x14) = param_2[1];
--      *(float *)(pcVar2 + 0x18) = param_2[2];
--      *(float *)&((OBJECT*)(uintptr_t)(pcVar2))->StartPosition[0] = param_2[0];
--      *(float *)&((OBJECT*)(uintptr_t)(pcVar2))->StartPosition[1] = param_2[1];
--      *(float *)&((OBJECT*)(uintptr_t)(pcVar2))->StartPosition[2] = param_2[2];
--      *(float *)(pcVar2 + 0xe8) = param_4[0];
--      *(float *)(pcVar2 + 0xec) = param_4[1];
--      *(float *)(pcVar2 + 0xf0) = param_4[2];
--      return iVar1;
--    }
--  }
--  return 0;  // pool full
--}
 diff --git a/client/src/render/effects/Particle_Draw.cpp b/client/src/render/effects/Particle_Draw.cpp
 index b235d66941232e61bdefab4291514d5a3e4e60d3..6d3bec8caeaa4cc4309f88ae020aefb58bca3768 100644
 --- a/client/src/render/effects/Particle_Draw.cpp
@@ -4839,19 +7033,139 @@ index 9ee7e1475e6481ca658f3855589d493fc224c318..f665d051589c910edce5fd585508c918
  
  namespace {
 diff --git a/client/src/render/effects/Particle_Spawn.cpp b/client/src/render/effects/Particle_Spawn.cpp
-index 37366a91d8c8f6d15e78b5ed76318004d33e6270..b6425f90aa38fe6db78bd0e283685c55052b23a0 100644
+index 37366a91d8c8f6d15e78b5ed76318004d33e6270..e5700949c2b8b0bba6e4f17dd30d92b950b4caa1 100644
 --- a/client/src/render/effects/Particle_Spawn.cpp
 +++ b/client/src/render/effects/Particle_Spawn.cpp
-@@ -23,7 +23,7 @@
- //   +0x64  float[3] prev_xyz     (copy of world_xyz for some types)
- 
+@@ -1,108 +1,28 @@
+-#include <cstdint>
+-// Particle_Spawn.cpp — IDA: FUN_00475220 @ 0x00475220
+-// Allocates a free slot in the particle pool and initialises it.
+-// The pool starts at Particles; each slot is 0x70 bytes.
+-// Overflow guard: if the slot pointer exceeds 0x7b1166f, returns 0.
+-//
+-// Slot layout (offsets within each 0x70 block):
+-//   +0x00  char     active flag (0=free, 1=alive)
+-//   +0x04  int      effect_type  (param_1)
+-//   +0x08  int      sub_type     (param_5)
+-//   +0x0c  float    scale        (param_6)
+-//   +0x10  float[3] world_xyz    (param_2)
+-//   +0x1c  float[3] dir_xyz      (param_3)
+-//   +0x28  float[3] color_rgb    (param_4)
+-//   +0x38  int      lifetime     (default 2)
+-//   +0x3c  int      entity_ptr   (param_7)
+-//   +0x40  float    rotation
+-//   +0x44  float    (clear)
+-//   +0x48  float    extra2
+-//   +0x4c  float    extra3
+-//   +0x50  float[3] vel_xyz
+-//   +0x5c  float[3] color_copy   (set to color_rgb for some types)
+-//   +0x64  float[3] prev_xyz     (copy of world_xyz for some types)
+-
++// Particle pool layout and field offsets live in ParticleTypes.h.
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
+-#include <array>
+-#include "globals.h"
+-#include "functions.h"
+-
 +#include "game/frame/RenderFxSnapshots.h"
- #include <array>
- #include "globals.h"
- #include "functions.h"
-@@ -205,31 +205,6 @@ void InitializeRotatingImpulse(char* particle, float scale)
+ 
+ namespace {
+-// IDA: Particle_Spawn (0x00475220). Presets sin azar; el switch limita
+-// la consulta a estos siete tipos. Los demás conservan su inicialización.
+-enum class ParticleRenderSetup : unsigned char { None, Always, ExceptSubtype99 };
+-struct ParticlePreset {
+-    int Lifetime;
+-    bool Angle45;
+-    bool UnitScale;
+-    bool ImpactSound;
+-    ParticleRenderSetup RenderSetup;
+-};
+-
+-constexpr int FirstPresetType = 0x4bf;
+-constexpr auto MakeParticlePresets()
+-{
+-    std::array<ParticlePreset, 0x596 - FirstPresetType + 1> presets{};
+-    presets[0x4bf - FirstPresetType] = { 20, false, false, true, ParticleRenderSetup::None };
+-    presets[0x4c0 - FirstPresetType] = { 12, false, false, true, ParticleRenderSetup::None };
+-    presets[0x4ce - FirstPresetType] = { 18, true, false, false, ParticleRenderSetup::None };
+-    presets[0x4cf - FirstPresetType] = { 36, true, false, false, ParticleRenderSetup::ExceptSubtype99 };
+-    presets[0x4d0 - FirstPresetType] = { 18, false, false, false, ParticleRenderSetup::Always };
+-    presets[0x4d2 - FirstPresetType] = { 20, false, false, false, ParticleRenderSetup::None };
+-    presets[0x596 - FirstPresetType] = { 1, false, true, false, ParticleRenderSetup::None };
+-    return presets;
+-}
+-constexpr auto ParticlePresets = MakeParticlePresets();
+-constexpr int ParticleScaleOffset = 0x0c;
+-constexpr int ParticleAngleOffset = 0x1c;
+-constexpr int ParticleLifetimeOffset = 0x38;
+-
+-void ApplyParticlePreset(char* particle, int type, int subtype)
+-{
+-    const auto& preset = ParticlePresets[type - FirstPresetType];
+-    *(int*)(particle + ParticleLifetimeOffset) = preset.Lifetime;
+-    if (preset.Angle45) *(float*)(particle + ParticleAngleOffset) = 45.0f;
+-    if (preset.UnitScale) *(float*)(particle + ParticleScaleOffset) = 1.0f;
+-    if (preset.ImpactSound) PlayBuffer(0x2c, 0, 0);
+-    if (preset.RenderSetup == ParticleRenderSetup::Always ||
+-        (preset.RenderSetup == ParticleRenderSetup::ExceptSubtype99 && subtype != 99))
+-        ItemDrop_SetupRenderRef(reinterpret_cast<BYTE*>(particle));
+-}
+-// IDA: Particle_Spawn (0x00475220), tipos 1241..1244.
+-// rand() es no negativo: los restos conservan el orden y número de llamadas.
+-struct ParticleDispersion {
+-    int MinimumLifetime;
+-    int ScaleVariants;
+-    bool HasVelocity;
+-};
+-constexpr ParticleDispersion ParticleDispersions[] = {
+-    { 30, 6, false },
+-    { 15, 8, true },
+-    { 15, 8, true },
+-    { 15, 8, true },
+-};
+-constexpr int ParticleColorOffset = 0x28;
+-constexpr int ParticleDriftOffset = 0x4c;
+-
+-void ApplyParticleDispersion(char* particle, int type)
+-{
+-    const auto& definition = ParticleDispersions[type - 1241];
+-    *(int*)(particle + ParticleLifetimeOffset) = _rand() % 10 + definition.MinimumLifetime;
+-    const int scaleStep = _rand() % definition.ScaleVariants;
+-    float* color = (float*)(particle + ParticleColorOffset);
+-    color[0] = 1.0f;
+-    color[1] = 1.0f;
+-    color[2] = 1.0f;
+-    *(float*)(particle + ParticleScaleOffset) = (float)(scaleStep + 4) * 0.03f;
+-    if (definition.HasVelocity) {
+-        float* drift = (float*)(particle + ParticleDriftOffset);
+-        drift[0] = (float)(_rand() % 32 - 16) * 0.1f;
+-        drift[1] = (float)(_rand() % 32 - 16) * 0.1f;
+-        drift[2] = (float)(_rand() % 32 - 32) * 0.1f;
++constexpr int ParticleScaleOffset = offsetof(PARTICLE, Scale);
++constexpr int ParticleAngleOffset = offsetof(PARTICLE, Angle);
++constexpr int ParticleLifetimeOffset = offsetof(PARTICLE, LifeTime);
++constexpr int ParticleColorOffset = offsetof(PARTICLE, Light);
++constexpr int ParticleDriftOffset = offsetof(PARTICLE, Velocity);
++
++void ApplyParticleDispersion(PARTICLE& particle)
++{
++    const bool bubble = particle.Type == BITMAP_BUBBLE;
++    particle.LifeTime = _rand() % 10 + (bubble ? 30 : 15);
++    particle.Scale = (_rand() % (bubble ? 6 : 8) + 4) * 0.03f;
++    for (float& channel : particle.Light)
++        channel = 1.0f;
++    if (!bubble) {
++        particle.Velocity[0] = (_rand() % 32 - 16) * 0.1f;
++        particle.Velocity[1] = (_rand() % 32 - 16) * 0.1f;
++        particle.Velocity[2] = (_rand() % 32 - 32) * 0.1f;
+     }
+ }
++
+ // IDA: Particle_Spawn (0x00475220), tipos 1221/1222. Cada trayectoria
+ // conserva sus matrices, destino y orden de rand; los vectores son contiguos.
+ constexpr int ParticlePositionOffset = 0x10;
+@@ -205,31 +125,6 @@ void InitializeRotatingImpulse(char* particle, float scale)
      drift[2] = (float)(_rand() % 10 + 5) * 0.2f;
  }
  
@@ -4883,7 +7197,7 @@ index 37366a91d8c8f6d15e78b5ed76318004d33e6270..b6425f90aa38fe6db78bd0e283685c55
  // IDA: Particle_Spawn (0x00475220), tipo 1191: sólo subtipos 0..3.
  struct ParticleScalePreset { int Lifetime; float Scale; };
  constexpr ParticleScalePreset ParticleScalePresets[] = {
-@@ -337,24 +312,6 @@ static void ParticleSpawn_Type1168(float& fVar4, char*& pcVar11)
+@@ -337,24 +232,6 @@ static void ParticleSpawn_Type1168(float& fVar4, char*& pcVar11)
      *(float *)(pcVar11 + 0x40) = fVar4;
  }
  
@@ -4908,7 +7222,7 @@ index 37366a91d8c8f6d15e78b5ed76318004d33e6270..b6425f90aa38fe6db78bd0e283685c55
  // IDA: Particle_Spawn (0x00475220), case BITMAP_LIGHT.
  static void ParticleSpawn_Light(int& param_5, float& param_6, int& iVar6, int& iVar7, char*& pcVar11)
  {
-@@ -419,7 +376,7 @@ static void ParticleSpawn_Type1176(int& param_5, intptr_t& param_7, int& iVar6,
+@@ -419,7 +296,7 @@ static void ParticleSpawn_Type1176(int& param_5, intptr_t& param_7, int& iVar6,
      }
  }
  
@@ -4917,10 +7231,31 @@ index 37366a91d8c8f6d15e78b5ed76318004d33e6270..b6425f90aa38fe6db78bd0e283685c55
  static void ParticleSpawn_Type1177(float *& param_3, int& iVar7, float (&local_30)[12], float& local_34, float& local_38, float& local_3c, char*& pcVar11, float*& pfVar2, float*& pfVar3, unsigned int& uVar8)
  {
      *(int*)(pcVar11 + ParticleLifetimeOffset) = 12;
-@@ -622,29 +579,6 @@ static void ParticleSpawn_Bubble(int& param_1, char*& pcVar11)
- 
+@@ -600,13 +477,6 @@ static void ParticleSpawn_Flame(float *& param_4, int& param_5, intptr_t& param_
+     *(float *)(pcVar11 + 0x50) = fVar4;
  }
  
+-// IDA: Particle_Spawn (0x00475220), case BITMAP_EXPLOTION, BITMAP_EXPLOTION + 1, BITMAP_SHINY, BITMAP_SHINY + 1, BITMAP_SHINY + 2, BITMAP_SHINY + 4, 0x596.
+-static void ParticleSpawn_Explotion(int& param_1, int& param_5, char*& pcVar11)
+-{
+-    ApplyParticlePreset(pcVar11, param_1, param_5);
+-
+-}
+-
+ // IDA: Particle_Spawn (0x00475220), case BITMAP_SMOKE + 1, BITMAP_SMOKE + 2.
+ static void ParticleSpawn_Type1221(int& param_1, float *& param_3, int& param_5, char*& pcVar11)
+ {
+@@ -615,36 +485,6 @@ static void ParticleSpawn_Type1221(int& param_1, float *& param_3, int& param_5,
+     trajectory.Initialize(pcVar11, param_5, param_3);
+ }
+ 
+-// IDA: Particle_Spawn (0x00475220), case BITMAP_BUBBLE, BITMAP_FLOWER01, BITMAP_FLOWER01 + 1, BITMAP_FLOWER01 + 2.
+-static void ParticleSpawn_Bubble(int& param_1, char*& pcVar11)
+-{
+-    ApplyParticleDispersion(pcVar11, param_1);
+-
+-}
+-
 -// IDA: Particle_Spawn (0x00475220), case BITMAP_FIRECRACKER.
 -static void ParticleSpawn_Firecracker(int& param_5, int& iVar10, int& iVar6, int& iVar7, int& iVar9, char*& pcVar11, float*& pfVar2, float*& pfVar3)
 -{
@@ -4947,7 +7282,7 @@ index 37366a91d8c8f6d15e78b5ed76318004d33e6270..b6425f90aa38fe6db78bd0e283685c55
  // IDA: Particle_Spawn (0x00475220), case BITMAP_FLARE.
  static void ParticleSpawn_Flare(int& param_5, float& param_6, float& fVar4, int& iVar7, char*& pcVar11, float*& pfVar1, float*& pfVar2, float*& pfVar3)
  {
-@@ -703,13 +637,6 @@ static void ParticleSpawn_Cloud(int& param_5, float& param_6, int& iVar6, int& i
+@@ -703,13 +543,6 @@ static void ParticleSpawn_Cloud(int& param_5, float& param_6, int& iVar6, int& i
  }
  
  // IDA: Particle_Spawn (0x00475220), case BITMAP_ADV_SMOKE.
@@ -4961,7 +7296,97 @@ index 37366a91d8c8f6d15e78b5ed76318004d33e6270..b6425f90aa38fe6db78bd0e283685c55
  static void ParticleSpawn_Type1382(char*& pcVar11)
  {
      InitializeRotatingImpulse(pcVar11, 0.5f);
-@@ -922,17 +849,13 @@ int __cdecl Particle_Spawn(int param_1, float *param_2, float *param_3, float *p
+@@ -771,62 +604,38 @@ int __cdecl Particle_Spawn(int param_1, float *param_2, float *param_3, float *p
+     float &local_34 = in1_3c[2];
+     float local_30[12];
+ 
+-    // ── scan pool for free slot ────────────────────────────────────────────────
+-    // Pool de kParticlePoolSize slots: se itera por índice, no por el end-bound absoluto
+-    // 0x7b1166f del binario.
+-    // DESVIACION (rendimiento): se busca desde el primer slot que podía estar
+-    // libre en este tick, no desde cero.  Los slots se liberan en MoveParticles,
+-    // que reinicia la marca; entre dos ticks todo lo que queda por debajo está
+-    // ocupado.  Con el pool lleno, cada llamada recorría los 6000 slots: en un
+-    // combate con muchos monstruos era el ~20% del tiempo del cliente web.
++    // MoveParticles resets the hint each tick. Never walk past a full pool.
+     iVar6 = g_ParticleFreeHint;
+-    pcVar11 = reinterpret_cast<char*>(Particles) + iVar6 * 0x70;
+-    while (iVar6 < kParticlePoolSize && *pcVar11 != '\0') {
+-        pcVar11 = pcVar11 + 0x70;
+-        iVar6 = iVar6 + 1;
+-    }
++    while (iVar6 < kParticlePoolSize && Particles[iVar6].Live)
++        ++iVar6;
+     g_ParticleFreeHint = iVar6 < kParticlePoolSize ? iVar6 + 1 : kParticlePoolSize;
+     if (iVar6 >= kParticlePoolSize)
+         return 0;
+ 
+-    RenderFxSnapshots_New(pcVar11);
+-
+-    // ── base initialisation ────────────────────────────────────────────────────
+-    *(int *)(pcVar11 + 8)  = param_5;
+-    *pcVar11               = '\x01';               // mark active
+-    *(int *)(pcVar11 + 4)  = param_1;              // effect_type
+-    pfVar1 = (float *)(pcVar11 + 0x10);
+-    pfVar2 = (float *)(pcVar11 + 0x1c);
+-    *pfVar1                    = *param_2;
+-    *(float *)(pcVar11 + 0x14) = param_2[1];
+-    *(float *)(pcVar11 + 0x18) = param_2[2];
+-    // prev_xyz = world_xyz
+-    *(float *)(pcVar11 + 100)  = *param_2;          // +0x64
+-    *(float *)(pcVar11 + 0x68) = param_2[1];
+-    *(float *)(pcVar11 + 0x6c) = param_2[2];
+-    // color
+-    *(float *)(pcVar11 + 0x28) = *param_4;
+-    *(float *)(pcVar11 + 0x2c) = param_4[1];
+-    *(float *)(pcVar11 + 0x30) = param_4[2];
+-    // scale
+-    *(float *)(pcVar11 + 0x0c) = param_6;
+-    // clear extra / rotation fields
+-    *(float*)(pcVar11 + 0x48) = 0.0f;
+-    *(float*)(pcVar11 + 0x44) = 0.0f;
+-    *(float*)(pcVar11 + ParticleRotationOffset) = 0.0f;
+-    // lifetime default = 2
+-    *(int*)(pcVar11 + ParticleLifetimeOffset) = 2;
+-    *(int *)(pcVar11 + 0x3c) = (int)param_7;       // entity_ptr
+-    g_ParticleOwner[iVar6] = (uintptr_t)param_7;
+-    // dir
+-    *pfVar2                    = *param_3;
+-    *(float *)(pcVar11 + 0x20) = param_3[1];
+-    *(float *)(pcVar11 + 0x24) = param_3[2];
+-    pfVar3 = (float *)(pcVar11 + 0x4c);
+-    *pfVar3 = 0.0f;
+-    // clear vel
+-    *(float*)(pcVar11 + ParticleDriftOffset + 4) = 0.0f;
+-    *(float*)(pcVar11 + ParticleDriftOffset + 8) = 0.0f;
++    PARTICLE& particle = Particles[iVar6];
++    RenderFxSnapshots_New(&particle);
++    particle.SubType = param_5;
++    particle.Live = 1;
++    particle.Type = param_1;
++    for (int axis = 0; axis < 3; ++axis) {
++        particle.Position[axis] = particle.StartPosition[axis] = param_2[axis];
++        particle.Light[axis] = param_4[axis];
++        particle.Angle[axis] = param_3[axis];
++        particle.Velocity[axis] = 0;
++    }
++    particle.Scale = param_6;
++    particle.Gravity = 0;
++    particle.Frame = 0;
++    particle.Rotation = 0;
++    particle.LifeTime = 2;
++    particle.TargetLow = static_cast<DWORD>(param_7);
++    g_ParticleOwner[iVar6] = static_cast<uintptr_t>(param_7);
++
++    // Remaining legacy handlers still accept byte pointers into the same slot.
++    pcVar11 = reinterpret_cast<char*>(&particle);
++    pfVar1 = particle.Position;
++    pfVar2 = particle.Angle;
++    pfVar3 = particle.Velocity;
+ 
+     // IDA: Particle_Spawn (0x00475220). Despacho directo por tipo;
+     // cada familia conserva sus subtipos y el orden de inicialización.
+@@ -922,17 +731,13 @@ int __cdecl Particle_Spawn(int param_1, float *param_2, float *param_3, float *p
          *(int *)(pcVar11 + 0x38) = _rand() % 8 + 20;
          return iVar6;
      }
@@ -4980,17 +7405,47 @@ index 37366a91d8c8f6d15e78b5ed76318004d33e6270..b6425f90aa38fe6db78bd0e283685c55
          ParticleSpawn_Type1177(param_3, iVar7, local_30, local_34, local_38, local_3c, pcVar11, pfVar2, pfVar3, uVar8);
          return iVar6;
      case BITMAP_ENERGY:
-@@ -962,9 +885,6 @@ int __cdecl Particle_Spawn(int param_1, float *param_2, float *param_3, float *p
-     case BITMAP_BUBBLE: case BITMAP_FLOWER01: case BITMAP_FLOWER01 + 1: case BITMAP_FLOWER01 + 2:
-         ParticleSpawn_Bubble(param_1, pcVar11);
+@@ -952,18 +757,32 @@ int __cdecl Particle_Spawn(int param_1, float *param_2, float *param_3, float *p
+     case BITMAP_FLAME:
+         ParticleSpawn_Flame(param_4, param_5, param_7, fVar12, fVar13, fVar4, fVar5, iVar6, iVar7, pcVar11, pfVar1, pfVar2, pfVar3, uVar8);
          return iVar6;
+-    case BITMAP_EXPLOTION: case BITMAP_EXPLOTION + 1: case BITMAP_SHINY: case BITMAP_SHINY + 1:
+-    case BITMAP_SHINY + 2: case BITMAP_SHINY + 4: case 0x596:
+-        ParticleSpawn_Explotion(param_1, param_5, pcVar11);
++    case BITMAP_EXPLOTION: case BITMAP_EXPLOTION + 1:
++        particle.LifeTime = param_1 == BITMAP_EXPLOTION ? 20 : 12;
++        PlayBuffer(0x2c, nullptr, 0);
++        return iVar6;
++    case BITMAP_SHINY: case BITMAP_SHINY + 1:
++        particle.LifeTime = param_1 == BITMAP_SHINY ? 18 : 36;
++        particle.Angle[0] = 45;
++        if (param_1 == BITMAP_SHINY + 1 && param_5 != 99)
++            ItemDrop_SetupRenderRef(reinterpret_cast<BYTE*>(&particle));
++        return iVar6;
++    case BITMAP_SHINY + 2:
++        particle.LifeTime = 18;
++        ItemDrop_SetupRenderRef(reinterpret_cast<BYTE*>(&particle));
++        return iVar6;
++    case BITMAP_SHINY + 4:
++        particle.LifeTime = 20;
++        return iVar6;
++    case 0x596:
++        particle.LifeTime = 1;
++        particle.Scale = 1;
+         return iVar6;
+     case BITMAP_SMOKE + 1: case 0x4c6:
+         ParticleSpawn_Type1221(param_1, param_3, param_5, pcVar11);
+         return iVar6;
+     case BITMAP_BUBBLE: case BITMAP_FLOWER01: case BITMAP_FLOWER01 + 1: case BITMAP_FLOWER01 + 2:
+-        ParticleSpawn_Bubble(param_1, pcVar11);
+-        return iVar6;
 -    case BITMAP_FIRECRACKER:
 -        ParticleSpawn_Firecracker(param_5, iVar10, iVar6, iVar7, iVar9, pcVar11, pfVar2, pfVar3);
--        return iVar6;
++        ApplyParticleDispersion(particle);
+         return iVar6;
      case BITMAP_FLARE:
          ParticleSpawn_Flare(param_5, param_6, fVar4, iVar7, pcVar11, pfVar1, pfVar2, pfVar3);
-         return iVar6;
-@@ -972,9 +892,6 @@ int __cdecl Particle_Spawn(int param_1, float *param_2, float *param_3, float *p
+@@ -972,9 +791,6 @@ int __cdecl Particle_Spawn(int param_1, float *param_2, float *param_3, float *p
          ParticleSpawn_Cloud(param_5, param_6, iVar6, iVar7, pcVar11, pfVar1, pfVar3);
          return iVar6;
      case BITMAP_ADV_SMOKE:
@@ -8800,16 +11255,17 @@ index 400e8e684b9503b7b3571d4527252df7cd38078b..7cb5aa094d27cdb5f5c6c5f8446f68d4
          }
          }
 diff --git a/client/src/render/material/MaterialVisuals.cpp b/client/src/render/material/MaterialVisuals.cpp
-index 2884f5bfa7f4d711a098bf858abe854a9f16eb6a..981319336dbdbb7616abec6ead9d0568c8ba80c9 100644
+index 2884f5bfa7f4d711a098bf858abe854a9f16eb6a..02a5c1adfc38f5384170478bd6dd49154d5e666d 100644
 --- a/client/src/render/material/MaterialVisuals.cpp
 +++ b/client/src/render/material/MaterialVisuals.cpp
-@@ -1,14 +1,14 @@
+@@ -1,14 +1,15 @@
  #include "stdafx.h"
 +#include "game/item/ArenaSupplies.h"
  #include "assets/model/ModelTypes.h"
 -#include "render/MaterialVisuals.h"
 -#include "render/LooseWingVisuals.h"
 +#include "render/material/MaterialVisuals.h"
++#include "render/ResourceTables.h"
 +#include "render/entity/LooseWingVisuals.h"
  #include "assets/data/ContentCatalog.h"
  #include "app/config/UserSettings.h"
@@ -8822,7 +11278,7 @@ index 2884f5bfa7f4d711a098bf858abe854a9f16eb6a..981319336dbdbb7616abec6ead9d0568
  
  namespace {
  const MaterialVisualSample *current=nullptr;
-@@ -31,7 +31,7 @@ void PrepareGrid(BYTE *pool, int cells) {
+@@ -31,7 +32,7 @@ void PrepareGrid(BYTE *pool, int cells) {
  }
  void MaterialVisuals_BeginStep() {
      current=nullptr; objects.clear(); ui.clear();
@@ -8831,7 +11287,7 @@ index 2884f5bfa7f4d711a098bf858abe854a9f16eb6a..981319336dbdbb7616abec6ead9d0568
  }
  void MaterialVisuals_Prepare(MaterialVisualSample &sample, int model, bool attributes, bool draw) {
      sample=MaterialVisualSample{}; sample.model=model;
-@@ -71,7 +71,7 @@ void MaterialVisuals_PrepareWeaponObject(OBJECT* entity, int model) {
+@@ -71,22 +72,15 @@ void MaterialVisuals_PrepareWeaponObject(OBJECT* entity, int model) {
  }
  void MaterialVisuals_TickObjectDraw(const OBJECT* entity) {
      const OBJECT &o=*entity;
@@ -8840,7 +11296,25 @@ index 2884f5bfa7f4d711a098bf858abe854a9f16eb6a..981319336dbdbb7616abec6ead9d0568
          o.RenderType==0x80 || (EditFlag==0 && o.HiddenMesh==-2)) return;
      if (o.Type==23 || o.Type==19 || o.Type==20 || o.Type==3 || o.Type==4)
          rand(); // IDA: Draw_RenderObject (0x004FAE00), muestra descartada.
-@@ -96,14 +96,14 @@ void MaterialVisuals_BeginRender() {
+ }
+ void MaterialVisuals_PrepareUiItem(int itemType, int level) {
+-    int drawLevel=level;
+-    const int model=ItemMaterials_ResolvePreviewModel(itemType,level,&drawLevel);
+-    if (wingPlanning ? model!=790 : !RandomMaterial(model)) return;
+-    if (!Models) return;
+-    const char *bmd=(const char *)Models+model* BMD_STRIDE;
+-    const short meshes=*(const short *)(bmd+0x24);
+-    const auto meshBase=(uintptr_t)((BMD*)(uintptr_t)(bmd))->Meshs;
+-    // El mismo guard de RenderItem3D, antes de crear su objeto local.
+-    if (meshes<=0 || meshes>1000 || meshBase<0x100000) return;
+-    if (model==790) { LooseWingVisuals_ExpectPreview((unsigned int)drawLevel); return; }
++    const int model = ResourceTables::PreviewModel(itemType, level);
++    if (wingPlanning ? model != 790 : !RandomMaterial(model)) return;
++    if (model == 790) { LooseWingVisuals_ExpectPreview((unsigned int)level); return; }
+     auto &samples=ui[model].values;
+     samples.emplace_back();
+     MaterialVisuals_Prepare(samples.back(),model,true,true);
+@@ -96,14 +90,14 @@ void MaterialVisuals_BeginRender() {
      for (auto &entry:ui) entry.second.cursor=0;
  }
  const MaterialVisualSample *MaterialVisuals_UiSample(int model) {
@@ -8857,7 +11331,7 @@ index 2884f5bfa7f4d711a098bf858abe854a9f16eb6a..981319336dbdbb7616abec6ead9d0568
      const auto found=objects.find(owner);
      return found!=objects.end() && found->second.sample.model==model ? &found->second.sample : nullptr;
  }
-@@ -127,28 +127,21 @@ void MaterialVisuals_TickWingPreviews() {
+@@ -127,28 +121,21 @@ void MaterialVisuals_TickWingPreviews() {
  }
  
  void MaterialVisuals_TickUi() {
@@ -8901,10 +11375,18 @@ index 2884f5bfa7f4d711a098bf858abe854a9f16eb6a..981319336dbdbb7616abec6ead9d0568
      }
      if (ErrorMessage==MESSAGE_ITEM_CHECK && DAT_07eaa13c==1)
 diff --git a/client/src/render/material/MaterialVisuals.h b/client/src/render/material/MaterialVisuals.h
-index 80ec84ff4b876263c860f8272c859da0cc80a1a5..08234a08213d18cc74b4d7ee04ae0ec96e488d26 100644
+index 80ec84ff4b876263c860f8272c859da0cc80a1a5..7c536012af252d2228c5723e0fd2fc2998fd3601 100644
 --- a/client/src/render/material/MaterialVisuals.h
 +++ b/client/src/render/material/MaterialVisuals.h
-@@ -32,4 +32,3 @@ public:
+@@ -14,7 +14,6 @@ void MaterialVisuals_Prepare(MaterialVisualSample &sample, int model, bool attri
+ void MaterialVisuals_PrepareObject(const void *owner, int model, bool attributes, bool draw);
+ void MaterialVisuals_PrepareWeaponObject(OBJECT* entity, int model);
+ void MaterialVisuals_TickObjectDraw(const OBJECT* entity);
+-int ItemMaterials_ResolvePreviewModel(int itemType, int level, int *adjustedLevel=nullptr);
+ void MaterialVisuals_PrepareUiItem(int itemType, int level=0);
+ void MaterialVisuals_TickUi();
+ void MaterialVisuals_TickWingPreviews();
+@@ -32,4 +31,3 @@ public:
  // El creador original conserva su RNG; esta entrada sólo consume la muestra.
  int ItemObjectAttributeForRender(OBJECT* entity);
  void ItemMaterials_PrepareEquipmentUi();
@@ -9285,19 +11767,21 @@ index 6f0e5640c52fb481dc3227914c6aa76c2cbf83dd..330588d7767b9a1d8fe5918a3675707a
      BufferedDraw::End();
      // Restaurar el depth-mask al salir: el path chrome (flag&0x40) llama
 diff --git a/client/src/render/model/BMD_LegacyDraw.cpp b/client/src/render/model/BMD_LegacyDraw.cpp
-index 027884cd5275e05190fffa7f4aabf2a9801dce5a..cb662df008291af2e9c490bd7c2c5c9ee8b4844e 100644
+index 027884cd5275e05190fffa7f4aabf2a9801dce5a..9f1b8ba92230f3b8b6e999cceaaf54ba7e1f643e 100644
 --- a/client/src/render/model/BMD_LegacyDraw.cpp
 +++ b/client/src/render/model/BMD_LegacyDraw.cpp
-@@ -1,23 +1,22 @@
+@@ -1,23 +1,23 @@
 +#include "stdafx.h"
 +#include "render/ResourceTables.h"
 +#include "render/model/BMDDevice.h"
  #include <cstdint>
  // BMD_LegacyDraw.cpp
- // BMD__RenderMeshTranslate y RenderObjectScreen (ítems 3D de las grillas).
+-// BMD__RenderMeshTranslate y RenderObjectScreen (ítems 3D de las grillas).
++// BMD__RenderMeshTranslate y RenderItem3D (ítems 3D de las grillas).
  
 -#include "stdafx.h"
  #include "assets/model/ModelTypes.h"
++#include "assets/model/MeshBudget.h"
  #include "render/BufferedDraw.h"
 -#include "render/MeshDraw.h"
 -#include "render/BMDDevice.h"
@@ -9319,7 +11803,7 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..cb662df008291af2e9c490bd7c2c5c9e
  // IDA Hex-Rays intrinsic shims.
  
  // IDA: sub_4414D0 (0x004414D0) -- dibujado de una malla con deformacion
-@@ -46,16 +45,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -46,16 +46,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
      const int blendMesh = f4;
      const float *bodyLight = bmd->BodyLight;
  
@@ -9337,7 +11821,7 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..cb662df008291af2e9c490bd7c2c5c9e
                          (f5 != 0.0f || f6 != 0.0f);
  
      // v58: LightEnable del modelo.  Con StreamMesh el color es plano; si no,
-@@ -67,8 +58,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -67,8 +59,8 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
          lightEnable = 0;
      } else if (lightEnable) {
          const int nNormals = mesh->NormalCount;
@@ -9348,7 +11832,7 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..cb662df008291af2e9c490bd7c2c5c9e
          for (int i = 0; i < nNormals; ++i) {
              dst[i * 3 + 0] = src[i] * bodyLight[0];
              dst[i * 3 + 1] = src[i] * bodyLight[1];
-@@ -110,30 +101,28 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -110,30 +102,28 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
      BufferedDraw::Begin(BufferedDraw::Primitive::Triangles);
      const int polyCount = mesh->TriangleCount;
      for (int poly = 0; poly < polyCount; ++poly) {
@@ -9386,15 +11870,111 @@ index 027884cd5275e05190fffa7f4aabf2a9801dce5a..cb662df008291af2e9c490bd7c2c5c9e
                  for (int k = 0; k < 3; ++k)
                      moved[k] = sn * nrm[k] * 28.0f + pos[k];
                  pos = moved;
-@@ -145,7 +134,6 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+@@ -144,13 +134,41 @@ void __cdecl BMD__RenderMeshTranslate(void *model, char a, int b, float frame, i
+     BufferedDraw::End();
  }
  
- // IDA: RenderObjectScreen (0x004E13A0).
+-// IDA: RenderObjectScreen (0x004E13A0).
 -// Dibuja un item 3D en las grillas: inventario, equipo, tienda, baúl, trade y
- // Chaos. Fija los ángulos compartidos, arma un OBJECT en la pila y llama a
- // BMD_Animation + RenderPartObject.
- void __cdecl RenderObjectScreen(int Type, unsigned int ItemLevel, unsigned char Option1,
-@@ -244,3 +232,36 @@ void __cdecl RenderObjectScreen(int Type, unsigned int ItemLevel, unsigned char
+-// Chaos. Fija los ángulos compartidos, arma un OBJECT en la pila y llama a
+-// BMD_Animation + RenderPartObject.
+-void __cdecl RenderObjectScreen(int Type, unsigned int ItemLevel, unsigned char Option1,
+-                          unsigned char ExtOption, float* Target, int Select, char PickUp)
++// Both the simulation and UI must agree on the model before sampling any
++// random material parameters. Do not fold catalog aliases into the item ID.
++int ResourceTables::PreviewModel(int itemType, int level)
+ {
++    int id = ItemModel(itemType);
++    const int rank = (level >> 3) & 15;
++    switch (ItemBehaviorType(itemType)) {
++    case 459:
++        if ((rank >= 1 && rank <= 3) || rank == 5 || rank == 6) id = MODEL_EVENT + 3 + rank;
++        else if (rank >= 8 && rank <= 12) id = MODEL_EVENT + 10;
++        break;
++    case 457: if (rank == 1) id = MODEL_EVENT + 7; break;
++    case 469: if ((level >> 3) == 1) id = 958; break;
++    }
++    if (!Models || id < 0 || std::size_t(id) >= ModelCount()) return -1;
++    if (id >= 880 && id <= 895) return id; // Native skill books use their own draw path.
++    const BMD& model = AsModel(Models)[id];
++    if (model.NumMeshs <= 0 || model.NumMeshs > MeshBudget::Meshes ||
++        reinterpret_cast<uintptr_t>(model.Meshs) < 0x100000) return -1;
++    return id;
++}
++
++void __cdecl RenderItem3D(float x, float y, float width, float height,
++                          int itemType, int packedLevel, int option, bool PickUp)
++{
++    const bool selected = (!pPickedItemKey || PickUp) &&
++        MouseX >= x && MouseX < x + width && MouseY >= y && MouseY < y + height;
++    const auto anchor = InventoryAnchorFor(ItemBehaviorType(itemType), packedLevel);
++    float Target[3];
++    Camera_BuildMouseRay(int(x + width * anchor.x), int(y + height * anchor.y), Target);
++    int Type = ResourceTables::PreviewModel(itemType, packedLevel);
++    if (Type < 0) return;
++    const auto ItemLevel = static_cast<unsigned int>(packedLevel);
++    const auto Option1 = static_cast<unsigned char>(option);
++
+     // 0.97.20: un modelo dinámico del catálogo (agregado >= 512) toma la pose,
+     // escala y altura del vanilla que imita; se dibuja con su propio modelo.
+     MaterialVisualScope material(MaterialVisuals_UiSample(Type));
+@@ -190,7 +208,7 @@ void __cdecl RenderObjectScreen(int Type, unsigned int ItemLevel, unsigned char
+         angle[2] = pose->RotationZ;
+     }
+ 
+-    if (Select == 1)
++    if (selected)
+         angle[1] = (float)WorldTime * 0.45f;
+ 
+     // IDA stores the pose in these shared angle slots before BMD_Animation;
+@@ -208,9 +226,9 @@ void __cdecl RenderObjectScreen(int Type, unsigned int ItemLevel, unsigned char
+     }
+     ObjectSelect_Type = modelType;
+ 
+-    void* model = (void*)(Models + (int)modelType * BMD_STRIDE);
+-    *(BYTE*)&((BMD*)(uintptr_t)(model))->CurrentAction = 0;
+-    *(float*)&((BMD*)(uintptr_t)(model))->BodyHeight = inventoryPose.BodyHeight;
++    BMD* model = AsModel(Models) + modelType;
++    model->CurrentAction = 0;
++    model->BodyHeight = inventoryPose.BodyHeight;
+     float scale = (int)ItemLevel < 0 ? inventoryPose.NegativeLevelScale : inventoryPose.Scale;
+     if (pose && pose->Scale > 0.0f) scale = pose->Scale;
+ 
+@@ -222,25 +240,57 @@ void __cdecl RenderObjectScreen(int Type, unsigned int ItemLevel, unsigned char
+     BMD_Animation(model, reinterpret_cast<float*>(&DAT_06970a9c), 0.0f, 0, 0,
+                  (unsigned int*)renderAngle, headAngle, '\0', '\0');
+ 
+-    char object[0x200] = {};
+-    *(short*)(object + 2) = (short)drawType;
+-    ItemObjectAttributeForRender(AsObject(object));
+-    *(float*)(object + 0x0C) = scale;
+-    *(float*)(object + 0x10) = position[0];
+-    *(float*)(object + 0x14) = position[1];
+-    *(float*)(object + 0x18) = position[2];
+-    *(BYTE*)(object + 0x3D) = ExtOption;
+-    *(int*)(object + 0xDC) = 0;
+-    AsCharacter(object)->Class = 2;
++    CHARACTER preview{};
++    OBJECT& object = preview.Object;
++    object.Type = static_cast<short>(drawType);
++    ItemObjectAttributeForRender(&object);
++    object.Scale = scale;
++    for (int i = 0; i < 3; ++i) object.Position[i] = position[i];
++    reinterpret_cast<BYTE*>(&object)[0x3D] = 0;
++    object.LightEnable = 0;
++    preview.Class = 2;
+ 
+-    if (drawType==790) LooseWingVisuals_SubmitPreview(*(OBJECT *)object,renderAngle,headAngle,
+-        inventoryPose.BodyHeight,ItemLevel,Select==1);
++    if (drawType==790) LooseWingVisuals_SubmitPreview(object,renderAngle,headAngle,
++        inventoryPose.BodyHeight,ItemLevel,selected);
+ 
+     float light[3] = { 1.0f, 1.0f, 1.0f };
+     // Entity_DrawAt's visibility argument is 1.0 in the native UI path used
+     // by this client; all OpenGL state setup/teardown stays inside that renderer.
+-    RenderPartObject((intptr_t)object, drawType, 0, light, 1.0f, ItemLevel, Option1,
++    RenderPartObject((intptr_t)&object, drawType, 0, light, 1.0f, ItemLevel, Option1,
+                  '\x01', 1, '\x01', 0, 2);
      // DESVIACION: efectos del catálogo con on = "inventory".
      gContentCatalog.RunInventoryEffects(drawType, (void*)(Models + (int)drawType * BMD_STRIDE), scale);
  }

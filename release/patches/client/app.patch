@@ -19,7 +19,7 @@ index 0509b64ac5c0144e7a8a4c282612233a3d2ffc2b..d3b56613a4ab4994e5ff84e5c638179b
  
  // -- Modo ventana (DESVIACION DELIBERADA) ------------------------------------
 diff --git a/client/src/app/config/Config_Load.cpp b/client/src/app/config/Config_Load.cpp
-index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3aeb94abc7 100644
+index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..3a180140ab00b187ab137dcac9c4c3f3d930f65f 100644
 --- a/client/src/app/config/Config_Load.cpp
 +++ b/client/src/app/config/Config_Load.cpp
 @@ -8,7 +8,6 @@
@@ -30,7 +30,7 @@ index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3a
  //      Resolution  -> DWORD -> resolution index (default: 0)
  //      TextOut     -> DWORD -> g_iRenderTextType   (default: 0)
  //
-@@ -43,7 +42,6 @@
+@@ -43,17 +42,14 @@
  //     SetByte(0x0041EFB5, 0xEB);  // Crack gg init
  
  #include "stdafx.h"
@@ -38,7 +38,9 @@ index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3a
  #include "platform/UserPath.h"
  #include "platform/ClientSettings.h"
  #include "platform/Text.h"
-@@ -53,7 +51,6 @@
+ #include "platform/IFileSystem.h"
+ #include "app/config/Config.h"
+-#include "net/MuEmu.h"
  #include "app/config/ServerConfig.h"
  #include "app/config/Release.h"
  #include "app/config/UserSettings.h"
@@ -46,7 +48,7 @@ index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3a
  
  extern "C" void DbgLogPublic(const char* msg);
  
-@@ -67,7 +64,6 @@ extern const char kMarker[] = "MuRelease1:" MU_RELEASE;
+@@ -67,7 +63,6 @@ extern const char kMarker[] = "MuRelease1:" MU_RELEASE;
  // La resolucion se escribe en WindowWidth / WindowHeight (DAT_0056156c/70),
  // igual que el binario; ver el switch de resolucion, mas abajo.
  DWORD g_SoundOn    = 1;      // DAT_?? (default 1 = sound on)
@@ -54,7 +56,7 @@ index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3a
  DWORD g_Resolution = 0;      // DAT_?? (default 0 = 640x480)
  
  char  ConfigLoginVersion[12] = {}; // IDA: m_ExeVersion — config.ini [LOGIN] Version string
-@@ -132,11 +128,11 @@ int Config_Load(void)
+@@ -132,11 +127,11 @@ int Config_Load(void)
      // --- 4. Registry: HKCU\SOFTWARE\Webzen\Mu\Config ---
      Platform::InitialClientSettings initial;
      std::memcpy(initial.username, g_szSavedUsername, sizeof(initial.username));
@@ -68,7 +70,7 @@ index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3a
      g_Resolution = initial.resolution; g_iRenderTextType = initial.textOut;
  
      // --- 4b. Preferencias de Config.ini (DESVIACION, ver UserSettings.h) ---
-@@ -145,7 +141,6 @@ int Config_Load(void)
+@@ -145,7 +140,6 @@ int Config_Load(void)
      // son el mismo nombre).
      gUserSettings.Load(configPath);
      if (gUserSettings.GetEnableSound() >= 0) g_SoundOn    = (DWORD)gUserSettings.GetEnableSound();
@@ -76,7 +78,7 @@ index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3a
      {
          const bool windowMode = gUserSettings.GetWindowMode() >= 0
                                ? gUserSettings.GetWindowMode() != 0 : gWindow.IsWindowMode();
-@@ -177,10 +172,6 @@ int Config_Load(void)
+@@ -177,10 +171,6 @@ int Config_Load(void)
          }
      }
  
@@ -87,7 +89,7 @@ index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3a
  
      // --- 6. Escalas de pixel -> layout lógico 640x480 ---
      // CWindow::SetResolution las calcula con las fórmulas de IDA (L144-145).
-@@ -243,26 +234,13 @@ int Config_Load(void)
+@@ -243,26 +233,13 @@ int Config_Load(void)
  // identidad del server vienen compiladas en Config/ServerConfig.h, como en
  // MU 5.2. Ver ese archivo para apuntar a otro server.
  //
@@ -116,7 +118,7 @@ index 513a5c8bc10d3f8f0dc15baddf529431ca032d7e..faa9b49ee93ade19223116ff45058f3a
  
      // Serial del login: el server compara 16 bytes contra su m_ServerSerial[17],
      // relleno de ceros (Protocol.cpp:1193).
-@@ -290,9 +268,7 @@ int Config_ReadServerAddr(void* pConfig, char* lpCmdLine, char* outIP, unsigned
+@@ -290,9 +267,7 @@ int Config_ReadServerAddr(void* pConfig, char* lpCmdLine, char* outIP, unsigned
  
  
      char line[256];

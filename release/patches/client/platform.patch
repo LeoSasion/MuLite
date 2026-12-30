@@ -1,8 +1,21 @@
 diff --git a/client/src/platform/ClientEntry.cpp b/client/src/platform/ClientEntry.cpp
-index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf68d5ed6b6 100644
+index 87497c5548c87662f3f59848f9c6a84546f0b56a..ca639d9ed0061da47ee7745a70a065bbb1721fc3 100644
 --- a/client/src/platform/ClientEntry.cpp
 +++ b/client/src/platform/ClientEntry.cpp
-@@ -27,9 +27,31 @@
+@@ -7,7 +7,6 @@
+ // GameGuard_Init @ 0x00406F20
+ // GameGuard_GetStatus @ 0x00406F60
+ // GameGuard_TickCheck @ 0x00406F90
+-// Net_Connect @ 0x0043DC70   (__thiscall, ctx=NetCtx @ ((int)(uintptr_t)SocketClient))
+ // Net_Recv @ 0x0043DE30      (__thiscall)
+ //
+ // Globals clave:
+@@ -22,14 +21,35 @@
+ //   g_ScreenH      @ 0x00561570
+ //   Entity array base @ 0x07abf5d0  = DAT_055c9e48 + rand()%0x80 * 0x394  (RANDOMIZADO)
+ //   Player ptr     @ 0x07abf5d8  = entity array base (slot 0)
+-//   NetCtx         @ ((int)(uintptr_t)SocketClient)
+ //   socket handle  @ 0x055ca168
  //   buffer de envío @ 0x055ca16c  (máx 0x2001, cola de WSAEWOULDBLOCK)
  
  #include "stdafx.h"
@@ -34,7 +47,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  #include "render/ResourceTables.h"
  #include "platform/Diagnostics.h"
  #include "platform/Text.h"
-@@ -38,10 +60,7 @@
+@@ -38,10 +58,7 @@
  #include "platform/ISocket.h"
  #include "platform/ITimer.h"
  #include "platform/IFileSystem.h"
@@ -45,7 +58,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  #include "game/item/ItemDefines.h"
  #include "resource.h"
  #ifdef _WIN32
-@@ -49,11 +68,6 @@
+@@ -49,11 +66,6 @@
  #else
  #include "platform/SDL3/SDLPlatform.h"
  #include "net/Ping.h"
@@ -57,7 +70,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  #include "game/core/FrameLimiter.h"
  #endif
  #include "net/HWID.h"
-@@ -68,7 +82,6 @@
+@@ -68,7 +80,6 @@
  #  include <crtdbg.h>
  #endif
  
@@ -65,7 +78,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  // ── GLOBALS ───────────────────────────────────────────────────────────────────
  
  // IDA: SceneFlag (0x005615C0)
-@@ -78,7 +91,6 @@ int       SceneFlag = 0; // IDA: SceneFlag (0x005615C0)
+@@ -78,7 +89,6 @@ int       SceneFlag = 0; // IDA: SceneFlag (0x005615C0)
  // Core/WndProc.cpp
  LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
  
@@ -73,7 +86,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  void OpenGL_Release(void);
  static void GameGuard_Init(CHAR* hWnd);
  static int  GameGuard_GetStatus(void);
-@@ -169,51 +181,6 @@ void GameGuard_TickCheck(void)
+@@ -169,51 +179,6 @@ void GameGuard_TickCheck(void)
      //     Window_FatalError(NULL, '\0');
  }
  
@@ -125,7 +138,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  // ── WinMain @ 0x0041FC00 (1497 líneas, completo) ─────────────────────────────
  //
  // SECUENCIA REAL DE INICIALIZACIÓN (del decompile, líneas 1-560):
-@@ -255,7 +222,6 @@ void GameGuard_TickCheck(void)
+@@ -255,7 +220,6 @@ void GameGuard_TickCheck(void)
  //  18.  srand(crt_time(NULL))       — time() seed; + obfuscación rand()
  //
  //  19.  BUFFER ALLOCATIONS:
@@ -133,7 +146,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  //         SkillAttribute = new(0xa00)         → cleared 0x280*4 bytes
  //         DAT_07cf1ff8 = new(0xa00)           → cleared 0x280*4 bytes
  //         DAT_055c9e44 = new(0x18000)         → DAT_07d78068 = base + rand()%0x400 * 0x40
-@@ -272,7 +238,6 @@ void GameGuard_TickCheck(void)
+@@ -272,7 +236,6 @@ void GameGuard_TickCheck(void)
  //  21.  DAT_07abf5d8 = DAT_07abf5d0  — player ptr = entity array base (slot 0)
  //  22.  vtable constructions:
  //         new(0x5c8) → FUN_0040c7d0 → DAT_055c9ff0
@@ -141,7 +154,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  //         new(0xc)   → exception_ctor → DAT_055c9ff8
  //  23.  SystemParametersInfoA(0x61, 1, ...)  — ajusta velocidad del ratón
  //
-@@ -414,9 +379,6 @@ static void DbgLog(const char* msg)
+@@ -414,9 +377,6 @@ static void DbgLog(const char* msg)
          }();
          if (!log || std::fwrite(buf, 1, n, log) != static_cast<size_t>(n)) s_killed = 1;
          if (log) std::fflush(log);
@@ -151,7 +164,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  #endif
      }
      s_inside = false;
-@@ -459,12 +421,10 @@ extern "C" void ChkHeapPublic(const char* tag)
+@@ -459,12 +419,10 @@ extern "C" void ChkHeapPublic(const char* tag)
  #endif
  }
  
@@ -166,7 +179,16 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  
  // Silent CRT invalid_parameter handler — sin esto, snprintf con format
  // inválido (NULL fmt, etc.) recursa infinitamente vía ucrtbased y crashea.
-@@ -527,13 +487,6 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -510,7 +468,7 @@ void Client_SocketEvent(uint16_t event, uint16_t error) { gNetwork.OnSocketEvent
+ void Client_ClosePortable() {
+     gPing.Reset(); gFrameLimiter.Shutdown();
+     DAT_055ca018 = 1;
+-    CWsctlc_Close(reinterpret_cast<uintptr_t>(SocketClient));
++    gNetwork.Disconnect();
+     for (int buffer = 0; buffer < 420; ++buffer) Sound_ReleaseBuffer(buffer);
+     OpenGL_Release();
+ }
+@@ -527,13 +485,6 @@ int main(int, [[maybe_unused]] char** argv)
          return 1;
      }
  #endif
@@ -180,7 +202,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
      // Todos los paths de datos del original son relativos (p.ej. Data\\Skill\\Fire01.bmd).
      // El binario reconstruido lo puede lanzar un debugger o una app con el
      // workspace como directorio actual, a diferencia del launcher retail. Anclamos
-@@ -555,23 +508,9 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -555,23 +506,9 @@ int main(int, [[maybe_unused]] char** argv)
          Platform::GetWindow().ShowError("No se pudo inicializar el diagnóstico de crashes", "Mu Online", false, true);
          return 1;
      }
@@ -205,7 +227,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  #if defined(_DEBUG) && defined(_WIN32)
      // DIAG: CRT debug heap con guard bytes. La corrupción se detecta en el
      // siguiente alloc/free que toque el bloque dañado — rápido sin O(n^2) de
-@@ -644,9 +583,11 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -644,9 +581,11 @@ int main(int, [[maybe_unused]] char** argv)
      // del canal cifrado.
  
      if (!Config_Load()) { DbgLog("Config_Load FAILED"); return 0; }
@@ -219,7 +241,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
      // El WinMain original llama OpenTextData() antes del chequeo de versión/integridad.
      // Lo invocamos acá para que todo camino de UI que lea GlobalText[N] (mensajes de
      // error, confirmaciones, cuentas regresivas...) tenga datos reales en vez de vacíos.
-@@ -677,36 +618,7 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -677,36 +616,7 @@ int main(int, [[maybe_unused]] char** argv)
          HRESULT hrDS = InitDirectSound(gWindow.GetHwnd());
          DbgLog(SUCCEEDED(hrDS) ? "InitDirectSound OK" : "InitDirectSound FAILED");
          // Volúmenes de Config.ini [Sound] (CSound, Sound/SoundManager.h).
@@ -257,7 +279,22 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
      }
  
      // 15: fuentes (CFont, Core/Font.h). El tamaño depende de la resolución.
-@@ -726,13 +638,8 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -715,7 +625,13 @@ int main(int, [[maybe_unused]] char** argv)
+     // 16: WSAStartup — obligatorio antes de cualquier operación de socket
+     {
+         uint16_t socketVersion = 0;
+-        Platform::GetSocket().Startup(0x0202, socketVersion);
++        auto& sockets = Platform::GetSocket();
++        const int result = sockets.Startup(0x0202, socketVersion);
++        if (result != 0 || socketVersion != 0x0202) {
++            if (result == 0) sockets.Cleanup();
++            Platform::GetWindow().ShowError("Socket initialization failed.", "MuLite", true, false);
++            return 1;
++        }
+     }
+ 
+     // 17: GameGuard watchdog timer (20s period)
+@@ -726,13 +642,8 @@ int main(int, [[maybe_unused]] char** argv)
      // 18: seed RNG
      srand((unsigned int)time(NULL));
  
@@ -271,7 +308,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
      // SkillAttribute (0x07D29D20) es estática en este build: no se reserva.
      DAT_07cf1ff8 = static_cast<BYTE*>(malloc(0xa00)); memset(DAT_07cf1ff8, 0, 0x280 * 4);
  
-@@ -769,7 +676,7 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -769,7 +680,7 @@ int main(int, [[maybe_unused]] char** argv)
      // InitPath (0x0043F2D0, PathFinder_ResetContext en Path/Path_LegacyReset.cpp) NO
      // se llama aca: la llama OpenFont (World_Init) desde Scene_Intro, igual que en
      // el binario. Este ctor corre antes, que es el orden correcto.
@@ -280,7 +317,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
      PathContext_Create();
  
      // 22: vtable object construction (font/UI system objects)
-@@ -779,12 +686,6 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -779,12 +690,6 @@ int main(int, [[maybe_unused]] char** argv)
      // UIChatLogWindow_AddText +0x70, CreateChat +0x70) crashean.
      // ChatListBox_Construct portea sub_40C5D0+sub_40C7D0 1:1.
      DAT_055c9ff0 = static_cast<BYTE*>(ChatListBox_Construct());
@@ -293,7 +330,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  
      // Los slots vacíos del inventario tienen que tener Type=0xFFFF, no 0: los
      // scanners de grilla del motor (Item_FindQuickSlotByCategory/sub_482850/
-@@ -802,7 +703,7 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -802,7 +707,7 @@ int main(int, [[maybe_unused]] char** argv)
          Models = reinterpret_cast<std::uintptr_t>(ModelsDump);
      }
  
@@ -302,7 +339,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
      // copia aparte (DAT_07d2b494) que se llenaba acá con los nombres en inglés.
  
      SceneFlag = 1;  // SceneFlag: 1=Intro, 2=Login, 3=Loading, 4=CharSelect, 5=InGame
-@@ -854,30 +755,22 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -854,30 +759,22 @@ int main(int, [[maybe_unused]] char** argv)
              }
              // No hay mensajes pendientes: ejecutar frame
              Scene_Dispatch(gWindow.GetHdc());
@@ -337,7 +374,7 @@ index 87497c5548c87662f3f59848f9c6a84546f0b56a..0adc5e9e45acc733d2cfd8aa6d7eebf6
  #endif
  
  #ifdef _WIN32
-@@ -887,7 +780,6 @@ int main(int, [[maybe_unused]] char** argv)
+@@ -887,7 +784,6 @@ int main(int, [[maybe_unused]] char** argv)
  #endif
  }
  
@@ -2219,6 +2256,27 @@ index 0000000000000000000000000000000000000000..b2dc0973d70d2c4b7c8480b14176b3a1
 +<script src="browser.js"></script>
 +</body>
 +</html>
+diff --git a/client/src/platform/Win32/ClientWndProc.cpp b/client/src/platform/Win32/ClientWndProc.cpp
+index d113ea2db995308dde536c52c510727740d7ed1e..de8f61588444c85dd30f9f6ab8570f6e53bf6b4a 100644
+--- a/client/src/platform/Win32/ClientWndProc.cpp
++++ b/client/src/platform/Win32/ClientWndProc.cpp
+@@ -54,7 +54,6 @@ void Input_OnWindowMessage(UINT uMsg, WPARAM wParam, LPARAM lParam);
+ // ── WM_TIMER ─────────────────────────────────────────────────────────────────
+ //   id=1000 (period=20000ms):
+ //     → GameGuard_TickCheck() — comprueba que el proceso GG sigue vivo
+-//     si g_bGameServerConnected != 0 (conectado): envía keep-alive 0xC1/0x0E
+ //
+ // ── GLOBALS CLAVE ────────────────────────────────────────────────────────────
+ //   MouseX = g_MouseX  (0..639, normalizado 640×480)
+@@ -75,7 +74,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+         // esto, al cerrar en pantalla completa el escritorio quedaba en la
+         // resolución del juego.
+         DAT_055ca018 = 1;                                   // Destroy
+-        CWsctlc_Close(reinterpret_cast<uintptr_t>(SocketClient));
++        gNetwork.Disconnect();
+         for (int buffer = 0; buffer < 420; ++buffer)
+             Sound_ReleaseBuffer(buffer);
+         OpenGL_Release();
 diff --git a/client/src/platform/input/Cursor_Render.cpp b/client/src/platform/input/Cursor_Render.cpp
 index 8500e00f751737b4f6eb5415b73b014292d6adda..b1e97e909140496eca35e1bda57f3e2c0da77a2f 100644
 --- a/client/src/platform/input/Cursor_Render.cpp

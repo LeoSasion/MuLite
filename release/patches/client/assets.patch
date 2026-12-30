@@ -1,8 +1,29 @@
 diff --git a/client/src/assets/data/AssetList.cpp b/client/src/assets/data/AssetList.cpp
-index 10933cfbba70bdd635d93fef705dc552382df9ef..64bd28c8598a8c694b66bb2c96c8bbc1d93c3930 100644
+index 10933cfbba70bdd635d93fef705dc552382df9ef..24b1c965ed23d18aa1a7686d4740ccf4efb774fc 100644
 --- a/client/src/assets/data/AssetList.cpp
 +++ b/client/src/assets/data/AssetList.cpp
-@@ -130,11 +130,6 @@ std::map<std::string, Sections> files;   // archivos ya leídos
+@@ -114,12 +114,16 @@ void Apply(const Asset& asset)
+             OpenJPG(asset.Path.c_str(), asset.Slot, asset.Filter, asset.Wrap, 0, '\x01');
+         break;
+     case Asset::Kind::Model:
++    case Asset::Kind::ModelWithTextures: {
+         AccessModel(asset.Slot, asset.Path.c_str(), asset.Name.c_str(), asset.Index);
++        if (asset.Kind == Asset::Kind::Model) break;
++        OpenTexture(asset.Slot, asset.Path.c_str(), 0x2600, 1);
++        const auto& model = AsModel(Models)[asset.Slot];
++        constexpr float speeds[] = {0.25f, 0.20f, 0.34f, 0.33f, 0.33f, 0.50f, 0.55f};
++        for (int i = 0; model.Actions && i < model.NumActions && i < 7; ++i)
++            ModelActionSpeed(model.Actions, i) = speeds[i];
+         break;
+-    case Asset::Kind::ModelWithTextures:
+-        AccessModelWithTextures(asset.Slot, const_cast<char*>(asset.Path.c_str()),
+-                                const_cast<char*>(asset.Name.c_str()), asset.Index);
+-        break;
++    }
+     case Asset::Kind::ModelTextures:
+         OpenTexture(asset.Slot, asset.Path.c_str(), 0x2600, '\x01');
+         break;
+@@ -130,11 +134,6 @@ std::map<std::string, Sections> files;   // archivos ya leídos
  
  } // namespace
  

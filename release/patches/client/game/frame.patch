@@ -1,10 +1,9 @@
 diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
-index d638e21a581c40b3010b5c80c36428be8b8b4af9..6fcbcd541bca76699fcda1b11f7a86c850fff943 100644
+index d638e21a581c40b3010b5c80c36428be8b8b4af9..801e6a28d0f279d57fd1a94a880f591b3f06d7e2 100644
 --- a/client/src/game/frame/RenderDerivedState.cpp
 +++ b/client/src/game/frame/RenderDerivedState.cpp
-@@ -1,13 +1,14 @@
+@@ -1,13 +1,13 @@
  #include "stdafx.h"
-+#include "scenes/TowerProps.h"
  #include "render/ResourceTables.h"
 -#include "game/core/RenderDerivedState.h"
 -#include "game/core/RenderFxSnapshots.h"
@@ -21,7 +20,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..6fcbcd541bca76699fcda1b11f7a86c8
  
  namespace {
  struct Block {
-@@ -60,11 +61,9 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
+@@ -60,11 +60,9 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
  // suprimen llamadas a creadores. Los sprites conservan su Capture/ReplayStep.
  void RenderDerivedState_Begin() {
      active=false; used=0; arenaUsed=0; savedObjects.Reset();
@@ -35,15 +34,31 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..6fcbcd541bca76699fcda1b11f7a86c8
      // DESVIACION: los slots libres de personajes e items no se dibujan ni se
      // interpolan; copiar sólo los vivos.
      if (CharactersClient) for (int slot=0; slot<400; ++slot) {
-@@ -77,7 +76,7 @@ void RenderDerivedState_Begin() {
+@@ -76,9 +74,6 @@ void RenderDerivedState_Begin() {
+         auto *item=(BYTE *)Items+slot*GROUND_ITEM_STRIDE+72;
          if (AsObject(item)->Live) SaveObject(item,sizeof(OBJECT));
      }
-     for (int slot=0; slot<kEffectPoolSize; ++slot) SaveObject(&Effects[slot],sizeof(OBJECT));
+-    for (int slot=0; slot<kEffectPoolSize; ++slot) SaveObject(&Effects[slot],sizeof(OBJECT));
 -    for (int slot=0; slot<40; ++slot) SaveObject((char*)&Boids[slot],sizeof(OBJECT));
-+    for (int slot=0; slot<TowerBatCount; ++slot) SaveObject((char*)&Boids[slot],sizeof(OBJECT));
-     for (int slot=0; slot<10; ++slot) SaveObject((char*)&Butterfles[slot],sizeof(OBJECT));
+-    for (int slot=0; slot<10; ++slot) SaveObject((char*)&Butterfles[slot],sizeof(OBJECT));
      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
+     RenderFxSnapshots_SaveRenderState();
+@@ -99,8 +94,12 @@ void RenderDerivedState_Begin() {
+ void RenderDerivedState_SaveObject(void *node) {
+     if (active && node) SaveObject(node,sizeof(OBJECT),true);
+ }
+-void RenderDerivedState_SaveFx(void *slot, std::size_t size) {
+-    if (active && savedObjects.Insert(slot)) Save(slot,size,slot);
++void RenderDerivedState_SaveFx(void *slot, std::size_t size, bool object) {
++    if (!active) return;
++    // Animated objects also own bone matrices. Free slots are never drawn,
++    // and the creation hook invalidates a slot before it can be reused.
++    if (object) SaveObject(slot, sizeof(OBJECT));
++    else if (savedObjects.Insert(slot)) Save(slot, size, slot);
+ }
+ // Una recarga puede conservar escena/mapa/base BMD: invalida explícitamente.
+ void RenderDerivedState_Cancel() { active=false; }
 @@ -111,7 +110,7 @@ void RenderDerivedState_Forget(const void *owner) {
  void RenderDerivedState_End() {
      if (!active) return;
@@ -53,11 +68,24 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..6fcbcd541bca76699fcda1b11f7a86c8
      for (std::size_t i=0; i<used; ++i) {
          Block &block=blocks[i];
          if (!block.valid) continue;
+diff --git a/client/src/game/frame/RenderDerivedState.h b/client/src/game/frame/RenderDerivedState.h
+index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e83396152526 100644
+--- a/client/src/game/frame/RenderDerivedState.h
++++ b/client/src/game/frame/RenderDerivedState.h
+@@ -8,7 +8,7 @@ void RenderDerivedState_End();
+ void RenderDerivedState_Forget(const void *owner);
+ 
+ // Colaboración con pools FX: no aplica snapshots ni modifica sus altas.
+-void RenderDerivedState_SaveFx(void *slot, std::size_t size);
++void RenderDerivedState_SaveFx(void *slot, std::size_t size, bool object);
+ // Guardar un objeto del mapa antes de que el dibujo o la interpolación lo
+ // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
+ void RenderDerivedState_SaveObject(void *node);
 diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
-index 01a416b967413642bf3b28a2be212e531ffe57fb..7d0836dbc026309addacd3682eb4c7df825f6f3d 100644
+index 01a416b967413642bf3b28a2be212e531ffe57fb..9caa53097eb98aa4d7bd1033ab543b3477cfa517 100644
 --- a/client/src/game/frame/RenderFxSnapshots.cpp
 +++ b/client/src/game/frame/RenderFxSnapshots.cpp
-@@ -1,8 +1,10 @@
+@@ -1,15 +1,18 @@
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
 -#include "game/core/RenderDerivedState.h"
@@ -71,15 +99,16 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7d0836dbc026309addacd3682eb4c7df
  #include <vector>
  
  namespace {
-@@ -10,6 +12,7 @@ struct Identity {
-     std::uint64_t generation=0, epoch=0;
+ struct Identity {
+-    std::uint64_t generation=0, epoch=0;
++    std::uint64_t generation=0;
      unsigned int type=0, subtype=0, owner=0;
      bool live=false;
 +    std::uint16_t sample=0; // dense index in the corresponding frame, not a pool slot
  };
  struct Pool {
      unsigned char *base;
-@@ -22,24 +25,37 @@ struct Pool {
+@@ -22,53 +25,63 @@ struct Pool {
      Pool(void *value, std::size_t stride, int size, int type, int width, int sub, int owner):
          base((unsigned char *)value), bytes(stride), count(size), typeOffset(type),
          typeBytes(width), subtypeOffset(sub), ownerOffset(owner),
@@ -123,8 +152,10 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7d0836dbc026309addacd3682eb4c7df
      };
      static_assert(sizeof(pools)/sizeof(pools[0])==(int)RenderFxPool::Count,"Pools FX");
      return pools;
-@@ -49,12 +65,10 @@ intptr_t models=0;
- std::uint64_t epoch=0;
+ }
+ int scene=-1, world=-1;
+ intptr_t models=0;
+-std::uint64_t epoch=0;
  bool published=false;
  bool Ready() {
 -    return SceneFlag==2 ? InitLogIn!=0 : SceneFlag==4 ?
@@ -138,7 +169,23 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7d0836dbc026309addacd3682eb4c7df
  }
  Identity ReadIdentity(const Pool& pool, int index) {
      Identity id;
-@@ -78,24 +92,26 @@ void RenderFxSnapshots_BeginStep() {
+     const unsigned char *source=pool.base+index*pool.bytes;
+     id.live=source[0]!=0;
+     if (!id.live) return id; // Nunca interpretar el payload de un slot libre.
+-    id.generation=pool.generations[index]; id.epoch=epoch;
++    id.generation=pool.generations[index];
+     memcpy(&id.type,source+pool.typeOffset,pool.typeBytes);
+     if (pool.subtypeOffset>=0) memcpy(&id.subtype,source+pool.subtypeOffset,4);
+     if (pool.ownerOffset>=0) memcpy(&id.owner,source+pool.ownerOffset,4);
+     return id;
+ }
+ bool Same(const Identity& a, const Identity& b) {
+-    return a.live && b.live && a.generation==b.generation && a.epoch==b.epoch &&
++    return a.live && b.live && a.generation==b.generation &&
+         a.type==b.type && a.subtype==b.subtype && a.owner==b.owner;
+ }
+ }
+@@ -78,24 +91,26 @@ void RenderFxSnapshots_BeginStep() {
      const bool context=published && Context();
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
          Pool &pool=Pools()[domain];
@@ -170,17 +217,19 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7d0836dbc026309addacd3682eb4c7df
          }
      }
      published=context;
-@@ -112,7 +128,16 @@ void RenderFxSnapshots_New(const void *slot) {
+@@ -112,7 +127,18 @@ void RenderFxSnapshots_New(const void *slot) {
          }
      }
  }
 -void RenderFxSnapshots_Reset() { ++epoch; published=false; RenderDerivedState_Cancel(); }
 +void RenderFxSnapshots_Reset() {
-+    ++epoch;
 +    published=false;
 +    RenderDerivedState_Cancel();
 +    for (int i=0; i<static_cast<int>(RenderFxPool::Count); ++i) {
 +        auto& pool=Pools()[i];
++        // A reload may land between BeginStep and EndStep. Invalidate all
++        // pending pairs here instead of storing an epoch in each identity.
++        pool.continuous.assign(pool.count, false);
 +        std::vector<unsigned char>().swap(pool.previous);
 +        std::vector<unsigned char>().swap(pool.current);
 +    }
@@ -188,9 +237,13 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7d0836dbc026309addacd3682eb4c7df
  int RenderFxSnapshots_Count(RenderFxPool domain) {
      const int index=(int)domain;
      return index>=0 && index<(int)RenderFxPool::Count ? Pools()[index].count : 0;
-@@ -127,10 +152,10 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+@@ -125,21 +151,25 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+     const Identity live=ReadIdentity(pool,index);
+     if (!live.live) return false;
      out.bytes=pool.bytes;
-     out.previous=out.current=pool.base+index*pool.bytes;
+-    out.previous=out.current=pool.base+index*pool.bytes;
++    out.slot=pool.base+index*pool.bytes;
++    out.previous=out.current=out.slot;
      if (!published || !Context() || !Same(pool.after[index],live)) return true;
 -    out.current=pool.current.data()+index*pool.bytes;
 +    out.current=pool.current.data()+pool.after[index].sample*pool.bytes;
@@ -201,11 +254,25 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7d0836dbc026309addacd3682eb4c7df
      return true;
  }
  
+ void RenderFxSnapshots_SaveRenderState() {
+     for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+         const Pool &pool=Pools()[domain];
++        const auto kind=static_cast<RenderFxPool>(domain);
++        const bool object = kind==RenderFxPool::Effects || kind==RenderFxPool::TowerBats ||
++                            kind==RenderFxPool::Bugs;
+         for (int index=0;index<pool.count;++index) {
+-            const unsigned char *slot=pool.base+index*pool.bytes;
+-            if (slot[0]) RenderDerivedState_SaveFx((void *)slot,pool.bytes);
++            auto* slot=pool.base+index*pool.bytes;
++            if (slot[0]) RenderDerivedState_SaveFx(slot,pool.bytes,object);
+         }
+     }
+ }
 diff --git a/client/src/game/frame/RenderFxSnapshots.h b/client/src/game/frame/RenderFxSnapshots.h
-index f700f5b729b2f490db556f4fc19161367cc3ada6..13a7b777a3267f8b71240b99d0b71523b1552716 100644
+index f700f5b729b2f490db556f4fc19161367cc3ada6..33911c528c6d4c2be2d0960471dac545fd279ba8 100644
 --- a/client/src/game/frame/RenderFxSnapshots.h
 +++ b/client/src/game/frame/RenderFxSnapshots.h
-@@ -2,8 +2,8 @@
+@@ -2,9 +2,10 @@
  #include <cstddef>
  
  // Pools binarios originales; no incluye sprites efímeros (Capture/ReplayStep).
@@ -214,10 +281,12 @@ index f700f5b729b2f490db556f4fc19161367cc3ada6..13a7b777a3267f8b71240b99d0b71523
 +enum class RenderFxPool { Effects, Joints, Particles, TowerBats, Bugs,
 +    Trails, Fades, Count };
  struct RenderFxView {
++    unsigned char *slot=nullptr; // live interpolation destination, never a captured buffer
      const unsigned char *previous=nullptr, *current=nullptr;
      std::size_t bytes=0;
+     bool continuous=false;
 diff --git a/client/src/game/frame/RenderInterpolation.cpp b/client/src/game/frame/RenderInterpolation.cpp
-index e9b31e0d66415e753e1b1f3c471250ab002c97b2..1737f2fb3629346b025b19bb94407d6ed72c53a7 100644
+index e9b31e0d66415e753e1b1f3c471250ab002c97b2..a493cbcc134576c6644690d44c1fe4b27dd083af 100644
 --- a/client/src/game/frame/RenderInterpolation.cpp
 +++ b/client/src/game/frame/RenderInterpolation.cpp
 @@ -1,10 +1,10 @@
@@ -236,31 +305,40 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..1737f2fb3629346b025b19bb94407d6e
  #include <algorithm>
  
  namespace {
-@@ -55,9 +55,9 @@ void ApplyFx() {
-     struct Source { void *base; int stride; };
-     const Source sources[]={
-         {(unsigned char *)Effects,OBJECT_STRIDE},{(unsigned char *)Joints,JOINT_STRIDE},{(unsigned char *)Particles,PARTICLE_STRIDE},
+@@ -52,26 +52,18 @@ bool Near(const RenderFxView &view, int offset) {
+     return Near(a,b);
+ }
+ void ApplyFx() {
+-    struct Source { void *base; int stride; };
+-    const Source sources[]={
+-        {(unsigned char *)Effects,OBJECT_STRIDE},{(unsigned char *)Joints,JOINT_STRIDE},{(unsigned char *)Particles,PARTICLE_STRIDE},
 -        {DAT_07c5ab3c,0x70},{(unsigned char *)Boids,OBJECT_STRIDE},{(unsigned char *)Butterfles,OBJECT_STRIDE},
 -        {(unsigned char *)Fishs,OBJECT_STRIDE},{g_RenderPool_07c608a8,0x2f0},
 -        {(unsigned char *)Planes,OBJECT_STRIDE},{g_PointerPool,0x70}
-+        {(unsigned char *)Boids,OBJECT_STRIDE},{(unsigned char *)Butterfles,OBJECT_STRIDE},
-+        {g_RenderPool_07c608a8,0x2f0},
-+        {(unsigned char *)Planes,OBJECT_STRIDE}
-     };
-     static_assert(sizeof(sources)/sizeof(sources[0])==(int)RenderFxPool::Count,"Pools interpolados");
+-    };
+-    static_assert(sizeof(sources)/sizeof(sources[0])==(int)RenderFxPool::Count,"Pools interpolados");
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
-@@ -66,8 +66,8 @@ void ApplyFx() {
+         const auto pool=(RenderFxPool)domain;
+         for (int index=0;index<RenderFxSnapshots_Count(pool);++index) {
              RenderFxView view;
              if (!RenderFxSnapshots_Read(pool,index,view) || !view.continuous) continue;
-             auto *out=(unsigned char *)sources[domain].base+index*sources[domain].stride;
+-            auto *out=(unsigned char *)sources[domain].base+index*sources[domain].stride;
 -            if (pool==RenderFxPool::Effects || pool==RenderFxPool::Weather ||
 -                pool==RenderFxPool::Bugs || pool==RenderFxPool::Ambient || pool==RenderFxPool::Fades) {
++            auto *out=view.slot;
 +            if (pool==RenderFxPool::Effects || pool==RenderFxPool::TowerBats ||
 +                pool==RenderFxPool::Bugs || pool==RenderFxPool::Fades) {
                  RenderPosePair pair{Pose(view.previous),Pose(view.current),true};
-                 OBJECT current; memcpy(&current,view.current,sizeof(current));
-                 OBJECT previous; memcpy(&previous,view.previous,sizeof(previous));
-@@ -104,12 +104,9 @@ void ApplyFx() {
+-                OBJECT current; memcpy(&current,view.current,sizeof(current));
+-                OBJECT previous; memcpy(&previous,view.previous,sizeof(previous));
+-                pair.continuous=current.Teleport==previous.Teleport && current.Teleport!=1 && current.Teleport!=2 &&
++                const auto teleport = view.current[offsetof(OBJECT, Teleport)];
++                pair.continuous = teleport == view.previous[offsetof(OBJECT, Teleport)] &&
++                    teleport != 1 && teleport != 2 &&
+                     Near(pair.previous.position,pair.current.position);
+                 ApplyObject(*(OBJECT *)out,pair);
+             } else if (pool==RenderFxPool::Joints) {
+@@ -104,12 +96,9 @@ void ApplyFx() {
              } else {
                  if (!Near(view,0x10)) continue;
                  BlendVector(out,view,0x10);

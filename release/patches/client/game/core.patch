@@ -22,7 +22,7 @@ index 18cca12029b0f0bdfd3d16a2d58d04bbfe831aa2..cc8569995071e00cc06a5f65ae533f7e
  /* BUFFS */
  
 diff --git a/client/src/game/core/Game_MainLoop.cpp b/client/src/game/core/Game_MainLoop.cpp
-index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc091694b5095f3 100644
+index 37c56296398f3a15c004508c18c5866dd74cc76c..37676e55ca01d7ad77561dc8a18138b1a6475f78 100644
 --- a/client/src/game/core/Game_MainLoop.cpp
 +++ b/client/src/game/core/Game_MainLoop.cpp
 @@ -1,9 +1,9 @@
@@ -47,9 +47,11 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
  //
  // Globals:
  //   SceneFlag  — SceneFlag
-@@ -26,51 +25,46 @@
+@@ -24,56 +23,49 @@
+ //   MoveSceneFrame  — anti-tamper tick counter
+ //   DAT_055ca018  — socket error flag (abort if set)
  //   DAT_083a42ec  — screenshot mode toggle (Print Screen)
- //   EnableSocket  — connection check enable
+-//   EnableSocket  — connection check enable
  //   DAT_083a7c58  — disconnect dialog shown flag
 -//   HeroTile  — world/map type
 -//   RainCurrent  — BGM track 1 enable flag
@@ -83,7 +85,8 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
  void ItemNames_TickInput();
 +void PaladinSkills_Poll();
  #include "platform/IFileSystem.h"
- #include "platform/ISocket.h"
+-#include "platform/ISocket.h"
++#include "net/NetChannel.h"
  #include "platform/Text.h"
  #include "platform/ITimer.h"
  #include "platform/IInput.h"
@@ -110,8 +113,11 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
 +#include "game/core/WorldTick.h"
  #include "render/Render.h"
  #include "net/Net.h"
- #include "net/MuEmu.h"
-@@ -90,6 +84,27 @@ void ItemNames_TickInput();
+-#include "net/MuEmu.h"
+ #include <stdlib.h>
+ // (_rand ya está definido como `_rand() rand()` en stdafx.h)
+ 
+@@ -90,6 +82,27 @@ void ItemNames_TickInput();
  #define CHK(tag) ((void)0)
  #endif
  
@@ -139,7 +145,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
  void __cdecl Game_MainLoop(HDC param_1)
  {
      char   titleBuf[64];
-@@ -107,7 +122,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -107,7 +120,7 @@ void __cdecl Game_MainLoop(HDC param_1)
      // server cortaba.  El original no recupera nada: un paso por cuadro.  Se
      // conserva hasta un segundo (25 pasos) y el resto se descarta.
      if (TimeRemain > 1000) TimeRemain = 1000;
@@ -148,7 +154,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
      if(RenderProfile::active)RenderProfile::Configuration(gWindow.GetRealWidth(),gWindow.GetHeight(),gUserSettings.GetFpsLimit(),gUserSettings.GetVSync(),gUserSettings.GetRenderDecoupled(),TerrainDraw::Requested(),TerrainDraw::Composition(),Materials::Enabled(),true);
      int    shiftHeld;
  
-@@ -127,6 +142,9 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -127,6 +140,9 @@ void __cdecl Game_MainLoop(HDC param_1)
      // ── RECEIVE INCOMING PACKETS ─────────────────────────────────────────────
      Timer_UpdateFrameTiming();
      gWindow.UpdateTitle();
@@ -158,7 +164,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
      CHK("ML/post_recv");
  
      // ── MULTI-TICK FRAME LIMITER LOOP (25fps / 40ms per tick) ────────────────
-@@ -184,7 +202,10 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -184,7 +200,10 @@ void __cdecl Game_MainLoop(HDC param_1)
          }
  
          Simulation_RestorePickingCamera();
@@ -170,7 +176,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
  
          CHK("ML/pre_tick");
          // IDA: los previews emitían después del mundo. Sus joints de vida 0
-@@ -195,14 +216,14 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -195,14 +214,14 @@ void __cdecl Game_MainLoop(HDC param_1)
  
          // Dispatch per-state game logic
          if (SceneFlag == 2) { Game_SceneUpdate();     CHK("ML/post_SceneUpdate"); }
@@ -192,7 +198,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
  
          // Input update
          Chat_TickNoticeTimer();   CHK("ML/post_0047fcb0");
-@@ -222,7 +243,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -222,7 +241,6 @@ void __cdecl Game_MainLoop(HDC param_1)
  
          // Decrement countdown counters
          if (ChatTime > 0) ChatTime--;
@@ -200,7 +206,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
          if (MacroTime > 0) MacroTime--;
  
          // Frame index mod 32
-@@ -240,9 +260,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -240,9 +258,7 @@ void __cdecl Game_MainLoop(HDC param_1)
          Simulation_PrepareStep();
          Chat_TickPresentation();
          MaterialVisuals_TickUi();
@@ -210,7 +216,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
          Sprite_CaptureStep();
          RenderSnapshots_EndStep();
          // IDA: Scene_Dispatch limpiaba Enter después del frame ligado a SIM.
-@@ -260,7 +278,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -260,7 +276,6 @@ void __cdecl Game_MainLoop(HDC param_1)
      if (DAT_055ca018 != '\0') return;
  
      // ── PRE-RENDER SETUP ──────────────────────────────────────────────────────
@@ -218,7 +224,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
      ItemServerInfo::Tick();   // DESVIACION 0.97.50: pedidos de valores de items
      Sound_Update3DPositions();
      {
-@@ -276,9 +293,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -276,9 +291,6 @@ void __cdecl Game_MainLoop(HDC param_1)
          // crea una sola vez por sesion y, si no se puede crear, se cae a la
          // raiz, que es el comportamiento original.
          //
@@ -228,7 +234,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
          // SCREENSHOT_DIR_DEVIATION en 0 devuelve el comportamiento de IDA.
          #define SCREENSHOT_DIR_DEVIATION 1
          const char* shotDir = "";
-@@ -308,14 +322,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -308,14 +320,7 @@ void __cdecl Game_MainLoop(HDC param_1)
  
      // Build window title: serverName + " " + charName
      {
@@ -244,7 +250,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
          const char* charName   = Hero ? EntityName::Get(Hero) : "";
          // Copia defensiva con tope: %s puede ser largo si DAT_07abf5d8+0x1c1
          // apunta a bytes no-inicializados; wsprintfA no trunca.
-@@ -337,16 +344,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -337,16 +342,7 @@ void __cdecl Game_MainLoop(HDC param_1)
          UIChatLogWindow_AddText((const char*)&DAT_083a7c94, nameBuf, 1);
  
      // ── GL CLEAR ──────────────────────────────────────────────────────────────
@@ -262,7 +268,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
      GL_BeginViewport(0, 0, 0x280, 0x1e0);   // BeginOpengl(0,0,640,480) → push PROJECTION+MODELVIEW
      CHK("ML/post_viewport");
      { RenderProfile::Scope measured(RenderProfile::Pass::Scene);Gfx::Clear(Gfx::ClearColorBuffer | Gfx::ClearDepthBuffer); }  // GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT
-@@ -362,8 +360,6 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -362,8 +358,6 @@ void __cdecl Game_MainLoop(HDC param_1)
      // UI se dibuja con state incorrecto (blend off → quads opacos sobre negro,
      // textura off → rectángulos negros, etc). Aquí forzamos ambos en sync.
      //
@@ -271,7 +277,7 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
      Gfx::Disable(Gfx::Cap::Blend);       AlphaBlendType = 0;    // blend OFF (setters lo activarán)
      Gfx::Enable(Gfx::Cap::CullFace);    CullFaceEnable = 1;
      Gfx::Enable(Gfx::Cap::Texture2D);   TextureEnable = 1;
-@@ -375,35 +371,16 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -375,35 +369,16 @@ void __cdecl Game_MainLoop(HDC param_1)
      // Invalidar cache de última textura ligada para forzar rebind
      CachTexture = 0xFFFFFFFFu;
  
@@ -307,36 +313,52 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
          GL_CaptureScreenshot();
      }
  
-@@ -433,14 +410,14 @@ void __cdecl Game_MainLoop(HDC param_1)
-     // ── LIVECLIENT KEEPALIVE (opcode 0x0E) ────────────────────────────────────
-     // El server MuEmu (CGLiveClientRecv) espera C3/0E cada ~1-3 s después de
-     // OBJECT_LOGGED; si no llega, manda F1/02 sub=0 (Exit). Se envía también desde
+@@ -424,23 +399,8 @@ void __cdecl Game_MainLoop(HDC param_1)
+     // ── LÍMITE DE PRESENTACIÓN DESPUÉS DEL RENDER ──────────────────────────────────────
+     { RenderProfile::Scope measured(RenderProfile::Pass::Wait);gFrameLimiter.Wait(renderStart); }
+ 
+-    // ── CONNECTION CHECK (desactivado) ────────────────────────────────────────
+-    // En el original SocketClient es un Object* con un Type en +8; en nuestro port
+-    // es un buffer estático sin esa estructura, así que este chequeo leería basura.
+-    // La desconexión se detecta por el FD_CLOSE en WinMain, que setea
+-    // DAT_055ca018 y ya bloquea Game_MainLoop al inicio.
+-
+-    // ── LIVECLIENT KEEPALIVE (opcode 0x0E) ────────────────────────────────────
+-    // El server MuEmu (CGLiveClientRecv) espera C3/0E cada ~1-3 s después de
+-    // OBJECT_LOGGED; si no llega, manda F1/02 sub=0 (Exit). Se envía también desde
 -    // char-select y durante la carga del mapa, porque el server cierra el socket
-+    // la conexión y durante la carga del mapa, porque el server cierra el socket
-     // si el cliente queda en silencio en esa transición.
-     //
-     // DESVIACION MuEmu: Protocol.h::PMSG_LIVE_CLIENT_RECV, 12 bytes con padding.
-     // HackPacketCheck exige C3; gNetwork recibe el C1 lógico y lo cifra.
-     #if 1
-     if (Platform::GetSocket().IsOpen(SocketClientSocket) &&
+-    // si el cliente queda en silencio en esa transición.
+-    //
+-    // DESVIACION MuEmu: Protocol.h::PMSG_LIVE_CLIENT_RECV, 12 bytes con padding.
+-    // HackPacketCheck exige C3; gNetwork recibe el C1 lógico y lo cifra.
+-    #if 1
+-    if (Platform::GetSocket().IsOpen(SocketClientSocket) &&
 -        (SceneFlag == 4 || SceneFlag == 5 || gMapManager.GetCurrentMap() == MAP_ATLANS)) {
-+        SceneFlag == 5) {
++    // In-game heartbeat (C3/0E), including server speeds when available.
++    if (SceneFlag == 5 && NetChannel::IsOpen()) {
          static DWORD s_lastLive = 0;
          DWORD now = Platform::GetTimer().Ticks();
          if (now - s_lastLive >= 1000) {
-@@ -449,7 +426,7 @@ void __cdecl Game_MainLoop(HDC param_1)
+@@ -449,11 +409,7 @@ void __cdecl Game_MainLoop(HDC param_1)
              pkt.header = { 0xC1, sizeof(pkt), 0x0E };
              pkt.TickCount = now;
              // F3/E1 ya trae la velocidad del server: no descontar bebida dos veces.
 -            // Fuera del mundo (char-select, carga) CharacterAttribute puede ser
-+            // Fuera del mundo (carga) CharacterAttribute puede ser
-             // todavía el del personaje anterior: van en 0, que el server no
-             // compara (sólo corta si el cliente dice MÁS que él).
-             if (!gServerCharacterStats.GetSpeeds(pkt.PhysiSpeed, pkt.MagicSpeed) && CharacterAttribute &&
-@@ -469,66 +446,3 @@ void __cdecl Game_MainLoop(HDC param_1)
-     #endif
- 
- }
+-            // todavía el del personaje anterior: van en 0, que el server no
+-            // compara (sólo corta si el cliente dice MÁS que él).
+-            if (!gServerCharacterStats.GetSpeeds(pkt.PhysiSpeed, pkt.MagicSpeed) && CharacterAttribute &&
+-                SceneFlag == 5) {
++            if (!gServerCharacterStats.GetSpeeds(pkt.PhysiSpeed, pkt.MagicSpeed) && CharacterAttribute) {
+                 const CharacterAttributeView attributes((void*)(uintptr_t)CharacterAttribute);
+                 const WORD physical = attributes.PhysicalSpeed();
+                 const WORD magic = attributes.MagicSpeed();
+@@ -466,69 +422,4 @@ void __cdecl Game_MainLoop(HDC param_1)
+             gNetwork.Send((const BYTE*)&pkt, sizeof(pkt));
+         }
+     }
+-    #endif
+-
+-}
 -
 -// DESVIACION: azar y decisiones de audio a 25 Hz, también sin dibujo.
 -static void Game_TickAmbientAudio()
@@ -399,12 +421,12 @@ index 37c56296398f3a15c004508c18c5866dd74cc76c..5eb7b29fa63ba08fcd60d3d07cc09169
 -
 -    // Música de fondo del mapa (IDA 0x00526D0C..0x00527475): ver CMapManager.
 -    gMapManager.UpdateMusic();
--}
+ }
 diff --git a/client/src/game/core/Game_SceneUpdate.cpp b/client/src/game/core/Game_SceneUpdate.cpp
-index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..403329fa8e5cf0f7eb5b1f4c851d313eb6f400b9 100644
+index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..5c9333f8abf3f9473f3a5f20fd170bb6115f21ca 100644
 --- a/client/src/game/core/Game_SceneUpdate.cpp
 +++ b/client/src/game/core/Game_SceneUpdate.cpp
-@@ -1,862 +1,28 @@
+@@ -1,862 +1,23 @@
 -// Game_SceneUpdate.cpp
 -// Game_SceneUpdate @ 0x0051F900
 -//
@@ -447,11 +469,10 @@ index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..403329fa8e5cf0f7eb5b1f4c851d313e
 -extern "C" { void DbgLogPublic(const char*); }
 -#pragma warning(disable: 4554 4244 4018 4146)
  #include "game/core/Game_SceneUpdate.h"
-+#include "platform/ISocket.h"
+-#include "net/Net.h"
+-#include "net/MuEmu.h"
 +#include "platform/ITimer.h"
 +#include "platform/IWindow.h"
- #include "net/Net.h"
- #include "net/MuEmu.h"
  #include "net/Network.h"
 -#include "ui/AccountWindow.h"
 -
@@ -587,14 +608,7 @@ index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..403329fa8e5cf0f7eb5b1f4c851d313e
 -        // state/UI globals are initialized here.
 -        // CreateSocket(szServerIpAddress,
 -        //              (unsigned)(0 | (g_ServerPort)));
-+    static DWORD started = 0;
-+    static bool connecting = false;
-+    if (!connecting) {
-+        connecting = true;
-+        started = Platform::GetTimer().Ticks();
-+        Tower::ready = false;
-+        CurrentProtocolState = 0;
-         EnableSocket = 1;
+-        EnableSocket = 1;
 -        ServerListCount = 0;
 -
 -        // ── Flujo ConnectServer ──────────────────────────────────
@@ -1276,19 +1290,26 @@ index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..403329fa8e5cf0f7eb5b1f4c851d313e
 -        }
 -
 -        return iVar11;
-+        extern void CreateSocket(const char*, unsigned int);
-+        CreateSocket(szServerIpAddress, (unsigned)g_ServerPort);
+-    }
++    static DWORD started = 0;
++    static bool connecting = false;
++    if (!connecting) {
++        connecting = true;
++        started = Platform::GetTimer().Ticks();
++        Tower::ready = false;
++        CurrentProtocolState = 0;
++        gNetwork.Connect(szServerIpAddress, (unsigned)g_ServerPort);
 +    } else if (Platform::GetTimer().Ticks() - started > 30000u) {
 +        Platform::GetWindow().ShowError("Guest connection timed out.", "MuLite", true, true);
 +        gWindow.RequestCloseApplication();
-     }
++    }
 +    return 0;
  }
 diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
-index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26bdfe0e084 100644
+index 117950679c073a8fea0fa5ec86268601e32f8953..c54ecb28d54570a9fac68bcae07b601e84256bff 100644
 --- a/client/src/game/core/Player_InputTick.cpp
 +++ b/client/src/game/core/Player_InputTick.cpp
-@@ -1,38 +1,25 @@
+@@ -1,38 +1,24 @@
  #include <cstdint>
  #include "stdafx.h"
 -#include "ui/SkinWindow.h"
@@ -1311,7 +1332,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  #include "globals.h"
  #include "functions.h"
  #include "net/Net.h"
- #include "net/MuEmu.h"
+-#include "net/MuEmu.h"
  #include "platform/PlatformHeaders.h"
  #include <string.h>
 -#include "ui/AccountWindow.h"
@@ -1332,7 +1353,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  static bool HUD_IsCharacterInfoRuntime(void);
  
  // Bottom-bar HUD button hit-test.
-@@ -57,7 +44,7 @@ static bool HUD_IsCharacterInfoRuntime(void);
+@@ -57,7 +43,7 @@ static bool HUD_IsCharacterInfoRuntime(void);
  
  // IDA `Attacking` — estado del auto-ataque: -1 = ninguno, 1 = ataque iniciado
  // desde Player_InputTick (L942), 2 = desde Attack (0x49CBF0 L1323).
@@ -1341,7 +1362,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  // Attack. Con -1 (el default) el head-tracking hacia el mouse queda ACTIVO,
  // que es el comportamiento normal fuera de combate.
  // IDA `Attacking` vive en 0x00559C58 = Attacking (lo escriben InitGame,
-@@ -67,7 +54,7 @@ static bool HUD_IsCharacterInfoRuntime(void);
+@@ -67,7 +53,7 @@ static bool HUD_IsCharacterInfoRuntime(void);
  #define g_Attacking Attacking
  
  // El ChatListBox publica su propio hit-test acá (definido en
@@ -1350,7 +1371,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  // mismo frame, así que el latch está fresco. Sin esto, clickear dentro del
  // recuadro del chat mandaría a caminar al personaje.
  extern "C" int g_ChatLB_MouseOnWindow;
-@@ -75,7 +62,7 @@ extern "C" int g_ChatLB_MouseOnWindow;
+@@ -75,7 +61,7 @@ extern "C" int g_ChatLB_MouseOnWindow;
  // Resetea y puebla MouseOnWindow al inicio del frame. La llama Player_InputTick.
  static void MouseOnWindow_Update(void)
  {
@@ -1359,7 +1380,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
      // `MouseOnWindow = MouseY > 431`) y a partir de ahi los productores solo
      // SUMAN -- este, `sub_4E6550` y el widget de chat.  El reset que habia aca
      // borraba el aporte de los paneles si corria despues de CheckInventory.
-@@ -85,62 +72,11 @@ static void MouseOnWindow_Update(void)
+@@ -85,62 +71,11 @@ static void MouseOnWindow_Update(void)
  
      if (g_ChatLB_MouseOnWindow) { MouseOnWindow = 1; return; }
  
@@ -1423,7 +1444,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
      if (HUD_IsCharacterInfoRuntime()) {
          int iconX = (int)CharacterInfoStartX + 25;
          int iconY = (int)CharacterInfoStartY + 395;
-@@ -149,7 +85,7 @@ static void MouseOnWindow_Update(void)
+@@ -149,7 +84,7 @@ static void MouseOnWindow_Update(void)
          }
      }
  
@@ -1432,7 +1453,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
      // expandió el menú con click en el icono central): un click en una cell no
      // tiene que caer como move click.
      //
-@@ -158,15 +94,11 @@ static void MouseOnWindow_Update(void)
+@@ -158,15 +93,11 @@ static void MouseOnWindow_Update(void)
      // "tail" siga viendo el menú como abierto.
      static char s_lastMenuOpen = 0;
      char menuOpen = (DAT_07db870c != '\0') ? (char)1 : (char)0;
@@ -1453,7 +1474,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
      }
      s_lastMenuOpen = menuOpen;
  
-@@ -191,39 +123,13 @@ static void MouseOnWindow_Update(void)
+@@ -191,39 +122,13 @@ static void MouseOnWindow_Update(void)
  // Cola comun de Chat_InputTick (0x4B14F0) al abrir guild/party/personaje y al
  // cerrar el inventario, en sus dos versiones (teclas G/P/C/I/V L4921-6414 y
  // botones de la barra L1116-2214):
@@ -1496,7 +1517,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
      case TAIL_INVENTORY_CLOSE: InventoryOpened = 0; break;
      }
      CloseInventoryRelatedWindows();
-@@ -250,44 +156,19 @@ void HUD_BottomBarButtons_HitTest(void)
+@@ -250,44 +155,19 @@ void HUD_BottomBarButtons_HitTest(void)
      if (SceneFlag != 5) return;          // SceneFlag: only in-game
      if (!IsClickPushed()) return;
  
@@ -1542,7 +1563,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
          if (PartyOpened) {
              PartyOpened = 0;
              PlayBuffer(0x19, 0, 0);
-@@ -321,7 +202,6 @@ void HUD_BottomBarButtons_HitTest(void)
+@@ -321,7 +201,6 @@ void HUD_BottomBarButtons_HitTest(void)
          MouseLButtonPush = 0;
          if (!InventoryOpened) {                 // InventoryOpened
              InventoryOpened = 1;
@@ -1550,7 +1571,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
              PartyOpened = 0;                // PartyOpened = 0
          } else {
              HUD_PanelTail97k(TAIL_INVENTORY_CLOSE);
-@@ -339,64 +219,14 @@ void HUD_BottomBarButtons_HitTest(void)
+@@ -339,64 +218,14 @@ void HUD_BottomBarButtons_HitTest(void)
  //
  // Se suprime mientras haya algún modo de entrada de texto activo (chat, IME, texto de login)
  // para que tipear letras en el chat no invierta paneles sin querer.
@@ -1617,7 +1638,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  static bool HUD_IsCharacterInfoRuntime(void)
  {
      return CharacterOpened != 0;
-@@ -405,24 +235,13 @@ static bool HUD_IsCharacterInfoRuntime(void)
+@@ -405,24 +234,13 @@ static bool HUD_IsCharacterInfoRuntime(void)
  static bool HUD_IsInventoryFamilyActive(void)
  {
      return (InventoryOpened != 0) ||   // InventoryOpened
@@ -1644,7 +1665,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  }
  
  // DESVIACION (MU 5.2 NewUIHotKey.cpp, DLL Controller.cpp): Espacio levanta el
-@@ -470,50 +289,23 @@ static void HUD_HotkeyTick(void)
+@@ -470,50 +288,23 @@ static void HUD_HotkeyTick(void)
      int kC = PressKey(0x43); // 'C'  Character info
      int kV = PressKey(0x56); // 'V'  Inventory (alt)
      int kI = PressKey(0x49); // 'I'  Inventory
@@ -1699,7 +1720,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
      // DESVIACION (DLL Controller.cpp): Tab abre el mapa.
      if (kTab) gMiniMap.Toggle();
      // DESVIACION (MU 5.2): Espacio levanta el primer ítem cercano.
-@@ -526,23 +318,7 @@ static void HUD_HotkeyTick(void)
+@@ -526,23 +317,7 @@ static void HUD_HotkeyTick(void)
      // NPC no se pudo cerrar (baul con EquipmentItem, Chaos con items) el panel
      // queda cerrado.  Los sonidos 25/28 salen al cerrar y al abrir el
      // inventario.
@@ -1723,7 +1744,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
          if (PartyOpened) {
              PartyOpened = 0;
              PlayBuffer(0x19, 0, 0);
-@@ -567,9 +343,7 @@ static void HUD_HotkeyTick(void)
+@@ -567,9 +342,7 @@ static void HUD_HotkeyTick(void)
      }
      if (kV || kI) {
          if (!InventoryOpened) {                 // InventoryOpened
@@ -1733,7 +1754,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
              PartyOpened = 0;                // PartyOpened
              PlayBuffer(0x19, 0, 0);
              PlayBuffer(0x1c, 0, 0);
-@@ -586,15 +360,13 @@ static void HUD_HotkeyTick(void)
+@@ -586,15 +359,13 @@ static void HUD_HotkeyTick(void)
  //   1. Cooldown gate (LoadingWorld must be <= 0x1e)
  //   2. Second-password auto-fill from hover entity name
  //   3. Camera update + facing angle packet [0xC1][0x18][0x66]
@@ -1756,7 +1777,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  //
  // Los bloques de ofuscación por HashTable repartidos por la función (~70 % del código) se omiten
  // (ver docs/analisis/hashtable-anti-tamper.md del tag 0.97.21).
-@@ -602,7 +374,6 @@ static void HUD_HotkeyTick(void)
+@@ -602,7 +373,6 @@ static void HUD_HotkeyTick(void)
  // Key globals:
  //   DAT_07abf5d8          — local player entity ptr
  //   DAT_07abf5d0          — entity array base (stride 0x394)
@@ -1764,7 +1785,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  //   WorldTime          — frame counter (float-compatible tick)
  //   _DAT_00552890         — speed scale (dt multiplier)
  //   _DAT_00552b6c         — max facing dt threshold
-@@ -612,9 +383,7 @@ static void HUD_HotkeyTick(void)
+@@ -612,9 +382,7 @@ static void HUD_HotkeyTick(void)
  //   DAT_07e11db8          — contador de pasos (tiene que ser > 0x27 para el facing)
  //   SelectedCharacter          — hover mob/player entity index
  //   SelectedNpc          — hover NPC entity index
@@ -1774,7 +1795,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  //
  // Packet formats (all XOR-encoded before send):
  //   Facing:       [0xC1][0x07][0x0F] + encoded direction byte
-@@ -659,17 +428,17 @@ bool Pad_TargetValid(int index) {
+@@ -659,17 +427,17 @@ bool Pad_TargetValid(int index) {
  // Lee el mando y lo vuelca a los flags de mouse del juego.
  void Pad_Apply() {
      s_pad = Platform::GetInput().Pad();
@@ -1797,7 +1818,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                  if (skills[slot]) { hero->CurrentSkill = (BYTE)slot; PlayBuffer(0x19, 0, 0); break; }
              }
          }
-@@ -815,10 +584,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -815,10 +583,7 @@ void __cdecl Player_ProcessInput(void)
      // ── LoadingWorld cooldown ────────────────────────────────────────────────
      // IDA 0.97K Player_InputTick @ 0x004ACF9B..0x004AD04D: once per input
      // tick, LoadingWorld is decremented while positive, then the resulting
@@ -1809,7 +1830,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
      if (LoadingWorld > 0)
          --LoadingWorld;
  
-@@ -882,7 +648,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -882,7 +647,7 @@ void __cdecl Player_ProcessInput(void)
  
              // IDA L374: el tracking se apaga durante el auto-ataque y con la
              // animación de muerte (62).
@@ -1818,7 +1839,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                  && AsCharacter(ent)->Object.CurrentAction != 62)
              {
                  bHeadTrackActive = true;
-@@ -897,9 +663,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -897,9 +662,6 @@ void __cdecl Player_ProcessInput(void)
          }
      }
  
@@ -1828,7 +1849,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
      // ── WALKER (corre cada tick, INDEPENDIENTE de gates) ─────────────────────
      // Va fuera del gate de debounce `bec <= d28` (que se setea a `wpCount*3+4` en
      // cada envío de camino) y ARRIBA del gate `MouseOnWindow` (hover sobre la skill
-@@ -1058,8 +821,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1058,8 +820,6 @@ void __cdecl Player_ProcessInput(void)
          // aunque el usuario haya movido el mouse al mundo antes de soltar.
          static bool s_clickStartedOnWindow = false;
  
@@ -1837,7 +1858,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
          {
              static int s_lastGameState = -1;
              int curState = (int)SceneFlag;
-@@ -1069,11 +830,9 @@ void __cdecl Player_ProcessInput(void)
+@@ -1069,11 +829,9 @@ void __cdecl Player_ProcessInput(void)
                      MouseLButtonPush = '\0';
                      MouseLButtonPop = '\0';
                      MouseLButton = 0;
@@ -1849,7 +1870,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                      Attacking = -1;
                      DAT_00559c70 = -1;
                      DAT_00559ce8 = -1;
-@@ -1082,9 +841,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1082,9 +840,6 @@ void __cdecl Player_ProcessInput(void)
                      // ése es un state flag (is_moving / in_action) que server
                      // maneja, no un "alive" flag (per IDA ReceiveAction:20
                      // setea a 0 durante acciones de entidades vivas).
@@ -1859,7 +1880,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                      if (Hero) {
                          BYTE* hero = (BYTE*)Hero;
                          *(char *)&AsCharacter(hero)->MovementType = 0;            // action queue
-@@ -1181,8 +937,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1181,8 +936,6 @@ void __cdecl Player_ProcessInput(void)
              MouseLButtonPop = 0;
          }
  
@@ -1868,7 +1889,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
          {
              static int s_inWorldFramesEdge = 0;
              if (SceneFlag == 5) s_inWorldFramesEdge++;
-@@ -1256,7 +1010,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -1256,7 +1009,7 @@ void __cdecl Player_ProcessInput(void)
          {
              const bool bHasClick = (bMousePush || bClickHeld || bClickLatched);
              const bool bAutoAttackEngaged = (m_bAutoAttack != 0)
@@ -1877,7 +1898,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                                           && (g_Attacking == 1)
                                           && (SelectedCharacter != -1);
              if (!bAutoAttackEngaged && !bHasClick) {
-@@ -1382,7 +1136,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -1382,7 +1135,7 @@ void __cdecl Player_ProcessInput(void)
                  // el ataque continua al soltar mientras el objetivo siga
                  // vivo (sub_4B0310 lo mantiene fijo).
                  const bool bAutoAttackGoOn = m_bAutoAttack != 0          // m_bAutoAttack
@@ -1886,7 +1907,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                                            && (int)Attacking == 1;     // Attacking
                  if (SelectedCharacter > -1 && (bClickEdge || bClickHeld || bAutoAttackGoOn)) {
                      // IDA Player.cpp (0x004ACEF0) gates the character-attack
-@@ -1403,7 +1157,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1403,7 +1156,6 @@ void __cdecl Player_ProcessInput(void)
                          // Muerto — limpia el estado de hover para que el click siguiente no quede
                          // pegado al cadáver, y sale.
                          SelectedCharacter = -1;
@@ -1894,7 +1915,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                          Attacking = 0;
                          DAT_00559c70 = -1;
                          goto end_tick_inc;
-@@ -1419,8 +1172,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1419,8 +1171,6 @@ void __cdecl Player_ProcessInput(void)
                      TargetX = (DWORD)dstX;
                      TargetY = (DWORD)dstY;
  
@@ -1903,7 +1924,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                      DAT_00559c70    = SelectedCharacter;
  
                      // Pathfind to hover target
-@@ -1450,7 +1201,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1450,7 +1200,6 @@ void __cdecl Player_ProcessInput(void)
                      //   else
                      //   {
                      //       v148 = c;
@@ -1911,7 +1932,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                      //       {
                      //           SendMove(c, c);             // MELEE: caminar
                      //           goto LABEL_390;
-@@ -1488,7 +1238,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -1488,7 +1237,7 @@ void __cdecl Player_ProcessInput(void)
                                            || (lh >= 144 && lh < 160)
                                            || (rh >= 128 && rh < 135)
                                            || (rh == 145);
@@ -1920,7 +1941,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                              Combat_SendMovePathPacket(AsCharacter(ent), AsObject(ent));   // IDA: SendMove
                              goto end_tick_inc;
                          }
-@@ -1519,112 +1269,35 @@ void __cdecl Player_ProcessInput(void)
+@@ -1519,112 +1268,35 @@ void __cdecl Player_ProcessInput(void)
              }
          }
  
@@ -2057,7 +2078,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                  AsCharacter(ent)->MovementType = 1;
                  ItemKey = (DWORD)SelectedItem;   // latch, IDA L1281
                  // SelectedItem es índice del pool de items del suelo (DAT_07e12840, stride
-@@ -1656,20 +1329,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1656,20 +1328,6 @@ void __cdecl Player_ProcessInput(void)
              }
  
              // ── Ground click: ray cast → terrain check → pathfind ────────────
@@ -2078,7 +2099,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
              // Atacar desde el mando sin monstruo a mano no es un click al piso.
              if (PadControls_ActionHeld()) goto end_tick_inc;
              // Per IDA Player_InputTick:416,566: bloquear el ground click cuando el mouse
-@@ -1695,7 +1354,8 @@ void __cdecl Player_ProcessInput(void)
+@@ -1695,7 +1353,8 @@ void __cdecl Player_ProcessInput(void)
                      int my = (int)MouseY;
                      int mx = (int)MouseX;
                      // si mouse está cerca de la skill bar zone, ignorar click
@@ -2088,7 +2109,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
                          goto end_tick_inc;
                      }
                  }
-@@ -1793,7 +1453,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -1793,7 +1452,7 @@ void __cdecl Player_ProcessInput(void)
                      }
                  }
              }
@@ -2097,7 +2118,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
      }
      // IDA Player_InputTick (0x4ACEF0 L586-588) NO borra los flags de click cuando
      // el gate de debounce bloquea:
-@@ -1810,31 +1470,4 @@ end_tick_inc:
+@@ -1810,31 +1469,4 @@ end_tick_inc:
  end_tick:
      // ── Per-frame entity state update ─────────────────────────────────────────
      Combat_DispatchHeroSkillAttack(Hero);
@@ -2131,10 +2152,10 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..1fdacafa3977fbd8f451d4a24ceed26b
  }
 diff --git a/client/src/game/core/WorldTick.cpp b/client/src/game/core/WorldTick.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..d8fd4614d95e7f6347a0629b7eb5627e3748aac2
+index 0000000000000000000000000000000000000000..99ce1ca5c6e1343c64bd57d26d8e0d05909afa7f
 --- /dev/null
 +++ b/client/src/game/core/WorldTick.cpp
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,170 @@
 +#include "stdafx.h"
 +#include "ui/arena/ArenaPanel.h"
 +#include "render/Gfx.h"
@@ -2145,7 +2166,6 @@ index 0000000000000000000000000000000000000000..d8fd4614d95e7f6347a0629b7eb5627e
 +#include "app/config/UserSettings.h"
 +#include "game/core/WorldTick.h"
 +#include "net/Net.h"
-+#include "net/MuEmu.h"
 +
 +extern "C" void Bisect_ChatMode(const char* tag);
 +

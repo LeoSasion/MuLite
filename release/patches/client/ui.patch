@@ -1,27 +1,3 @@
-diff --git a/client/src/ui/Cover.cpp b/client/src/ui/Cover.cpp
-index 1d59255fafd12a2809bd6354f0b611eb465ad118..956441223d45952ed5b27d5c2569c1c738ebb4a8 100644
---- a/client/src/ui/Cover.cpp
-+++ b/client/src/ui/Cover.cpp
-@@ -1,8 +1,5 @@
- #include "stdafx.h"
- #include "ui/Cover.h"
--#include "ui/SkinWindow.h"
--#include "ui/AccountWindow.h"
--#include "ui/DuelWindow.h"
- #include "render/Gfx.h"
- #include "app/core/Window.h"
- 
-@@ -47,10 +44,6 @@ void Clip(const Area& area)
- std::vector<Area> Floating()
- {
-     std::vector<Area> covers;
--    SkinWindow::Covers(covers);
--    Area area{};
--    if (AccountWindow::Area(area.x, area.y, area.w, area.h)) covers.push_back(area);
--    if (DuelWindow::Area(area.x, area.y, area.w, area.h)) covers.push_back(area);
-     return covers;
- }
- 
 diff --git a/client/src/ui/DialogMessage.h b/client/src/ui/DialogMessage.h
 index d74deb8213b27431a2af7d04bb68b24932584b42..5b2ec2d1b65ff8e9eb17e5a789766ee145977e97 100644
 --- a/client/src/ui/DialogMessage.h
@@ -1867,7 +1843,7 @@ index 03762454b304852f2670baee410e9097f653dc7c..dd22d736db171e39c2db667e25780340
  }
 diff --git a/client/src/ui/arena/ArenaPanel.cpp b/client/src/ui/arena/ArenaPanel.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..0c75d9afc37fbe2bcf52ecb7c30748856b2eca2b
+index 0000000000000000000000000000000000000000..8b8190d67e16d8735e70d3305fc96c09f4b501b0
 --- /dev/null
 +++ b/client/src/ui/arena/ArenaPanel.cpp
 @@ -0,0 +1,760 @@
@@ -2393,7 +2369,7 @@ index 0000000000000000000000000000000000000000..0c75d9afc37fbe2bcf52ecb7c3074885
 +    if (!it) return;
 +    ItemGlow::Scope glow(it->Glow);
 +    RenderItem3D(float(b.x),float(b.y),float(b.width),float(b.height),
-+                 it->Type,it->Level,it->Option1,it->byColorState,picked);
++                 it->Type,it->Level,it->Option1,picked);
 +}
 +void modal()
 +{
@@ -4171,7 +4147,7 @@ index d9763869d859e0cb2ffca3622bb20caabe1fdfdb..b91e9f96a0852b109340d257cb667a7f
 -    if (AnyOf(text, { w_dance }))                         { Gesture(73, 136); return; }
  }
 diff --git a/client/src/ui/chat/Chat_InputTick.cpp b/client/src/ui/chat/Chat_InputTick.cpp
-index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0901619f1 100644
+index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..66bfa708ce47fc0ed0908f8f06b3891957b14ee5 100644
 --- a/client/src/ui/chat/Chat_InputTick.cpp
 +++ b/client/src/ui/chat/Chat_InputTick.cpp
 @@ -9,7 +9,7 @@
@@ -4196,7 +4172,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
  #include "render/text/TextCore.h"
  #include "game/party/Party.h"
  #include "game/entity/EntityName.h"
-@@ -34,18 +34,10 @@
+@@ -34,93 +34,17 @@
  #include "platform/Text.h"
  #include "platform/IInput.h"
  #include "assets/data/ContentCatalog.h"
@@ -4215,8 +4191,15 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
  
  // ---------------------------------------------------------------------------
  // Local helpers
-@@ -60,67 +52,6 @@ extern "C" BYTE OffsetInventoryItems[];
- // pre-encoded in the original code via CSimpleModulus_Encode before this call site).
+ // ---------------------------------------------------------------------------
+ 
+-// XOR key (32 bytes) — same as login/logout key
+-
+-// Send a packet to the server.  Applies the XOR cipher (offset by hdr_skip bytes
+-// to skip the C1/len header), encodes via CSimpleModulus_Encode, then send()s.
+-// If WSAEWOULDBLOCK, queues into SocketClientSendBufferLength / 0x55ca16c overflow buffer.
+-// Send a raw 3-byte packet (no XOR, no encode — these class-select packets are
+-// pre-encoded in the original code via CSimpleModulus_Encode before this call site).
  extern "C" void HUD_BottomBarButtons_HitTest(void);
  
 -// Resolves explicit target commands used by Trade and Guild.  Party has its own
@@ -4283,7 +4266,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
  static bool Chat_TrySendPartyRequest(const char* text)
  {
      if (!text || Platform::TextCompareIgnoreCase(text, "/party") != 0)
-@@ -186,44 +117,19 @@ static bool Chat_TrySendPartyRequest(const char* text)
+@@ -186,44 +110,19 @@ static bool Chat_TrySendPartyRequest(const char* text)
      return true;
  }
  
@@ -4329,7 +4312,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
      // General chat is exactly SendChat @ 0x004C1B90.  Keep the whisper
      // builder below as a separate branch: IDA places it inline in this UI
      // tick and it uses the recipient name in the C1:02 header.
-@@ -320,17 +226,6 @@ extern "C" void Chat_SendChatLine(const char* text)
+@@ -320,17 +219,6 @@ extern "C" void Chat_SendChatLine(const char* text)
      ChatTime = 0x46;
  }
  
@@ -4347,7 +4330,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
  void __cdecl Chat_InputTick(void)
  {
      int mouseX = (int)MouseX;
-@@ -394,20 +289,14 @@ void __cdecl Chat_InputTick(void)
+@@ -394,20 +282,14 @@ void __cdecl Chat_InputTick(void)
          if ((char)((unsigned short)sv >> 8) == (char)(-0x80)) {
              if (DAT_07e11970 == 0) {
                  DAT_07e11970 = 1;
@@ -4376,7 +4359,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
                  }
              }
          } else {
-@@ -418,18 +307,13 @@ void __cdecl Chat_InputTick(void)
+@@ -418,18 +300,13 @@ void __cdecl Chat_InputTick(void)
          if ((char)((unsigned short)sv >> 8) == (char)(-0x80)) {
              if (DAT_07e11974 == 0) {
                  DAT_07e11974 = 1;
@@ -4402,7 +4385,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
                  }
              }
          } else {
-@@ -473,23 +357,12 @@ void __cdecl Chat_InputTick(void)
+@@ -473,23 +350,12 @@ void __cdecl Chat_InputTick(void)
  
      // ── 4. Class-tab buttons + hot gate ─────────────────────────────────────
      // Guard condition: all of these must be true to process tab/hotkey/chat input:
@@ -4429,7 +4412,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
              // L1455 (party, 348..372 x 452..476), L1775 (personaje,
              // 379..403 x 452..476) y L2078 (inventario, 410..434 x 452..476).
              //
-@@ -502,9 +375,9 @@ void __cdecl Chat_InputTick(void)
+@@ -502,9 +368,9 @@ void __cdecl Chat_InputTick(void)
  
              // ── 5. Hotkey assignment grid ────────────────────────────────────
              // chardata+0x56 != 0: item grid is visible.
@@ -4441,7 +4424,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
              // Keys 1-9: write to chardata+0xd7+slot (value 1..9); clear old.
              if (*(char *)((char *)CharacterAttribute + 0x56) != '\0' && !gWindow.IsTouchHud())
              {
-@@ -528,18 +401,16 @@ void __cdecl Chat_InputTick(void)
+@@ -528,18 +394,16 @@ void __cdecl Chat_InputTick(void)
                  if (DAT_07db870c != '\0')
                  {
                      DWORD numSlots = (DWORD)*(BYTE *)((char *)CharacterAttribute + 0x56);
@@ -4466,7 +4449,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
                                  MouseOnWindow = 1;
                                  DAT_0055a3e4 = uVar14;
                                  if (IsClickPushed()) {
-@@ -568,7 +439,7 @@ void __cdecl Chat_InputTick(void)
+@@ -568,7 +432,7 @@ void __cdecl Chat_InputTick(void)
                                          if (((unsigned short)Platform::GetInput().KeyState(0x30 + key) >> 8) == 0)
                                              continue;
                                          int charRow = (int)SelectedHero;
@@ -4475,7 +4458,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
                                              char *slot_ptr = (char *)CharacterAttribute + charRow * 0x40 + 0xd7 + j;
                                              if (*slot_ptr == (char)key) {
                                                  *slot_ptr = (char)0xff;
-@@ -580,7 +451,7 @@ void __cdecl Chat_InputTick(void)
+@@ -580,7 +444,7 @@ void __cdecl Chat_InputTick(void)
                                  }
                                  break;
                              }
@@ -4484,7 +4467,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
                          }
                      }
                  }
-@@ -594,8 +465,7 @@ void __cdecl Chat_InputTick(void)
+@@ -594,8 +458,7 @@ void __cdecl Chat_InputTick(void)
              //           if (GetAsyncKeyState(n + 48) >> 8) sub_4B0E80(n);
              //       if (GetAsyncKeyState(48) >> 8)         sub_4B0E80(0);
              //   }
@@ -4494,7 +4477,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
              {
                  if (((unsigned short)Platform::GetInput().KeyState(VK_MENU) >> 8) != 0x80)
                  {
-@@ -608,19 +478,7 @@ void __cdecl Chat_InputTick(void)
+@@ -608,19 +471,7 @@ void __cdecl Chat_InputTick(void)
                  }
              }
  
@@ -4515,7 +4498,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
              // El disparo es ALT + el numero, NO Enter: el texto que se tipea
              // en el chat vive en InputText (DAT_07db8710) y lo envia el WndProc.
              if (MacroTime == 0 &&
-@@ -634,8 +492,6 @@ void __cdecl Chat_InputTick(void)
+@@ -634,8 +485,6 @@ void __cdecl Chat_InputTick(void)
                              continue;
                          BYTE *chBuf = (BYTE *)&MacroText + ch * 0x100;
                          if (chBuf[0] == '\0') { MacroTime = 100; continue; }
@@ -4524,7 +4507,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
  
                          // Validate input
                          if (((*(short *)&((CHARACTER*)(uintptr_t)(Hero))->Helper.Type != 0x332) &&
-@@ -720,10 +576,7 @@ void __cdecl Chat_InputTick(void)
+@@ -720,10 +569,7 @@ void __cdecl Chat_InputTick(void)
                  // Uses DAT_07e108c8 buffer (offset 0x900 from MacroText).
                  {
                      // Alt+0 -> macro 10 (IDA: GetAsyncKeyState(48), o sea '0')
@@ -4536,7 +4519,7 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
                          // SendChat@004C1B90 never emits a C1:00 chat shorter
                          // than 14 bytes (the text terminator is part of it).
                          // This polling branch can be reached with its whisper
-@@ -773,159 +626,23 @@ void __cdecl Chat_InputTick(void)
+@@ -773,159 +619,23 @@ void __cdecl Chat_InputTick(void)
          } // end main guard
      }
  
@@ -4709,10 +4692,10 @@ index 2b12127dfa74ea1ceed3cbab64a47fad73b42ade..e64723d9d9388e82950997c407165fc0
      // veces y queda cerrado.
  }
 diff --git a/client/src/ui/chat/Chat_Log.cpp b/client/src/ui/chat/Chat_Log.cpp
-index e5dcf73c7f9e589e36dc370a697f7e5c5b494000..4d4d181e127dbc18a1afc05a362d769bb1273822 100644
+index e5dcf73c7f9e589e36dc370a697f7e5c5b494000..0454d92ef49049840c17329e5f0d6e9a36891060 100644
 --- a/client/src/ui/chat/Chat_Log.cpp
 +++ b/client/src/ui/chat/Chat_Log.cpp
-@@ -1,14 +1,14 @@
+@@ -1,14 +1,13 @@
  // Chat_Log.cpp
  
  #include "stdafx.h"
@@ -4722,14 +4705,14 @@ index e5dcf73c7f9e589e36dc370a697f7e5c5b494000..4d4d181e127dbc18a1afc05a362d769b
  #include "platform/Text.h"
  #include "globals.h"
  #include "functions.h"
- #include "net/MuEmu.h"
+-#include "net/MuEmu.h"
  #include "net/Net.h"
 -#include "render/Camera.h"
 +#include "render/camera/Camera.h"
  
  // UIChatLogWindow_AddText @ 0x00480620  — full 1:1 port of IDA sub_480620.
  // Two distinct sinks:
-@@ -30,7 +30,7 @@
+@@ -30,7 +29,7 @@
  // IDA: UIChatLogWindow_AddText (0x00480620)
  void __cdecl UIChatLogWindow_AddText(const char* label, const char* msg, int mode) {
      // IDA 0x480620 no descarta los mensajes vacíos: las 120 llamadas con texto
@@ -4831,7 +4814,7 @@ index 7d567338932fd19eed9277f5f5a3a9507d3605b1..0bee0019130d06b523833a3c82cd3b70
  //
  // Itera el pool DAT_07c80110[100 × 0x70] de damage popups (poblado por
 diff --git a/client/src/ui/hud/HUD_Pass1.cpp b/client/src/ui/hud/HUD_Pass1.cpp
-index cb841c9980f99d4d32e54ebbc7ba041869525695..9821b71239500ee6e0076e2c39a5d6967e7dc376 100644
+index cb841c9980f99d4d32e54ebbc7ba041869525695..11a03e01a2a59fc36fd98eab64594943c1ef3ff5 100644
 --- a/client/src/ui/hud/HUD_Pass1.cpp
 +++ b/client/src/ui/hud/HUD_Pass1.cpp
 @@ -19,27 +19,21 @@
@@ -5020,7 +5003,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..9821b71239500ee6e0076e2c39a5d696
 +    for (int slot_idx = 0; slot_x < 301; ++slot_idx) {
 +        if (slot_idx < 2) {
 +            RenderItem3D(float(slot_x), 454.0f, 20.0f, 20.0f,
-+                         slot_idx ? ArenaSupplies::Blue : ArenaSupplies::Red, 0, 0, 0, 0);
++                         slot_idx ? ArenaSupplies::Blue : ArenaSupplies::Red, 0, 0, 0);
              slot_x += 31;
 +            continue;
          }
@@ -5037,7 +5020,7 @@ index cb841c9980f99d4d32e54ebbc7ba041869525695..9821b71239500ee6e0076e2c39a5d696
 +            int   itemLvl  = *(int*)(slotBase + 4);
 +            RenderItem3D((float)slot_x, 454.0f, 20.0f, 20.0f,
 +                         (int)itemType, itemLvl,
-+                         0, 0, 0);
++                         0, 0);
 +        }
 +        slot_x += 31;
      }
@@ -5972,7 +5955,7 @@ index 6c41dcd948e55bc10c4b2a6b026b6692592f9766..24d8c66ad2e97e245953fd7b91bf266f
 -    }
  }
 diff --git a/client/src/ui/hud/HUD_Pass4.cpp b/client/src/ui/hud/HUD_Pass4.cpp
-index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9540a9c6985c7c2dfdec11e5c3d6f8307bf27322 100644
+index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9f6937edbe46f079fba95ce96c6c262ba1c83b5f 100644
 --- a/client/src/ui/hud/HUD_Pass4.cpp
 +++ b/client/src/ui/hud/HUD_Pass4.cpp
 @@ -2,14 +2,10 @@
@@ -6436,7 +6419,13 @@ index 4498a1519c6f9e777fa6c82f7c0cdbf208ed4778..9540a9c6985c7c2dfdec11e5c3d6f830
  
      {
          intptr_t v6_addr = x_addr;
-@@ -541,26 +225,6 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
+@@ -536,31 +220,11 @@ int __cdecl sub_4E38B0(float a1, float a2, const void* items, int a4,
+                                 ItemGlow::Scope glowScope(AsItem(v6_addr)->Glow);
+                                 RenderItem3D(sxa, sy, Width, Height, v7,
+                                              AsItem(v6_addr)->Level,
+-                                             AsItem(v6_addr)->Option1, 0, 0);
++                                             AsItem(v6_addr)->Option1, 0);
+                             }
                              ++v23;
                          }
  
@@ -6971,7 +6960,7 @@ index 5d962e82aa5d5fcc0352ca69e1a8a6abba7188fc..0c699f243b459294f50469bfcdf37e87
  }
  
 diff --git a/client/src/ui/hud/HUD_Pass6.cpp b/client/src/ui/hud/HUD_Pass6.cpp
-index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..189396d652ec524323082306cb4cc1b4b6f0cb55 100644
+index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..6a288ff1d46aef9e50a28fee95af95a03e5b9a23 100644
 --- a/client/src/ui/hud/HUD_Pass6.cpp
 +++ b/client/src/ui/hud/HUD_Pass6.cpp
 @@ -2,12 +2,9 @@
@@ -7120,6 +7109,15 @@ index e3e3b39f0fc98ade4dedae1acd3094c407ce9838..189396d652ec524323082306cb4cc1b4
 -
  // =============================================================================
  // sub_4F6420 — render the picked-item icon following the cursor.
+ // =============================================================================
+@@ -160,7 +94,7 @@ void __cdecl sub_4F6420(int, int, int, int)
+     float sy = (float)((double)MouseY - Height * 0.5);
+     ItemGlow::Scope glowScope(picked->Glow);
+     RenderItem3D(sx, sy, Width, Height,
+-                 picked->Type, picked->Level, picked->Option1, 0, 1);
++                 picked->Type, picked->Level, picked->Option1, 1);
+ }
+ 
  // =============================================================================
 @@ -205,17 +139,14 @@ extern "C" void __cdecl sub_5126E0(int tex, float a2, float a3,
  
@@ -8801,9 +8799,51 @@ index 003c4227d042b55d2f0fcd8f68f3ef8734d4ccec..fa675d02a12a0d155ad48a31313f57eb
  #include "assets/data/TomlLines.h"
  #include "app/core/ResourceLimits.h"
  
+diff --git a/client/src/ui/inventory/InventoryPoseTable.h b/client/src/ui/inventory/InventoryPoseTable.h
+index a7a7db92a9a3aea1a5fadee6330856105d6cc1e8..11f184c3314f4f51e6c13fcd7926aca1777fd6f6 100644
+--- a/client/src/ui/inventory/InventoryPoseTable.h
++++ b/client/src/ui/inventory/InventoryPoseTable.h
+@@ -14,3 +14,37 @@ struct InventoryPose {
+ 
+ // Pose del modelo; los modelos sin regla devuelven la de por defecto.
+ const InventoryPose& InventoryPose_Get(int model);
++
++// Fraction of the grid rectangle used for the model origin. Catalog items
++// inherit the anchor of their base type, independently of their model ID.
++struct InventoryAnchor { float x, y; };
++constexpr InventoryAnchor InventoryAnchorFor(int type, int level) {
++    switch (type) {
++    case 145: return {0.5f, 0.5f};
++    case 207: return {0.5f, 0.7f};
++    case 208: return {0.5f, 0.9f};
++    case 258: case 260: case 262: return {0.5f, 1.05f};
++    case 259: case 264: return {0.5f, 1.1f};
++    case 387: return {0.5f, 0.45f};
++    case 388: return {0.5f, 0.4f};
++    case 389: return {0.5f, 0.75f};
++    case 390: return {0.5f, 0.55f};
++    case 430: case 431: return {0.6f, 1.0f};
++    case 457: if (((level >> 3) & 15) == 1) return {0.5f, 0.8f}; break;
++    case 459: case 460: if ((level & 0xf8) == 24) return {0.5f, 0.5f}; break;
++    case 469:
++        if ((level >> 3) == 0) return {0.5f, 0.5f};
++        if ((level >> 3) == 1) return {0.4f, 0.8f};
++        return {0.0f, 0.0f};
++    }
++    if (type >= 0 && type < 32) return {0.8f, 0.85f};
++    if (type >= 32 && type < 96) return {0.8f, 0.7f};
++    if (type >= 96 && type < 128) return {0.6f, 0.65f};
++    if (type >= 136 && type < 160) return {0.7f, 0.7f};
++    if (type >= 160 && type < 192) return {0.6f, 0.55f};
++    if (type >= 224 && type < 288) return {0.5f, 0.8f};
++    if (type >= 288 && type < 384) return {0.5f, 0.9f};
++    if (type >= 416 && type < 448) return {0.5f, 0.7f};
++    if (type >= 448 && type < 480) return {0.5f, 0.95f};
++    return {0.5f, 0.6f};
++}
 diff --git a/client/src/ui/inventory/ItemDialogPreview.cpp b/client/src/ui/inventory/ItemDialogPreview.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..088198973672b61f488549d3beace1f6288a905a
+index 0000000000000000000000000000000000000000..2c84e31d574735d71c1d76dec4c7a744d4160007
 --- /dev/null
 +++ b/client/src/ui/inventory/ItemDialogPreview.cpp
 @@ -0,0 +1,51 @@
@@ -8850,7 +8890,7 @@ index 0000000000000000000000000000000000000000..088198973672b61f488549d3beace1f6
 +    option1 = DAT_07ea525b;
 +  }
 +
-+  RenderItem3D(245.0f, 115.0f, 40.0f, 60.0f, (int)itemType, level, option1, 0, '\x01');
++  RenderItem3D(245.0f, 115.0f, 40.0f, 60.0f, (int)itemType, level, option1, '\x01');
 +
 +  Gfx::PopMatrix();
 +  Gfx::MatrixMode(Gfx::Matrix::Projection);
@@ -8859,7 +8899,7 @@ index 0000000000000000000000000000000000000000..088198973672b61f488549d3beace1f6
 +}
 +
 diff --git a/client/src/ui/inventory/Item_ClickHandler.cpp b/client/src/ui/inventory/Item_ClickHandler.cpp
-index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b6896a1c51fd 100644
+index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..c2c8cee6542443e351ddeb5bf3d0ca96b0544517 100644
 --- a/client/src/ui/inventory/Item_ClickHandler.cpp
 +++ b/client/src/ui/inventory/Item_ClickHandler.cpp
 @@ -9,8 +9,6 @@
@@ -8922,15 +8962,16 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  
  // IDA aliases for our DAT_ globals
  #define dword_7E91388      pPickedItemKey        // pickup-active flag
-@@ -80,7 +68,6 @@ static BYTE* const g_InventoryPoolForClickGuard = Inventory;
+@@ -80,8 +68,6 @@ static BYTE* const g_InventoryPoolForClickGuard = Inventory;
  // dword_7EA9844 NO existe: en el binario 0x7EA9844 es un BYTE flag (bSell).
  // La "posicion del item agarrado" vive en Inventory[32].Type → macro ItemPickedPos.
  #define byte_7EA9844       (*((BYTE*)&DAT_07ea9844))   // first byte of dword_7EA9844 = mode flag
 -#define byte_83A42EB       DAT_083a42eb        // auto-drop trigger flag
- #define dword_55CC16C      SocketClientSendBufferLength        // queued send buffer cursor
+-#define dword_55CC16C      SocketClientSendBufferLength        // queued send buffer cursor
  // IDA separa 0x05826D18 (lo escribe ProtocolCore y lo lee sub_4D23B0: cooldown
  // de COMPRA) de 0x05826D1C (InitGame, ReceiveLife, ReceiveDurability: cooldown
-@@ -101,17 +88,14 @@ extern uintptr_t CheckInventory;                     // IDA `CheckInventory`
+ // de equipar/usar, `EnableUse`). No unificarlos: comprar bloquearía el equipar.
+@@ -101,17 +87,14 @@ extern uintptr_t CheckInventory;                     // IDA `CheckInventory`
  // del ITEM copiado en DAT_07ea5240).
  #define DAT_07ea5249_byte  (DAT_07ea5240[9])
  
@@ -8948,7 +8989,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  // los mensajes se mandan con ID vacío porque la UI del chat lo acepta así.
  
  // ── Declaraciones adelantadas de los helpers que usamos ──────────────────────
-@@ -119,91 +103,8 @@ void __cdecl ShowCheckBox(int mode, int x, int y);   // definida más abajo
+@@ -119,91 +102,8 @@ void __cdecl ShowCheckBox(int mode, int x, int y);   // definida más abajo
  void __cdecl CreateOkMessageBox(char* strMsg);
  void __cdecl DeleteBug(intptr_t Owner);
  
@@ -9040,7 +9081,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  
  // ── ShowCheckBox (ShowCheckBox, 506 bytes) — port FIEL desde IDA ────────────
  // Opens a 2-button (Yes/No) confirmation dialog. The dialog uses the same
-@@ -308,29 +209,6 @@ void __cdecl ShowCheckBox(int num, int index, int message)
+@@ -308,29 +208,6 @@ void __cdecl ShowCheckBox(int num, int index, int message)
  // PressKey helper (Input.cpp)
  extern int __cdecl PressKey(int vk);
  
@@ -9070,7 +9111,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  // Envío C3 (CSimpleModulus + serial) para los opcodes de tienda
  // que el server exige con Encrypt=1 (HackPacketCheck.txt): 0x32 buy, 0x33 sell,
  // 0x23 drop; como C1 el server los rechaza y cierra la conexión.
-@@ -377,32 +255,6 @@ static bool GetHeroDropTile(BYTE* outX, BYTE* outY)
+@@ -377,32 +254,6 @@ static bool GetHeroDropTile(BYTE* outX, BYTE* outY)
      return true;
  }
  
@@ -9103,7 +9144,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  // ─────────────────────────────────────────────────────────────────────────────
  // UI_Main — port FIEL desde IDA decompile `004CCE00_UI_Main.c` (1455 bytes).
  //
-@@ -414,75 +266,9 @@ void RestorePickedItemToSource(void)
+@@ -414,75 +265,9 @@ void RestorePickedItemToSource(void)
  // Anti-tamper hash-table noise around CharacterMachine ref-count omitted
  // per project policy.
  // ─────────────────────────────────────────────────────────────────────────────
@@ -9179,7 +9220,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  
      auto clear_footprint = [&](ITEM* slot) {
          if (!slot) return;
-@@ -506,7 +292,6 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int grid
+@@ -506,7 +291,6 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int grid
          }
      };
  
@@ -9187,7 +9228,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
      // Just clear the footprint at slot[a1] — no equip-slot bookkeeping.
      if ((BYTE*)inv_base != (BYTE*)&OffsetInventoryItems[0]) {
          ITEM* slot = &((ITEM*)inv_base)[slot_idx];
-@@ -565,9 +350,6 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int grid
+@@ -565,9 +349,6 @@ extern "C" void __cdecl UI_Main(int slot_idx, short* inv_base, unsigned int grid
          }
      }
  
@@ -9197,7 +9238,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  }
  
  // ─────────────────────────────────────────────────────────────────────────────
-@@ -582,7 +364,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -582,7 +363,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
      // ── Guards (IDA lines 307-318) ──────────────────────────────────────────
      bool wasClick = (MouseLButtonPush != 0);
  
@@ -9205,7 +9246,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
      if (grid_h <= 0)                { return; }
  
      // No poner Color = 0 en todo el pool acá: el reset lo hace sub_4E6550 una vez
-@@ -593,7 +374,7 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -593,7 +373,7 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
      // EquipmentItem es el guard "item-move en vuelo": se setea al mandar el 0x24 y
      // sólo lo limpia la RESPUESTA del server (ItemMove_ClearPickedState).
      // Desviación: timeout de seguridad, si lleva >2 s seteado se libera (si no, un
@@ -9214,7 +9255,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
      if (EquipmentItem != 0) {
          static DWORD s_guardSince = 0;
          DWORD now = Platform::GetTimer().Ticks();
-@@ -628,7 +409,7 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -628,7 +408,7 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                  (int)MouseY < cellY || (int)MouseY >= cellY + 20 ||
                  rowSlot[0] == -1)
              {
@@ -9223,7 +9264,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
                  // activo — líneas 1010-1023 de IDA. Se queda con el
                  // hovered slot via CheckInventory.
                  continue;
-@@ -712,73 +493,8 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -712,73 +492,8 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
  
              int gridSlotIdx    = grid_w * slotY + slotX;
  
@@ -9297,7 +9338,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
              // ── BRANCH D: Left-click → PICKUP ──────────────────────────────
              // Táctil: el primer toque sólo muestra la descripción.
              if (MouseLButtonPush != 0 && TouchControls_ConfirmPickup(rowSlot)) {     // MouseLButtonPush
-@@ -797,27 +513,12 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -797,27 +512,12 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      sourceSlot += 12;
                  }
                  DAT_07ea5b18 = (DWORD)sourceSlot;
@@ -9325,7 +9366,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
                  PlayBuffer(29, 0, 0);       // pickup sound
                  return;
              }
-@@ -837,10 +538,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -837,10 +537,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      // IDA sub_4D23B0 L1440: `if ( Teleport ) return;`
                      // Teleport = 0x05826D14 (Teleport).
                      if (Teleport != 0) return;
@@ -9336,7 +9377,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
                      if ((int)EnableUse > 0) continue;
                      EnableUse = 10;
  
-@@ -859,46 +556,11 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -859,46 +555,11 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      continue;
                  }
  
@@ -9383,7 +9424,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
                      if ((int)EnableUse > 0) continue;
                      EnableUse = 10;
  
-@@ -929,10 +591,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -929,10 +590,6 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      {
                          continue;
                      }
@@ -9394,7 +9435,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
                      if ((int)EnableUse > 0) continue;
                      EnableUse = 10;
  
-@@ -968,41 +626,15 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -968,41 +625,15 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                      return;
                  }
  
@@ -9439,7 +9480,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
                          if (target >= 0) {
                              const int abs = grid_w * ((BYTE*)rowSlot)[63] + ((BYTE*)rowSlot)[62] + 12;
                              DAT_07ea5b18 = (DWORD)abs;
-@@ -1016,62 +648,16 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -1016,62 +647,16 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
                              PlayBuffer(29, 0, 0);
                              return;
                          }
@@ -9503,7 +9544,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
                  }
                  memset(pPickedItem, 0, 0x44);
                  return;
-@@ -1083,36 +669,19 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
+@@ -1083,36 +668,19 @@ void __cdecl InventoryGrid_Tick(char* origin_x, int origin_y, short* inv_base,
              SHORT ctrl = Platform::GetInput().KeyState(0x11);   // VK_CONTROL
  #ifdef __EMSCRIPTEN__
              // DESVIACION (versión web): fuera de pantalla completa Ctrl+W cierra
@@ -9544,7 +9585,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  // ─────────────────────────────────────────────────────────────────────────────
  // Inventory_DropDispatch — port FIEL desde IDA `004DF410_sub_4DF410.c` (8067 bytes).
  //
-@@ -1120,10 +689,8 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
+@@ -1120,10 +688,8 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
  // PacketUpdate de la escena (Net_PacketSession.cpp). Cuando el jugador tiene
  // un item levantado (dword_7E91388 > 0), esta función llama a
  // `Inventory_DropItem` (FUN_004D6470 = sub_4D6470) up to four times — once
@@ -9555,7 +9596,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  // guards antes de mandar el paquete de venta al NPC. Si no: soltar al piso
  // (item-drop packet 0x23).
  //
-@@ -1142,7 +709,6 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
+@@ -1142,7 +708,6 @@ extern "C" void __cdecl Inventory_RenderAndClick(char* origin_x, int origin_y,
  extern unsigned int __stdcall Inventory_DropItemEx(int origin_x, int origin_y,
                                                      BYTE* invBase, int gridW,
                                                      int gridH, int slotType);
@@ -9563,7 +9604,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  
  static unsigned int CallDropItem(int origin_x, int origin_y,
                                    void* invBase, int gridW, int gridH,
-@@ -1156,83 +722,9 @@ static unsigned int CallDropItem(int origin_x, int origin_y,
+@@ -1156,83 +721,9 @@ static unsigned int CallDropItem(int origin_x, int origin_y,
  // los mostraba como `extraout_ECX/EDX`, valores sin inicializar): se sacaron.
  void __cdecl Inventory_DropDispatch(void)
  {
@@ -9647,7 +9688,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  
      // ── Dispatcher principal de drop: sólo cuando se está cargando un item ──────
      if (dword_7E91388 == 0) return;
-@@ -1242,64 +734,13 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1242,64 +733,13 @@ void __cdecl Inventory_DropDispatch(void)
          (int)(InventoryStartX + 15),
          (int)(InventoryStartY + 200),
          &OffsetInventoryItems[0], 8, 8, 0);
@@ -9713,7 +9754,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
  
          // Soltar sobre una casilla de equipo no es tirar al suelo: `sub_4D6470` no
          // maneja las casillas de equipo (cubre las 4 grillas) y devuelve 0 apenas la
-@@ -1307,7 +748,7 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1307,7 +747,7 @@ void __cdecl Inventory_DropDispatch(void)
          // (mouseY < InventoryStartY+200). Esa región la maneja sub_4CDC70
          // (Equipment_SlotHitTest, desde sub_4E6550), así que acá se sale SIN consumir el click
          // para que le llegue.
@@ -9722,7 +9763,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
              InventoryOpened != 0 &&
              (int)MouseX >= (int)InventoryStartX &&
              (int)MouseY <  (int)(InventoryStartY + 200))
-@@ -1321,117 +762,14 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1321,117 +761,14 @@ void __cdecl Inventory_DropDispatch(void)
          MouseUpdateTime = 0;
          MouseUpdateTimeMax = 6;
  
@@ -9841,7 +9882,7 @@ index 5fb3a0ee5f1de3e248fcef5538ad6a95fa098a3f..db99a5f29c2001f39c0832f96424b689
              // del inventario que tuviera ese número.  El item vuelve a su
              // casilla, como cuando se suelta sobre un panel.
              if (dword_7EA9800 != &OffsetInventoryItems[0]) {
-@@ -1442,6 +780,10 @@ void __cdecl Inventory_DropDispatch(void)
+@@ -1442,6 +779,10 @@ void __cdecl Inventory_DropDispatch(void)
              // Plain ground drop — [C1][05][23][tileX][tileY][slot], C3.
              BYTE dx, dy;
              if (!GetHeroDropTile(&dx, &dy)) return;   // sin terreno: sigue en la mano
@@ -10321,7 +10362,7 @@ index e6e1497faf7fa7d8b8a52c54abebbbfff08428bb..37d73ce1ebed145fec1ce62060298a1e
      return retVal ? 1u : 0u;
  }
 diff --git a/client/src/ui/inventory/Item_InventoryRender.cpp b/client/src/ui/inventory/Item_InventoryRender.cpp
-index 823095171ea8b9392114955f5ec91fe2c958d42c..555b0d33e0e1e4ce2c52d37da7e73bad9e826be7 100644
+index 823095171ea8b9392114955f5ec91fe2c958d42c..d87ecd477ded5b5f5f225e76b4efda0d79a6c94a 100644
 --- a/client/src/ui/inventory/Item_InventoryRender.cpp
 +++ b/client/src/ui/inventory/Item_InventoryRender.cpp
 @@ -4,9 +4,11 @@
@@ -10372,7 +10413,7 @@ index 823095171ea8b9392114955f5ec91fe2c958d42c..555b0d33e0e1e4ce2c52d37da7e73bad
  static ITEM* GetCharacterMachineEquipSlotByIndex(int slotIdx)
  {
      if (!CharacterMachine) return nullptr;
-@@ -228,7 +209,19 @@ void __cdecl RenderEquipmentPart3D(int Index, float sx, float sy, float Width, f
+@@ -228,18 +209,29 @@ void __cdecl RenderEquipmentPart3D(int Index, float sx, float sy, float Width, f
      if (Index < EQUIPMENT_WEAPON_RIGHT || Index > EQUIPMENT_RING_LEFT) return;
  
      ITEM* src = GetPanelEquipmentSourceItem(Index);
@@ -10387,13 +10428,26 @@ index 823095171ea8b9392114955f5ec91fe2c958d42c..555b0d33e0e1e4ce2c52d37da7e73bad
 +        const ItemGlow::Scope glow(weapon->Glow);
 +        const ArenaSupplies::WeaponTint tint(ItemModel(weapon->Type));
 +        Gfx::Color3f(1.0f, 1.0f, 1.0f);
-+        RenderItem3D(sx, sy, Width, Height, ammo, weapon->Level, weapon->Option1, 0, false);
++        RenderItem3D(sx, sy, Width, Height, ammo, weapon->Level, weapon->Option1, false);
 +        return;
 +    }
      ItemGlow::Scope glowScope(src->Glow);
  
      if (IsCharacterMachineEquipPointer(src)) {
-@@ -318,125 +311,6 @@ void __stdcall RenderEquipment3D(void) {
+         int itemType = (int)src->Type;
+         int level = *(int*)((BYTE*)src + 4);
+         unsigned int option = *(unsigned char*)((BYTE*)src + 27);
+-        RenderItem3D(sx, sy, Width, Height, itemType, level, (int)option, 0, false);
++        RenderItem3D(sx, sy, Width, Height, itemType, level, (int)option, false);
+     } else {
+         RenderItem3D(sx, sy, Width, Height,
+-                     (int)src->Type, src->Level, src->Option1,
+-                     0, false);
++                     (int)src->Type, src->Level, src->Option1, false);
+     }
+     Gfx::Color3f(1.0f, 1.0f, 1.0f);
+ }
+@@ -318,125 +310,6 @@ void __stdcall RenderEquipment3D(void) {
      Gfx::Color3f(1.0f, 1.0f, 1.0f);
  }
  
@@ -11348,10 +11402,10 @@ index e715c11cb16726723e5cf694c91805d6e7362edd..70f272e95682fd8b94136576ac6ec646
      bool Clicked(int x, int y, int width, int height) const;
      void ConsumeClick() const;
 diff --git a/client/src/ui/menu/UI_InGameMenu.cpp b/client/src/ui/menu/UI_InGameMenu.cpp
-index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e29219bfe 100644
+index f6312c93e72edac47cbc99a92279689a5e46b944..a98d377fc31989ead6fd0dbf39d8ef12d686fec1 100644
 --- a/client/src/ui/menu/UI_InGameMenu.cpp
 +++ b/client/src/ui/menu/UI_InGameMenu.cpp
-@@ -6,108 +6,28 @@
+@@ -6,108 +6,27 @@
  
  #include "stdafx.h"
  #include "platform/UserPath.h"
@@ -11361,14 +11415,15 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
  #include "game/entity/EntityName.h"
  #include "net/NetText.h"
  #include "platform/Text.h"
- #include "platform/ISocket.h"
+-#include "platform/ISocket.h"
 -#include "net/Reconnect.h"
 -#include "ui/OptionsMenu.h"
++#include "net/NetChannel.h"
 +#include "ui/menu/OptionsMenu.h"
  #include "globals.h"
  #include "functions.h"
  
- #include "net/MuEmu.h"
+-#include "net/MuEmu.h"
  #include "net/Net.h"  // gNetwork.Send (proper C3 wrap with serial)
 -#include "ui/ChaosStation.h"
  
@@ -11462,7 +11517,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
  // UI_InGameMenu — UI_InGameMenu
  // ---------------------------------------------------------------------------
  // IDA: UI_InGameMenu (0x00514310)
-@@ -183,7 +103,6 @@ void __cdecl UI_InGameMenu(void)
+@@ -183,7 +102,6 @@ void __cdecl UI_InGameMenu(void)
      // OK (rect 284-354 × 98-119) — no cierra directo. El cartel persiste hasta
      // el click.
      case MESSAGE_LOGIN_VERSION:
@@ -11470,7 +11525,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
      case MESSAGE_VERSION:
      case MESSAGE_SERVER_LOST:
      {
-@@ -204,24 +123,12 @@ void __cdecl UI_InGameMenu(void)
+@@ -204,24 +122,12 @@ void __cdecl UI_InGameMenu(void)
      }
  
      // ── Escape / in-game menu ────────────────────────────────────────────
@@ -11497,7 +11552,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
              for (int i = 0; i < btnCount; ++i)
              {
                  int btnY = (3 * i + 6) * 10;
-@@ -229,35 +136,11 @@ void __cdecl UI_InGameMenu(void)
+@@ -229,131 +135,26 @@ void __cdecl UI_InGameMenu(void)
                  {
                      MouseLButtonPush = 0;  // consume click
  
@@ -11534,7 +11589,14 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
                              SaveMacroText(Platform::UserMacroPath());  // IDA L611
                              BYTE pkt[8] = { 0xC1, 0x05, 0xF1, 0x02, 0x00, 0x00, 0x00, 0x00 };
                              gNetwork.Send(pkt, 5);
-@@ -271,89 +154,11 @@ void __cdecl UI_InGameMenu(void)
+                         }
+-                        if (Platform::GetSocket().IsOpen(SocketClientSocket)) {
+-                            Platform::GetSocket().Close((SOCKET)SocketClientSocket);
+-                            SocketClientSocket = static_cast<SOCKET>(Platform::InvalidSocket);
+-                        }
++                        NetChannel::Close();
+                         DAT_083a7c1c = 1;
+                         DAT_083a7c20 = 50;   // 50 ticks = 5 s at 10 FPS refresh
                      }
                      break;
  
@@ -11626,7 +11688,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
                          NextErrorMessage = MESSAGE_NONE;
                          break;
                      }
-@@ -365,253 +170,10 @@ void __cdecl UI_InGameMenu(void)
+@@ -365,253 +166,10 @@ void __cdecl UI_InGameMenu(void)
          return;
      }
  
@@ -11880,7 +11942,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
      {
          // Hover de los dos botones de DAT_083a42f8 (5 ints: estado, x, y, w, h).
          int  clicked = -1;
-@@ -668,105 +230,6 @@ void __cdecl UI_InGameMenu(void)
+@@ -668,105 +226,6 @@ void __cdecl UI_InGameMenu(void)
          return;
      }
  
@@ -11986,7 +12048,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
      case MESSAGE_OPTIONS:
          if (!gOptionsMenu.UpdateMouse()) {
              MouseLButton = 0;   // MouseLButton
-@@ -842,65 +305,6 @@ void __cdecl UI_InGameMenu(void)
+@@ -842,65 +301,6 @@ void __cdecl UI_InGameMenu(void)
          return;
      }
  
@@ -12052,7 +12114,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
      // Confirmacion Si/No de ShowCheckBox (usar fruta / renombrar mascota).
      // IDA 0x514310 L1798-1824 (hit-test) + L1862-2135 (accion).
      //
-@@ -930,10 +334,7 @@ void __cdecl UI_InGameMenu(void)
+@@ -930,10 +330,7 @@ void __cdecl UI_InGameMenu(void)
          if (clickResult[0] == 0) {
              // ── SI: usar el item ────────────────────────────────────────────
              const BYTE slot = DAT_07ea5249_byte;
@@ -12064,7 +12126,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
                  EnableUse = 10;
                  // PMSG_ITEM_USE_RECV: [C1][05][26][SourceSlot][TargetSlot].
                  // El slot de inventario va +12 (los 12 wear slots van primero).
-@@ -998,10 +399,6 @@ void __cdecl UI_InGameMenu(void)
+@@ -998,10 +395,6 @@ void __cdecl UI_InGameMenu(void)
              if (okClick || enterHit) {
                  MouseLButtonPush = 0;     // consume click
                  DAT_055ca038 = '\0';  // consume Enter
@@ -12075,7 +12137,7 @@ index f6312c93e72edac47cbc99a92279689a5e46b944..29b77cd86420158356f6933172038d7e
                  goto tail;            // dismiss: shift ErrorMessage + PlayBuffer(25)
              }
          }
-@@ -1014,25 +411,6 @@ void __cdecl UI_InGameMenu(void)
+@@ -1014,25 +407,6 @@ void __cdecl UI_InGameMenu(void)
      if (mouseX >= 0x175 && mouseX <= 0x185 && IsClickPushed())
      {
          MouseLButtonPush = 0;

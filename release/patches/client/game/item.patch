@@ -263,6 +263,84 @@ index db6bdcea89ff9b3e4ef96aa51fd47e3ee030b656..02d4376fa628b10aaf197aab580ca5fa
  // Los Glow Crystals son dos items y el nivel es el color, como la Box of Luck
  // (14, 11) cambia de nombre y de modelo según el nivel: (14, 100) +0..+11 =
  // glow 1..12 y el de mezclas (14, 101) +0..+11 = glow 13..24.  El modelo tiene
+diff --git a/client/src/game/item/ItemOptionTable.cpp b/client/src/game/item/ItemOptionTable.cpp
+index c3ccfe6bc88e560ce189e14a3dfd7b66e424d635..1c792e4b759b29f4d597c1ec5f7b5bfe708f0490 100644
+--- a/client/src/game/item/ItemOptionTable.cpp
++++ b/client/src/game/item/ItemOptionTable.cpp
+@@ -48,32 +48,28 @@ bool ItemOptionTable_Loaded()
+     return s_Loaded;
+ }
+ 
+-bool ItemOptionTable_Find(int slot, int behavior, int skill, int luck, int add, int exc,
+-                          std::uint8_t* option, std::uint8_t* value)
++ItemOptions ItemOptionTable_Resolve(int behavior, int skill, int luck, int add, int exc)
+ {
+-    bool found = false;
++    ItemOptions options{};
+     for (const ItemOptionRow& row : s_Rows) {
+-        if (row.Index != slot) continue;
++        if (row.Index >= options.size()) continue;
+         if (row.ItemMin != kNoLimit && row.ItemMin > behavior) continue;
+         if (row.ItemMax != kNoLimit && row.ItemMax < behavior) continue;
+         if (row.SkillOption != kAny && row.SkillOption > skill) continue;
+         if (row.LuckOption != kAny && row.LuckOption > luck) continue;
+         if (row.AddOption != kAny && row.AddOption > add) continue;
+         if (row.ExceOption != kAny && (exc & row.ExceOption) == 0) continue;
+-        found = true;
+-        *option = row.Option;
+-        *value = row.Value;
++        options[row.Index] = {row.Option, row.Value, true};
+     }
+-    return found;
++    return options;
+ }
+ 
+ bool ItemOptionTable_FindValue(int optionCode, int behavior, int skill, int luck, int add, int exc,
+                                std::uint8_t* value)
+ {
+-    for (int slot = ITEM_OPTION_SLOT_SKILL; slot <= ITEM_OPTION_SLOT_EXCELLENT6; ++slot) {
+-        std::uint8_t opt = 0, val = 0;
+-        if (ItemOptionTable_Find(slot, behavior, skill, luck, add, exc, &opt, &val) && opt == optionCode) {
+-            *value = val;
++    for (const auto& row : ItemOptionTable_Resolve(behavior, skill, luck, add, exc)) {
++        if (row.matched && row.code == optionCode) {
++            *value = row.value;
+             return true;
+         }
+     }
+diff --git a/client/src/game/item/ItemOptionTable.h b/client/src/game/item/ItemOptionTable.h
+index 4c91cca374bb8500ca2ade90c855f8b3c245ec10..5aabbff30ff7e25ca69080726ab6914ca64cfc6e 100644
+--- a/client/src/game/item/ItemOptionTable.h
++++ b/client/src/game/item/ItemOptionTable.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include <array>
+ #include <cstdint>
+ 
+ // Opciones de los items (skill, suerte, adicional y excelentes) que manda el
+@@ -25,11 +26,16 @@ bool ItemOptionTable_SetCatalog(const std::uint8_t* records, int recordSize, int
+ // true si el server mandó la tabla (aunque venga vacía).
+ bool ItemOptionTable_Loaded();
+ 
+-// CItemOption::GetItemOption del server: la última fila del slot que coincide
+-// gana.  `behavior` es ItemBehaviorType del item; skill/luck/add/exc son las
+-// opciones que trae el item.
+-bool ItemOptionTable_Find(int slot, int behavior, int skill, int luck, int add, int exc,
+-                          std::uint8_t* option, std::uint8_t* value);
++struct ItemOptionMatch
++{
++    std::uint8_t code, value;
++    bool matched;
++};
++
++using ItemOptions = std::array<ItemOptionMatch, ITEM_OPTION_SLOT_EXCELLENT6 + 1>;
++
++// Resolve all nine slots in a single catalog pass. Last matching row wins.
++ItemOptions ItemOptionTable_Resolve(int behavior, int skill, int luck, int add, int exc);
+ 
+ // Valor de la tabla para la opción `optionCode` de ese item (recorre los slots
+ // como ItemConvert).  false si la tabla no la da.
 diff --git a/client/src/game/item/ItemServerInfo.cpp b/client/src/game/item/ItemServerInfo.cpp
 index 86cc4972089ef41ff013753715816967db5d8df1..83f1c974c6c5b95ed3d0b88c504e018654deba7a 100644
 --- a/client/src/game/item/ItemServerInfo.cpp
@@ -398,6 +476,315 @@ index 0000000000000000000000000000000000000000..0f4a3d34db97bc448a3a9da957342159
 +
 +// Máximo de apilado del item (F3:F8), o 0 si no se apila.
 +int __cdecl ItemStack_GetMaxStack(int index, int level);
+diff --git a/client/src/game/item/Item_Attributes.cpp b/client/src/game/item/Item_Attributes.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..3849705b194cd894c3aab2f4ec8ce71a9bcd45ac
+--- /dev/null
++++ b/client/src/game/item/Item_Attributes.cpp
+@@ -0,0 +1,303 @@
++#include "stdafx.h"
++#include "game/item/ItemServerInfo.h"
++#include "assets/data/ContentCatalog.h"
++#include "game/item/ItemOptionTable.h"
++#include "globals.h"
++#include "functions.h"
++#include "structs.h"
++
++namespace {
++BYTE EquipmentPart(int type, int behavior)
++{
++    if (behavior >= ITEM_MAX_VANILLA) {
++        const int slot = gContentCatalog.GetItemSlot(type);
++        return slot < 0 ? 0xff : (BYTE)slot;
++    }
++    if (behavior < 0) return 0xff;
++    if ((behavior >= ITEM_BOW_BASE && behavior < 136) || behavior == 145) return 1;
++    if (behavior < ITEM_SHIELD_BASE) return 0;
++    if (behavior < ITEM_WING_ELF) return 1 + (behavior - ITEM_SHIELD_BASE) / ITEM_MAX_TYPE_VANILLA;
++    if (behavior <= ITEM_WING_DARKNESS) return 7;
++    if (behavior < ITEM_HELPER_ANGEL || behavior >= ITEM_POTION_BASE) return 0xff;
++    if (behavior < 424) return 8;
++    return behavior < 428 ? 10 : 9;
++}
++
++static void ItemConvert_Local(ITEM* ip, int Attribute1, int Attribute2) {
++    if (!ip) return;
++
++    short wType = ip->Type;
++    if (wType < 0) {
++        ip->Part = (BYTE)-1;
++        ip->SpecialNum = 0;
++        memset(ip->Special, 0, sizeof(ip->Special));
++        memset(ip->SpecialValue, 0, sizeof(ip->SpecialValue));
++        return;
++    }
++
++    ITEM_ATTRIBUTE* table = (ITEM_ATTRIBUTE*)(uintptr_t)DAT_07d78068;
++    if (!table || wType >= ITEM_MAX_EX) return;
++
++    ITEM_ATTRIBUTE* p = &table[wType];
++    // 0.97.20: las reglas por rango de tipo (opciones, skill, excellent,
++    // casillero) usan el vanilla que imita un agregado; los valores salen de
++    // la fila del propio item (`p`).
++    wType = (short)ItemBehaviorType(wType);
++    int itemLevel = ((BYTE)Attribute1 >> 3) & 0xF;
++    int itemExcel = ((BYTE)Attribute2) & 0x3F;
++    int itemExt = (int)ip->byColorState;
++    int excelAddValue = 0;
++    bool bExtOption = ((itemExt % 4) == 1 || (itemExt % 4) == 2);
++
++    // 97k: helper/potion inventory items must not inherit excellent state
++    // from the ext-byte path. Letting them do so pushes RequireLevel +20 and
++    // contaminates tooltip/render with equipment logic.
++    if ((wType >= ITEM_HELPER_ANGEL && wType < 424) || wType >= ITEM_POTION_BASE) {
++        bExtOption = false;
++    }
++
++    ip->Level = (BYTE)Attribute1;
++    memset(ip->Special, 0, sizeof(ip->Special));
++    memset(ip->SpecialValue, 0, sizeof(ip->SpecialValue));
++    ip->SpecialNum = 0;
++    ip->Color = 0;
++
++    // These items keep their excellent options but receive no stat bonus.
++    if ((wType >= ITEM_WING_SPIRITS && wType <= ITEM_WING_DARKNESS) || wType == 19 || wType == 146 || wType == 170) {
++        itemExcel = 0;
++    }
++
++    ip->TwoHand = p->TwoHand;
++    ip->WeaponSpeed = p->AttackSpeed;
++    ip->DamageMin = p->DamageMin;
++    ip->DamageMax = p->DamageMax;
++    ip->SuccessfulBlocking = p->DefenseRate;
++    ip->Defense = p->Defense;
++    ip->MagicDefense = p->MagicDefense;
++    ip->WalkSpeed = p->WalkSpeed;
++
++    switch (wType) {
++    case 70:  excelAddValue = 15; break;
++    case 134: excelAddValue = 30; break;
++    case 167: excelAddValue = 25; break;
++    default: break;
++    }
++
++    const int firstNine = itemLevel < 9 ? itemLevel : 9;
++    const int highBonus = itemLevel > 9 ? 4 + 5 * (itemLevel - 10) : 0;
++    const int levelBonus = 3 * firstNine + highBonus;
++    const bool excellent = itemExcel && p->Level;
++    const bool secondWings = wType >= ITEM_WING_SPIRITS && wType <= ITEM_WING_DARKNESS;
++    // Both damage limits use the unmodified minimum damage for the bonus.
++    const int damageBonus = levelBonus + (excellent ?
++        (excelAddValue ? excelAddValue : 25 * p->DamageMin / p->Level + 5) : 0);
++    if (p->DamageMin) ip->DamageMin += damageBonus;
++    if (p->DamageMax) ip->DamageMax += damageBonus;
++    if (p->DefenseRate)
++        ip->SuccessfulBlocking += levelBonus + (excellent ? 25 * p->DefenseRate / p->Level + 5 : 0);
++    if (p->Defense) {
++        if (const auto* wing = gContentCatalog.GetItemWing(ip->Type)) {
++            ip->Defense += wing->DefenseConstA * itemLevel;
++        } else if (wType >= ITEM_SHIELD_BASE && wType < ITEM_HELM_BASE) {
++            ip->Defense += itemLevel;
++        } else {
++            if (excellent) ip->Defense += 12 * p->Defense / p->Level + p->Level / 5 + 4;
++            ip->Defense += (secondWings ? 2 : 3) * firstNine + highBonus;
++        }
++    }
++    if (p->MagicDefense) ip->MagicDefense += levelBonus;
++
++    const int scale = p->Level + (itemExcel ? 25 : 0) + 3 * itemLevel;
++    auto requirement = [scale](int base, int factor) -> WORD {
++        return base ? 20 + factor * base * scale / 100 : 0;
++    };
++    ip->RequireStrength = requirement(p->RequireStrength, 3);
++    ip->RequireDexterity = requirement(p->RequireAgility, 3);
++    if (wType == 395) {
++        constexpr WORD energy[] = {30, 60, 90, 130, 170, 210, 300};
++        ip->RequireEnergy = itemLevel < 7 ? energy[itemLevel] : (BYTE)Attribute2;
++    } else {
++        ip->RequireEnergy = requirement(p->RequireEnergy, 4);
++    }
++    ip->RequireLevel = p->RequireLevel ? p->RequireLevel + itemLevel * (secondWings ? 5 : 4) : 0;
++    if (wType == 426) ip->RequireLevel = itemLevel > 2 ? 50 : 20;
++    if (itemExcel && ip->RequireLevel) ip->RequireLevel += 20;
++
++    auto push_special = [&](BYTE code, BYTE value = 0) {
++        if (ip->SpecialNum < MAX_SPECIAL_OPTION) {
++            ip->SpecialValue[ip->SpecialNum] = value;
++            ip->Special[ip->SpecialNum] = code;
++            ++ip->SpecialNum;
++        }
++    };
++
++    // SpecialValue guarda el valor de la opción tal como lo define el server
++    // (ItemOption.txt): la cifra de los porcentajes y el valor por nivel de
++    // 80/81 (50 + valor * nivel); PlusSpecialPercent y el tooltip hacen la
++    // cuenta.  73/75 ("+nivel/20") guardan el cociente como el 0.97k, porque
++    // PlusSpecial lo suma tal cual; el divisor lo vuelve a buscar el tooltip.
++    // El 0.97k guardaba 0 en casi todas y ponía las cifras fijas en el tooltip.
++    const int heroLevel = CharacterAttribute ? *(unsigned short*)((BYTE*)CharacterAttribute + 14) : 0;
++    const int option3 = (Attribute1 & 3) + 4 * ((Attribute2 >> 6) & 1);
++    if (option3 && wType != ITEM_HELPER_DINORANT &&
++        wType >= 0 && wType < ITEM_WING_ELF && wType != 135 && wType != 143) {
++        ip->RequireStrength = (WORD)(ip->RequireStrength + 5 * option3);
++    }
++
++    if (ItemOptionTable_Loaded()) {
++        // Tabla del server (F3:FD): misma resolución que CItem::Convert.
++        const int skill = (Attribute1 >> 7) & 1;
++        const int luck = (Attribute1 >> 2) & 1;
++        const int exc = Attribute2 & 0x3F;
++        const auto options = ItemOptionTable_Resolve(wType, skill, luck, option3, exc);
++        auto append = [&](int slot) {
++            const auto& row = options[slot];
++            if (!row.matched) return;
++            BYTE code = row.code;
++            BYTE value = row.value;
++            if (slot == ITEM_OPTION_SLOT_SKILL && !code) {
++                const int itemSkill = gContentCatalog.GetItemSkill(ip->Type);
++                if (itemSkill <= 0) return;
++                code = (BYTE)itemSkill;
++            }
++            if (slot == ITEM_OPTION_SLOT_ADDITIONAL && option3) value *= option3;
++            if ((code == 73 || code == 75) && value) value = (BYTE)(heroLevel / value);
++            push_special(code, value);
++        };
++        auto appendNormal = [&] {
++            append(ITEM_OPTION_SLOT_LUCK);
++            append(ITEM_OPTION_SLOT_ADDITIONAL);
++        };
++        // Skill always comes first. Wings place excellent options before luck.
++        const bool wing = (wType >= ITEM_WING_ELF && wType <= ITEM_WING_DARKNESS) ||
++                          gContentCatalog.GetItemWing(ip->Type);
++        append(ITEM_OPTION_SLOT_SKILL);
++        if (!wing) appendNormal();
++        for (int i = ITEM_OPTION_SLOT_EXCELLENT1; i <= ITEM_OPTION_SLOT_EXCELLENT6; ++i)
++            append(i);
++        if (wing) appendNormal();
++    } else {
++        // Sin tabla del server: reglas del 0.97k (ItemConvert 0x47B910), con
++        // los valores que el server trae por defecto en ItemOption.txt.
++        if (wType >= ITEM_WING_SPIRITS && wType <= ITEM_WING_DARKNESS) {
++            if (Attribute2 & 1)  push_special(80, 5);
++            if (Attribute2 & 2)  push_special(81, 5);
++            if (Attribute2 & 4)  push_special(82, 3);
++            if (Attribute2 & 8)  push_special(83, 50);
++            if (Attribute2 & 0x10) push_special(77, 5);
++        }
++
++        if (Attribute1 & 0x80) {
++            const int catalogSkill = gContentCatalog.GetItemSkill(ip->Type);
++            if (catalogSkill >= 0) {
++                // The server owns weapon skills, including custom items. Zero
++                // explicitly means no skill; only an absent entry uses vanilla rules.
++                if (catalogSkill != 0)
++                    push_special((BYTE)catalogSkill, catalogSkill == 24 ? 6 : 0);
++            } else {
++                if (p->RequireClass[1]) {
++                    if (ip->Type >= 196 && ip->Type < ITEM_HELM_BASE) push_special(18);
++                    if (wType == 12 || wType == 68) push_special(19);
++                    if (wType == 14 || wType == 16 || wType == 19 || wType == 20 ||
++                        wType == 105 || wType == 106) push_special(22);
++                    if (wType == 69 || wType == 70 || wType == 17) push_special(23);
++                }
++                if (p->RequireClass[2]) {
++                    if (wType >= ITEM_BOW_BASE && wType < ITEM_STAFF_BASE && wType != 135 && wType != 143) push_special(24, 6);
++                }
++                if (p->RequireClass[3]) {
++                    if (wType == 18) push_special(23);
++                    else if (wType == 31) push_special(56);
++                }
++                if (wType == ITEM_HELPER_DINORANT) push_special(49);
++            }
++        }
++
++        if (Attribute1 & 4) {
++            if ((wType >= 0 && wType < ITEM_WING_ELF && wType != 135 && wType != 143) || (wType >= ITEM_WING_ELF && wType <= ITEM_WING_DARKNESS)) {
++                push_special(64, 5);
++            }
++        }
++
++        if (option3) {
++            if (wType == ITEM_HELPER_DINORANT) {
++                if (option3 & 1) push_special(84, 5);
++                if (option3 & 2) push_special(83, 50);
++                if (option3 & 4) push_special(77, 5);
++            } else {
++                if (wType >= 0 && wType < ITEM_STAFF_BASE && wType != 135 && wType != 143) {
++                    push_special(60, (BYTE)(4 * option3));
++                }
++                if (wType >= ITEM_STAFF_BASE && wType < ITEM_SHIELD_BASE) {
++                    push_special(61, (BYTE)(4 * option3));
++                }
++                if (wType >= ITEM_SHIELD_BASE && wType < ITEM_HELM_BASE) {
++                    push_special(62, (BYTE)(5 * option3));
++                }
++                if (wType >= ITEM_HELM_BASE && wType < ITEM_WING_ELF) {
++                    push_special(63, (BYTE)(4 * option3));
++                }
++                if (wType >= 424 && wType < ITEM_POTION_BASE) {
++                    push_special(65, (BYTE)option3);
++                }
++                switch (wType) {
++                case ITEM_WING_ELF: push_special(65, (BYTE)option3); break;
++                case ITEM_WING_HEAVEN: push_special(61, (BYTE)(4 * option3)); break;
++                case ITEM_WING_SATAN: push_special(60, (BYTE)(4 * option3)); break;
++                case ITEM_WING_SPIRITS:
++                    if (itemExcel & 0x20) push_special(65, (BYTE)option3);
++                    else push_special(60, (BYTE)(4 * option3));
++                    break;
++                case ITEM_WING_SOUL:
++                    if (itemExcel & 0x20) push_special(61, (BYTE)(4 * option3));
++                    else push_special(65, (BYTE)option3);
++                    break;
++                case ITEM_WING_DRAGON:
++                    if (itemExcel & 0x20) push_special(60, (BYTE)(4 * option3));
++                    else push_special(65, (BYTE)option3);
++                    break;
++                case ITEM_WING_DARKNESS:
++                    if (itemExcel & 0x20) push_special(60, (BYTE)(4 * option3));
++                    else push_special(61, (BYTE)(4 * option3));
++                    break;
++                default: break;
++                }
++            }
++        }
++
++        if ((wType >= ITEM_SHIELD_BASE && wType < ITEM_WING_ELF) || (wType >= 424 && wType <= 425)) {
++            if (Attribute2 & 0x20) push_special(66, 4);
++            if (Attribute2 & 0x10) push_special(67, 4);
++            if (Attribute2 & 8)    push_special(68, 4);
++            if (Attribute2 & 4)    push_special(69, 5);
++            if (Attribute2 & 2)    push_special(70, 10);
++            if (Attribute2 & 1)    push_special(71, 30);
++        }
++
++        if ((wType >= 0 && wType < ITEM_SHIELD_BASE) || (wType >= 428 && wType <= 429)) {
++            if (Attribute2 & 0x20) push_special(72, 10);
++            if ((wType >= ITEM_STAFF_BASE && wType < ITEM_SHIELD_BASE) || wType == 428) {
++                if (Attribute2 & 0x10) push_special(75, (BYTE)(heroLevel / 20));
++                if (Attribute2 & 8)    push_special(76, 2);
++            } else {
++                if (Attribute2 & 0x10) push_special(73, (BYTE)(heroLevel / 20));
++                if (Attribute2 & 8)    push_special(74, 2);
++            }
++            if (Attribute2 & 4) push_special(77, 7);
++            if (Attribute2 & 2) push_special(78, 8);
++            if (Attribute2 & 1) push_special(79, 8);
++        }
++    }
++
++    ip->Part = EquipmentPart(ip->Type, wType);
++    ip->Color = bExtOption ? 4 : (itemExcel > 0 ? 3 : 0);
++}
++} // namespace
++
++// DESVIACION 0.97.50: los requisitos son los que calcula el server para este
++// item (C1:F3:EB); hasta que responde, o con un server anterior, quedan los
++// del cálculo local.
++void __cdecl ItemConvert(ITEM* ip, int Attribute1, int Attribute2) {
++    ItemConvert_Local(ip, Attribute1, Attribute2);
++    if (ip && ip->Type >= 0) ItemServerInfo::Apply(ip);
++}
 diff --git a/client/src/game/item/Item_Durability.cpp b/client/src/game/item/Item_Durability.cpp
 index 8b13081f79a526635a32090ae2e97aef33bf757e..5ee6bd531b4c5061b1b6b7b58c8614fdc140d12f 100644
 --- a/client/src/game/item/Item_Durability.cpp
@@ -1240,24 +1627,63 @@ index 23fdbd9e0f6965cf98126b4243812a4715d15093..2cf93ecc7e0b213e70052c62512d294b
      if (EquipmentItem) return;                               // EquipmentItem
      EquipmentItem = 1;
 diff --git a/client/src/game/item/Item_Inventory.cpp b/client/src/game/item/Item_Inventory.cpp
-index 30724eb3fa414c73db4e074e171ecd3c55d90338..8874ef3c0e237884cb98eff806b760b726d8f39c 100644
+index 30724eb3fa414c73db4e074e171ecd3c55d90338..d288dbb0b40d41e97ba2976d5ecb4d873815e1cb 100644
 --- a/client/src/game/item/Item_Inventory.cpp
 +++ b/client/src/game/item/Item_Inventory.cpp
-@@ -28,10 +28,7 @@ extern "C" int __cdecl ConvertItemType(BYTE* Item);
- //
- // OffsetInventoryItems[64 * 68] está en HUD_Pass3.cpp como `BYTE` array sized
- // para el grid 8×8.  Cada slot es un ITEM (struct, 68 B).
+@@ -1,421 +1,173 @@
+-// Item_Inventory.cpp — port directo desde MU 0.52 (sub_404830 / sub_425850 / sub_428C30)
+-//
+-// El código de 0.52 está libre de anti-tamper / hash-table noise. Estructuras
+-// y offsets son idénticos a 0.97 (ITEM stride 68 B, grid 8×8 = 64 slots).
+-//
+-// Diferencias con 0.52 portadas a 0.97:
+-//   - 0.52 tenía 12 equipment slots + 64 inventory slots. 0.97 mantiene los 64
+-//     slots de inventario en OffsetInventoryItems[], pero las slots de
+-//     equipment viven en CharacterMachine (cm[0x10e]=helm, cm[0xfd]=armor, …).
+-//   - 0.52 stride per packet item: 4 bytes [type, level, gridX, gridY].
+-//     0.97 expande con durabilidad / serial / option byte; el server-emu mu-emu
+-//     que usamos manda 12 bytes per item — formato compatible verifica byte 0
+-//     antes de leer cells extras.
+-//   - Item dims (W×H): 0.52 los lee de byte_7A5999E/F (stride 45). 0.97 los
+-//     guarda en ItemAttribute (struct stride 64). Aquí accedemos via
+-//     `ItemAttribute[type].Width / .Height`.
+-
+ #include "stdafx.h"
+ #include "assets/data/ContentCatalog.h"
+-#include "game/item/ItemDefines.h"
++#include "game/item/ItemGlow.h"
+ #include "globals.h"
+-#include "structs.h"        // ITEM, ITEM_ATTRIBUTE
+ #include "functions.h"
+ 
+-extern "C" int __cdecl ConvertItemType(BYTE* Item);
+-
+-// ── External handles -─────────────────────────────────────────────────────────
+-//
+-// OffsetInventoryItems[64 * 68] está en HUD_Pass3.cpp como `BYTE` array sized
+-// para el grid 8×8.  Cada slot es un ITEM (struct, 68 B).
 -extern "C" BYTE OffsetInventoryItems[];
  extern "C" void HeroEquipWatchdog(CHARACTER* c);
 -extern int DAT_00559c60;
 -extern int DAT_00559c64;
- extern int DAT_00559c68;
- extern "C" void __cdecl InsertInventoryItem(BYTE* Inv, int Width, int Height,
-                                             int Index, BYTE* Item, bool First);
-@@ -50,23 +47,6 @@ static inline ITEM_ATTRIBUTE* Item_GetAttribute(int type)
-     return &((ITEM_ATTRIBUTE*)(uintptr_t)p)[type];
- }
+-extern int DAT_00559c68;
+-extern "C" void __cdecl InsertInventoryItem(BYTE* Inv, int Width, int Height,
+-                                            int Index, BYTE* Item, bool First);
+-
+-// ItemAttribute base — `(ITEM_ATTRIBUTE*)DAT_07d78068` per HUD_Pass2.cpp:60.
+-// La tabla la llena el catálogo del server (F3:E7) al aceptar la cuenta.
+-// Si no está cargada (ItemAttribute=0 o type fuera de rango), defaulteamos
+-// a 1×1 (worst case visualmente, pero al menos el item aparece).
+-extern "C" std::uintptr_t DAT_07d78068;
  
+-static inline ITEM_ATTRIBUTE* Item_GetAttribute(int type)
+-{
+-    const std::uintptr_t p = ItemAttribute_Base();
+-    if (!p) return nullptr;  // tabla sin cargar → no crash
+-    if (type < 0 || type >= ITEM_MAX_EX) return nullptr;   // 0.97.20: índice de 13 bits
+-    return &((ITEM_ATTRIBUTE*)(uintptr_t)p)[type];
+-}
+-
 -static int FindFirstInventoryTypeInRange(int typeMin, int typeMax)
 -{
 -    if (typeMin > typeMax) {
@@ -1275,12 +1701,27 @@ index 30724eb3fa414c73db4e074e171ecd3c55d90338..8874ef3c0e237884cb98eff806b760b7
 -    return -1;
 -}
 -
- static int FindFirstInventoryTypeExact(const int* types, int count)
- {
-     ITEM* g = (ITEM*)OffsetInventoryItems;
-@@ -84,21 +64,7 @@ static int FindFirstInventoryTypeExact(const int* types, int count)
- extern "C" void __cdecl SeedQuickPotionTypesFromInventory(void);
- void __cdecl SeedQuickPotionTypesFromInventory()
+-static int FindFirstInventoryTypeExact(const int* types, int count)
+-{
+-    ITEM* g = (ITEM*)OffsetInventoryItems;
+-    for (int idx = 0; idx < count; ++idx) {
+-        int wanted = types[idx];
+-        for (int i = 0; i < 64; ++i) {
+-            if (ItemBehaviorType(g[i].Type) == wanted) {
+-                return wanted;
+-            }
+-        }
+-    }
+-    return -1;
+-}
++namespace {
++constexpr int kWear = 12;
++constexpr int kColumns = 8;
++constexpr int kRows = 8;
+ 
+-extern "C" void __cdecl SeedQuickPotionTypesFromInventory(void);
+-void __cdecl SeedQuickPotionTypesFromInventory()
++ITEM* Equipment()
  {
 -    // 97k HUD order in IDA (item group 14):
 -    //   slot 0 -> life group (449..451)
@@ -1288,7 +1729,7 @@ index 30724eb3fa414c73db4e074e171ecd3c55d90338..8874ef3c0e237884cb98eff806b760b7
 -    //   slot 2 -> auxiliary group
 -    DAT_00559c60 = 449;
 -    DAT_00559c64 = 452;
-     DAT_00559c68 = 456;
+-    DAT_00559c68 = 456;
 -
 -    int hpType = FindFirstInventoryTypeInRange(451, 449);
 -    if (hpType == -1) hpType = FindFirstInventoryTypeInRange(448, 448);
@@ -1297,40 +1738,395 @@ index 30724eb3fa414c73db4e074e171ecd3c55d90338..8874ef3c0e237884cb98eff806b760b7
 -    int mpType = FindFirstInventoryTypeInRange(454, 452);
 -    if (mpType != -1) DAT_00559c64 = mpType;
 -
-     // Keep the auxiliary slot on real consumables only.
-     // Town Portal Scroll (458) is intentionally excluded from the HUD hotbar.
-     static const int kAuxTypes[] = { 468, 457, 456 };
-@@ -106,8 +72,6 @@ void __cdecl SeedQuickPotionTypesFromInventory()
-     if (auxType != -1) DAT_00559c68 = auxType;
+-    // Keep the auxiliary slot on real consumables only.
+-    // Town Portal Scroll (458) is intentionally excluded from the HUD hotbar.
+-    static const int kAuxTypes[] = { 468, 457, 456 };
+-    int auxType = FindFirstInventoryTypeExact(kAuxTypes, 3);
+-    if (auxType != -1) DAT_00559c68 = auxType;
++    return CharacterMachine ? AsItem(static_cast<BYTE*>(CharacterMachine) + 536) : nullptr;
  }
  
 -
 -
- static inline int Item_GetWidth(int type)
+-static inline int Item_GetWidth(int type)
++void ClearItem(ITEM& item)
  {
-     ITEM_ATTRIBUTE* a = Item_GetAttribute(type);
-@@ -157,7 +121,6 @@ static void ItemData_FillStats(ITEM* slot, int level)
- //
- //   gridBase  — `OffsetInventoryItems` (8×8 grid)  ó  Inventory (otro buffer)
- //   gridW/H   — dims del grid (8/8 para inventario; otros valores para
--//                trade/warehouse)
- //   slotIdx   — celda objetivo:
- //                 < 0          → invalid, skip
- //                 [0..11]      → equipment slot (en 0.97 va a CharacterMachine,
-@@ -376,8 +339,6 @@ extern "C" void __cdecl Recv_Inventory(const BYTE* Msg)
-     int  itemsStart = bodyStart + 1;                 // first item byte
-     int  stride     = 1 + ITEM_INFO_SIZE;            // slot + item (7 bytes, 0.97.20)
- 
--
--
-     if (count == 0) return;
- 
-     for (int i = 0; i < (int)count; ++i) {
-@@ -396,26 +357,3 @@ extern "C" void __cdecl Recv_Inventory(const BYTE* Msg)
-     }
- 
+-    ITEM_ATTRIBUTE* a = Item_GetAttribute(type);
+-    return (a && a->Width  > 0 && a->Width  <= 8) ? (int)a->Width  : 1;
++    memset(&item, 0, sizeof(item));
++    item.Type = -1;
  }
+ 
+-static inline int Item_GetHeight(int type)
++// All cells of a multi-cell item share the same type and origin. Only its
++// top-left cell has Key = 1. Convert stats and request server values once.
++void Decode(ITEM& item, int type, const BYTE* wire, int x, int y)
+ {
+-    ITEM_ATTRIBUTE* a = Item_GetAttribute(type);
+-    return (a && a->Height > 0 && a->Height <= 8) ? (int)a->Height : 1;
++    ClearItem(item);
++    item.Type = (short)type;
++    item.Level = wire[1];
++    item.Durability = wire[2];
++    item.Option1 = item.Unknown = wire[3];
++    item.byColorState = wire[4];
++    item.Glow = ItemGlow::Sanitize(wire[6]);
++    item.Key = 1;
++    item.x = (BYTE)x;
++    item.y = (BYTE)y;
++    ItemConvert(&item, wire[1], wire[3]);
+ }
+ 
+-// ── Item helper: ItemData_FillStats (0.52 sub_42DE30) ─────────────────────────
+-//
+-// En 0.52 esta función calcula damage/defense del item según su level y tabla
+-// base.  Aquí copiamos los stats directamente desde el ItemAttribute table.
+-static void ItemData_FillStats(ITEM* slot, int level)
++void UpdateEquipment(int index, int type, const BYTE* wire)
+ {
+-    if (!slot) return;
+-    // Pre-compute durability si tenemos el ItemAttribute.
+-    ITEM_ATTRIBUTE* a = Item_GetAttribute(slot->Type);
+-    if (a) {
+-        slot->Defense       = a->Defense;
+-        slot->MagicDefense  = a->MagicDefense;
+-        slot->DamageMin     = a->DamageMin;
+-        slot->DamageMax     = a->DamageMax;
+-        slot->SuccessfulBlocking = a->DefenseRate;
+-        slot->WalkSpeed     = a->WalkSpeed;
+-        slot->WeaponSpeed   = a->AttackSpeed;
+-        // Los Require* quedan sembrados con el valor CRUDO de la tabla; el
+-        // requisito real lo calcula `ItemConvert` (0x0047B910) un par de lineas
+-        // mas abajo, escalandolo por el nivel del item:
+-        //     Require = 3 * attr.Require * (attr.Level + 3*itemLevel) / 100 + 20
+-        // Se dejan como fallback por si ItemConvert corta temprano (tabla sin
+-        // cargar), pero NO son el numero que debe mostrar el tooltip.
+-        slot->RequireLevel  = a->RequireLevel;
+-        slot->RequireStrength = a->RequireStrength;
+-        slot->RequireDexterity = a->RequireAgility;
+-        slot->RequireEnergy = a->RequireEnergy;
+-        slot->TwoHand       = a->TwoHand ? 1 : 0;
++    auto* gear = Equipment();
++    if (!gear) return;
++    ITEM& item = gear[index];
++    if (type == 0xff) {
++        ClearItem(item);
++        item.Key = static_cast<DWORD>(-1);
++        return;
+     }
++    Decode(item, type, wire, index, 0);
++    item.Color = 0;
++    if (SceneFlag == MAIN_SCENE && Hero) HeroEquipWatchdog(AsCharacter(Hero));
++    if (!Hero || index > 6) return;
++    auto* hero = AsCharacter(Hero);
++    if (index <= 1) hero->Weapon[index].Glow = item.Glow;
++    else hero->BodyPart[index - 1].Glow = item.Glow;
+ }
+ 
+-// ─────────────────────────────────────────────────────────────────────────────
+-// AddItemToGrid (port directo de 0.52 sub_425850)
+-// ─────────────────────────────────────────────────────────────────────────────
+-//
+-//   gridBase  — `OffsetInventoryItems` (8×8 grid)  ó  Inventory (otro buffer)
+-//   gridW/H   — dims del grid (8/8 para inventario; otros valores para
+-//                trade/warehouse)
+-//   slotIdx   — celda objetivo:
+-//                 < 0          → invalid, skip
+-//                 [0..11]      → equipment slot (en 0.97 va a CharacterMachine,
+-//                                ver MapEquipmentSlot abajo)
+-//                 [12..N+11]   → cell index = slotIdx-12 → gridY*W + gridX
+-//   type      — item type (-1 = empty, no escribe nada)
+-//   level     — item level
+-//   optByte   — option byte (el 0.52 usa 1 valor; 0.97 mete 4 bytes en
+-//                Option1+SpecialNum+SpecialValue, aquí tomamos el primero)
+-//
+-// En 0.52 el equipment se guardaba en el mismo gridBase con índice <12. En
+-// nuestro 0.97 los slots de equipment NO viven en gridBase sino en
+-// CharacterMachine — los manejamos aparte vía MapEquipmentSlot.
+-// ─────────────────────────────────────────────────────────────────────────────
 -
+-// CharacterMachine equipment layout in the client source is contiguous:
+-//   CharacterMachine + 536 + 68 * slot
+-// for slot 0..11.  This is the real 97k path used by the client source and
+-// matches the render-side helpers in ItemManager.cpp / PrintPlayer.cpp.
+-// Slot order:
+-//   0 WeaponR, 1 WeaponL, 2 Helm, 3 Armor, 4 Pants, 5 Gloves,
+-//   6 Boots, 7 Wing, 8 Helper, 9 Amulet, 10 RingR, 11 RingL.
+-static inline int GetEquipSlotByteOffset(int slotIdx)
++int Dimension(int size)
+ {
+-    return 536 + (68 * slotIdx);
++    return size > 0 && size <= 8 ? size : 1;
+ }
++} // namespace
+ 
+-static void WriteEquipmentSlot(int slotIdx, int type, int level, BYTE optByte, BYTE durability, BYTE byteHi, BYTE extByte)
++extern "C" int __cdecl ConvertItemType(BYTE* item)
+ {
+-    // Cada slot es un struct ITEM (68 bytes) en CharacterMachine.
+-    // Layout real: CharacterMachine + 536 + 68*slot.
+-    // Los offsets de campo dentro de ITEM (en bytes desde slot start):
+-    //   +0  Type (short)
+-    //   +4  Level (int)
+-    //   +26 Durability (BYTE)
+-    //   +27 Option1 (BYTE)
+-    BYTE* cm = (BYTE*)(uintptr_t)CharacterMachine;
+-    if (!cm) return;
+-    if (slotIdx < 0 || slotIdx >= 12) return;
+-
+-    int byteOff = GetEquipSlotByteOffset(slotIdx);
+-    BYTE* slot = cm + byteOff;
+-
+-    if (type < 0) {
+-        memset(slot, 0, sizeof(ITEM));
+-        AsItem(slot)->Type  = -1;
+-        AsItem(slot)->Key = 0;
+-        if (SceneFlag == 5 && Hero) {
+-            HeroEquipWatchdog(AsCharacter(Hero));
+-        }
+-        return;
+-    }
+-
+-    memset(slot, 0, sizeof(ITEM));
+-    AsItem(slot)->Type  = (short)type;
+-    // Se guarda el byte de Option CRUDO (level<<3 codificado), como en
+-    // AddItemToGrid: el render hace `(Level >> 3) & 0xF` para sacar el +N
+-    // (sub_4E38B0 / Render_HotbarItems3D → RenderItem3D → RenderObjectScreen).
+-    AsItem(slot)->Level    = (int)optByte;
+-    AsItem(slot)->Durability  = durability;
+-    // Option1 = Attribute2 (byteHi = Item[3]): ahí viven los flags de EXCELLENT.
+-    // ItemConvert (0x47B910) hace `iItemExcel = Attribute2 & 63`, y esa es la
+-    // MISMA mascara 0x3F que testean CalcMaxDurability (0x4C45C0) y
+-    // RenderItemInfo sobre ip->Option1.
+-    AsItem(slot)->Option1  = byteHi;
+-    AsItem(slot)->Key = durability ? (DWORD)durability : 1u;
+-    AsItem(slot)->Unknown  = byteHi;
+-    AsItem(slot)->byColorState  = extByte;
+-    ItemData_FillStats((ITEM*)slot, level);
+-    ((ITEM*)slot)->Level = (int)optByte;
+-    ItemConvert(AsItem(slot), (int)optByte, (int)byteHi);
+-    // Slot ocupado real del equipo. En la base más nueva esto vive en Number;
+-    // en nuestra estructura 97k lo espejamos en Key.
+-    ITEM* equip = (ITEM*)slot;
+-    equip->Key = (AsItem(slot)->Key > 0) ? 1 : 0;
+-    equip->x = (BYTE)slotIdx;
+-    equip->y = 0;
+-    equip->Color = 0;
+-    if (SceneFlag == 5 && Hero) {
+-        HeroEquipWatchdog(AsCharacter(Hero));
+-    }
++    return ItemWire_GetType(item);
+ }
+ 
+-extern "C" void __cdecl AddItemToGrid(BYTE* gridBase, int gridW, int gridH,
+-                                       int slotIdx, int type, int level,
+-                                       BYTE optByte, BYTE fillFlag, BYTE durability, BYTE byteHi, BYTE extByte)
++extern "C" void __cdecl InsertInventoryItem(BYTE* pool, int width, int height,
++                                            int index, BYTE* wire, bool /*first*/)
+ {
+-    if (type == 0xFF || type < 0) return;            // empty marker
+-    if (!gridBase) return;
+-    if (gridW <= 0 || gridH <= 0) return;
+-
+-    bool isMainInventory = (gridBase == &OffsetInventoryItems[0]);
+-
+-    // Equipment slot path
+-    if (isMainInventory && slotIdx >= 0 && slotIdx < 12) {
+-        WriteEquipmentSlot(slotIdx, type, level, optByte, durability, byteHi, extByte);
+-        return;
++    if (!pool || !wire || index < 0 || width <= 0 || height <= 0) return;
++    const int type = ItemWire_GetType(wire);
++    if (pool == OffsetInventoryItems) {
++        if (index < kWear) {
++            UpdateEquipment(index, type, wire);
++            return;
++        }
++        index -= kWear;
+     }
+-
+-    // Inventory cell path
+-    int cellIdx = isMainInventory ? (slotIdx - 12) : slotIdx;
+-    if (cellIdx < 0 || cellIdx >= gridW * gridH) return;
+-
+-    int gridX = cellIdx % gridW;
+-    int gridY = cellIdx / gridW;
+-
+-    int width  = Item_GetWidth(type);
+-    int height = Item_GetHeight(type);
+-
+-    if (gridX + width  > gridW) width  = gridW - gridX;
+-    if (gridY + height > gridH) height = gridH - gridY;
+-    if (width <= 0 || height <= 0) return;
+-
+-    for (int dy = 0; dy < height; ++dy) {
+-        for (int dx = 0; dx < width; ++dx) {
+-            int cx = gridX + dx;
+-            int cy = gridY + dy;
+-            ITEM* slot = (ITEM*)(gridBase + (cy * gridW + cx) * sizeof(ITEM));
+-
+-            memset(slot, 0, sizeof(ITEM));
+-            slot->Type       = (short)type;
+-            slot->Level      = (int)optByte;
+-            // Durability = el byte de durabilidad del packet (no el byte de opciones).
+-            slot->Durability = durability;
+-            slot->Option1    = byteHi;   // Attribute2 — ver nota en WriteEquipmentSlot
+-            slot->Unknown    = byteHi;
+-            slot->byColorState = extByte;
+-            slot->x          = (BYTE)gridX;
+-            slot->y          = (BYTE)gridY;
+-            slot->Key        = (dx == 0 && dy == 0) ? 1u : 0u;  // primary cell flag
+-            slot->Color      = 0;
+-
+-            ItemData_FillStats(slot, level);
+-            slot->Level      = (int)optByte;
+-            ItemConvert(slot, (int)optByte, (int)byteHi);
+-
+-            // sub_4E38B0 pasa `*(int*)(slot+4)` (= slot->Level int) como param_6
+-            // a RenderItem3D → RenderObjectScreen, que extrae el level con
+-            // `(param_6 >> 3) & 0xF`. ItemData_FillStats(level) acaba de setear Level
+-            // decodificado (0-15): se pisa con el byteOpt CRUDO para preservar el shift.
++    if (index >= width * height) return;
++    auto* grid = AsItem(pool);
++    const ITEM old = grid[index];
++    if (old.Type >= 0 && old.x < width && old.y < height) {
++        for (int i = 0; i < width * height; ++i) {
++            ITEM& cell = grid[i];
++            if (cell.Type == old.Type && cell.x == old.x && cell.y == old.y)
++                ClearItem(cell);
+         }
+     }
+-
+-    if (fillFlag) {
+-        // Equivalent of 0.52's `sub_434E60(off_46F064)` — char stat recompute.
+-        // We don't have a direct port; trigger CharData_RecalcStats if available.
+-        // (Función ya existe en UI/UI.cpp como FUN_0042xxxx; safe no-op si falta.)
++    if (type == 0xff) return;
++
++    const int x = index % width;
++    const int y = index / width;
++    const auto* attrs = reinterpret_cast<const ITEM_ATTRIBUTE*>(ItemAttribute_Base());
++    const int w = attrs ? Dimension(attrs[type].Width) : 1;
++    const int h = attrs ? Dimension(attrs[type].Height) : 1;
++    Decode(grid[index], type, wire, x, y);
++    for (int dy = 0; dy < h && y + dy < height; ++dy) {
++        for (int dx = 0; dx < w && x + dx < width; ++dx) {
++            if (!dx && !dy) continue;
++            auto& cell = grid[index + dy * width + dx];
++            cell = grid[index];
++            cell.Key = 0;
++        }
+     }
+ }
+ 
+-// ─────────────────────────────────────────────────────────────────────────────
+-// Recv_Inventory — port de 0.52 sub_404830 (opcode F3/10)
+-// ─────────────────────────────────────────────────────────────────────────────
+-//
+-// Layout 0.52: [C1][len][F3][10][reserved][count]{[type][level][gridX][gridY]}*count
+-//   stride por item = 4 bytes.
+-//
+-// Layout 0.97 (mu-emu / season-1 server):
+-//   [C1][len][F3][10][reserved][count]{[slotIdx][itemBytes...]}*count
+-//   itemBytes = 12 bytes típicamente:
+-//     [0]  = type (low)
+-//     [1]  = level | option1
+-//     [2]  = durability
+-//     [3]  = special bytes / serial
+-//     [4-11] = options / set / harmony / excellent
+-//
+-// Detección híbrida: si len-6 = count*4 → 0.52 layout; si = count*12 → 0.97.
+-// Si el server manda otro stride hacemos best-effort skip.
+-// ─────────────────────────────────────────────────────────────────────────────
+-extern "C" void __cdecl Recv_Inventory(const BYTE* Msg)
++// Q/W are infinite guest supplies. Only E selects a consumable from the bag.
++extern "C" void __cdecl SeedQuickPotionTypesFromInventory()
+ {
+-    if (!Msg) return;
+-
+-    // Reset full inventory grid (8×8).
+-    {
+-        ITEM* g = (ITEM*)OffsetInventoryItems;
+-        for (int i = 0; i < 64; ++i) {
+-            memset(&g[i], 0, sizeof(ITEM));
+-            g[i].Type = -1;
+-        }
+-    }
+-
+-    // Reset equipment slots in CharacterMachine.
+-    {
+-        BYTE* cm = (BYTE*)(uintptr_t)CharacterMachine;
+-        if (cm) {
+-            for (int s = 0; s < 12; ++s) {
+-                int off = GetEquipSlotByteOffset(s);
+-                BYTE* slot = cm + off;
+-                memset(slot, 0, sizeof(ITEM));
+-                *(short*)slot = -1;
++    DAT_00559c68 = 456;
++    constexpr int priority[] = {468, 457};
++    const ITEM* grid = AsItem(OffsetInventoryItems);
++    for (int type : priority) {
++        for (int i = 0; i < kColumns * kRows; ++i) {
++            if (ItemBehaviorType(grid[i].Type) == type) {
++                DAT_00559c68 = type;
++                return;
+             }
+         }
+     }
++}
+ 
+-    // Parse header — check both C1 and C2 framing.
+-    //
+-    // Real layout (verificado vía hex dump del server-emu del user):
+-    //   [C1][len][F3][10][count]{[slotIdx][typeLo][levelOpts][durability][typeHi|exc]}*count
+-    //   stride = 5 bytes/item, count at Msg[4] (sin byte reserved)
+-    //
+-    // Encoded item (mu-emu/Webzen 0.97D format):
+-    //   byte 0: type & 0xFF              ← low 8 bits del type
+-    //   byte 1: (level<<3) | (skill?0x80:0) | (luck?0x04:0) | (options & 0x03)
+-    //   byte 2: durability
+-    //   byte 3: ((type>>4) & 0xF0) | (excellent & 0x0F)
+-    bool isC2 = (Msg[0] == 0xC2);
+-    int  hdrLen = isC2 ? 4 : 3;                      // [C1][len][F3] = 3, [C2][len_hi][len_lo][F3] = 4
+-    int  totalLen = isC2
+-                  ? ((Msg[1] << 8) | Msg[2])
+-                  :  Msg[1];
+-
+-    // Body starts AFTER F3 + sub-opcode byte.
+-    int  bodyStart  = hdrLen + 1;                    // skip sub-opcode (0x10) → Msg[4]
+-    BYTE count      = Msg[bodyStart];                // count at Msg[4]
+-    int  itemsStart = bodyStart + 1;                 // first item byte
+-    int  stride     = 1 + ITEM_INFO_SIZE;            // slot + item (7 bytes, 0.97.20)
+-
+-
+-
+-    if (count == 0) return;
+-
+-    for (int i = 0; i < (int)count; ++i) {
+-        BYTE* rec = (BYTE*)(Msg + itemsStart + i * stride);
+-        int slotIdx = rec[0];
+-        BYTE* item = rec + 1;
+-        if (item[0] == 0xFF)
+-            continue;
+-        InsertInventoryItem(OffsetInventoryItems, 8, 8, slotIdx, item, true);
+-    }
+-
+-    SeedQuickPotionTypesFromInventory();
+-
+-    if (SceneFlag == 5 && Hero) {
+-        HeroEquipWatchdog(AsCharacter(Hero));
++int __cdecl Item_FindQuickSlotByCategory(int category)
++{
++    if (category != 2) return -1;
++    const ITEM* grid = AsItem(OffsetInventoryItems);
++    for (int i = 0; i < kColumns * kRows; ++i) {
++        const ITEM& item = grid[i];
++        if (item.Type >= 0 && item.Key && item.Durability &&
++            ItemBehaviorType(item.Type) == DAT_00559c68) return i;
+     }
+-
++    return -1;
+ }
+ 
 -// ─────────────────────────────────────────────────────────────────────────────
 -// Inventory_Open / Inventory_Close — opcodes 0x55 / 0x54 (server-driven)
 -// ─────────────────────────────────────────────────────────────────────────────
@@ -1345,25 +2141,53 @@ index 30724eb3fa414c73db4e074e171ecd3c55d90338..8874ef3c0e237884cb98eff806b760b7
 -// nuestra refactor).  Estos handlers simplemente lo flippean.
 -// ─────────────────────────────────────────────────────────────────────────────
 -extern "C" void __cdecl Recv_InventoryOpen(const BYTE* /*Msg*/)
--{
++void __cdecl CloseInventoryRelatedWindows()
+ {
 -    InventoryOpened = 1;                               // InventoryOpened = true
--}
--
++    DAT_07eaa132 = 0;
++    MouseUpdateTime = 0;
++    PlayBuffer(25, 0, 0);
++    PlayBuffer(28, 0, 0);
+ }
+ 
 -extern "C" void __cdecl Recv_InventoryClose(const BYTE* /*Msg*/)
--{
++// F3:10 full inventory. Each entry is a slot followed by one seven-byte item.
++extern "C" void __cdecl Recv_Inventory(const BYTE* msg, int length)
+ {
 -    InventoryOpened = 0;                               // InventoryOpened = false
--}
++    // The inbox normalizes C4 frames to C1. Its byte-sized length can wrap.
++    if (!msg || length <= 0) return;
++    const bool wide = msg[0] == 0xC2;
++    const int header = wide ? 6 : 5;
++    constexpr int stride = 1 + ITEM_INFO_SIZE;
++    if (length < header) return;
++    const int count = msg[header - 1];
++    if (count > (length - header) / stride) return;
++
++    auto* grid = AsItem(OffsetInventoryItems);
++    for (int i = 0; i < kColumns * kRows; ++i) ClearItem(grid[i]);
++    if (auto* gear = Equipment())
++        for (int i = 0; i < kWear; ++i) ClearItem(gear[i]);
++    if (!count) return;
++
++    for (int i = 0; i < count; ++i) {
++        auto* record = const_cast<BYTE*>(msg + header + i * stride);
++        if (record[1] != 0xff)
++            InsertInventoryItem(OffsetInventoryItems, kColumns, kRows, record[0], record + 1, true);
++    }
++    SeedQuickPotionTypesFromInventory();
++    if (SceneFlag == MAIN_SCENE && Hero) HeroEquipWatchdog(AsCharacter(Hero));
+ }
 diff --git a/client/src/game/item/Item_InventoryGrid.cpp b/client/src/game/item/Item_InventoryGrid.cpp
-index 28261105c738d644061c076b3ea736c0abaf96a0..679a4c370235bc51ca810b70f997934412a4d920 100644
+index 28261105c738d644061c076b3ea736c0abaf96a0..5a4018e07a16444444bf4b5a1c1bbe4fd25f617c 100644
 --- a/client/src/game/item/Item_InventoryGrid.cpp
 +++ b/client/src/game/item/Item_InventoryGrid.cpp
-@@ -1,237 +1,12 @@
- // Item_InventoryGrid.cpp
- //
+@@ -1,481 +1,54 @@
+-// Item_InventoryGrid.cpp
+-//
 -// Operaciones de grilla de items que usan los paneles de inventario, baúl,
 -// trade y chaos mix.
-+// Operaciones de grilla de items que usan los paneles de inventario,
- 
+-
  #include "stdafx.h"
 -#include "game/item/Item_ServerValue.h"
 +#include "game/item/ItemStack.h"
@@ -1543,8 +2367,15 @@ index 28261105c738d644061c076b3ea736c0abaf96a0..679a4c370235bc51ca810b70f9979344
 -    if (durA < durB) result = -1;
 -    if (durA <= durB) return result;
 -    return 1;
--}
--
++namespace {
++const ITEM_ATTRIBUTE* Dimensions(int type)
++{
++    const auto* attrs = reinterpret_cast<const ITEM_ATTRIBUTE*>(ItemAttribute_Base());
++    if (!attrs || type < 0 || type >= ITEM_MAX_EX) return nullptr;
++    const auto& attr = attrs[type];
++    return attr.Width && attr.Width <= 8 && attr.Height && attr.Height <= 8 ? &attr : nullptr;
+ }
+ 
 -// IDA: sub_4CC3C0 (0x004CC3C0).  No ordena nada: marca los items de un pool
 -// del trade (32 celdas) contra el historial de items valiosos (word_7E11F78,
 -// 32 entradas).  Si un item es PEOR que uno del historial del mismo tipo, su
@@ -1593,30 +2424,206 @@ index 28261105c738d644061c076b3ea736c0abaf96a0..679a4c370235bc51ca810b70f9979344
 -                    SetItemGridFlag(i, pool, 1);
 -            }
 -    }
--}
- 
- // CheckInventorySpace @ 0x004D5D70 (~66 lines) — check if picked item fits at position
- // Returns 1 in low byte if space available, 0 otherwise.
-@@ -247,7 +22,6 @@ unsigned long long __cdecl CheckInventorySpace(int p1, int p2, unsigned short* p
-     // Returns low byte=1 if space available, 0 otherwise.
-     // Also handles stackable item merging (arrows 0x1bf..0x1c8, potions 0x87/0x8f).
- 
--
-     // Get picked item dimensions from ItemAttribute table
-     short pickedType = *(short*)pPickedItem;
-     std::uintptr_t attrBase = (int)pickedType * 0x40 + DAT_07d78068;
-@@ -346,7 +120,6 @@ int __cdecl FindEmptySlot(int param_1, const BYTE* param_2, int param_3, int par
-     // param_3 = grid width, param_4 = grid height
-     // Returns low byte=1 if found, 0 otherwise.
- 
--
-     std::uintptr_t attrBase = param_1 * 0x40 + DAT_07d78068;
-     unsigned int itemH = (unsigned int)*(unsigned char*)(attrBase + 0x21);  // Height
-     unsigned int itemW = (unsigned int)*(unsigned char*)(attrBase + 0x20);  // Width
-@@ -404,78 +177,3 @@ next_cell:
- 
-     return 0;  // no space found
++// Only the top-left cell has a display key. Type marks every occupied cell.
++bool Fits(const ITEM* cells, int columns, int rows, int x, int y, const ITEM_ATTRIBUTE& item)
++{
++    if (x < 0 || y < 0 || x + item.Width > columns || y + item.Height > rows) return false;
++    for (int dy = 0; dy < item.Height; ++dy)
++        for (int dx = 0; dx < item.Width; ++dx)
++            if (cells[(y + dy) * columns + x + dx].Type != -1) return false;
++    return true;
  }
+-
+-// CheckInventorySpace @ 0x004D5D70 (~66 lines) — check if picked item fits at position
+-// Returns 1 in low byte if space available, 0 otherwise.
+-// Also handles stackable item merging (arrows 0x1bf..0x1c8, potions 0x87/0x8f).
+-unsigned long long __cdecl CheckInventorySpace(int p1, int p2, unsigned short* p3, int p4, int p5) {
+-    // 0x004D5D70 — Check if the currently picked item fits at the mouse grid position
+-    // p1 = screen offset X (inventory panel left), p2 = screen offset Y (inventory panel top)
+-    // p3 = inventory array base (short*, stride 0x22 words = 0x44 bytes)
+-    // p4 = grid width, p5 = grid height
+-    //
+-    // Uses pPickedItem (pPickedItem type), DAT_07d78068 (ItemAttribute base) to get item Width/Height.
+-    // Converts MouseX/MouseY to grid coords using _DAT_00552a10 and _DAT_00552504 scale factors.
+-    // Returns low byte=1 if space available, 0 otherwise.
+-    // Also handles stackable item merging (arrows 0x1bf..0x1c8, potions 0x87/0x8f).
+-
+-
+-    // Get picked item dimensions from ItemAttribute table
+-    short pickedType = *(short*)pPickedItem;
+-    std::uintptr_t attrBase = (int)pickedType * 0x40 + DAT_07d78068;
+-    unsigned int itemW = (unsigned int)*(unsigned char*)(attrBase + 0x20);  // Width
+-    unsigned int itemH = (unsigned int)*(unsigned char*)(attrBase + 0x21);  // Height
+-
+-    // Sanity-clamp itemW/itemH — if even with restore the read is bogus,
+-    // bail safely instead of looping over garbage cell counts.
+-    if (itemW == 0 || itemW > 8 || itemH == 0 || itemH > 8) {
++} // namespace
++
++unsigned long long __cdecl CheckInventorySpace(int left, int top, unsigned short* pool, int columns, int rows)
++{
++    const auto& picked = *AsItem(pPickedItem);
++    const auto* attr = Dimensions(picked.Type);
++    if (!pool || !attr) return 0;
++    const int x = (int)((float)(MouseX - left) * 0.05f - attr->Width * 0.5f + 0.5f);
++    const int y = (int)((float)(MouseY - top) * 0.05f - attr->Height * 0.5f + 0.5f);
++    const auto* cells = AsItem(pool);
++    if (Fits(cells, columns, rows, x, y, *attr)) return 1;
++
++    if (cells != AsItem(OffsetInventoryItems) || x < 0 || y < 0 || x >= columns || y >= rows)
+         return 0;
+-    }
+-
+-    // Convert mouse position to grid coords
+-    // gridX = ftol((MouseX - p1) * _DAT_00552a10 * _DAT_00552504 - ... + _DAT_00552504)
+-    // From assembly: FILD(MouseX - p1), FMUL(DAT_00552a10), FILD(itemW), FMUL(DAT_00552504), FSUB, FADD(DAT_00552504)
+-    int gridX = (int)((float)(MouseX - p1) * 0.05f - (float)itemW * 0.5f + 0.5f);
+-    int gridY = (int)((float)(MouseY - p2) * 0.05f - (float)itemH * 0.5f + 0.5f);
+-
+-    // Count empty cells in the item's footprint
+-    int emptyCount = 0;
+-    if (gridY < (int)(gridY + itemH)) {
+-        int rowOffset = gridY * p4;
+-        int gy = gridY;
+-        do {
+-            int gx = gridX;
+-            if (gridX < (int)(itemW + gridX)) {
+-                do {
+-                    if (gx >= 0 && gy >= 0 && gx < p4 && gy < p5) {
+-                        // Check if cell is empty (-1)
+-                        BYTE* cell = (BYTE*)p3 + (rowOffset + gx) * 0x44;
+-                        // IDA sub_4D5D70 L47 mira UNICAMENTE el Type para decidir si la celda está
+-                        // libre:
+-                        //     if ( a3[34 * v13 + 34 * v14] == -1 )  ++v20;
+-                        // No usar Key: AddItemToGrid deja Key=0 en las celdas NO primarias de un item
+-                        // multi-celda. El campo Key solo gatea el RENDER (sub_4E38B0 L60).
+-                        if (*(short*)cell == -1) {
+-                            emptyCount++;
+-                        }
+-                    }
+-                    gx++;
+-                } while (gx < (int)(itemW + gridX));
+-            }
+-            gy++;
+-            rowOffset += p4;
+-        } while (gy < (int)(itemH + gridY));
+-    }
+-
+-    // All cells empty → item fits
+-    if (emptyCount == (int)(itemH * itemW)) {
+-        return 1;  // success (low byte = 1)
+-    }
+-
+-    // Check for stackable item merging (only in main inventory)
+-    // (Pool aliases declared at file scope above.)
+-    if (p3 == (unsigned short*)&OffsetInventoryItems[0]) {
+-        if (gridX < 0 || gridY < 0 || gridX >= p4 || gridY >= p5) {
+-            return 0;
+-        }
+-        int cellIdx = gridY * p4 + gridX;
+-        int cellType = (int)*(short*)((char*)OffsetInventoryItems + cellIdx * 0x44);
+-        int picked = (int)*(short*)pPickedItem;
+-
+-        if (picked == cellType) {
+-            // Arrows (0x1bf < type < 0x1c9) stack with same range
+-            if (picked > 0x1bf && picked < 0x1c9 && cellType > 0x1bf && cellType < 0x1c9) {
+-                return 1;
+-            }
+-            // Potions (0x87 or 0x8f) stack if same type and same level
+-            if ((picked == 0x87 || picked == 0x8f) &&
+-                (cellType == 0x87 || cellType == 0x8f)) {
+-                int cellLevel = (*(int*)((char*)OffsetInventoryItems + cellIdx * 0x44 + 4) >> 3) & 0xf;
+-                int pickedLevel = ((int)DAT_07e91354 >> 3) & 0xf;
+-                if (pickedLevel == cellLevel) {
+-                    return 1;
+-                }
+-            }
+-            // DESVIACION (DLL ItemStack.cpp CanInsertItem): los apilables del
+-            // server (F3/E3) del mismo nivel; el server suma en InventoryAddItemStack.
+-            const int cellLevel = (*(int*)((char*)OffsetInventoryItems + cellIdx * 0x44 + 4) >> 3) & 0xf;
+-            const int pickedLevel = ((int)DAT_07e91354 >> 3) & 0xf;
+-            if (cellLevel == pickedLevel && ItemStack_GetMaxStack(picked, pickedLevel) != 0) {
+-                return 1;
+-            }
+-        }
+-    }
+-
+-    return 0;  // doesn't fit
++    const auto& cell = cells[y * columns + x];
++    if (picked.Type != cell.Type) return 0;
++    if (picked.Type >= ITEM_POTION_BASE && picked.Type <= ITEM_POTION_BASE + 8) return 1;
++    const int level = (picked.Level >> 3) & 15;
++    return level == ((cell.Level >> 3) & 15) &&
++        (picked.Type == 135 || picked.Type == 143 || ItemStack_GetMaxStack(picked.Type, level) != 0);
+ }
+ 
+-// FindEmptySlot @ 0x004D5F20 (~62 lines) — search for empty rectangular area from bottom-right
+-// Scans grid from (maxH-itemH, maxW-itemW) upward/leftward for a W*H block of -1 cells.
+-int __cdecl FindEmptySlot(int param_1, const BYTE* param_2, int param_3, int param_4) {
+-    // 0x004D5F20 — Search for empty rectangular area from bottom-right
+-    // param_1 = item type index (for Width/Height from ItemAttribute)
+-    // param_2 = inventory base pointer (short*, stride 0x44 bytes)
+-    // param_3 = grid width, param_4 = grid height
+-    // Returns low byte=1 if found, 0 otherwise.
+-
+-
+-    std::uintptr_t attrBase = param_1 * 0x40 + DAT_07d78068;
+-    unsigned int itemH = (unsigned int)*(unsigned char*)(attrBase + 0x21);  // Height
+-    unsigned int itemW = (unsigned int)*(unsigned char*)(attrBase + 0x20);  // Width
+-    if (itemW == 0 || itemW > 8 || itemH == 0 || itemH > 8) {
+-        return 0;
+-    }
+-
+-    // Scan from bottom-right corner upward/leftward
+-    int startY = param_4 - (int)itemH;
+-    if (startY < 0) return 0;
+-
+-    int rowBase = startY * param_3;
+-    do {
+-        int gx = param_3 - (int)itemW;
+-        if (gx >= 0) {
+-            const BYTE* pCell = param_2 + (rowBase + gx) * 0x44;
+-            do {
+-                if (*(const short*)pCell == -1) {
+-                    // Check if full W*H block is empty
+-                    int ry = 0;
+-                    const BYTE* pRow = pCell;
+-                    bool fits = true;
+-                    if (itemH != 0) {
+-                        do {
+-                            int rx = 0;
+-                            const BYTE* pCol = pRow;
+-                            if (itemW != 0) {
+-                                do {
+-                            // IDA 0x004D5F20 only tests the item sentinel.  The
+-                            // former +0x38 condition belongs to a different UI
+-                            // occupancy convention and made Action's pickup gate
+-                            // accept partially occupied inventory rectangles.
+-                            if (*(const short*)pCol != -1) {
+-                                        fits = false;
+-                                        goto next_cell;
+-                                    }
+-                                    rx++;
+-                                    pCol += 0x44;
+-                                } while (rx < (int)itemW);
+-                            }
+-                            ry++;
+-                            pRow += param_3 * 0x44;
+-                        } while (ry < (int)itemH);
+-                    }
+-                    if (fits) return 1;  // found empty space
+-                }
+-next_cell:
+-                gx--;
+-                pCell -= 0x44;  // move left one cell
+-            } while (gx >= 0);
+-        }
+-        startY--;
+-        rowBase -= param_3;
+-    } while (startY >= 0);
+-
+-    return 0;  // no space found
+-}
 -
 -// FindEmptySlotNearMouse @ 0x004D6020 (~69 lines) — search outward from cursor position
 -// Spirals outward from mouse grid pos, checking W*H blocks of empty cells.
@@ -1690,259 +2697,15 @@ index 28261105c738d644061c076b3ea736c0abaf96a0..679a4c370235bc51ca810b70f9979344
 -    if (hasItem399) {
 -        return (long long)totalValue;
 -    }
--    return 0;
--}
-diff --git a/client/src/game/item/Item_LegacyGridInsert.cpp b/client/src/game/item/Item_LegacyGridInsert.cpp
-index 4cb249839c2e05fd2f7d38f37d7d081ca18fd798..562a2a194e464bf3fa5211d4e768eb779ab91d8b 100644
---- a/client/src/game/item/Item_LegacyGridInsert.cpp
-+++ b/client/src/game/item/Item_LegacyGridInsert.cpp
-@@ -5,8 +5,6 @@
- #include "functions.h"
- #include "net/Net.h"
- 
--extern void __cdecl operator_delete(void* ptr);
--
- // InsertInventoryItem @ 0x004CC660 — InsertInventoryItem(ITEM* Inv, int Width,
- //   int Height, int Index, BYTE* Item, bool First)  (1945 bytes, IDA).
- //
-@@ -34,7 +32,6 @@ extern "C" int __cdecl ConvertItemType(BYTE* Item);  // declared above
- extern "C" void __cdecl AddItemToGrid(BYTE* gridBase, int gridW, int gridH,
-                                       int slotIdx, int type, int level,
-                                       BYTE optByte, BYTE fillFlag, BYTE durability, BYTE byteHi, BYTE extByte);
--extern "C" BYTE OffsetInventoryItems[];
- // Byte 6 del item: el color del Glow Crystal.  AddItemToGrid no lo conoce; se
- // escribe después en el wear slot o en todas las celdas del item.
- static void ItemGlow_StoreInSlot(BYTE* Inv, int Width, int Height, int Index, BYTE glowByte)
-@@ -147,7 +144,6 @@ extern "C" void __cdecl InsertInventoryItem(BYTE* Inv, int Width, int Height,
-     if (Index >= total) return;
- 
-     // Grid stride: ITEM-raw is 0x44 (68) bytes per slot in 0.97k. Some tables
--    // (e.g. char-list at DAT_07ea5298) use 0x44 too — same shape as inventory.
-     BYTE* slot = Inv + Index * 0x44;
- 
-     // Copy item header + flags. 12 bytes is what 0.97k packets carry per slot
-@@ -179,8 +175,6 @@ extern "C" void __cdecl InsertInventoryItem(BYTE* Inv, int Width, int Height,
-         AsItem(slot)->y = 0;
-     }
- 
--    // IDA InsertInventoryItem L77-80 (LABEL_59).
--    if (Inv == Inventory) SortInventory((short*)Inv);
-     // (Anti-tamper hash-table ref-count for !First — skipped per policy.)
-     (void)First;
- }
-diff --git a/client/src/game/item/Item_LegacyLinker.cpp b/client/src/game/item/Item_LegacyLinker.cpp
-index 30885e5bf57d3f84b208275fa93f54640f690d37..9b346e013b38de1125c68a66e526e87eb8a78932 100644
---- a/client/src/game/item/Item_LegacyLinker.cpp
-+++ b/client/src/game/item/Item_LegacyLinker.cpp
-@@ -6,10 +6,6 @@
- #include "functions.h"
- #include "structs.h"
- 
--extern "C" DWORD GoldenArcherOpenType;   // Golden Archer panel flag (globals.cpp)
--extern void __cdecl operator_delete(void* ptr);
--extern void ClearActionObject(void);
--
- #define ITEM_SPECIAL_SKILL_OPTION             0
- #define ITEM_SPECIAL_LUCK_OPTION              1
- #define ITEM_OPTION_ADD_PHYSI_DAMAGE_CODE     60
-@@ -18,162 +14,27 @@ extern void ClearActionObject(void);
- #define ITEM_OPTION_ADD_DEFENSE_CODE          63
- #define ITEM_OPTION_ADD_EXCELLENT_DAMAGE_CODE 72
- // IDA: CloseInventoryRelatedWindows (0x004CBA60)
--// Cierra tienda / baul / chaos / trade / eventos y vacia sus pools.
- //
- // Unica implementacion de 0x4CBA60 (`CloseInventoryRelatedWindows` de
- // UI_LegacyGameHelpers.cpp delega aca). La lista de flags es la del
- // disassembly (0x4CBB46..0x4CBD2F):
--//   ShopOpened, byte_7EAA132, RepairEnable_0 (DWORD en 0x07EAA134),
--//   WarehouseOpened, byte_559F5F, dword_7EAA14C, ChaosMixOpened, TradeOpened,
--//   EventWindowOpened, g_bEventChipDialogEnable (0x07EAA128),
--//   g_shEventChipCount (0x07EAA12C), g_bServerDivisionEnable/Accept.
--//
--// Pools (0x4CBD36..0x4CBD9C), Type = -1 y Key (+0x38) = 0:
--//   120 registros de la tienda, 32 de la Chaos Machine, 32 de `Inventory` y
--//   32 de OffsetTradeItems; y si byte_7EAA0E8 == 1, tambien los 32 del trade
--//   del otro jugador (word_7E11F78 / dword_7E11FB0).
--// Los DAT_ de esos bucles son alias de campo de los pools (globals.h).  El de
--// 120 es el pool de 0x07EA5B30, que en el arbol es OffsetWarehouseItems; la
--// tienda del port usa ademas su propio ShopItems (en IDA es el mismo pool),
--// asi que se limpian los dos.
--extern "C" BYTE OffsetWarehouseItems[];
--extern "C" BYTE Inventory[];
--extern "C" BYTE OffsetTradeItems[];
--extern "C" BYTE OffsetMixItems[];
--extern "C" BYTE ShopItems[];
--extern "C" void Net_SendNpcTalkClose(void);
- void __cdecl CloseInventoryRelatedWindows(void) {
--    // DLL FixShopNpcClose (hook en 0x4CBB15): con la tienda abierta avisa al
--    // server con el 0x31; el original no lo manda y MuEmu deja Interface.use
--    // en 1, con lo que el siguiente NPC no responde.
--    if (ShopOpened) Net_SendNpcTalkClose();
--    ShopOpened              = 0;   // 0x07EAA118
-     DAT_07eaa132            = 0;   // byte_7EAA132
--    RepairEnable_0            = 0;   // RepairEnable_0
--    WarehouseOpened         = 0;   // 0x07EAA119
--    DAT_00559f5f            = 0;   // byte_559F5F
--    DAT_07eaa14c            = 0;   // dword_7EAA14C
--    ChaosMixOpened          = 0;   // 0x07EAA11A
--    TradeOpened             = 0;   // 0x07EAA11B
--    EventWindowOpened       = 0;   // 0x07EAA11C
--    GoldenArcherOpenType            = 0;   // g_bEventChipDialogEnable
--    GoldenArcherItemCount            = 0;   // g_shEventChipCount
--    g_bServerDivisionEnable = 0;   // 0x07EAA130
--    g_bServerDivisionAccept = 0;   // 0x07EAA131
--
--    auto clearItem = [](BYTE* rec) {
--        *(short*)rec = (short)0xFFFF;
--        *(DWORD*)(rec + 0x38) = 0;
--    };
--    for (int i = 0; i < 120; ++i) {                     // tienda
--        clearItem(ShopItems + i * 0x44);
--        clearItem(OffsetWarehouseItems + i * 0x44);     // pool de 0x07EA5B30
--    }
--    for (int i = 0; i < 32; ++i) {                      // Chaos Machine
--        clearItem(OffsetMixItems + i * 0x44);
--    }
--    const bool yourTradeLatched = ((BYTE)DAT_07eaa0e8 == 1);   // byte_7EAA0E8
--    for (int off = 0; off < 0x880; off += 0x44) {
--        clearItem(OffsetTradeItems + off);
--        clearItem(Inventory + off);
--        if (yourTradeLatched) {
--            *(unsigned short*)(DAT_07e11f78 + off) = 0xFFFF;
--            *(DWORD*)(DAT_07e11fb0 + off)          = 0;
--        }
--    }
- 
-     MouseUpdateTime = 0;          // MouseUpdateTime
-     PlayBuffer(25, 0, 0);
-     PlayBuffer(28, 0, 0);
- }
- 
--// FindTextA @ 0x004977F0 (32 lines) — MBCS-aware substring search
--// Searches for needle in haystack. caseSensitive=true -> prefix match only.
--
--// addr: 0x00482BE0  (sub_482BE0 / category -> inventory slot scan)
--// ported from IDA raw/00482BE0_sub_482BE0.c
--// 91-line item-type category lookup. Given a category (0,1,2 = right/left/crossbow
--// equipped, 3 = force Type=454..452, 4 = force Type=451..448), derives the Type
--// range [v2..v1] using DAT_00559c60/64/68 (current equipped weapon per hand) and
--// scans the 8x8 inventory grid (DAT_07EA9328..DAT_07EA9504, 17 ints/row,
--// 136 ints/col) for the first matching slot, returning a packed slot index.
--// Returns -1 if Teleport flag is active and the range collapses to 458, or if no
--// slot matches. NOTE: `Teleport` global is not declared in this translation unit
--// — treated as 0 (never active); this keeps the fast path identical to IDA.
--extern "C" BYTE OffsetInventoryItems[];
--// IDA: sub_482BE0 (0x00482BE0)
--int __cdecl Item_FindQuickSlotByCategory(int a1) {
--    int v1;
--    int v2;
--
--    if (a1 < 3) {
--        v1 = a1;
--        v2 = a1;
--    } else if (a1 == 3) {
--        v1 = 454;
--        v2 = 452;
--    } else if (a1 == 4) {
--        v1 = 451;
--        v2 = 448;
--    } else {
--        v1 = a1;
--        v2 = a1;
--    }
--
--    if (a1 == 0) {
--        v1 = DAT_00559c60;
--        if (DAT_00559c60 == 456 || DAT_00559c60 == 457 || DAT_00559c60 == 468) {
--            v2 = DAT_00559c60;
--        } else if (DAT_00559c60 >= 452 && DAT_00559c60 <= 454) {
--            v1 = 454;
--            v2 = 452;
--        } else {
--            v1 = 451;
--            v2 = 448;
--        }
--    } else if (a1 == 1) {
--        v1 = DAT_00559c64;
--        if (DAT_00559c64 == 456 || DAT_00559c64 == 457 || DAT_00559c64 == 468) {
--            v2 = DAT_00559c64;
--        } else if (DAT_00559c64 < 448 || DAT_00559c64 > 451) {
--            v1 = 454;
--            v2 = 452;
--        } else {
--            v1 = 451;
--            v2 = 448;
--        }
--    } else if (a1 == 2) {
--        v1 = DAT_00559c68;
--        if (DAT_00559c68 == 456 || DAT_00559c68 == 457 || DAT_00559c68 == 468) {
--            v2 = DAT_00559c68;
--        } else if (DAT_00559c68 >= 448 && DAT_00559c68 <= 451) {
--            v1 = 451;
--            v2 = 448;
--        } else if (DAT_00559c68 >= 452 && DAT_00559c68 <= 454) {
--            v1 = 454;
--            v2 = 452;
--        } else {
--            v1 = 456;
--            v2 = 456;
--        }
--    }
--
--    // IDA sub_482BE0 L98: con el teleport en curso no se usa el Town Portal.
--    if (Teleport && v1 == 458 && v2 == 458) {
--        return -1;
--    }
--    if (v1 < v2) {
--        return -1;
--    }
--
--    ITEM* inv = (ITEM*)OffsetInventoryItems;
--    for (int wanted = v1; wanted >= v2; --wanted) {
--        for (int slot = 0; slot < 64; ++slot) {
--            ITEM* it = &inv[slot];
--            if (it->Type == wanted && it->Durability > 0) {
--                return slot;
--            }
--        }
-+// Only E maps to a real inventory item. Q/W are guest abilities.
-+int __cdecl Item_FindQuickSlotByCategory(int category)
++int __cdecl FindEmptySlot(int type, const BYTE* pool, int columns, int rows)
 +{
-+    if (category != 2) return -1;
-+    const ITEM* inv = (const ITEM*)OffsetInventoryItems;
-+    for (int slot = 0; slot < 64; ++slot) {
-+        const ITEM& item = inv[slot];
-+        if (item.Type >= 0 && item.Key && item.Durability &&
-+            ItemBehaviorType(item.Type) == DAT_00559c68) return slot;
-     }
-     return -1;
++    const auto* attr = Dimensions(type);
++    if (!pool || !attr) return 0;
++    for (int y = rows - attr->Height; y >= 0; --y)
++        for (int x = columns - attr->Width; x >= 0; --x)
++            if (Fits(AsItem(pool), columns, rows, x, y, *attr)) return 1;
+     return 0;
  }
-@@ -444,12 +305,10 @@ static void ItemConvert_Local(ITEM* ip, int Attribute1, int Attribute2) {
-             } else {
-                 if (p->RequireClass[1]) {
-                     if (ip->Type >= 196 && ip->Type < ITEM_HELM_BASE) push_special(18);
--                    if (wType == 4 || wType == 7 || wType == 8) push_special(21);
--                    if (wType == 3 || wType == 6 || wType == 9 || wType == 11 || (wType >= 97 && wType <= 100)) push_special(20);
--                    if (wType == 5 || wType == 10 || wType == 13 || wType == 14 || wType == 16 || wType == 96 || (wType >= 103 && wType <= 105)) push_special(22);
--                    if (wType == 12 || (wType >= 34 && wType < ITEM_MACE_BASE) || wType == 65 || wType == 67 || wType == 68) push_special(19);
--                    if (wType == 15 || wType == 69 || wType == 70 || wType == 17) push_special(23);
--                    if (wType == 19 || wType == 106) push_special(22);
-+                    if (wType == 12 || wType == 68) push_special(19);
-+                    if (wType == 14 || wType == 16 || wType == 19 || wType == 20 ||
-+                        wType == 105 || wType == 106) push_special(22);
-+                    if (wType == 69 || wType == 70 || wType == 17) push_special(23);
-                 }
-                 if (p->RequireClass[2]) {
-                     if (wType >= ITEM_BOW_BASE && wType < ITEM_STAFF_BASE && wType != 135 && wType != 143) push_special(24, 6);
-@@ -576,8 +435,3 @@ void __cdecl ItemConvert(ITEM* ip, int Attribute1, int Attribute2) {
-     ItemConvert_Local(ip, Attribute1, Attribute2);
-     if (ip && ip->Type >= 0) ItemServerInfo::Apply(ip);
- }
--
--// ItemValue delega en Item_CalculateValue (Item_Durability.cpp).
--int __cdecl ItemValue(ITEM* ip, unsigned int goldType) {
--    return Item_CalculateValue((void*)ip, (int)goldType);
--}
 diff --git a/client/src/game/item/Item_Move.cpp b/client/src/game/item/Item_Move.cpp
 index ce132181bcdc4ac129ddea886360b4e9ecd7b69e..3be0d0f70f3268c3e00cfa173c304d4cc9d4a3c3 100644
 --- a/client/src/game/item/Item_Move.cpp
@@ -1989,19 +2752,6 @@ index ce132181bcdc4ac129ddea886360b4e9ecd7b69e..3be0d0f70f3268c3e00cfa173c304d4c
 -        TradeMyWait = 150;
 -    }
  }
-diff --git a/client/src/game/item/Item_TypeLegacy.cpp b/client/src/game/item/Item_TypeLegacy.cpp
-index 3e438d86c086f97e1679d3cdd5e6ee2f5ba8441f..44ea5a33c702d70af63ba2aa8c5a08640235a58c 100644
---- a/client/src/game/item/Item_TypeLegacy.cpp
-+++ b/client/src/game/item/Item_TypeLegacy.cpp
-@@ -4,8 +4,6 @@
- #include "functions.h"
- #include "net/Net.h"
- 
--extern void __cdecl operator_delete(void* ptr);
--
- // ConvertItemType @ 0x0047B110 — ConvertItemType(BYTE* Item)  (21 bytes)
- // Port FIEL desde IDA: returns Item[0] + 2*(Item[3] & 0x80). The high bit of
- // Item[3] is the "Type Hi" flag used to distinguish item categories beyond
 diff --git a/client/src/game/item/MeleeWeapon.h b/client/src/game/item/MeleeWeapon.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..47f05e3d0e9868b75ca23b576ed21f408ea3a3fe

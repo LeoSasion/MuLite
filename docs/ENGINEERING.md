@@ -1,4 +1,41 @@
-# MuLite V8.7.5 工程维护
+# MuLite V8.8.0 工程维护
+
+## V8.8.0 客户端与服务端维护
+
+### 物品和网络
+
+- `client/src/net/NetChannel.cpp` 持有平台套接字句柄。发送队列在出现短写或阻塞时分配，积压上限仍为 8 KiB。平台事件和守护进程各自使用原有通道。
+- `net/PacketInbox.h` 从接收缓冲中取出完整帧，保留未收齐的尾部。先移出队首再调用处理函数，加载过程中再次收包不会覆盖正在处理的帧。C4 转成 C1 时，原消息可能超过 255 字节。物品快照按实际帧长度检查头部、记录数和每条记录所需空间，检查通过后才清空旧背包。禁止使用归一化后的单字节长度确定剩余数据。
+- `game/item/Item_Inventory.cpp` 解码装备、背包和多格物品。每件物品只计算一次属性，由左上格保存主标记。属性计算在 `Item_Attributes.cpp`。服务端 `GameServer/Item.h` 的特殊选项编号为 8 位，数值保留 16 位，最多 9 项。扩充词条时先复核编号范围、组合上限和属性回归。
+- `ui/inventory/InventoryPoseTable.h` 的 `InventoryAnchorFor` 计算格内锚点，`render/model/BMD_LegacyDraw.cpp` 的 `PreviewModel` 供模拟与绘制共用。动态物品沿用基础类型的锚点，模型仍按物品自身编号获取。旧浮窗列表一直为空，连带移除了遮挡计算和 WebGPU 每条绘制指令中的旧裁剪矩形。相机视口及阴影处理保持独立。
+
+### 特效和插值
+
+- `render/effects/Joint_Create.cpp` 共用拖尾初始几何和推进逻辑。更改时按平台分别核对历史轨迹、随机数、精灵与音效调用。特效池仍包含 1,000 个效果、2,000 个拖尾、6,000 个粒子和 3,000 个精灵。
+- `game/frame/RenderFxSnapshots.cpp` 是七类插值对象的唯一地址表。插值输出写回当前槽位，前后帧样本只读。每次复用槽位须先调用 `RenderFxSnapshots_New` 使旧样本和此前的渲染备份失效。场景重载时清除连续性标记，即使重载发生在两次采样之间也不能读取旧样本。
+- 对象池在绘制前只备份活跃项，保留对应骨骼。塔一的 5 只环境蝙蝠由 `scenes/TowerBats.cpp` 管理，数量取自 `TowerProps.h`。转向只考虑相距 400 个模型单位以内的邻居，方向长度为零时跳过该项。
+
+| 与 V8.7.5 相比 | Linux x86-64 | WebAssembly |
+| --- | ---: | ---: |
+| 蝙蝠数组从 40 槽缩到 5 槽，减少的静态字节 | 16,240 | 15,540 |
+| 9,215 个槽的前后帧标识从 32 缩到 24 字节，两帧合计减少 | 147,440 B | 147,440 B |
+| 1,000 个特效槽全部空闲时，每次渲染少备份的对象字节 | 464,000 | 444,000 |
+
+这三项分别统计静态数组、快照标识容量和单次复制量。它们不能相加作为进程内存收益。服务端实测 Linux x86-64 单个 `CItem` 从 120 字节降到 88 字节。按 76 个装备和背包槽计算，单组物品数组节约 2,432 字节。
+
+### 回归测试
+
+从 MuLite 仓库根目录运行以下命令。测试独立链接客户端快照实现，使用测试池检查活跃对象、槽位复用和场景重载，并覆盖分片到达的 76 槽背包长包。测试不进入游戏构建。
+
+```bash
+mkdir -p work
+src=Mu-Linux/client/src
+c++ -std=c++17 -O1 -I"$src" tests/client_runtime.cpp "$src/game/frame/RenderFxSnapshots.cpp" -o work/client_runtime
+./work/client_runtime
+# 激活 emsdk 后可再运行 WebAssembly 版本
+em++ -std=c++17 -O1 -I"$src" tests/client_runtime.cpp "$src/game/frame/RenderFxSnapshots.cpp" -o work/client_runtime.js
+node work/client_runtime.js
+```
 
 ## 圣骑士维护与验收
 
@@ -46,7 +83,7 @@ bash tests/test_paladin_cast.sh
 | 移动、视线及安全区 | `server/Source/MuServer/Common/TowerConfig.cpp`、`server/Source/MuServer/GameServer/Map.cpp` | 游戏服与 mu-data 共用配置解析。加载失败时已生效的点位、区域和占用状态不变。 |
 | NPC 模型和名字 | `client/src/game/npc/`、`client/src/assets/data/ContentCatalog.cpp`、`server/Source/MuServer/GameServer/NpcRegistry.cpp` | NPC 类别 240、251 对应塞弗特和汉斯。模型槽分别为 346、338，翻译名优先，其次使用服务端名称。 |
 | 角色动作、属性和表现 | `client/src/game/entity/CharacterActions.cpp`、`CharacterAppearance.cpp`、`client/src/game/combat/EquipmentStats.cpp` | 保留经典动作、装备光效和技能表现。演算与绘制使用同一组模型索引。 |
-| 收包及协议检查 | `client/src/net/PacketStream.cpp`、`PacketInbox.h`、`server/Source/MuServer/GameServer/HackPacketCheck.cpp` | 协议版本为 21。收包按顺序处理，单帧上限 8,192 字节，最多排队 300 帧。删除接收分支前按收发方向分别核对。 |
+| 收包及协议检查 | `client/src/net/NetChannel.cpp`、`PacketInbox.h`、`server/Source/MuServer/GameServer/HackPacketCheck.cpp` | 协议版本为 21。收包按顺序处理，单帧上限 8,192 字节，最多排队 300 帧。删除接收分支前按收发方向分别核对。 |
 | 贴图生命周期 | `client/src/render/Texture/Texture.cpp`、`client/src/rhi/WebGPU/Renderer.cpp` | 引用计数控制图形句柄释放。只有文字和地形需要长期保留 CPU 像素。绘制队列仍在引用的 GPU 纹理延后释放。 |
 
 ## 源码和配置目录

@@ -432,12 +432,14 @@ index 2ec5184690e972d1fd075de8fc95b06c69d3e9c1..e27d4c1dac5bd68cc7d9cb1e0caea950
    // Clamp de DAT_0055a3e4 al rango de slots de skill (0..19) antes de llamar al
    // tooltip: un valor basura haría lecturas fuera de rango.
 diff --git a/client/src/scenes/Scene_ObjectTick.cpp b/client/src/scenes/Scene_ObjectTick.cpp
-index 10c6b622cedab687a9c7643f90dc4e9f566c9a31..b984189aa311ca18c044276c72d7cf2a67e761c1 100644
+index 10c6b622cedab687a9c7643f90dc4e9f566c9a31..57c6bf59ef878a1056c3ddf39ed441b299be901c 100644
 --- a/client/src/scenes/Scene_ObjectTick.cpp
 +++ b/client/src/scenes/Scene_ObjectTick.cpp
-@@ -5,30 +5,12 @@
+@@ -3,32 +3,13 @@
+ #include "stdafx.h"
+ #include "globals.h"
  #include "functions.h"
- #include "net/MuEmu.h"
+-#include "net/MuEmu.h"
  #include "net/Net.h"
 -#include "render/Camera.h"
 +#include "render/camera/Camera.h"
@@ -1129,10 +1131,10 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..7ccc5395c637792abe51b6200795d609
      Font_CreateRenderer(g_pRenderText, static_cast<int>(g_iRenderTextType), ((DWORD)(uintptr_t)gWindow.GetHdc()));
 diff --git a/client/src/scenes/TowerBats.cpp b/client/src/scenes/TowerBats.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..65ff8a871f0117f420f28ca577b1e30fd5df57d4
+index 0000000000000000000000000000000000000000..8244619d2947973cf874f17e5503ecd9c5aa5def
 --- /dev/null
 +++ b/client/src/scenes/TowerBats.cpp
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,210 @@
 +#include <cstdint>
 +// TowerBats.cpp
 +// IDA: TowerBats_Update (0x00500E80)
@@ -1144,44 +1146,98 @@ index 0000000000000000000000000000000000000000..65ff8a871f0117f420f28ca577b1e30f
 +#include "scenes/TowerProps.h"
 +#include "game/frame/RenderFxSnapshots.h"
 +
-+// Campos float del slot (OBJECT de 444 bytes).  Las macros DAT_0839bXXX
-+// estan tipadas como unsigned int; WSF reinterpreta los bits.  Leerlos con
-+// (float)(&X)[i] convertia el entero y la posicion salia en ~1e9.
-+#define WSF(field, idx) (*(float *)&(&field)[idx])
-+// Decompilation artifacts: suppress truncation/conversion/uninitialized warnings
-+#pragma warning(disable: 4244 4305 4309 4700)
++
++namespace {
++// Steer toward the projected positions of nearby bats. Close neighbors
++// separate instead. Two coincident bats have no preferred direction.
++void SteerBat(OBJECT& bat)
++{
++    float dx = 0, dy = 0;
++    int count = 0;
++    for (const OBJECT& other : Boids) {
++        if (!other.Live || &other == &bat) continue;
++        const float x = bat.Position[0] - other.Position[0];
++        const float y = bat.Position[1] - other.Position[1];
++        const float distance = SQRT(x*x + y*y);
++        if (distance >= 400.0f) continue;
++        const float aheadX = other.Direction[0] - bat.Position[0];
++        const float aheadY = other.Direction[1] - bat.Position[1];
++        const float vx = other.Direction[0] - other.Position[0];
++        const float vy = other.Direction[1] - other.Position[1];
++        const float sx = distance < 80.0f ? vx - aheadX : aheadX + vx;
++        const float sy = distance < 80.0f ? vy - aheadY : aheadY + vy;
++        const float length = SQRT(sx*sx + sy*sy);
++        if (!(length > 0)) continue;
++        dx += sx / length;
++        dy += sy / length;
++        ++count;
++    }
++    if (!count) return;
++    const int angle = Math_GetAngleFromPoints(bat.Position[0], bat.Position[1],
++        dx / count + bat.Position[0], dy / count + bat.Position[1]);
++    bat.Angle[2] = float(Angle_Clamp(int(bat.Angle[2]), angle, int(bat.Gravity)));
++}
++
++void SpawnBat(OBJECT& bat, const float* hero)
++{
++    RenderFxSnapshots_New(&bat);
++    bat = {};
++    bat.Live = bat.LightEnable = bat.AlphaEnable = 1;
++    bat.Type = TowerBatModel;
++    bat.Velocity = bat.AlphaTarget = 1.0f;
++    bat.Light[0] = bat.Light[1] = bat.Light[2] = 0.5f;
++    bat.Gravity = 13.0f;
++    bat.Scale = 0.8f;
++    bat.ShadowScale = 10.0f;
++    bat.HiddenMesh = bat.BlendMesh = -1;
++    bat.Timer = float(_rand() % 314) * 0.01f;
++    bat.Position[0] = float(_rand() % 1024 - 512) + hero[0];
++    bat.Position[1] = float(_rand() % 1024 - 512) + hero[1];
++    // Keep the fourth spawn sample in the same place in the simulation.
++    bat.Position[2] = float(_rand() % 200 + 150) + RequestTerrainHeight(bat.Position[0], bat.Position[1]);
++}
++
++void UpdateBat(OBJECT& bat, const float* hero)
++{
++    if (!bat.Live) SpawnBat(bat, hero);
++    BMD& model = AsModel(Models)[bat.Type];
++    model.CurrentAction = bat.CurrentAction;
++    BMD__PlayAnimation(&model, &bat.AnimationFrame, &bat.PriorAnimationFrame, &bat.PriorAction, 1.0f);
++    const float ground = RequestTerrainHeight(bat.Position[0], bat.Position[1]);
++    const float10 wave = Math_Fabs(float(fsin((float10)bat.Timer)));
++    bat.Position[2] = float((float10)ground - wave * 150.0f + 350.0f);
++    bat.Timer += 0.2f;
++    if (bat.AI != 2) {
++        SteerBat(bat);
++        float matrix[12], delta[3];
++        float velocity[3] = {bat.Velocity * 25.0f, 0.0f, bat.Direction[2]};
++        Matrix_BuildFromEuler(bat.Angle, matrix);
++        Vector_Rotate(velocity, matrix, delta);
++        for (int i = 0; i < 3; ++i) bat.Position[i] += delta[i];
++        for (int i = 0; i < 2; ++i) bat.Direction[i] = delta[i] * 3.0f + bat.Position[i];
++        const float x = bat.Position[0] - hero[0], y = bat.Position[1] - hero[1];
++        if (_rand() % 512 == 0 || SQRT(x*x + y*y) >= 1500.0f) bat.Live = 0;
++    }
++    if (bat.SubType > 1) bat.Live = 0;
++    --bat.LifeTime;
++    Alpha(&bat);
++}
++}
 +
 +uint __cdecl TowerBats_Update(void)
 +{
-+    float  *pfVar1;
-+    int     iVar2;
-+    char   *pcVar3;
-+    char    cVar4;
-+    short   sVar5;
-+    float   fVar7;
-+    intptr_t    uVar8;
-+    void   *pvVar9;
-+    DWORD  *puVar10;
-+    int     iVar12;
-+    uint    uVar13;
-+    int     iVar14;
++    char cVar4;
++    intptr_t uVar8;
++    void *pvVar9;
++    DWORD *puVar10;
++    int iVar12, iVar14;
++    uint uVar13;
 +    const unsigned char* puVar16;
 +    unsigned char *pbVar17, *pbVar18;
-+    bool    bVar20, bVar21;
-+    float10 fVar22;
-+    float   fVar25;
-+    uint    uStack_48;
++    bool bVar20, bVar21;
++    uint uStack_48{};
 +    DWORD *puStack_44;
 +    DWORD *local_40;
-+    // Los fStack_* son slots CONSECUTIVOS del frame original
-+    // (ebp-0x38 .. ebp-0x0c, de 4 en 4) y el codigo los pasa por direccion como
-+    // vectores de 3 floats: `&fStack_38`, `&fStack_2c`, `&fStack_20`.
-+    // Declarados como escalares sueltos MSVC no garantiza que queden contiguos
-+    // ni en ese orden, asi que el callee leia los componentes 1 y 2 de otro lado.
-+    float   __fr[9] = { 0.0f };
-+    float  &fStack_38 = __fr[0],  &fStack_34 = __fr[1],  &fStack_30 = __fr[2];
-+    float  &fStack_2c = __fr[3],  &fStack_28 = __fr[4],  &fStack_24 = __fr[5];
-+    float  &fStack_20 = __fr[6],  &fStack_1c = __fr[7],  &fStack_18 = __fr[8];
 +
 +    // ── Anti-tamper: HashTable reference-count increment for MoveSceneFrame ─────
 +    local_40 = &MoveSceneFrame;
@@ -1235,7 +1291,7 @@ index 0000000000000000000000000000000000000000..65ff8a871f0117f420f28ca577b1e30f
 +    HashTable_Insert(&MAIN_HASH_CLASS, pvVar9, &MoveSceneFrame);
 +LAB_00500f34:
 +    // Anti-tamper: HashTable reference-count decrement
-+    fStack_38 = MoveSceneFrame;
++    (void)MoveSceneFrame;
 +    puStack_44 = &MoveSceneFrame;
 +    uVar8 = (**(unsigned int (**)(void *))((char *)MAIN_HASH_CLASS + 3 * sizeof(void*)))(&MoveSceneFrame);
 +    uVar13 = 0;
@@ -1284,107 +1340,8 @@ index 0000000000000000000000000000000000000000..65ff8a871f0117f420f28ca577b1e30f
 +    CErrorReport_Write(&DAT_055c9bf0, "Hash table full!!! GetIndex");
 +LAB_00501064:
 +
-+    if (Tower::CurrentId() != MAP_LOST_TOWER) return 0;
-+    for (iVar14 = 0; iVar14 < TowerBatCount; ++iVar14) {
-+        iVar2    = iVar14 * OBJECT_STRIDE;
-+        pcVar3   = &DAT_0839bcb0 + iVar2;
-+
-+        if ((&DAT_0839bcb0)[iVar14 * OBJECT_STRIDE] == '\0') {
-+            // Clear all 0x1bc bytes of slot, then initialize
-+            char *pcVar19b = pcVar3;
-+            for (int n = 0x6f; n != 0; n--) {
-+                pcVar19b[0] = '\0'; pcVar19b[1] = '\0';
-+                pcVar19b[2] = '\0'; pcVar19b[3] = '\0';
-+                pcVar19b += 4;
-+            }
-+            RenderFxSnapshots_New(pcVar3);
-+            *pcVar3 = '\x01';
-+            (&DAT_0839bd7c)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f800000;   // scale = 1.0
-+            *(unsigned int *)&Boids[iVar14].LightEnable = 1;
-+            (&DAT_0839bd10)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
-+            Boids[iVar14].SubType = 0;
-+            *(unsigned int *)(&DAT_0839bd98 + iVar2) = 0x3f000000;
-+            *(unsigned int *)(&DAT_0839bd9c + iVar2) = 0x3f000000;
-+            *(unsigned int *)(&DAT_0839bda0 + iVar2) = 0x3f000000;
-+            AsObject((char*)&Boids[iVar14])->Alpha = 0.0f;
-+            (&DAT_0839be14)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f800000;
-+            *(unsigned int *)(&DAT_0839bd88 + iVar2) = 0x41500000;
-+            (&DAT_0839bdb4)[iVar2] = 0;
-+            (&DAT_0839bdb5)[iVar2] = 0;
-+            Boids[iVar14].Type = TowerBatModel;
-+            (&DAT_0839be11)[iVar2] = 1;
-+            (&DAT_0839bcbc)[iVar14 * (OBJECT_STRIDE / 4)] = 0x3f4ccccd;
-+            *(unsigned int *)(&DAT_0839bd84 + iVar2) = 0x41200000;
-+            (&DAT_0839bd08)[iVar14 * (OBJECT_STRIDE / 4)] = 0xffffffff;
-+            (&DAT_0839bd14)[iVar14 * (OBJECT_STRIDE / 4)] = 0xffffffff;
-+            iVar12 = _rand();
-+            pfVar1 = (float *)(&DAT_0839bcc0 + iVar14 * (OBJECT_STRIDE / 4));
-+            WSF(DAT_0839bd30, iVar14 * (OBJECT_STRIDE / 4)) = (float)((float)(iVar12 % 0x13a) * 0.01f);
-+            uVar8 = _rand(); uVar8 &= 0x800003ff;
-+            if ((int)uVar8 < 0) uVar8 = (uVar8 - 1 | 0xfffffc00) + 1;
-+            *pfVar1 = (float)(int)(uVar8 - 0x200) + *(float *)(Hero + 0x10);
-+            uVar13 = _rand(); uVar8 = (intptr_t)Hero;
-+            uVar13 &= 0x800003ff;
-+            if ((int)uVar13 < 0) uVar13 = (uVar13 - 1 | 0xfffffc00) + 1;
-+            WSF(DAT_0839bcc4, iVar14 * (OBJECT_STRIDE / 4)) = (float)((float)(int)(uVar13 - 0x200) + *(float *)(uVar8 + 0x14));
-+            fVar22 = RequestTerrainHeight(WSF(DAT_0839bcc0, iVar14*(OBJECT_STRIDE / 4)), WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)));
-+            WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)(_rand() % 200 + 0x96) + (float)fVar22;   // IDA: rand() % 200 + 150
-+
-+            // Initialize velocity
-+            (&DAT_0839bccc)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
-+            (&DAT_0839bcd0)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
-+            (&DAT_0839bcd4)[iVar14 * (OBJECT_STRIDE / 4)] = 0;
-+        }
-+
-+        if (*pcVar3 != '\0') {
-+            sVar5  = (&DAT_0839bcb2)[iVar14 * (OBJECT_STRIDE / 2)];
-+            fVar25 = 1.0f;
-+            pvVar9 = (void *)(Models + sVar5 * BMD_STRIDE);
-+
-+            pfVar1 = (float *)(&DAT_0839bcc0 + iVar14 * (OBJECT_STRIDE / 4));
-+            *(static_cast<unsigned char*>(pvVar9) + 0xa0 + BMD_FIELD_SHIFT) = (&DAT_0839bdb5)[iVar2];
-+            BMD__PlayAnimation(pvVar9,
-+                         (float *)(&DAT_0839bdb8 + iVar2),
-+                         (float *)(&DAT_0839bdbc + iVar2),
-+                         &DAT_0839bdb6 + iVar2, fVar25);
-+
-+            // Oscillate above the terrain, then follow the flock.
-+            fVar22 = RequestTerrainHeight(WSF(DAT_0839bcc0, iVar14*(OBJECT_STRIDE / 4)), WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4)));
-+            WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)fVar22;
-+            fVar22 = (float10)fsin((float10)WSF(DAT_0839bd30, iVar14*(OBJECT_STRIDE / 4)));
-+            fVar22 = Math_Fabs((float)fVar22);
-+            WSF(DAT_0839bcc8, iVar14 * (OBJECT_STRIDE / 4)) = (float)
-+                ((float10)WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)) - fVar22*(float10)150.0f
-+                 + (float10)350.0f);
-+            WSF(DAT_0839bd30, iVar14 * (OBJECT_STRIDE / 4)) = (float)
-+                (WSF(DAT_0839bd30, iVar14*(OBJECT_STRIDE / 4)) + 0.2f);
-+
-+            if ((&DAT_0839bdb4)[iVar2] != '\x02') {
-+                Particle_PathUpdate(AsObject(pcVar3), iVar14, Boids, TowerBatCount);
-+                Matrix_BuildFromEuler((float *)(&DAT_0839bccc + iVar14*(OBJECT_STRIDE / 4)), (float *)(&DAT_0839bd40 + iVar2));
-+
-+                fStack_38 = WSF(DAT_0839bd7c, iVar14*(OBJECT_STRIDE / 4)) * 25.0f;
-+                fStack_30 = *(float *)(&DAT_0839bd78 + iVar2);
-+                fStack_34 = 0.0f;
-+                Vector_Rotate(&fStack_38, (float *)(&DAT_0839bd40 + iVar2), &fStack_2c);
-+                fVar7  = fStack_2c + *pfVar1;
-+                *pfVar1 = fVar7;
-+                fVar25 = fStack_28 + WSF(DAT_0839bcc4, iVar14*(OBJECT_STRIDE / 4));
-+                (&DAT_0839bcc4)[iVar14*(OBJECT_STRIDE / 4)] = (unsigned int)(*(int *)&fVar25);
-+                uVar8 = (intptr_t)Hero;
-+                WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)) = (float)(fStack_24 + WSF(DAT_0839bcc8, iVar14*(OBJECT_STRIDE / 4)));
-+                *(float *)(&DAT_0839bd70 + iVar2) = fStack_2c * 3.0f + fVar7;
-+                *(float *)(&DAT_0839bd74 + iVar2) = fStack_28 * 3.0f + fVar25;
-+                fVar7  = fVar7 - *(float *)(uVar8 + 0x10);
-+                fVar25 = fVar25 - *(float *)(uVar8 + 0x14);
-+                const float distance = SQRT(fVar7*fVar7 + fVar25*fVar25);
-+                if (_rand() % 512 == 0 || distance >= 1500.0f) *pcVar3 = 0;
-+            }
-+            if (1 < Boids[iVar14].SubType) *pcVar3 = '\0';
-+            (&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] = (int)(&DAT_0839bd10)[iVar14*(OBJECT_STRIDE / 4)] - 1;
-+        }
-+
-+        Alpha(AsObject(pcVar3));
++    if (Tower::CurrentId() == MAP_LOST_TOWER && Hero && Models) {
++        for (OBJECT& bat : Boids) UpdateBat(bat, AsObject(Hero)->Position);
 +    }
 +    return 0;
 +}

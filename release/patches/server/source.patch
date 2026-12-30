@@ -9280,7 +9280,7 @@ index f2a04a79381c45a3458b5977ee51b10ab5de7984..b09fe248007bf3c1a2b97891a46aa8f2
  
  class CHackPacketCheck
 diff --git a/server/Source/MuServer/GameServer/Item.cpp b/server/Source/MuServer/GameServer/Item.cpp
-index 7d8dc926865cf08dc6df528402bb100258dab3fd..83f50dd7d3ad0bbf331e317286af7b4dbf451cff 100644
+index 7d8dc926865cf08dc6df528402bb100258dab3fd..e430cc3f3433b6ac957aec469b129f0db33c9d6d 100644
 --- a/server/Source/MuServer/GameServer/Item.cpp
 +++ b/server/Source/MuServer/GameServer/Item.cpp
 @@ -3,7 +3,6 @@
@@ -9291,7 +9291,7 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..83f50dd7d3ad0bbf331e317286af7b4d
  #include "ObjectManager.h"
  #include "ServerInfo.h"
  #include "SkillManager.h"
-@@ -14,18 +13,6 @@ CItem::CItem()
+@@ -14,85 +13,29 @@ CItem::CItem()
  	this->Clear();
  }
  
@@ -9309,36 +9309,110 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..83f50dd7d3ad0bbf331e317286af7b4d
 -
  void CItem::Clear()
  {
- 	this->m_Serial = 0;
-@@ -36,8 +23,6 @@ void CItem::Clear()
- 
- 	this->m_Slot = 0;
- 
+-	this->m_Serial = 0;
+-
+-	this->m_Index = -1;
+-
+-	this->m_Level = 0;
+-
+-	this->m_Slot = 0;
+-
 -	this->m_Class = 0;
 -
- 	this->m_TwoHand = 0;
- 
- 	this->m_AttackSpeed = 0;
-@@ -62,7 +47,6 @@ void CItem::Clear()
- 
- 	memset(this->m_Resistance, 0, sizeof(this->m_Resistance));
- 
+-	this->m_TwoHand = 0;
+-
+-	this->m_AttackSpeed = 0;
+-
+-	this->m_DamageMin = 0;
+-
+-	this->m_DamageMax = 0;
+-
+-	this->m_DefenseSuccessRate = 0;
+-
+-	this->m_Defense = 0;
+-
+-	this->m_MagicDefense = 0;
+-
+-	this->m_Durability = 0;
+-
+-	this->m_DurabilitySmall = 0;
+-
+-	memset(this->m_SpecialIndex, 0, sizeof(this->m_SpecialIndex));
+-
+-	memset(this->m_SpecialValue, 0, sizeof(this->m_SpecialValue));
+-
+-	memset(this->m_Resistance, 0, sizeof(this->m_Resistance));
+-
 -	this->m_Value = 0;
- 
- 	this->m_ItemExist = 1;
- 
-@@ -76,7 +60,6 @@ void CItem::Clear()
- 
- 	this->m_CurrentDurabilityState = 1.0f;
- 
+-
+-	this->m_ItemExist = 1;
+-
+-	this->m_SkillOption = 0;
+-
+-	this->m_LuckOption = 0;
+-
+-	this->m_AddOption = 0;
+-
+-	this->m_ExceOption = 0;
+-
+-	this->m_CurrentDurabilityState = 1.0f;
+-
 -	this->m_QuestItem = 0;
- 
- 	this->m_OptionsQuant = 0;
- 
-@@ -117,30 +100,6 @@ bool CItem::IsExcItem()
- 	}
+-
+-	this->m_OptionsQuant = 0;
+-
+-	this->m_Glow = 0;
++	m_Serial = 0;
++	m_Index = -1;
++	m_Level = 0;
++	m_Slot = m_TwoHand = m_AttackSpeed = m_DefenseSuccessRate = 0;
++	m_DamageMin = m_DamageMax = m_Defense = m_MagicDamageRate = 0;
++	m_BaseDamageMin = m_BaseDefense = 0;
++	m_Durability = m_BaseDurability = 0;
++	m_DurabilitySmall = 0;
++	m_CurrentDurabilityState = 1.0f;
++	memset(m_SpecialIndex, 0, sizeof(m_SpecialIndex));
++	memset(m_SpecialValue, 0, sizeof(m_SpecialValue));
++	memset(m_Resistance, 0, sizeof(m_Resistance));
++	m_RequireStrength = m_RequireDexterity = m_RequireEnergy = m_RequireVitality = m_RequireLevel = 0;
++	m_SkillOption = m_LuckOption = m_AddOption = m_ExceOption = 0;
++	m_IsValidItem = false;
++	m_Glow = 0;
  }
  
+ bool CItem::IsItem()
+ {
+-	if (CHECK_RANGE(this->m_Index, MAX_ITEM) == 0)
+-	{
+-		return 0;
+-	}
+-	else
+-	{
+-		return 1;
+-	}
++	return CHECK_RANGE(m_Index, MAX_ITEM);
+ }
+ 
+ int CItem::GetKind() const
+@@ -102,43 +45,7 @@ int CItem::GetKind() const
+ 
+ bool CItem::IsExcItem()
+ {
+-	if (this->GetKind() == GET_ITEM(13, 3)) // Dinorant
+-	{
+-		return 0;
+-	}
+-
+-	if (this->m_ExceOption == 0)
+-	{
+-		return 0;
+-	}
+-	else
+-	{
+-		return 1;
+-	}
+-}
+-
 -bool CItem::IsClass(int Class, int ChangeUp)
 -{
 -	if (CHECK_RANGE(Class, MAX_CLASS) == 0)
@@ -9361,12 +9435,11 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..83f50dd7d3ad0bbf331e317286af7b4d
 -	{
 -		return 1;
 -	}
--}
--
++	return m_ExceOption && GetKind() != GET_ITEM(13, 3);
+ }
+ 
  void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption, BYTE ExceOption)
- {
- 	ITEM_INFO ItemInfo;
-@@ -179,15 +138,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+@@ -179,15 +86,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
  		ExceOption = 0;
  	}
  
@@ -9382,7 +9455,7 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..83f50dd7d3ad0bbf331e317286af7b4d
  	if (gItemManager.GetItemDurability(this->m_Index, 0, 0) == 0)
  	{
  		this->m_BaseDurability = 0;
-@@ -197,7 +147,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+@@ -197,7 +95,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
  		this->m_BaseDurability = (float)gItemManager.GetItemDurability(this->m_Index, this->m_Level, ExceOption);
  	}
  
@@ -9390,27 +9463,548 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..83f50dd7d3ad0bbf331e317286af7b4d
  
  	this->m_AttackSpeed = ItemInfo.AttackSpeed;
  
-@@ -213,8 +162,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+@@ -211,42 +108,8 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
  
- 	this->m_MagicDefense = ItemInfo.MagicDefense;
+ 	this->m_Defense = ItemInfo.Defense;
  
+-	this->m_MagicDefense = ItemInfo.MagicDefense;
+-
 -	this->m_WalkSpeed = ItemInfo.WalkSpeed;
 -
- 	this->m_MagicDamageRate = ItemInfo.MagicDamageRate;
+-	this->m_MagicDamageRate = ItemInfo.MagicDamageRate;
+-
+-	this->m_DurabilityState[0] = this->m_BaseDurability * 0.5f;
+-
+-	this->m_DurabilityState[1] = this->m_BaseDurability * 0.4f;
+-
+-	this->m_DurabilityState[2] = this->m_BaseDurability * 0.3f;
+-
+-	this->m_DurabilityState[3] = this->m_BaseDurability * 0.2f;
+-
+-	this->m_CurrentDurabilityState = 1.0f;
+-
+-	if (this->m_Durability == 0)
+-	{
+-		this->m_CurrentDurabilityState = 0.0f;
+-	}
+-	else if (this->m_Durability < this->m_DurabilityState[3])
+-	{
+-		this->m_CurrentDurabilityState = 0.5f;
+-	}
+-	else if (this->m_Durability < this->m_DurabilityState[2])
+-	{
+-		this->m_CurrentDurabilityState = 0.6f;
+-	}
+-	else if (this->m_Durability < this->m_DurabilityState[1])
+-	{
+-		this->m_CurrentDurabilityState = 0.7f;
+-	}
+-	else if (this->m_Durability < this->m_DurabilityState[0])
+-	{
+-		this->m_CurrentDurabilityState = 0.8f;
+-	}
++	m_MagicDamageRate = ItemInfo.MagicDamageRate;
++	m_CurrentDurabilityState = DurabilityState();
  
- 	this->m_DurabilityState[0] = this->m_BaseDurability * 0.5f;
-@@ -630,7 +577,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
- 		this->m_OptionsQuant++;
- 	}
- 
--	this->Value();
- 
- 	if (this->GetKind() != GET_ITEM(4, 7) && this->GetKind() != GET_ITEM(4, 15)) // Arrow,Bolt
+ 	for (int n = 0; n < MAX_RESISTANCE_TYPE; n++)
  	{
-@@ -648,255 +594,6 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+@@ -260,46 +123,17 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+ 		ItemLevel += 25;
  	}
- }
  
+-	this->m_RequireStrength = 0;
+-
+-	this->m_RequireDexterity = 0;
+-
+-	this->m_RequireEnergy = 0;
+-
+-	this->m_RequireLevel = 0;
+-
+-	this->m_RequireVitality = 0;
+-
+-	if (ItemInfo.RequireStrength != 0)
+-	{
+-		this->m_RequireStrength = (((ItemInfo.RequireStrength * ((this->m_Level * 3) + ItemLevel)) * 3) / 100) + 20;
+-	}
+-
+-	if (ItemInfo.RequireDexterity != 0)
+-	{
+-		this->m_RequireDexterity = (((ItemInfo.RequireDexterity * ((this->m_Level * 3) + ItemLevel)) * 3) / 100) + 20;
+-	}
+-
+-	if (ItemInfo.RequireVitality != 0)
+-	{
+-		this->m_RequireVitality = (((ItemInfo.RequireVitality * ((this->m_Level * 3) + ItemLevel)) * 3) / 100) + 20;
+-	}
+-
+-	if (GET_ITEM_SECTION(this->m_Index) == 5 && ItemInfo.Slot == 1)
+-	{
+-		if (ItemInfo.RequireEnergy != 0)
+-		{
+-			this->m_RequireEnergy = (((ItemInfo.RequireEnergy * (this->m_Level + ItemLevel)) * 3) / 100) + 20;
+-		}
+-	}
+-	else
+-	{
+-		if (ItemInfo.RequireEnergy != 0)
+-		{
+-			this->m_RequireEnergy = (((ItemInfo.RequireEnergy * ((this->m_Level * 3) + ItemLevel)) * 4) / 100) + 20;
+-		}
+-	}
+-
++	const int scale = 3 * m_Level + ItemLevel;
++	auto requirement = [](int base, int scale, int factor) -> WORD {
++		return base ? 20 + base * scale * factor / 100 : 0;
++	};
++	m_RequireStrength = requirement(ItemInfo.RequireStrength, scale, 3);
++	m_RequireDexterity = requirement(ItemInfo.RequireDexterity, scale, 3);
++	m_RequireVitality = requirement(ItemInfo.RequireVitality, scale, 3);
++	m_RequireEnergy = GET_ITEM_SECTION(m_Index) == 5 && ItemInfo.Slot == 1
++		? requirement(ItemInfo.RequireEnergy, m_Level + ItemLevel, 3)
++		: requirement(ItemInfo.RequireEnergy, scale, 4);
++	m_RequireLevel = 0;
+ 	if (ItemInfo.RequireLevel != 0)
+ 	{
+ 		if (this->GetKind() >= GET_ITEM(0, 0) && this->GetKind() < GET_ITEM(12, 0))
+@@ -356,86 +190,19 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+ 		ChaosItem = 30;
+ 	}
+ 
+-	if (this->m_DamageMax > 0)
+-	{
+-		if (ExceOption != 0)
+-		{
+-			if (ChaosItem != 0)
+-			{
+-				this->m_DamageMax += ChaosItem;
+-			}
+-			else if (ItemInfo.Level != 0)
+-			{
+-				this->m_DamageMax += ((this->m_DamageMin * 25) / ItemInfo.Level) + 5;
+-			}
+-		}
+-
+-		this->m_DamageMax += (this->m_Level * 3);
+-
+-		if (this->m_Level >= 10)
+-		{
+-			this->m_DamageMax += ((this->m_Level - 9) * (this->m_Level - 8)) / 2;
+-		}
+-	}
+-
+-	if (this->m_DamageMin > 0)
+-	{
+-		if (ExceOption != 0)
+-		{
+-			if (ChaosItem != 0)
+-			{
+-				this->m_DamageMin += ChaosItem;
+-			}
+-			else if (ItemInfo.Level != 0)
+-			{
+-				this->m_DamageMin += ((this->m_DamageMin * 25) / ItemInfo.Level) + 5;
+-			}
+-		}
+-
+-		this->m_DamageMin += (this->m_Level * 3);
+-
+-		if (this->m_Level >= 10)
+-		{
+-			this->m_DamageMin += ((this->m_Level - 9) * (this->m_Level - 8)) / 2;
+-		}
+-	}
+-
+-	if (this->m_MagicDamageRate > 0)
+-	{
+-		if (ExceOption != 0)
+-		{
+-			if (ChaosItem != 0)
+-			{
+-				this->m_MagicDamageRate += ChaosItem;
+-			}
+-			else if (ItemInfo.Level != 0)
+-			{
+-				this->m_MagicDamageRate += ((this->m_MagicDamageRate * 25) / ItemInfo.Level) + 5;
+-			}
+-		}
+-
+-		this->m_MagicDamageRate += (this->m_Level * 3);
+-
+-		if (this->m_Level >= 10)
+-		{
+-			this->m_MagicDamageRate += ((this->m_Level - 9) * (this->m_Level - 8)) / 2;
+-		}
+-	}
+-
+-	if (this->m_DefenseSuccessRate > 0)
+-	{
+-		if (ExceOption != 0 && ItemInfo.Level != 0)
+-		{
+-			this->m_DefenseSuccessRate += ((this->m_DefenseSuccessRate * 25) / ItemInfo.Level) + 5;
+-		}
+-
+-		this->m_DefenseSuccessRate += (this->m_Level * 3);
+-
+-		if (this->m_Level >= 10)
+-		{
+-			this->m_DefenseSuccessRate += ((this->m_Level - 9) * (this->m_Level - 8)) / 2;
+-		}
+-	}
++	const int highBonus = m_Level < 10 ? 0 : (m_Level - 9) * (m_Level - 8) / 2;
++	const int levelBonus = 3 * m_Level + highBonus;
++	auto excellentBonus = [&](int base, int chaos) {
++		if (!ExceOption) return 0;
++		if (chaos) return chaos;
++		return ItemInfo.Level ? base * 25 / ItemInfo.Level + 5 : 0;
++	};
++	// Both limits scale from the original minimum.
++	const int damageBonus = levelBonus + excellentBonus(m_DamageMin, ChaosItem);
++	if (m_DamageMax) m_DamageMax += damageBonus;
++	if (m_DamageMin) m_DamageMin += damageBonus;
++	if (m_MagicDamageRate) m_MagicDamageRate += levelBonus + excellentBonus(m_MagicDamageRate, ChaosItem);
++	if (m_DefenseSuccessRate) m_DefenseSuccessRate += levelBonus + excellentBonus(m_DefenseSuccessRate, 0);
+ 
+ 	if (this->m_Defense > 0)
+ 	{
+@@ -465,831 +232,202 @@ void CItem::Convert(int index, BYTE SkillOption, BYTE LuckOption, BYTE AddOption
+ 				this->m_Defense += (this->m_Level * 3);
+ 			}
+ 
+-			if (this->m_Level >= 10)
+-			{
+-				this->m_Defense += ((this->m_Level - 9) * (this->m_Level - 8)) / 2;
+-			}
+-		}
+-	}
++			m_Defense += highBonus;
++		}
++	}
++
++	// Match in catalog order. Luck and addition are normalized before skill.
++	// Place the resulting slots in display order without allocating deques.
++	struct Option { BYTE code; WORD value; bool matched; };
++	Option options[MAX_SPECIAL_OPTION]{};
++	auto match = [&](int slot) {
++		BYTE code, value;
++		if (!gItemOption.GetItemOption(slot, m_Index, m_SkillOption, m_LuckOption, m_AddOption,
++									   m_ExceOption, &code, &value)) return false;
++		options[slot] = {code, value, true};
++		return true;
++	};
++	for (int i = SPECIAL_EXCELLENT1; i <= SPECIAL_EXCELLENT6; ++i) match(i);
++	if (!match(SPECIAL_LUCK_OPTION)) m_LuckOption = 0;
++	else if (!m_LuckOption) m_LuckOption = 1;
++
++	const bool customWing = gCustomWing.CheckCustomWingByItem(m_Index);
++	if (match(SPECIAL_ADDITIONAL_OPTION))
++	{
++		if (!m_AddOption) m_AddOption = 1;
++		options[SPECIAL_ADDITIONAL_OPTION].value *= m_AddOption;
++		if ((m_Index >= GET_ITEM(12, 0) && m_Index <= GET_ITEM(12, 6)) || customWing)
++			m_RequireStrength += m_AddOption * 4;
++	}
++	else m_AddOption = 0;
++
++	if (match(SPECIAL_SKILL_OPTION))
++	{
++		auto& skill = options[SPECIAL_SKILL_OPTION];
++		if (skill.code == SKILL_NONE) skill.code = (BYTE)ItemInfo.Skill;
++		skill.matched = skill.code != SKILL_NONE;
++	}
++	if (!options[SPECIAL_SKILL_OPTION].matched) m_SkillOption = 0;
++	else if (!m_SkillOption) m_SkillOption = 1;
++
++	memset(m_SpecialIndex, 0, sizeof(m_SpecialIndex));
++	memset(m_SpecialValue, 0, sizeof(m_SpecialValue));
++	int count = 0;
++	auto append = [&](int slot) {
++		if (!options[slot].matched) return;
++		m_SpecialIndex[count] = options[slot].code;
++		m_SpecialValue[count++] = options[slot].value;
++	};
++	const bool wing = (GetKind() >= GET_ITEM(12, 0) && GetKind() <= GET_ITEM(12, 6)) || customWing;
++	append(SPECIAL_SKILL_OPTION);
++	if (!wing) { append(SPECIAL_LUCK_OPTION); append(SPECIAL_ADDITIONAL_OPTION); }
++	for (int i = SPECIAL_EXCELLENT1; i <= SPECIAL_EXCELLENT6; ++i) append(i);
++	if (wing) { append(SPECIAL_LUCK_OPTION); append(SPECIAL_ADDITIONAL_OPTION); }
+ 
+-	if (this->m_MagicDefense > 0)
++	if (this->GetKind() != GET_ITEM(4, 7) && this->GetKind() != GET_ITEM(4, 15)) // Arrow,Bolt
+ 	{
+-		this->m_MagicDefense += (this->m_Level * 3);
+-
+-		if (this->m_Level >= 10)
+-		{
+-			this->m_MagicDefense += ((this->m_Level - 9) * (this->m_Level - 8)) / 2;
+-		}
+-	}
+-
+-	this->m_OptionsQuant = 0;
++		this->m_BaseDamageMin = this->m_DamageMin;
+ 
+-	memset(this->m_SpecialIndex, 0, sizeof(this->m_SpecialIndex));
++		this->m_BaseDefense = this->m_Defense;
+ 
+-	memset(this->m_SpecialValue, 0, sizeof(this->m_SpecialValue));
++		this->m_DamageMin = (WORD)(this->m_DamageMin * this->m_CurrentDurabilityState);
+ 
+-	std::deque<std::pair<int, int>> ToInsertLuckOption;
++		this->m_DamageMax = (WORD)(this->m_DamageMax * this->m_CurrentDurabilityState);
+ 
+-	std::deque<std::pair<int, int>> ToInsertOptions;
++		this->m_Defense = (WORD)(this->m_Defense * this->m_CurrentDurabilityState);
+ 
+-	BYTE pItemOption = 0;
++		this->m_DefenseSuccessRate = (BYTE)(this->m_DefenseSuccessRate * this->m_CurrentDurabilityState);
++	}
++}
+ 
+-	BYTE pItemValue = 0;
++int CItem::GetItemSkill()
++{
++	if (this->IsItem() == 0 || this->m_SkillOption == 0)
++	{
++		return 0;
++	}
+ 
+-	/************************** INSERT EXCELLENT OPTIONS **************************/
++	ITEM_INFO ItemInfo;
+ 
+-	for (int i = SPECIAL_EXCELLENT1; i <= SPECIAL_EXCELLENT6; i++)
++	if (gItemManager.GetInfo(this->m_Index, &ItemInfo) == 0)
+ 	{
+-		if (gItemOption.GetItemOption(i, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
+-		{
+-			ToInsertOptions.push_back({ pItemOption, pItemValue });
+-		}
++		return 0;
+ 	}
+ 
+-	/************************** INSERT LUCK OPTION **************************/
++	BYTE pItemOption = 0;
+ 
+-	if (gItemOption.GetItemOption(SPECIAL_LUCK_OPTION, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
+-	{
+-		ToInsertLuckOption.push_back({ pItemOption, pItemValue });
++	BYTE pItemValue = 0;
+ 
+-		this->m_LuckOption = ((this->m_LuckOption == 0) ? 1 : this->m_LuckOption);
+-	}
+-	else
++	if (gItemOption.GetItemOption(SPECIAL_SKILL_OPTION, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
+ 	{
+-		this->m_LuckOption = 0;
++		if (pItemOption != SKILL_NONE || (pItemOption = ItemInfo.Skill) != SKILL_NONE)
++		{
++			return pItemOption;
++		}
+ 	}
+ 
+-	/************************** INSERT ADDITIONAL OPTION **************************/
+-
+-	if (gItemOption.GetItemOption(SPECIAL_ADDITIONAL_OPTION, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
+-	{
+-		this->m_AddOption = ((this->m_AddOption == 0) ? 1 : this->m_AddOption);
++	return 0;
++}
+ 
+-		ToInsertLuckOption.push_back({ pItemOption, pItemValue * this->m_AddOption });
++int CItem::GetDamageMin()
++{
++	return IsItem() && m_IsValidItem && m_Durability != 0 ? m_DamageMin : 0;
++}
+ 
+-		switch (this->m_Index)
+-		{
+-			case GET_ITEM(12, 0): // Wings of Elf
+-			{
+-				this->m_RequireStrength += (this->m_AddOption * 4);
++int CItem::GetDamageMax()
++{
++	return IsItem() && m_IsValidItem && m_Durability != 0 ? m_DamageMax : 0;
++}
+ 
+-				break;
+-			}
++int CItem::GetDefense()
++{
++	return IsItem() && m_IsValidItem && m_Durability != 0 ? m_Defense : 0;
++}
+ 
+-			case GET_ITEM(12, 1): // Wings of Angel
+-			{
+-				this->m_RequireStrength += (this->m_AddOption * 4);
++int CItem::GetDefenseSuccessRate()
++{
++	return IsItem() && m_IsValidItem && m_Durability != 0 ? m_DefenseSuccessRate : 0;
++}
+ 
+-				break;
+-			}
++bool CItem::WeaponDurabilityDown(int aIndex, int defense, int type)
++{
++	if (m_Durability < 1 || GetKind() == GET_ITEM(4, 7) || GetKind() == GET_ITEM(4, 15)) return false;
++	int damage = 0, base = 0;
++	if (type == 0 || type == 1)
++	{
++		damage = m_BaseDamageMin + m_BaseDamageMin / 2 + m_AddOption * 4;
++		base = type == 0 ? 564 : 780;
++	}
++	else if (type == 2 || type == 3)
++	{
++		damage = m_MagicDamageRate / 2 + m_Level * 2;
++		damage += damage / 3 + m_AddOption * 4;
++		base = 1050;
++	}
++	return ApplyWear(aIndex, damage ? defense / damage : 0, base,
++					 gServerInfo.m_WeaponDurabilityRate, gObj[aIndex].WeaponDurabilityRate);
++}
+ 
+-			case GET_ITEM(12, 2): // Wings of Satan
+-			{
+-				this->m_RequireStrength += (this->m_AddOption * 4);
++bool CItem::ArmorDurabilityDown(int aIndex, int damage)
++{
++	ITEM_INFO info;
++	if (m_Durability < 1 || !gItemManager.GetInfo(m_Index, &info)) return false;
++	int defense = m_BaseDefense;
++	if (GetKind() >= GET_ITEM(6, 0) && GetKind() < GET_ITEM(7, 0))
++		defense = 5 * (defense + m_AddOption);
++	else if (info.RequireClass[CLASS_DW] || info.RequireClass[CLASS_DK])
++		defense = defense * 3 + m_AddOption * 4;
++	else if (info.RequireClass[CLASS_FE])
++		defense = defense * 2 + m_AddOption * 4;
++	else if (info.RequireClass[CLASS_MG])
++		defense = defense * 7 + m_AddOption * 4;
++	return ApplyWear(aIndex, defense ? damage / defense : 0, 69,
++					 gServerInfo.m_ArmorDurabilityRate, gObj[aIndex].ArmorDurabilityRate);
++}
+ 
+-				break;
+-			}
++bool CItem::WingDurabilityDown(int aIndex, int decrease)
++{
++	return ApplyWear(aIndex, decrease, 564, gServerInfo.m_WingDurabilityRate, gObj[aIndex].WingDurabilityRate);
++}
+ 
+-			case GET_ITEM(12, 3): // Wings of Spirit
+-			{
+-				this->m_RequireStrength += (this->m_AddOption * 4);
++bool CItem::PendantDurabilityDown(int aIndex, int decrease)
++{
++	return ApplyWear(aIndex, decrease, 564, gServerInfo.m_PendantDurabilityRate, gObj[aIndex].PendantDurabilityRate);
++}
+ 
+-				break;
+-			}
++bool CItem::RingDurabilityDown(int aIndex, int decrease)
++{
++	return ApplyWear(aIndex, decrease, 564, gServerInfo.m_RingDurabilityRate, gObj[aIndex].RingDurabilityRate);
++}
+ 
+-			case GET_ITEM(12, 4): // Wings of Soul
+-			{
+-				this->m_RequireStrength += (this->m_AddOption * 4);
++bool CItem::ApplyWear(int index, int decrease, int base, int serverRate, int playerRate)
++{
++	if (m_Durability < 1) return false;
++	m_DurabilitySmall += decrease;
++	// Two rounds of integer division are intentional.
++	const int limit = (base * serverRate / 100) * playerRate / 100;
++	if (m_DurabilitySmall <= limit) return false;
++	m_Durability = m_Durability < 2 ? 0 : m_Durability - 1;
++	m_DurabilitySmall = 0;
++	if (CheckDurabilityState()) gObjectManager.CharacterCalcAttribute(index);
++	return true;
++}
+ 
+-				break;
+-			}
+-
+-			case GET_ITEM(12, 5): // Wings of Devil
+-			{
+-				this->m_RequireStrength += (this->m_AddOption * 4);
+-
+-				break;
+-			}
+-
+-			case GET_ITEM(12, 6): // Wings of Darkness
+-			{
+-				this->m_RequireStrength += (this->m_AddOption * 4);
+-
+-				break;
+-			}
+-
+-			default:
+-			{
+-				this->m_RequireStrength += ((gCustomWing.CheckCustomWingByItem(this->m_Index)) ? (this->m_AddOption * 4) : 0);
+-
+-				break;
+-			}
+-		}
+-	}
+-	else
+-	{
+-		this->m_AddOption = 0;
+-	}
+-
+-	if (this->GetKind() >= GET_ITEM(12, 0) && this->GetKind() <= GET_ITEM(12, 6) // Wings
+-	    || gCustomWing.CheckCustomWingByItem(this->m_Index)) // Custom Wings
+-	{
+-		ToInsertOptions.insert(ToInsertOptions.end(), ToInsertLuckOption.begin(), ToInsertLuckOption.end());
+-	}
+-	else
+-	{
+-		ToInsertOptions.insert(ToInsertOptions.begin(), ToInsertLuckOption.begin(), ToInsertLuckOption.end());
+-	}
+-
+-	/************************** INSERT SKILL OPTION **************************/
+-
+-	if (gItemOption.GetItemOption(SPECIAL_SKILL_OPTION, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
+-	{
+-		if (pItemOption != SKILL_NONE || (pItemOption = ItemInfo.Skill) != SKILL_NONE)
+-		{
+-			ToInsertOptions.insert(ToInsertOptions.begin(), { pItemOption, pItemValue });
+-
+-			this->m_SkillOption = ((this->m_SkillOption == 0) ? 1 : this->m_SkillOption);
+-		}
+-		else
+-		{
+-			this->m_SkillOption = 0;
+-		}
+-	}
+-	else
+-	{
+-		this->m_SkillOption = 0;
+-	}
+-
+-	for (const auto& InsertOpt : ToInsertOptions)
+-	{
+-		this->m_SpecialIndex[this->m_OptionsQuant] = InsertOpt.first;
+-
+-		this->m_SpecialValue[this->m_OptionsQuant] = InsertOpt.second;
+-
+-		this->m_OptionsQuant++;
+-	}
+-
+-	this->Value();
+-
+-	if (this->GetKind() != GET_ITEM(4, 7) && this->GetKind() != GET_ITEM(4, 15)) // Arrow,Bolt
+-	{
+-		this->m_BaseDamageMin = this->m_DamageMin;
+-
+-		this->m_BaseDefense = this->m_Defense;
+-
+-		this->m_DamageMin = (WORD)(this->m_DamageMin * this->m_CurrentDurabilityState);
+-
+-		this->m_DamageMax = (WORD)(this->m_DamageMax * this->m_CurrentDurabilityState);
+-
+-		this->m_Defense = (WORD)(this->m_Defense * this->m_CurrentDurabilityState);
+-
+-		this->m_DefenseSuccessRate = (BYTE)(this->m_DefenseSuccessRate * this->m_CurrentDurabilityState);
+-	}
+-}
+-
 -void CItem::Value()
 -{
 -	if (this->IsItem() == 0)
@@ -9660,11 +10254,420 @@ index 7d8dc926865cf08dc6df528402bb100258dab3fd..83f50dd7d3ad0bbf331e317286af7b4d
 -	}
 -}
 -
- int CItem::GetItemSkill()
+-int CItem::GetItemSkill()
+-{
+-	if (this->IsItem() == 0 || this->m_SkillOption == 0)
+-	{
+-		return 0;
+-	}
+-
+-	ITEM_INFO ItemInfo;
+-
+-	if (gItemManager.GetInfo(this->m_Index, &ItemInfo) == 0)
+-	{
+-		return 0;
+-	}
+-
+-	BYTE pItemOption = 0;
+-
+-	BYTE pItemValue = 0;
+-
+-	if (gItemOption.GetItemOption(SPECIAL_SKILL_OPTION, this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption, &pItemOption, &pItemValue))
+-	{
+-		if (pItemOption != SKILL_NONE || (pItemOption = ItemInfo.Skill) != SKILL_NONE)
+-		{
+-			return pItemOption;
+-		}
+-	}
+-
+-	return 0;
+-}
+-
+-int CItem::GetDamageMin()
+-{
+-	if (this->IsItem() == 0 || this->m_IsValidItem == 0 || this->m_Durability == 0)
+-	{
+-		return 0;
+-	}
+-	else
+-	{
+-		return this->m_DamageMin;
+-	}
+-}
+-
+-int CItem::GetDamageMax()
+-{
+-	if (this->IsItem() == 0 || this->m_IsValidItem == 0 || this->m_Durability == 0)
+-	{
+-		return 0;
+-	}
+-	else
+-	{
+-		return this->m_DamageMax;
+-	}
+-}
+-
+-int CItem::GetDefense()
+-{
+-	if (this->IsItem() == 0 || this->m_IsValidItem == 0 || this->m_Durability == 0)
+-	{
+-		return 0;
+-	}
+-	else
+-	{
+-		return this->m_Defense;
+-	}
+-}
+-
+-int CItem::GetDefenseSuccessRate()
+-{
+-	if (this->IsItem() == 0 || this->m_IsValidItem == 0 || this->m_Durability == 0)
+-	{
+-		return 0;
+-	}
+-	else
+-	{
+-		return this->m_DefenseSuccessRate;
+-	}
+-}
+-
+-bool CItem::WeaponDurabilityDown(int aIndex, int defense, int type)
+-{
+-	if (this->m_Durability < 1)
+-	{
+-		return 0;
+-	}
+-
+-	if (this->GetKind() == GET_ITEM(4, 7) || this->GetKind() == GET_ITEM(4, 15))
+-	{
+-		return 0;
+-	}
+-
+-	int damage = 0;
+-
+-	int MaxDurSmall = 0;
+-
+-	switch (type)
+-	{
+-		case 0:
+-		{
+-			damage = this->m_BaseDamageMin + (this->m_BaseDamageMin / 2);
+-
+-			damage = damage + (this->m_AddOption * 4);
+-
+-			MaxDurSmall = (564 * gServerInfo.m_WeaponDurabilityRate) / 100;
+-
+-			break;
+-		}
+-
+-		case 1:
+-		{
+-			damage = this->m_BaseDamageMin + (this->m_BaseDamageMin / 2);
+-
+-			damage = damage + (this->m_AddOption * 4);
+-
+-			MaxDurSmall = (780 * gServerInfo.m_WeaponDurabilityRate) / 100;
+-
+-			break;
+-		}
+-
+-		case 2:
+-		{
+-			damage = (this->m_MagicDamageRate / 2) + (this->m_Level * 2);
+-
+-			damage = damage + (damage / 3);
+-
+-			damage = damage + (this->m_AddOption * 4);
+-
+-			MaxDurSmall = (1050 * gServerInfo.m_WeaponDurabilityRate) / 100;
+-
+-			break;
+-		}
+-
+-		case 3:
+-		{
+-			damage = (this->m_MagicDamageRate / 2) + (this->m_Level * 2);
+-
+-			damage = damage + (damage / 3);
+-
+-			damage = damage + (this->m_AddOption * 4);
+-
+-			MaxDurSmall = (1050 * gServerInfo.m_WeaponDurabilityRate) / 100;
+-
+-			break;
+-		}
+-	}
+-
+-	this->m_DurabilitySmall += ((damage == 0) ? 0 : (defense / damage));
+-
+-	MaxDurSmall = (MaxDurSmall * gObj[aIndex].WeaponDurabilityRate) / 100;
+-
+-	if (this->m_DurabilitySmall > MaxDurSmall)
+-	{
+-		this->m_Durability = (((--this->m_Durability) < 1) ? 0 : this->m_Durability);
+-
+-		this->m_DurabilitySmall = 0;
+-
+-		if (this->CheckDurabilityState() != 0)
+-		{
+-			gObjectManager.CharacterCalcAttribute(aIndex);
+-		}
+-
+-		return 1;
+-	}
+-
+-	return 0;
+-}
+-
+-bool CItem::ArmorDurabilityDown(int aIndex, int damage)
+-{
+-	if (this->m_Durability < 1)
+-	{
+-		return 0;
+-	}
+-
+-	ITEM_INFO ItemInfo;
+-
+-	if (gItemManager.GetInfo(this->m_Index, &ItemInfo) == 0)
+-	{
+-		return 0;
+-	}
+-
+-	int defense = this->m_BaseDefense;
+-
+-	int MaxDurSmall = (69 * gServerInfo.m_ArmorDurabilityRate) / 100;
+-
+-	if (this->GetKind() >= GET_ITEM(6, 0) && this->GetKind() < GET_ITEM(7, 0)) // Shield
+-	{
+-		defense *= 5;
+-
+-		defense += this->m_AddOption * 5;
+-	}
+-	else if (ItemInfo.RequireClass[CLASS_DW] != 0)
+-	{
+-		defense *= 3;
+-
+-		defense += this->m_AddOption * 4;
+-	}
+-	else if (ItemInfo.RequireClass[CLASS_DK] != 0)
+-	{
+-		defense *= 3;
+-
+-		defense += this->m_AddOption * 4;
+-	}
+-	else if (ItemInfo.RequireClass[CLASS_FE] != 0)
+-	{
+-		defense *= 2;
+-
+-		defense += this->m_AddOption * 4;
+-	}
+-	else if (ItemInfo.RequireClass[CLASS_MG] != 0)
+-	{
+-		defense *= 7;
+-
+-		defense += this->m_AddOption * 4;
+-	}
+-
+-	this->m_DurabilitySmall += ((defense == 0) ? 0 : (damage / defense));
+-
+-	MaxDurSmall = (MaxDurSmall * gObj[aIndex].ArmorDurabilityRate) / 100;
+-
+-	if (this->m_DurabilitySmall > MaxDurSmall)
+-	{
+-		this->m_Durability = (((--this->m_Durability) < 1) ? 0 : this->m_Durability);
+-
+-		this->m_DurabilitySmall = 0;
+-
+-		if (this->CheckDurabilityState() != 0)
+-		{
+-			gObjectManager.CharacterCalcAttribute(aIndex);
+-		}
+-
+-		return 1;
+-	}
+-
+-	return 0;
+-}
+-
+-bool CItem::WingDurabilityDown(int aIndex, int decrease)
+-{
+-	if (this->m_Durability < 1)
+-	{
+-		return 0;
+-	}
+-
+-	this->m_DurabilitySmall += decrease;
+-
+-	int MaxDurSmall = (564 * gServerInfo.m_WingDurabilityRate) / 100;
+-
+-	MaxDurSmall = (MaxDurSmall * gObj[aIndex].WingDurabilityRate) / 100;
+-
+-	if (this->m_DurabilitySmall > MaxDurSmall)
+-	{
+-		this->m_Durability = (((--this->m_Durability) < 1) ? 0 : this->m_Durability);
+-
+-		this->m_DurabilitySmall = 0;
+-
+-		if (this->CheckDurabilityState() != 0)
+-		{
+-			gObjectManager.CharacterCalcAttribute(aIndex);
+-		}
+-
+-		return 1;
+-	}
+-
+-	return 0;
+-}
+-
+-bool CItem::PendantDurabilityDown(int aIndex, int decrease)
+-{
+-	if (this->m_Durability < 1)
+-	{
+-		return 0;
+-	}
+-
+-	this->m_DurabilitySmall += decrease;
+-
+-	int MaxDurSmall = (564 * gServerInfo.m_PendantDurabilityRate) / 100;
+-
+-	MaxDurSmall = (MaxDurSmall * gObj[aIndex].PendantDurabilityRate) / 100;
+-
+-	if (this->m_DurabilitySmall > MaxDurSmall)
+-	{
+-		this->m_Durability = (((--this->m_Durability) < 1) ? 0 : this->m_Durability);
+-
+-		this->m_DurabilitySmall = 0;
+-
+-		if (this->CheckDurabilityState() != 0)
+-		{
+-			gObjectManager.CharacterCalcAttribute(aIndex);
+-		}
+-
+-		return 1;
+-	}
+-
+-	return 0;
+-}
+-
+-bool CItem::RingDurabilityDown(int aIndex, int decrease)
+-{
+-	if (this->m_Durability < 1)
+-	{
+-		return 0;
+-	}
+-
+-	this->m_DurabilitySmall += decrease;
+-
+-	int MaxDurSmall = (564 * gServerInfo.m_RingDurabilityRate) / 100;
+-
+-	MaxDurSmall = (MaxDurSmall * gObj[aIndex].RingDurabilityRate) / 100;
+-
+-	if (this->m_DurabilitySmall > MaxDurSmall)
+-	{
+-		this->m_Durability = (((--this->m_Durability) < 1) ? 0 : this->m_Durability);
+-
+-		this->m_DurabilitySmall = 0;
+-
+-		if (this->CheckDurabilityState() != 0)
+-		{
+-			gObjectManager.CharacterCalcAttribute(aIndex);
+-		}
+-
+-		return 1;
+-	}
+-
+-	return 0;
+-}
++float CItem::DurabilityState() const
++{
++	if (m_Durability == 0) return 0;
++	if (m_Durability < m_BaseDurability * 0.2f) return 0.5f;
++	if (m_Durability < m_BaseDurability * 0.3f) return 0.6f;
++	if (m_Durability < m_BaseDurability * 0.4f) return 0.7f;
++	if (m_Durability < m_BaseDurability * 0.5f) return 0.8f;
++	return 1;
++}
+ 
+ bool CItem::CheckDurabilityState()
  {
- 	if (this->IsItem() == 0 || this->m_SkillOption == 0)
+-	if (this->m_Durability == 0)
+-	{
+-		if (this->m_CurrentDurabilityState != 0.0f)
+-		{
+-			this->m_CurrentDurabilityState = 0.0f;
+-
+-			this->Convert(this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption);
+-
+-			return 1;
+-		}
+-	}
+-	else if (this->m_Durability < this->m_DurabilityState[3])
+-	{
+-		if (this->m_CurrentDurabilityState != 0.5f)
+-		{
+-			this->m_CurrentDurabilityState = 0.5f;
+-
+-			this->Convert(this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption);
+-
+-			return 1;
+-		}
+-	}
+-	else if (this->m_Durability < this->m_DurabilityState[2])
+-	{
+-		if (this->m_CurrentDurabilityState != 0.6f)
+-		{
+-			this->m_CurrentDurabilityState = 0.6f;
+-
+-			this->Convert(this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption);
+-
+-			return 1;
+-		}
+-	}
+-	else if (this->m_Durability < this->m_DurabilityState[1])
+-	{
+-		if (this->m_CurrentDurabilityState != 0.7f)
+-		{
+-			this->m_CurrentDurabilityState = 0.7f;
+-
+-			this->Convert(this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption);
+-
+-			return 1;
+-		}
+-	}
+-	else if (this->m_Durability < this->m_DurabilityState[0])
+-	{
+-		if (this->m_CurrentDurabilityState != 0.8f)
+-		{
+-			this->m_CurrentDurabilityState = 0.8f;
+-
+-			this->Convert(this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption);
+-
+-			return 1;
+-		}
+-	}
+-	else
+-	{
+-		if (this->m_CurrentDurabilityState != 1.0f)
+-		{
+-			this->m_CurrentDurabilityState = 1.0f;
+-
+-			this->Convert(this->m_Index, this->m_SkillOption, this->m_LuckOption, this->m_AddOption, this->m_ExceOption);
+-
+-			return 1;
+-		}
+-	}
+-
+-	return 0;
+-}
+\ No newline at end of file
++	const auto next = DurabilityState();
++	if (next == m_CurrentDurabilityState) return false;
++	m_CurrentDurabilityState = next;
++	Convert(m_Index, m_SkillOption, m_LuckOption, m_AddOption, m_ExceOption);
++	return true;
++}
 diff --git a/server/Source/MuServer/GameServer/Item.h b/server/Source/MuServer/GameServer/Item.h
-index 6e4502c8cdfbe4ca22d5a9c01f0b8ba06dc2492c..ae037b92f50093fad5c86155e81fa48908277918 100644
+index 6e4502c8cdfbe4ca22d5a9c01f0b8ba06dc2492c..7540c75432e08321b7ebf83ea55fb4258fcda88d 100644
 --- a/server/Source/MuServer/GameServer/Item.h
 +++ b/server/Source/MuServer/GameServer/Item.h
 @@ -2,9 +2,6 @@
@@ -9712,66 +10715,120 @@ index 6e4502c8cdfbe4ca22d5a9c01f0b8ba06dc2492c..ae037b92f50093fad5c86155e81fa489
  	int GetItemSkill();
  
  	int GetDamageMin();
-@@ -92,14 +77,10 @@ public:
+@@ -82,95 +67,41 @@ public:
  
- 	BYTE m_Slot;
+ 	bool CheckDurabilityState();
  
+-public:
+-
++	// Only ItemByteConvert determines the wire layout. Option IDs are bytes,
++	// but additional option values can exceed 255 after multiplication.
+ 	DWORD m_Serial;
+-
++	float m_Durability;
++	float m_BaseDurability;
++	float m_CurrentDurabilityState;
+ 	short m_Index;
+-
+ 	short m_Level;
+-
+-	BYTE m_Slot;
+-
 -	BYTE m_Class;
 -
- 	BYTE m_TwoHand;
- 
- 	BYTE m_AttackSpeed;
- 
+-	BYTE m_TwoHand;
+-
+-	BYTE m_AttackSpeed;
+-
 -	BYTE m_WalkSpeed;
 -
  	WORD m_DamageMin;
- 
+-
  	WORD m_DamageMax;
-@@ -110,8 +91,6 @@ public:
- 
- 	WORD m_MagicDefense;
- 
+-
+-	BYTE m_DefenseSuccessRate;
+-
+ 	WORD m_Defense;
+-
+-	WORD m_MagicDefense;
+-
 -	BYTE m_Speed;
 -
  	WORD m_BaseDamageMin;
- 
+-
  	WORD m_BaseDefense;
-@@ -140,18 +119,8 @@ public:
- 
+-
+ 	WORD m_MagicDamageRate;
+-
+-	float m_Durability;
+-
+-	float m_BaseDurability;
+-
+ 	WORD m_DurabilitySmall;
+-
+-	WORD m_SpecialIndex[MAX_SPECIAL_OPTION];
+-
+ 	WORD m_SpecialValue[MAX_SPECIAL_OPTION];
+-
+ 	WORD m_RequireStrength;
+-
+ 	WORD m_RequireDexterity;
+-
+ 	WORD m_RequireEnergy;
+-
+ 	WORD m_RequireLevel;
+-
+ 	WORD m_RequireVitality;
+-
++	BYTE m_SpecialIndex[MAX_SPECIAL_OPTION];
  	BYTE m_Resistance[MAX_RESISTANCE_TYPE];
- 
+-
 -	DWORD m_SellMoney;
 -
 -	DWORD m_BuyMoney;
 -
 -	int m_Value;
 -
- 	int m_ItemExist;
- 
+-	int m_ItemExist;
+-
 -	int m_OldSellMoney;
 -
 -	int m_OldBuyMoney;
 -
++	BYTE m_Slot;
++	BYTE m_TwoHand;
++	BYTE m_AttackSpeed;
++	BYTE m_DefenseSuccessRate;
  	BYTE m_SkillOption;
- 
+-
  	BYTE m_LuckOption;
-@@ -164,7 +133,6 @@ public:
- 
- 	float m_CurrentDurabilityState;
- 
+-
+ 	BYTE m_AddOption;
+-
+ 	BYTE m_ExceOption;
+-
+-	float m_DurabilityState[4];
+-
+-	float m_CurrentDurabilityState;
+-
 -	bool m_QuestItem;
- 
+-
  	bool m_IsValidItem;
- 
-@@ -173,4 +141,4 @@ public:
- 	// Color del brillo de los +N teñido con un Glow Crystal (ITEM_GLOW_*): 0 =
- 	// el del item.  Va en el byte 8 del item en la base y en el 6 por la red.
+-
+-	BYTE m_OptionsQuant;
+-
+-	// Color del brillo de los +N teñido con un Glow Crystal (ITEM_GLOW_*): 0 =
+-	// el del item.  Va en el byte 8 del item en la base y en el 6 por la red.
  	BYTE m_Glow;
 -};
 \ No newline at end of file
++
++private:
++	float DurabilityState() const;
++	bool ApplyWear(int index, int decrease, int base, int serverRate, int playerRate);
 +};
 diff --git a/server/Source/MuServer/GameServer/ItemManager.cpp b/server/Source/MuServer/GameServer/ItemManager.cpp
-index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd2360dbd1581 100644
+index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..3192474736441cd86ed3558ddb0490190d168902 100644
 --- a/server/Source/MuServer/GameServer/ItemManager.cpp
 +++ b/server/Source/MuServer/GameServer/ItemManager.cpp
 @@ -1,13 +1,10 @@
@@ -10559,14 +11616,15 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 +void CItemManager::DecreaseItemDur(LPOBJ lpObj, int slot, int dur)
  {
 -	if (CHAOS_BOX_RANGE(slot) == 0)
--	{
--		return;
--	}
--
++	if (INVENTORY_RANGE(slot) == 0)
+ 	{
+ 		return;
+ 	}
+ 
 -	ITEM_INFO ItemInfo;
 -
 -	if (this->GetInfo(gObj[aIndex].ChaosBox[slot].m_Index, &ItemInfo) == 0)
-+	if (INVENTORY_RANGE(slot) == 0)
++	if (lpObj->Inventory[slot].IsItem() == 0)
  	{
  		return;
  	}
@@ -10576,10 +11634,11 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 -	int y = slot / 8;
 -
 -	if ((x + ItemInfo.Width) > 8 || (y + ItemInfo.Height) > 4)
-+	if (lpObj->Inventory[slot].IsItem() == 0)
++	if (lpObj->Inventory[slot].m_Durability > dur)
  	{
- 		return;
- 	}
+-		return;
+-	}
++		lpObj->Inventory[slot].m_Durability -= dur;
  
 -	for (int sy = 0; sy < ItemInfo.Height; sy++)
 -	{
@@ -10587,19 +11646,21 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 -		{
 -			gObj[aIndex].ChaosBoxMap[(((sy + y) * 8) + (sx + x))] = type;
 -		}
--	}
++		this->GCItemDurSend(lpObj->Index, slot, (BYTE)lpObj->Inventory[slot].m_Durability, 0);
+ 	}
 -}
 -
 -BYTE CItemManager::ChaosBoxRectCheck(int aIndex, int x, int y, int width, int height)
 -{
 -	if ((x + width) > 8 || (y + height) > 4)
--	{
++	else
+ 	{
 -		return 0xFF;
 -	}
--
++		this->InventoryDelItem(lpObj->Index, slot);
+ 
 -	for (int sy = 0; sy < height; sy++)
-+	if (lpObj->Inventory[slot].m_Durability > dur)
- 	{
+-	{
 -		for (int sx = 0; sx < width; sx++)
 -		{
 -			if (gObj[aIndex].ChaosBoxMap[(((sy + y) * 8) + (sx + x))] != 0xFF)
@@ -10607,25 +11668,25 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 -				return 0xFF;
 -			}
 -		}
--	}
--
--	return ((y * 8) + x);
--}
--
--BYTE CItemManager::ChaosBoxInsertItem(int aIndex, CItem item)
--{
--	ITEM_INFO ItemInfo;
-+		lpObj->Inventory[slot].m_Durability -= dur;
- 
--	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
--	{
--		return 0xFF;
-+		this->GCItemDurSend(lpObj->Index, slot, (BYTE)lpObj->Inventory[slot].m_Durability, 0);
++		this->GCItemDeleteSend(lpObj->Index, slot, 1);
  	}
 -
--	for (int y = 0; y < 4; y++)
-+	else
+-	return ((y * 8) + x);
+ }
+ 
+-BYTE CItemManager::ChaosBoxInsertItem(int aIndex, CItem item)
++BYTE CItemManager::MoveItemToInventoryFromInventory(LPOBJ lpObj, BYTE SourceSlot, BYTE TargetSlot, BYTE TargetFlag)
+ {
+-	ITEM_INFO ItemInfo;
+-
+-	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
++	if (INVENTORY_RANGE(SourceSlot) == 0)
  	{
+ 		return 0xFF;
+ 	}
+ 
+-	for (int y = 0; y < 4; y++)
+-	{
 -		for (int x = 0; x < 8; x++)
 -		{
 -			if (gObj[aIndex].ChaosBoxMap[((y * 8) + x)] == 0xFF)
@@ -10637,37 +11698,36 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 -					gObj[aIndex].ChaosBox[slot] = item;
 -
 -					this->ChaosBoxItemSet(aIndex, slot, 1);
-+		this->InventoryDelItem(lpObj->Index, slot);
- 
+-
 -					return slot;
 -				}
 -			}
 -		}
-+		this->GCItemDeleteSend(lpObj->Index, slot, 1);
- 	}
--
--	return 0xFF;
- }
- 
--BYTE CItemManager::ChaosBoxAddItem(int aIndex, CItem item, int slot)
-+BYTE CItemManager::MoveItemToInventoryFromInventory(LPOBJ lpObj, BYTE SourceSlot, BYTE TargetSlot, BYTE TargetFlag)
- {
--	if (CHAOS_BOX_RANGE(slot) == 0)
--	{
--		return 0xFF;
 -	}
 -
+-	return 0xFF;
+-}
+-
+-BYTE CItemManager::ChaosBoxAddItem(int aIndex, CItem item, int slot)
+-{
+-	if (CHAOS_BOX_RANGE(slot) == 0)
++	if (INVENTORY_RANGE(TargetSlot) == 0)
+ 	{
+ 		return 0xFF;
+ 	}
+ 
 -	LPOBJ lpObj = &gObj[aIndex];
 -
 -	if (lpObj->ChaosBox[slot].IsItem() != 0 || item.IsItem() == 0)
--	{
--		return 0xFF;
--	}
--
++	if (SourceSlot == TargetSlot)
+ 	{
+ 		return 0xFF;
+ 	}
+ 
 -	ITEM_INFO ItemInfo;
 -
 -	if (this->GetInfo(item.m_Index, &ItemInfo) == 0)
-+	if (INVENTORY_RANGE(SourceSlot) == 0)
++	if (gObjInventorySearchSerialNumber(lpObj, lpObj->Inventory[SourceSlot].m_Serial) == 0)
  	{
  		return 0xFF;
  	}
@@ -11002,13 +12062,12 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 -	}
 -
 -	if (INVENTORY_RANGE(TargetSlot) == 0)
-+	if (INVENTORY_RANGE(TargetSlot) == 0)
- 	{
- 		return 0xFF;
- 	}
- 
- 	if (SourceSlot == TargetSlot)
- 	{
+-	{
+-		return 0xFF;
+-	}
+-
+-	if (SourceSlot == TargetSlot)
+-	{
 -		return 0xFF;
 -	}
 -
@@ -11023,12 +12082,13 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 -	}
 -
 -	if (this->CheckItemMoveToInventory(lpObj, &lpObj->Inventory[SourceSlot], TargetSlot) == 0)
--	{
--		return 0xFF;
--	}
--
--	if (this->InventoryAddItemStack(lpObj, SourceSlot, TargetSlot) != 0)
--	{
++	if (this->CheckItemMoveToInventory(lpObj, &lpObj->Inventory[SourceSlot], TargetSlot) == 0)
+ 	{
+ 		return 0xFF;
+ 	}
+ 
+ 	if (this->InventoryAddItemStack(lpObj, SourceSlot, TargetSlot) != 0)
+ 	{
 -		return 0xFF;
 -	}
 -
@@ -12001,25 +13061,14 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 -		if (gObjectManager.CharacterUseJewelOfBles(lpObj, lpMsg->SourceSlot, lpMsg->TargetSlot) != 0)
 -		{
 -			this->InventoryDelItem(aIndex, lpMsg->SourceSlot);
-+		return 0xFF;
-+	}
- 
+-
 -			this->GCItemDeleteSend(aIndex, lpMsg->SourceSlot, 1);
-+	if (gObjInventorySearchSerialNumber(lpObj, lpObj->Inventory[SourceSlot].m_Serial) == 0)
-+	{
-+		return 0xFF;
-+	}
- 
+-
 -			this->GCItemModifySend(aIndex, lpMsg->TargetSlot);
 -		}
-+	if (this->CheckItemMoveToInventory(lpObj, &lpObj->Inventory[SourceSlot], TargetSlot) == 0)
-+	{
-+		return 0xFF;
- 	}
+-	}
 -	else if (useIndex == GET_ITEM(14, 14)) // Jewel of Soul
-+
-+	if (this->InventoryAddItemStack(lpObj, SourceSlot, TargetSlot) != 0)
- 	{
+-	{
 -		if (gObjectManager.CharacterUseJewelOfSoul(lpObj, lpMsg->SourceSlot, lpMsg->TargetSlot) != 0)
 -		{
 -			this->InventoryDelItem(aIndex, lpMsg->SourceSlot);
@@ -12222,7 +13271,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -3286,67 +1447,92 @@ void CItemManager::CGItemStackStackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aInde
+@@ -3286,67 +1447,149 @@ void CItemManager::CGItemStackStackRecv(PMSG_ITEM_UNSTACK_RECV* lpMsg, int aInde
  		return;
  	}
  
@@ -12236,38 +13285,30 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 +
  	if (lpObj->DieRegen != 0)
  	{
--		return;
--	}
 +		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
++
++		return;
++	}
++
++	if (!GuestSession::Owns(lpObj))
++	{
++		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
++
+ 		return;
+ 	}
  
--	if (lpObj->Interface.use != 0)
--	{
+ 	if (lpObj->Interface.use != 0)
+ 	{
++		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
++
  		return;
  	}
  
 -	gObjFixInventoryPointer(aIndex);
--
--	if (lpObj->Transaction == 1)
-+	if (!GuestSession::Owns(lpObj))
- 	{
-+		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
-+
- 		return;
- 	}
- 
--	if (INVENTORY_RANGE(lpMsg->SourceSlot) == 0)
-+	if (lpObj->Interface.use != 0)
- 	{
-+		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
-+
- 		return;
- 	}
- 
--	CItem* lpItem = &lpObj->Inventory[lpMsg->SourceSlot];
 +	// El punto del suelo lo elige el cliente: se acota a lo que el jugador ve.
 +	int DropRange = gTower.Rules().viewRange;
  
--	if (lpItem->IsItem() == 0)
+-	if (lpObj->Transaction == 1)
 +	if (!LiteMaps::Playable(lpObj->Map, lpMsg->x, lpMsg->y) || abs(lpMsg->x - lpObj->X) > DropRange || abs(lpMsg->y - lpObj->Y) > DropRange)
  	{
 +		TRACE_REJECT(aIndex, 0x23, -1, "tirar en %d,%d lejos de %d,%d (máximo %d)", lpMsg->x, lpMsg->y, lpObj->X, lpObj->Y, DropRange);
@@ -12279,9 +13320,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
  		return;
  	}
  
--	int MaxStack;
--
--	if ((MaxStack = gItemStack.GetItemMaxStack(lpItem->m_Index, lpItem->m_Level)) == 0)
+-	if (INVENTORY_RANGE(lpMsg->SourceSlot) == 0)
 +	if (INVENTORY_RANGE(lpMsg->slot) == 0)
  	{
 +		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
@@ -12289,17 +13328,17 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
  		return;
  	}
  
--	if (lpItem->m_Durability >= MaxStack)
+-	CItem* lpItem = &lpObj->Inventory[lpMsg->SourceSlot];
 +	CItem* lpItem = &lpObj->Inventory[lpMsg->slot];
-+
-+	if (lpItem->IsItem() == 0)
+ 
+ 	if (lpItem->IsItem() == 0)
  	{
 +		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
 +
  		return;
  	}
  
--	int MaxValue = this->GetInventoryMaxValue(lpObj);
+-	int MaxStack;
 +    // Gear always remains a physical item, regardless of level or excellent options.
 +    const bool equipment = Arena::IsGear(lpItem->m_Index) || lpItem->m_Index == Arena::CardItem;
 +    if (!equipment && !gItemMove.CheckItemMoveAllowDrop(lpItem->m_Index))
@@ -12308,72 +13347,61 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 +        return;
 +    }
  
--	for (int n = INVENTORY_WEAR_SIZE; n < MaxValue; n++)
- 	{
--		if (lpMsg->SourceSlot == n)
+-	if ((MaxStack = gItemStack.GetItemMaxStack(lpItem->m_Index, lpItem->m_Level)) == 0)
++	{
 +		if (gTower.ItemDrop(lpItem->m_Index, lpItem->m_Level, lpItem->m_Durability, lpMsg->x, lpMsg->y, lpItem->m_SkillOption, lpItem->m_LuckOption, lpItem->m_AddOption, lpItem->m_ExceOption, lpItem->m_Serial, -1, lpItem->m_Glow) == 0)
- 		{
--			continue;
--		}
++		{
 +			DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
- 
--		if (this->InventoryAddItemStack(lpObj, n, lpMsg->SourceSlot) != 0)
--		{
--			if (lpObj->Inventory[n].IsItem() != 0)
--			{
--				this->GCItemDurSend(lpObj->Index, n, (BYTE)lpObj->Inventory[n].m_Durability, 0);
--			}
++
 +			return;
- 		}
++		}
 +
 +		this->InventoryDelItem(aIndex, lpMsg->slot);
- 	}
++	}
 +
 +	pMsg.result = 1;
 +
 +	DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
 +
 +	this->UpdateInventoryViewport(aIndex, lpMsg->slot);
- }
- 
--void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
++}
++
 +void CItemManager::CGItemMoveRecv(PMSG_ITEM_MOVE_RECV* lpMsg, int aIndex)
- {
- 	LPOBJ lpObj = &gObj[aIndex];
- 
-@@ -3355,90 +1541,178 @@ void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
++{
++	LPOBJ lpObj = &gObj[aIndex];
++
++	if (gObjIsConnectedGP(aIndex) == 0)
+ 	{
  		return;
  	}
  
--	PMSG_ITEM_BUY_SEND pMsg;
+-	if (lpItem->m_Durability >= MaxStack)
 +	PMSG_ITEM_MOVE_SEND pMsg;
- 
--	pMsg.header.set(0x32, sizeof(pMsg));
++
 +	pMsg.header.setE(0x24, sizeof(pMsg));
- 
- 	pMsg.result = 0xFF;
- 
--	if (lpObj->Interface.use == 0 || lpObj->Interface.type != INTERFACE_SHOP)
++
++	pMsg.result = 0xFF;
++
 +	pMsg.slot = lpMsg->TargetSlot;
 +
 +	memset(pMsg.ItemInfo, 0xFF, sizeof(pMsg.ItemInfo));
 +
 +	if (lpObj->DieRegen != 0)
  	{
- 		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
- 
++		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
++
  		return;
  	}
  
--	if (gNpcTalk.CheckInterfaceNpc(lpObj, 0x32) == 0)
+-	int MaxValue = this->GetInventoryMaxValue(lpObj);
 +	if (lpObj->Live == 0 || lpObj->RegenOk > 0 || lpObj->Teleport != 0 || lpObj->State != OBJECT_PLAYING)
- 	{
- 		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
++	{
++		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
  
- 		return;
- 	}
- 
--	if (SHOP_RANGE(lpObj->TargetShopNumber) == 0)
+-	for (int n = INVENTORY_WEAR_SIZE; n < MaxValue; n++)
++		return;
++	}
++
 +    // Workbench items retain their physical inventory slot until settlement.
 +    if (lpObj->Interface.use && lpObj->Interface.type == INTERFACE_TOWER) {
 +        DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
@@ -12382,35 +13410,41 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 +
 +	if (lpMsg->SourceFlag == 0 && lpMsg->TargetFlag == 0) // Inventory -> Inventory
  	{
--		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
+-		if (lpMsg->SourceSlot == n)
 +		if ((pMsg.result = this->MoveItemToInventoryFromInventory(lpObj, lpMsg->SourceSlot, lpMsg->TargetSlot, lpMsg->TargetFlag)) != 0xFF)
-+		{
+ 		{
+-			continue;
 +			this->ItemByteConvert(pMsg.ItemInfo, lpObj->Inventory[lpMsg->TargetSlot]);
-+		}
+ 		}
 +	}
 +	DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
-+
+ 
+-		if (this->InventoryAddItemStack(lpObj, n, lpMsg->SourceSlot) != 0)
 +	if (pMsg.result == 0xFF && lpMsg->SourceFlag == 0 && lpMsg->TargetFlag == 0)
 +	{
 +		if (lpObj->Inventory[lpMsg->SourceSlot].IsItem() != 0)
-+		{
+ 		{
+-			if (lpObj->Inventory[n].IsItem() != 0)
+-			{
+-				this->GCItemDurSend(lpObj->Index, n, (BYTE)lpObj->Inventory[n].m_Durability, 0);
+-			}
 +			this->GCItemDurSend(lpObj->Index, lpMsg->SourceSlot, (BYTE)lpObj->Inventory[lpMsg->SourceSlot].m_Durability, 0);
-+		}
-+	}
-+}
-+
-+void CItemManager::CGItemUseRecv(PMSG_ITEM_USE_RECV* lpMsg, int aIndex)
-+{
-+	LPOBJ lpObj = &gObj[aIndex];
+ 		}
+ 	}
+ }
  
-+	if (gObjIsConnectedGP(aIndex) == 0)
-+	{
+-void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
++void CItemManager::CGItemUseRecv(PMSG_ITEM_USE_RECV* lpMsg, int aIndex)
+ {
+ 	LPOBJ lpObj = &gObj[aIndex];
+ 
+@@ -3355,90 +1598,121 @@ void CItemManager::CGItemBuyRecv(PMSG_ITEM_BUY_RECV* lpMsg, int aIndex)
  		return;
  	}
  
--	gObjFixInventoryPointer(aIndex);
+-	PMSG_ITEM_BUY_SEND pMsg;
 -
--	if (lpObj->Transaction == 1)
+-	pMsg.header.set(0x32, sizeof(pMsg));
 +	// 0x26:FD releases the client's held item. For jewels, send it after
 +	// the source deletion and target update, including on a failed roll.
 +	const auto acknowledge = [&] { GCLifeSend(aIndex, 0xFD, (BYTE)lpObj->Life); };
@@ -12419,24 +13453,30 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 +	{
 +		return acknowledge();
 +	}
-+
+ 
+-	pMsg.result = 0xFF;
 +	CItem* lpItem = &lpObj->Inventory[lpMsg->SourceSlot];
 +	if (!lpItem->IsItem()) return acknowledge();
-+
+ 
+-	if (lpObj->Interface.use == 0 || lpObj->Interface.type != INTERFACE_SHOP)
 +	// 0.97.20: el efecto se decide por el comportamiento: un consumible
 +	// agregado (>= 512) se usa como el vanilla que imita.
 +	const int useIndex = this->GetBehavior(lpItem->m_Index);
 +	if (useIndex == GET_ITEM(14, 14) || useIndex == GET_ITEM(14, 16))
-+	{
+ 	{
+-		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
+-
+-		return;
 +		if (lpObj->Live && lpObj->Life > 0 && lpObj->State == OBJECT_PLAYING &&
 +			!lpObj->RegenOk && !lpObj->Teleport && !lpObj->Interface.use && GuestSession::Owns(lpObj))
 +		{
 +			Arena::ApplyJewel(lpObj, lpMsg->SourceSlot, lpMsg->TargetSlot);
 +		}
 +		return acknowledge();
-+	}
+ 	}
 +	acknowledge();
-+
+ 
+-	if (gNpcTalk.CheckInterfaceNpc(lpObj, 0x32) == 0)
 +	if ((useIndex >= GET_ITEM(12, 7) && useIndex <= GET_ITEM(12, 19)) || (useIndex >= GET_ITEM(15, 0) && useIndex < MAX_ITEM_VANILLA))
  	{
 -		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
@@ -12449,9 +13489,7 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 +		}
  	}
 -
--	CItem item;
--
--	if (gShopManager.GetItemByIndex(lpObj->TargetShopNumber, &item, lpMsg->slot) == 0)
+-	if (SHOP_RANGE(lpObj->TargetShopNumber) == 0)
 +	else if (useIndex == GET_ITEM(13, 15)) // Fruit
  	{
 -		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
@@ -12464,35 +13502,32 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 +		}
  	}
 -
--	if (lpObj->Money < item.m_BuyMoney)
+-	gObjFixInventoryPointer(aIndex);
+-
+-	if (lpObj->Transaction == 1)
 +	else if (useIndex == GET_ITEM(14, 8)) // Antidote
  	{
--		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(112, lpObj->Lang));
+-		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
 +		gEffectManager.DelEffect(lpObj, EFFECT_POISON);
  
--		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
-+		gEffectManager.DelEffect(lpObj, EFFECT_ICE);
- 
 -		return;
++		gEffectManager.DelEffect(lpObj, EFFECT_ICE);
++
 +		this->DecreaseItemDur(lpObj, lpMsg->SourceSlot, 1);
  	}
--
--	if (this->InventoryInsertItemStack(lpObj, &item) != 0)
 +	else if (useIndex == GET_ITEM(14, 9)) // Ale
- 	{
--		lpObj->Money -= item.m_BuyMoney;
--
--		GCMoneySend(aIndex, lpObj->Money);
++	{
 +		gObjUseDrink(lpObj, lpItem->m_Level);
  
--		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
+-	CItem item;
 +		this->InventoryDelItem(aIndex, lpMsg->SourceSlot);
  
--		return;
+-	if (gShopManager.GetItemByIndex(lpObj->TargetShopNumber, &item, lpMsg->slot) == 0)
 +		this->GCItemDeleteSend(aIndex, lpMsg->SourceSlot, 1);
- 	}
++	}
 +	else if (useIndex == GET_ITEM(14, 10)) // Town Portal Scroll
-+	{
+ 	{
+-		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
 +		// Un pergamino con gate propia (la de su nivel o la de Item.txt) lleva
 +		// siempre ahí (sin los
 +		// requisitos de nivel y zen del /move; los del mapa, como alas en
@@ -12501,40 +13536,58 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 +		{
 +			this->InventoryDelItem(aIndex, lpMsg->SourceSlot);
  
--	pMsg.result = this->InventoryInsertItem(aIndex, item);
--
--	if (pMsg.result == 0xFF)
+-		return;
 +			this->GCItemDeleteSend(aIndex, lpMsg->SourceSlot, 1);
 +		}
-+	}
+ 	}
+-
+-	if (lpObj->Money < item.m_BuyMoney)
 +	else if (useIndex == GET_ITEM(14, 13)) // Jewel of Bless
  	{
--		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
+-		gNotice.GCNoticeSend(lpObj->Index, 1, gMessage.GetTextMessage(112, lpObj->Lang));
 +		if (gObjectManager.CharacterUseJewelOfBles(lpObj, lpMsg->SourceSlot, lpMsg->TargetSlot) != 0)
 +		{
 +			this->InventoryDelItem(aIndex, lpMsg->SourceSlot);
  
--		return;
+-		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
 +			this->GCItemDeleteSend(aIndex, lpMsg->SourceSlot, 1);
-+
+ 
+-		return;
 +			this->GCItemModifySend(aIndex, lpMsg->TargetSlot);
 +		}
  	}
+-
+-	if (this->InventoryInsertItemStack(lpObj, &item) != 0)
 +	else if (useIndex == GET_ITEM(14, 20)) // Remedy of Love
-+	{
+ 	{
+-		lpObj->Money -= item.m_BuyMoney;
+-
+-		GCMoneySend(aIndex, lpObj->Money);
 +		if (lpItem->m_Level == 0)
 +		{
 +			gObjUseDrink(lpObj, 2);
  
--	lpObj->Money -= item.m_BuyMoney;
+-		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
 +			this->InventoryDelItem(aIndex, lpMsg->SourceSlot);
  
--	GCMoneySend(aIndex, lpObj->Money);
+-		return;
 +			this->GCItemDeleteSend(aIndex, lpMsg->SourceSlot, 1);
 +		}
-+	}
+ 	}
+-
+-	pMsg.result = this->InventoryInsertItem(aIndex, item);
+-
+-	if (pMsg.result == 0xFF)
 +	else
-+	{
+ 	{
+-		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
+-
+-		return;
+-	}
+-
+-	lpObj->Money -= item.m_BuyMoney;
+-
+-	GCMoneySend(aIndex, lpObj->Money);
 +		EFFECT_INFO* lpInfo = gEffectManager.GetInfoByItem(lpItem->m_Index);
  
 -	this->ItemByteConvert(pMsg.ItemInfo, item);
@@ -12816,11 +13869,11 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
 -void CItemManager::GCItemMoveSend(int aIndex, BYTE result, BYTE slot, BYTE* ItemInfo)
 -{
 -	PMSG_ITEM_MOVE_SEND pMsg;
--
+ 
 -	pMsg.header.setE(0x24, sizeof(pMsg));
 -
 -	pMsg.result = result;
- 
+-
 -	pMsg.slot = slot;
 +	int MaxValue = this->GetInventoryMaxValue(lpObj);
  
@@ -12844,7 +13897,35 @@ index 02e13e4fa70a1dda90e63f8bdb5a795d70e4e428..8536bf07799a758fa980c8b6e81fd236
  }
  
  void CItemManager::GCItemChangeSend(int aIndex, BYTE slot)
-@@ -3804,23 +1995,6 @@ void CItemManager::GCItemListSend(int aIndex)
+@@ -3778,21 +1969,12 @@ void CItemManager::GCItemListSend(int aIndex)
+ 
+ 	for (int n = 0; n < INVENTORY_SIZE; n++)
+ 	{
+-		if (lpObj->Inventory[n].IsItem() != 0)
+-		{
+-			if (lpObj->Inventory[n].m_ItemExist != 0)
+-			{
+-				info.slot = n;
+-
+-				this->ItemByteConvert(info.ItemInfo, lpObj->Inventory[n]);
+-
+-				memcpy(&send[size], &info, sizeof(info));
+-
+-				size += sizeof(info);
+-
+-				pMsg.count++;
+-			}
+-		}
++		if (!lpObj->Inventory[n].IsItem()) continue;
++		info.slot = n;
++		this->ItemByteConvert(info.ItemInfo, lpObj->Inventory[n]);
++		memcpy(&send[size], &info, sizeof(info));
++		size += sizeof(info);
++		pMsg.count++;
+ 	}
+ 
+ 	pMsg.header.size[0] = SET_NUMBERHB(size);
+@@ -3804,23 +1986,6 @@ void CItemManager::GCItemListSend(int aIndex)
  	DataSend(aIndex, send, size);
  }
  
@@ -13223,10 +14304,145 @@ index 552f43cfc0ae7abd916d77fe37fdd9a2da68f797..3c3827b5b5f43a52dae32a53333cc53c
  private:
  
 diff --git a/server/Source/MuServer/GameServer/ItemOption.cpp b/server/Source/MuServer/GameServer/ItemOption.cpp
-index 0acc5af76584e1aa478445b1970f860903216588..9d9a14cff45172a5721abb5a48601147a57016ce 100644
+index 0acc5af76584e1aa478445b1970f860903216588..88529999ace3df421fda63c81d632bc852217314 100644
 --- a/server/Source/MuServer/GameServer/ItemOption.cpp
 +++ b/server/Source/MuServer/GameServer/ItemOption.cpp
-@@ -283,12 +283,6 @@ void CItemOption::InsertOption(LPOBJ lpObj, CItem* lpItem)
+@@ -97,119 +97,25 @@ void CItemOption::Load(const char* path)
+ 	delete lpReadScript;
+ }
+ 
+-bool CItemOption::GetItemOption(int index, CItem* lpItem)
++bool CItemOption::GetItemOption(int index, WORD ItemIndex, BYTE skill, BYTE luck, BYTE add, BYTE excellent, BYTE* option, BYTE* value)
+ {
+-	bool result = false;
++	auto group = m_ItemOptionInfo.find(index);
++	if (group == m_ItemOptionInfo.end()) return false;
+ 
+-	if (lpItem->m_OptionsQuant < MAX_SPECIAL_OPTION)
++	const int kind = gItemManager.GetBehavior(ItemIndex);
++	// The catalog's last matching row takes precedence.
++	const auto& rows = group->second;
++	for (auto it = rows.rbegin(); it != rows.rend(); ++it)
+ 	{
+-		std::map<int, std::vector<ITEM_OPTION_INFO>>::iterator ItemOptionInfo = this->m_ItemOptionInfo.find(index);
+-
+-		if (ItemOptionInfo != this->m_ItemOptionInfo.end())
+-		{
+-			for (std::vector<ITEM_OPTION_INFO>::iterator it = ItemOptionInfo->second.begin(); it != ItemOptionInfo->second.end(); it++)
+-			{
+-				if (it->Index != index)
+-				{
+-					continue;
+-				}
+-
+-				if (it->ItemMinIndex != -1 && it->ItemMinIndex > lpItem->GetKind())
+-				{
+-					continue;
+-				}
+-
+-				if (it->ItemMaxIndex != -1 && it->ItemMaxIndex < lpItem->GetKind())
+-				{
+-					continue;
+-				}
+-
+-				if (it->ItemSkillOption != -1 && it->ItemSkillOption > lpItem->m_SkillOption)
+-				{
+-					continue;
+-				}
+-
+-				if (it->ItemLuckOption != -1 && it->ItemLuckOption > lpItem->m_LuckOption)
+-				{
+-					continue;
+-				}
+-
+-				if (it->ItemAddOption != -1 && it->ItemAddOption > lpItem->m_AddOption)
+-				{
+-					continue;
+-				}
+-
+-				if (it->ItemExceOption != -1 && (lpItem->m_ExceOption & it->ItemExceOption) == 0)
+-				{
+-					continue;
+-				}
+-
+-				result = true;
+-
+-				lpItem->m_SpecialIndex[index] = it->OptionIndex;
+-
+-				lpItem->m_SpecialValue[index] = it->OptionValue;
+-			}
+-		}
++		if (it->ItemMinIndex != -1 && it->ItemMinIndex > kind) continue;
++		if (it->ItemMaxIndex != -1 && it->ItemMaxIndex < kind) continue;
++		if (it->ItemSkillOption > skill || it->ItemLuckOption > luck || it->ItemAddOption > add) continue;
++		if (it->ItemExceOption != -1 && !(excellent & it->ItemExceOption)) continue;
++		*option = (BYTE)it->OptionIndex;
++		*value = (BYTE)it->OptionValue;
++		return true;
+ 	}
+-
+-	return result;
+-}
+-
+-bool CItemOption::GetItemOption(int index, WORD ItemIndex, BYTE ItemSkill, BYTE ItemLuck, BYTE ItemOption, BYTE ItemExcellent, BYTE* pItemOption, BYTE* pItemValue)
+-{
+-	bool result = false;
+-
+-	std::map<int, std::vector<ITEM_OPTION_INFO>>::iterator ItemOptionInfo = this->m_ItemOptionInfo.find(index);
+-
+-	if (ItemOptionInfo != this->m_ItemOptionInfo.end())
+-	{
+-		for (std::vector<ITEM_OPTION_INFO>::iterator it = ItemOptionInfo->second.begin(); it != ItemOptionInfo->second.end(); it++)
+-		{
+-			if (it->Index != index)
+-			{
+-				continue;
+-			}
+-
+-			if (it->ItemMinIndex != -1 && it->ItemMinIndex > gItemManager.GetBehavior(ItemIndex))
+-			{
+-				continue;
+-			}
+-
+-			if (it->ItemMaxIndex != -1 && it->ItemMaxIndex < gItemManager.GetBehavior(ItemIndex))
+-			{
+-				continue;
+-			}
+-
+-			if (it->ItemSkillOption != -1 && it->ItemSkillOption > ItemSkill)
+-			{
+-				continue;
+-			}
+-
+-			if (it->ItemLuckOption != -1 && it->ItemLuckOption > ItemLuck)
+-			{
+-				continue;
+-			}
+-
+-			if (it->ItemAddOption != -1 && it->ItemAddOption > ItemOption)
+-			{
+-				continue;
+-			}
+-
+-			if (it->ItemExceOption != -1 && (ItemExcellent & it->ItemExceOption) == 0)
+-			{
+-				continue;
+-			}
+-
+-			result = true;
+-
+-			(*pItemOption) = (BYTE)it->OptionIndex;
+-
+-			(*pItemValue) = (BYTE)it->OptionValue;
+-		}
+-	}
+-
+-	return result;
++	return false;
+ }
+ 
+ void CItemOption::CalcItemCommonOption(LPOBJ lpObj)
+@@ -283,12 +189,6 @@ void CItemOption::InsertOption(LPOBJ lpObj, CItem* lpItem)
  				break;
  			}
  
@@ -13240,7 +14456,7 @@ index 0acc5af76584e1aa478445b1970f860903216588..9d9a14cff45172a5721abb5a48601147
  			case ITEM_OPTION_MUL_DEFENSE_SUCCESS_RATE:
  			{
 diff --git a/server/Source/MuServer/GameServer/ItemOption.h b/server/Source/MuServer/GameServer/ItemOption.h
-index d8ca9b365b4db07e35db44f3a7757e9af6c27389..650923f62d4c697ea0c8ea44e5010e6694d77231 100644
+index d8ca9b365b4db07e35db44f3a7757e9af6c27389..26f0e005d37f1ecf10ba276bf28f69570e5dfa4d 100644
 --- a/server/Source/MuServer/GameServer/ItemOption.h
 +++ b/server/Source/MuServer/GameServer/ItemOption.h
 @@ -16,7 +16,6 @@ enum eItemOption
@@ -13251,6 +14467,15 @@ index d8ca9b365b4db07e35db44f3a7757e9af6c27389..650923f62d4c697ea0c8ea44e5010e66
  	ITEM_OPTION_ADD_EXCELLENT_DAMAGE_RATE = 72,
  	ITEM_OPTION_ADD_PHYSI_DAMAGE_BY_LEVEL = 73,
  	ITEM_OPTION_MUL_PHYSI_DAMAGE = 74,
+@@ -55,8 +54,6 @@ public:
+ 
+ 	void Load(const char* path);
+ 
+-	bool GetItemOption(int index, CItem* lpItem);
+-
+ 	// Tabla completa, en el orden en que se cargó (el catálogo F3:FD la manda
+ 	// tal cual: GetItemOption se queda con la última fila que coincide).
+ 	const std::map<int, std::vector<ITEM_OPTION_INFO>>& GetAll() const { return this->m_ItemOptionInfo; }
 diff --git a/server/Source/MuServer/GameServer/ItemStack.cpp b/server/Source/MuServer/GameServer/ItemStack.cpp
 index bd56fe1f2ec81537dfe03a082b8daabbe42444fe..308691ce82a02bdb48a4d964818b6f1641fb716e 100644
 --- a/server/Source/MuServer/GameServer/ItemStack.cpp
