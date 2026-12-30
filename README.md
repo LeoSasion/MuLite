@@ -2,7 +2,17 @@
 
 基于 [Mu-Linux](https://github.com/EmanuelCatania/Mu-Linux) 的精简版，支持 PC 原生客户端和浏览器客户端，面向短时游客 PK。固定基线为 [2465ad0](https://github.com/EmanuelCatania/Mu-Linux/tree/2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06)，两个客户端与同一 GameServer 的协议版本为 **21**。
 
-## 圣骑士可选动作包实验
+## 圣骑士开发分支
+
+`feature/paladin` 专门用于圣骑士的动作、技能和模型开发。保留原剑士的职业行为与装备，技能涉及的 PC、网页客户端和服务端共用同一套工程。分支起点是重做防具前的 V4 步战动作。
+
+- 动作和挂点涉及 `tools/paladin_motion/`、`release/patches/client/game/entity.patch` 和 `tests/paladin_motion/`。
+- 技能的现有规则见[圣骑士玩法](docs/GAMEPLAY.md#圣骑士)，实现和测试入口见[工程维护](docs/ENGINEERING.md)。
+- 模型开发时将可发布的生成源码和构建参数与版本一同提交。工作树 `Mu-Linux/` 为生成目录，单独存放在其中的改动不能通过克隆本仓库恢复。需单独授权的素材与成品包保留在私有存储。
+
+### V4 动作基线
+
+重做防具前的 V4 基线见[圣骑士动作恢复说明](tools/paladin_motion/README.md)，含骨架测量、重定向脚本和动作包校验步骤。
 
 本分支为 PC 端加入独立的圣骑士动作加载器。动作资源另行安装，未安装时使用现有动画。只需重新编译客户端。基础资源清单、服务端与协议不变。下方 8.9.0 的联调记录仅适用于已发布的基线。
 
