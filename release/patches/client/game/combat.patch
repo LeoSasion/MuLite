@@ -3988,15 +3988,16 @@ index 396bf35d8136a11af7d5cfebdece2c6f0a50238f..4663803e1a74ba9975e6ee844bfaa440
      }
  
 diff --git a/client/src/game/combat/Skills_WarriorLegacy.cpp b/client/src/game/combat/Skills_WarriorLegacy.cpp
-index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..893d3118549938fb08d459374c307d9863987fa8 100644
+index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..c31de813450d41a4e004fc258258a28124cdb069 100644
 --- a/client/src/game/combat/Skills_WarriorLegacy.cpp
 +++ b/client/src/game/combat/Skills_WarriorLegacy.cpp
-@@ -1,22 +1,16 @@
+@@ -1,22 +1,17 @@
  #include <cstdint>
  #include "stdafx.h"
 +#include "game/terrain/TowerGrid.h"
 +
 +#include "game/entity/PaladinCast.h"
++#include "game/entity/PaladinTracks.h"
 +#include "game/combat/SkillSlots.h"
  #include <cstring>
 -#include "game/core/RenderSnapshots.h"
@@ -4020,7 +4021,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..893d3118549938fb08d459374c307d98
  
  static void Warrior_SendSkill19(BYTE skill, WORD targetKey)
  {
-@@ -134,6 +128,14 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+@@ -134,6 +129,14 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
      const BYTE skillType = (DAT_07d78098 && attributes) // IDA: v317
          ? attributes[selectedSlot + 87] : selectedSlot;
  
@@ -4035,7 +4036,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..893d3118549938fb08d459374c307d98
      // 0x485815: this is a compact facing packet, not Send_MovePacket.
      BYTE movePacket[6] = { 0xC1, 6, 0x10,
          *(BYTE*)&((CHARACTER*)(uintptr_t)(character))->PositionX, *(BYTE*)&((CHARACTER*)(uintptr_t)(character))->PositionY,
-@@ -143,16 +145,13 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+@@ -143,19 +146,22 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
  
      if (*(short*)(o + 2) == 390) {
          SetAttackSpeed(); // SetAttackSpeed
@@ -4051,9 +4052,20 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..893d3118549938fb08d459374c307d98
                  SetAction(AsObject(o), 64);
 -            }
          } else {
-             // IDA intentionally uses the selected slot here, not v317.
-             SetAction(AsObject(o), selectedSlot + 37);
-@@ -241,7 +240,8 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+-            // IDA intentionally uses the selected slot here, not v317.
+-            SetAction(AsObject(o), selectedSlot + 37);
++            // Match the receiving client's 19..23 weapon actions when the
++            // optional paladin bank is active. Preserve the legacy slot dispatch
++            // for other characters and for installations without this track.
++            const auto* caster=AsCharacter(c);
++            const bool packed=skillType>=19 && skillType<=23 && IsPaladin(caster) &&
++                !caster->Change && caster->Helper.Type!=818 && caster->Helper.Type!=819 &&
++                PaladinTracks::shared().find(skillType+37);
++            SetAction(AsObject(o), (packed ? skillType : selectedSlot) + 37);
+         }
+     } else {
+         SetPlayerAttack(AsCharacter(c), 0, 0, 0);
+@@ -241,7 +247,8 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
      } else if (skillType == 56) {
              float angle[3] = { *(float*)(o + 28), *(float*)(o + 32), *(float*)(o + 36) - 40.0f };
              int skillIndex = 0;
@@ -4063,7 +4075,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..893d3118549938fb08d459374c307d98
              for (int part = 0; part < 5; ++part) {
                  CreateEffect(MODEL_MAGIC2, (float*)(o + 16), angle, (float*)(o + 232),
                                (float*)(intptr_t)2, (float*)o,
-@@ -258,15 +258,7 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+@@ -258,15 +265,7 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
      if ((*(DWORD*)(o + 120) & 0x20) == 0) {
          int tileX = (int)(AsCharacter(c)->TargetPosition[0] * 0.01f);
          int tileY = (int)(AsCharacter(c)->TargetPosition[1] * 0.01f);
@@ -4080,7 +4092,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..893d3118549938fb08d459374c307d98
          if ((terrain & 0x0C) == 0 && skillType != 47 && skillType != 43 && skillType != 49) {
              BYTE confirm[5] = { 0xC1, 5, 0x11, (BYTE)tileX, (BYTE)tileY };
              gNetwork.SendC1(confirm, sizeof(confirm));
-@@ -274,136 +266,6 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
+@@ -274,136 +273,6 @@ void __cdecl Combat_UseWarriorSkill(intptr_t c /* IDA: c */, intptr_t o /* IDA:
      }
  }
  
@@ -4217,7 +4229,7 @@ index 68a3a8cb1bb6f06589ed17b9bc295d773835ef4a..893d3118549938fb08d459374c307d98
  // Legacy helper only; no canonical FUN mapping retained here. `FUN_004792C0` is
  // documented as CreatePoint in Entity_LegacyTeleport.cpp, so the old address label was misleading.
  // Finds a free slot in the teleport-effect pool (DAT_07C80110, stride 0x70, ~12 entries).
-@@ -429,20 +291,4 @@ void __cdecl Entity_TeleportAnim(float* world_pos, float entity_id, float* dst_p
+@@ -429,20 +298,4 @@ void __cdecl Entity_TeleportAnim(float* world_pos, float entity_id, float* dst_p
      }
  }
  

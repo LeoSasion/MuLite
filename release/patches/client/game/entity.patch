@@ -3819,19 +3819,21 @@ index 0000000000000000000000000000000000000000..3090f12648ff6249c38db523764bdd6f
 +}
 +}
 diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
-index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175ae2d0d74 100644
+index 29a113dab332e0f661a852263e44cdaed24f8ff1..ddb06af69538dd1e32f7401ba564a10af826c5d1 100644
 --- a/client/src/game/entity/ObjectPose.cpp
 +++ b/client/src/game/entity/ObjectPose.cpp
-@@ -1,6 +1,8 @@
+@@ -1,6 +1,10 @@
  #include "stdafx.h"
  #include "assets/model/ModelTypes.h"
  #include "game/entity/ObjectPose.h"
 +#include "game/entity/PaladinCast.h"
 +#include "game/entity/PaladinMotion.h"
++#include "game/entity/PaladinTracks.h"
++#include "platform/IFileSystem.h"
  #include "game/entity/ObjectBounds.h"
  #include "functions.h"
  #include "globals.h"
-@@ -22,24 +24,36 @@ static void PrepareContext(OBJECT* entity, void* model)
+@@ -22,24 +26,74 @@ static void PrepareContext(OBJECT* entity, void* model)
      memcpy(&context.BodyScale, &entity->Scale, sizeof(context.BodyScale));
      context.CurrentAction = entity->CurrentAction;
      memcpy(context.BodyOrigin, entity->Position, sizeof(context.BodyOrigin));
@@ -3841,8 +3843,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 -        context.BodyOrigin[1] = entity->Position[1] + 60.0f;
 -    } else if (cls == 0x14a) {
 -        context.BodyOrigin[1] = entity->Position[1] + 120.0f;
--    }
- }
++}
 +// An OBJECT can also belong to the effect or map pools, without a CHARACTER tail.
 +static bool HasPaladinPose(const OBJECT* entity)
 +{
@@ -3854,14 +3855,52 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 +struct PaladinLayer {
 +    bool active=false, mounted=false;
 +    PaladinCast::Pose cast{};
++    const PaladinTracks::Bank* tracks=nullptr;
++    bool skill55=false, skill56=false;
 +};
++
++const PaladinTracks::Bank& PaladinTracks::shared()
++{
++    // Resolve optional content on the main thread, before dispatching poses.
++    // All players and both the simulation and render paths share this bank.
++    static const Bank bank=[] {
++        Bank pack;
++        if (auto* file=Platform::GetFileSystem().Open("Data/player/paladin-motion.bin","rb")) {
++            pack.load(file);
++            std::fclose(file);
++        }
++        return pack;
++    }();
++    return bank;
++}
++
 +// Get reads live character state and a clock. Neither belongs on worker threads.
 +static PaladinLayer CaptureLayer(const OBJECT* entity)
 +{
 +    if (!HasPaladinPose(entity)) return {};
 +    const auto* c = AsCharacter(entity);
-+    return {true, c->Helper.Type == 818 || c->Helper.Type == 819, PaladinCast::Get(c)};
++    const bool mounted=c->Helper.Type==818 || c->Helper.Type==819;
++    // Preserve skills 55 and 56 even though they share the spin and melee slots.
++    const auto skill=static_cast<const void*>(c)==Hero ? CurrentSkill : c->Skill;
++    return {true,mounted,PaladinCast::Get(c),
++            mounted || c->Change ? nullptr : &PaladinTracks::shared(),skill==55,skill==56};
 +}
++
++// A packed head key is already a quaternion. The engine's Euler aiming
++// correction corresponds to left multiplying yaw and right multiplying pitch.
++static bool PackedRotation(const PaladinTracks::Sample& sample,int bone,
++                           const float* aim,float* q)
++{
++    if (!sample.rotation(bone,q)) return false;
++    if (aim) {
++        PaladinMotion::Rotate(q,0,-aim[0]);
++        const float half=-aim[1]*.00872664626f;
++        const float s=std::sin(half), c=std::cos(half), x=q[0], z=q[2];
++        q[0]=c*x-s*q[1]; q[1]=s*x+c*q[1];
++        q[2]=c*z+s*q[3]; q[3]=c*q[3]-s*z;
+     }
++    return true;
+ }
 +static void AnimateWithScratch(BMD&, float*, float, float, BYTE,
 +                               const float*, const float*, char, char, char*, float*, PaladinLayer);
  static bool ReuseBones(OBJECT* entity, void* model, float* bones, char translate);
@@ -3880,7 +3919,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
  }
  
  // La caja normal no depende de mallas ni huesos. Sólo el editor 2 necesita
-@@ -53,8 +67,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
+@@ -53,8 +107,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
          return;
      }
      float origin[3] = { o.Position[0], o.Position[1], o.Position[2] };
@@ -3889,7 +3928,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
      ObjectBounds_Build(o.BoundingBoxMin, o.BoundingBoxMax, origin, o.OBB);
  }
  
-@@ -73,107 +85,77 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
+@@ -73,107 +125,99 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
      ObjectPose_PrepareBounds(entity, translate);
  }
  
@@ -3981,7 +4020,23 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 +        if (model.CurrentAnimationFrame < 0 || model.CurrentAnimationFrame >= current.FrameCount)
              model.CurrentAnimationFrame = 0;
 +        PaladinMotion::Pose priorPose, currentPose;
-+        const auto skill = PaladinMotion::Skill(layer.cast.op,layer.cast.t);
++        const auto* bank=paladin && !layer.mounted && model.NumBones==PaladinTracks::Bones
++                         ? layer.tracks : nullptr;
++        auto packed=[&](int action,float time) {
++            if (!bank || (action==61 && layer.skill55) || (action==81 && layer.skill56))
++                return PaladinTracks::Sample{};
++            const auto& a=actions[action];
++            return PaladinTracks::Sample(bank->find(action),
++                PaladinTracks::phase(time,a.FrameCount,a.LockPositions,a.StopAtEnd));
++        };
++        // Sample continuous clip time. Interpolating only the handful of MU
++        // key indices would discard most of the incoming foot and hand poses.
++        const auto next=packed(model.CurrentAction,frame);
++        const auto prev=priorAction==model.CurrentAction ? next : packed(priorAction,priorFrame);
++        const PaladinTracks::Sample cast(bank && layer.cast.op
++            ? bank->find(PaladinTracks::CastBase+layer.cast.op) : nullptr,layer.cast.t);
++        const float castWeight=cast ? PaladinTracks::castWeight(layer.cast.t) : 0.f;
++        const auto skill = cast ? PaladinMotion::SkillPose{} : PaladinMotion::Skill(layer.cast.op,layer.cast.t);
 +        constexpr int runTrack = 23;
 +        const bool running = skill.run > 0 && !layer.mounted && model.NumActions > runTrack &&
 +                             actions[runTrack].FrameCount > 1;
@@ -3999,8 +4054,8 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
              if (bonePtr->Dummy == '\0') {
 -                const ModelAnimationKeys* animPtrA = bonePtr->Keys + param_4;
 -                const ModelAnimationKeys* animPtrB = bonePtr->Keys + model.CurrentAction;
-+                auto track = [&](int action, int& frame) {
-+                    if (!paladin) return bonePtr->Keys + action;
++                auto track = [&](int action, int& frame, const PaladinTracks::Sample& sample) {
++                    if (!paladin || sample.has(boneIdx)) return bonePtr->Keys + action;
 +                    const int target = PaladinMotion::Track(action, boneIdx, layer.mounted);
 +                    if (target == action || !model.HasAction(target) || actions[target].FrameCount <= 0)
 +                        return bonePtr->Keys + action;
@@ -4009,8 +4064,8 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 +                    return bonePtr->Keys + target;
 +                };
 +                int keyA = priorIndex, keyB = model.CurrentAnimationFrame;
-+                const ModelAnimationKeys* animPtrA = track(priorAction, keyA);
-+                const ModelAnimationKeys* animPtrB = track(model.CurrentAction, keyB);
++                const ModelAnimationKeys* animPtrA = track(priorAction, keyA,prev);
++                const ModelAnimationKeys* animPtrB = track(model.CurrentAction, keyB,next);
                  float quatA[4], quatB[4];
 -                if (boneIdx == model.BoneHead) {
 -                    // root bone: leer Euler angles (3 floats, stride 0xc) y
@@ -4027,7 +4082,9 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 -                    posB[2] = animPtrB->EulerAngles[curFrameB * 3 + 2] - param_6[1] * 0.017453294f;
 +                const float* rotA = animPtrA->Rotation(keyA);
 +                const float* rotB = animPtrB->Rotation(keyB);
-+                if (boneIdx == model.BoneHead && boneIdx == ModelAnimationKeys::PlayerHead) {
++                const float* aim=boneIdx==model.BoneHead && boneIdx==ModelAnimationKeys::PlayerHead
++                                 ? head : nullptr;
++                if (aim) {
 +                    // The original Euler components follow the precomputed quaternion.
 +                    const float pitch = head[0] * 0.017453294f;
 +                    const float yaw = head[1] * 0.017453294f;
@@ -4053,12 +4110,16 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 +                }
 +                // Blend the two adjusted keys, including transitions between actions.
 +                if (paladin) {
-+                    PaladinMotion::Apply(priorPose, boneIdx, quatA);
-+                    PaladinMotion::Apply(currentPose, boneIdx, quatB);
++                    if (!PackedRotation(prev,boneIdx,aim,quatA))
++                        PaladinMotion::Apply(priorPose,boneIdx,quatA);
++                    if (priorAction==model.CurrentAction && next.has(boneIdx))
++                        memcpy(quatB,quatA,sizeof(quatA));
++                    else if (!PackedRotation(next,boneIdx,aim,quatB))
++                        PaladinMotion::Apply(currentPose,boneIdx,quatB);
                  }
                  // slerp between quatA and quatB
                  // IDA: `(char *)&unk_5826E18 + 16 * boneIdx` — paso de 16 BYTES.
-@@ -185,6 +167,15 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -185,6 +229,20 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                  if (!same)
                      QuatSlerp(quatA, quatB, fFrac, outQuat);
                  else { outQuat[0]=quatA[0]; outQuat[1]=quatA[1]; outQuat[2]=quatA[2]; outQuat[3]=quatA[3]; }
@@ -4071,10 +4132,15 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 +                }
 +                if (skill.weight && (!layer.mounted || boneIdx >= 17))
 +                    PaladinMotion::ApplySkill(skill,boneIdx,outQuat);
++                if (castWeight>0.f) {
++                    float target[4];
++                    if (PackedRotation(cast,boneIdx,aim,target))
++                        QuatSlerp(outQuat,target,castWeight,outQuat);
++                }
                  // quaternion to 3x3 rotation matrix, embedded in a 3x4.
                  // QuatToMatrix solo escribe posiciones [0,1,2,4,5,6,8,9,10] (9 floats de
                  // 3x3). Las posiciones 3,7,11 (columna de translación) las lee
-@@ -192,17 +183,11 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -192,17 +250,22 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                  float rot33[12] = {0};
                  QuatToMatrix(outQuat, rot33, 0, 0);
                  // get translation from frame keys (3 floats × priorFrameInt)
@@ -4082,6 +4148,16 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 -                float* ptransB = animPtrB->Positions + model.CurrentAnimationFrame * 3;
 +                const float* ptransA = animPtrA->Position(keyA);
 +                const float* ptransB = animPtrB->Position(keyB);
++                float from[3],to[3];
++                const bool adjusted=(prev || next || cast) &&
++                    (boneIdx==0 || boneIdx==2 || boneIdx==33 || boneIdx==42);
++                const float* rest=adjusted ? bonePtr->Keys[0].Position(0) : nullptr;
++                if (adjusted) {
++                    memcpy(from,ptransA,sizeof(from)); memcpy(to,ptransB,sizeof(to));
++                    prev.translation(boneIdx,rest,from);
++                    next.translation(boneIdx,rest,to);
++                    ptransA=from; ptransB=to;
++                }
                  float tX, tY, tZ;
 -                if (boneIdx == 0 &&
 -                    (actions[param_4].LockPositions != '\0' ||
@@ -4091,15 +4167,26 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 -                    //   v53 = *(float *)(*(_DWORD *)v17+4);
 -                    // Antes usábamos *animPtrA → offset origen equivocado en anim
 -                    // de transición entre acciones (animA≠animB).
-+                if (boneIdx == 0 && (prior.LockPositions || current.LockPositions)) {
++                const bool locked=boneIdx==0 && (prior.LockPositions || current.LockPositions);
++                if (locked && !prev && !next) {
 +                    // Both transitions use the current track's first XY.
                      tX = animPtrB->Positions[0];
                      tY = animPtrB->Positions[1];
                      tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2] + model.BodyHeight;
-@@ -211,13 +196,23 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -210,14 +273,33 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+                     tX = fFrac2 * ptransA[0] + fFrac * ptransB[0];
                      tY = fFrac * ptransB[1] + fFrac2 * ptransA[1];
                      tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2];
-                 }
++                    if (locked) tZ+=model.BodyHeight;
++                }
++                if (adjusted && castWeight>0.f) {
++                    float target[3]{};
++                    cast.translation(boneIdx,rest,target);
++                    if (locked) target[2]+=model.BodyHeight;
++                    tX+=castWeight*(target[0]-tX);
++                    tY+=castWeight*(target[1]-tY);
++                    tZ+=castWeight*(target[2]-tZ);
++                }
 +                // Only vertical footfall and knee flexion. Travel along the
 +                // floor is owned by the position interpolator, never the BMD.
 +                if (boneIdx == 0 && skill.weight && !layer.mounted) {
@@ -4109,7 +4196,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
 +                        tZ += skill.run*(height-tZ);
 +                    }
 +                    tZ -= skill.weight*(.52f*skill.bend+.17f*skill.step);
-+                }
+                 }
                  // apply parent transform
                  short parentIdx = bonePtr->Parent;
                  float* parentMat;
@@ -4122,7 +4209,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
                              // Se escalan los 9 elementos rotacionales (3x3 completa), no sólo la
                              // diagonal (cross-ref con 5.2 ZzzBMD.cpp:153-159; el decompile de IDA se lee
                              // mal ahí):
-@@ -242,13 +237,13 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -242,13 +324,13 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
                      }
                      parentMat = parentScratch;
                  } else {
@@ -4138,7 +4225,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
              }
          }
      }
-@@ -258,13 +253,18 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -258,13 +340,18 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
  void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int priorFrame,
      unsigned char priorAction, unsigned int* angles, float* head, char special, char translate)
  {
@@ -4160,7 +4247,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
      std::vector<std::vector<unsigned char>> vertices,normals;
      std::array<bool,200> usedBones{};
      std::size_t epoch=0;
-@@ -292,6 +292,7 @@ struct PreparedBones {
+@@ -292,6 +379,7 @@ struct PreparedBones {
      int boneCount=0;
      bool geometry=false;
      bool valid=false, writesParent=false;
@@ -4168,7 +4255,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
  };
  // Cada slot conserva capacidad y resultados propios; nunca se escriben los
  // huesos ni los modelos vivos durante la preparación paralela.
-@@ -307,10 +308,9 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
+@@ -307,10 +395,9 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
      for(std::size_t slot=begin;slot<end;++slot) {
          auto& p=*jobs[slot];
          auto* o=AsObject(p.object.data());
@@ -4182,7 +4269,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
          if(p.geometry) {
              BMD* model=AsModel(p.model.data());
              p.direction={0,0,0};
-@@ -355,7 +355,7 @@ void ObjectPose_BeginBatch() {
+@@ -355,7 +442,7 @@ void ObjectPose_BeginBatch() {
          if(base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
              const auto* mesh=reinterpret_cast<const ClothModelMesh*>(base)+m;
              const int vc=mesh->VertexCount,nc=mesh->NormalCount;
@@ -4191,7 +4278,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
          }
      }
      if(visible<4 || (vertexWork<16384 && boneWork<1024)) return;
-@@ -387,14 +387,14 @@ void ObjectPose_BeginBatch() {
+@@ -387,14 +474,14 @@ void ObjectPose_BeginBatch() {
          if(fresh) {
              const auto* boneBytes=reinterpret_cast<const unsigned char*>(rawBones);
              frozen.boneHeaders.assign(boneBytes,boneBytes+count*sizeof(ModelAnimationBone));
@@ -4208,7 +4295,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
          p.originalModel=model; p.boneCount=count; p.valid=true;
          // Congelar fuentes: tela u otra pasada puede modificarlas antes del draw.
          // La validación de consumo detecta ese caso y usa la ruta original.
-@@ -412,7 +412,7 @@ void ObjectPose_BeginBatch() {
+@@ -412,7 +499,7 @@ void ObjectPose_BeginBatch() {
              auto& mesh=p.meshes[m];
              mesh.vertices=source->Vertices;
              mesh.normals=static_cast<const unsigned char*>(source->Normals);
@@ -4217,7 +4304,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
                 (uintptr_t)mesh.vertices<0x10000 || (uintptr_t)mesh.normals<0x10000) { p.geometry=false;break; }
              if(fresh) {
                  frozen.vertices[m].assign(mesh.vertices,mesh.vertices+vc*16);
-@@ -433,7 +433,7 @@ void ObjectPose_BeginBatch() {
+@@ -433,7 +520,7 @@ void ObjectPose_BeginBatch() {
                  mesh.rotatedNormals.data(),mesh.light.data(),(std::size_t)vc,(std::size_t)nc});
          }
          if(fresh) { frozen.geometry=p.geometry;frozen.usedBones=p.usedBones; }
@@ -4226,7 +4313,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
          p.coefficients={0.8f,0.4f,0.2f};
          jobs.push_back(&p);
          actualBones+=p.boneCount;
-@@ -454,7 +454,7 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+@@ -454,7 +541,7 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
      const auto base=(uintptr_t)CharactersClient, address=(uintptr_t)entity;
      if(address<base || address-base>=400*sizeof(CHARACTER) || (address-base)%sizeof(CHARACTER)) return false;
      auto& p=prepared[(address-base)/sizeof(CHARACTER)];
@@ -4235,7 +4322,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
      const BMD* current=AsModel(model);
      // Sólo entradas leídas por BMD_Animation; BodyLight/material no intervienen.
      const std::size_t modelRanges[][2]={{offsetof(BMD,NumBones),2},{offsetof(BMD,NumActions),2},
-@@ -464,7 +464,8 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+@@ -464,7 +551,8 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
      for(const auto& range:modelRanges)
          if(memcmp(reinterpret_cast<const unsigned char*>(current)+range[0],p.inputModel.data()+range[0],range[1])) return false;
      if(memcmp(reinterpret_cast<const void*>(current->Bones),p.frozen->boneHeaders.data(),p.frozen->boneHeaders.size()) ||
@@ -4245,7 +4332,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e840445bcbd6994349030d028c04f175
      const OBJECT& o=*AsObject(entity); const OBJECT& old=*AsObject(p.object.data());
      if(memcmp(&o.AnimationFrame,&old.AnimationFrame,4) ||
         memcmp(&o.PriorAnimationFrame,&old.PriorAnimationFrame,4) || o.PriorAction!=old.PriorAction ||
-@@ -510,9 +511,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+@@ -510,9 +598,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
      }
      for(std::size_t m=0;m<p.meshes.size();++m) {
          const auto& mesh=p.meshes[m];
@@ -4954,4 +5041,173 @@ index 0000000000000000000000000000000000000000..cca628678877dc32b39cc709a0f13296
 +    const float scale = 1.f/std::sqrt(norm);
 +    for (int i=0; i<4; ++i) q[i] *= scale;
 +}
++}
+diff --git a/client/src/game/entity/PaladinTracks.h b/client/src/game/entity/PaladinTracks.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2e389de5e7fee2d26ea38ed9befe0aab27f3f461
+--- /dev/null
++++ b/client/src/game/entity/PaladinTracks.h
+@@ -0,0 +1,163 @@
++#pragma once
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
++#include <utility>
++#include <vector>
++
++// Optional, immutable action overrides in MU's local bone space. All PLM1
++// integers are little endian. Unmapped channels keep their BMD transforms.
++namespace PaladinTracks {
++constexpr int Bones=60;
++constexpr int Actions=141;
++constexpr int CastBase=200;
++
++struct Clip {
++    std::array<unsigned char,Bones> offset{}; // 0 is reserved for the root height
++    int frames=0, stride=0;
++    std::vector<std::int16_t> keys;
++};
++
++class Bank {
++    std::array<unsigned char,CastBase+4> index{};
++    std::vector<Clip> clips;
++
++    static unsigned word(const unsigned char* p) {
++        return unsigned(p[0]) | (unsigned(p[1])<<8);
++    }
++
++    bool parse(const unsigned char* p, std::size_t remaining) {
++        if (remaining<8 || std::memcmp(p,"PLM1",4) || word(p+6)!=Bones) return false;
++        unsigned count=word(p+4);
++        if (!count || count>Actions+3) return false;
++        p+=8; remaining-=8;
++        clips.reserve(count);
++        for (unsigned i=0; i<count; ++i) {
++            if (remaining<8) return false;
++            unsigned slot=word(p), frames=word(p+2), tracks=word(p+4), flags=word(p+6);
++            if ((slot>=Actions && slot<=CastBase) || slot>=index.size() || index[slot]) return false;
++            p+=8; remaining-=8;
++            // Flags=1 reuses a previously loaded clip. Its source slot is
++            // stored in the frame-count field, with no tracks or payload.
++            if (flags==1) {
++                if (tracks || frames>=index.size() || !index[frames]) return false;
++                index[slot]=index[frames];
++                continue;
++            }
++            if (flags || !frames || frames>4096 || !tracks || tracks>Bones) return false;
++            unsigned stride=1+4*tracks;
++            std::size_t words=frames*stride;
++            if (remaining<tracks+2*words) return false;
++            auto& clip=clips.emplace_back();
++            clip.frames=int(frames);
++            clip.stride=int(stride);
++            for (unsigned c=0; c<tracks; ++c) {
++                unsigned bone=p[c];
++                if (bone>=Bones || clip.offset[bone]) return false;
++                clip.offset[bone]=static_cast<unsigned char>(1+4*c);
++            }
++            p+=tracks; remaining-=tracks;
++            clip.keys.resize(words);
++            for (auto& value:clip.keys) {
++                int v=int(word(p));
++                value=std::int16_t(v>32767 ? v-65536 : v);
++                p+=2;
++            }
++            remaining-=2*words;
++            for (std::size_t f=0; f<words; f+=stride) {
++                for (unsigned c=1; c<stride; c+=4) {
++                    float norm=0;
++                    for (unsigned k=0; k<4; ++k) {
++                        float v=clip.keys[f+c+k]/32767.f;
++                        norm+=v*v;
++                    }
++                    if (norm<.99f || norm>1.01f) return false;
++                }
++            }
++            index[slot]=static_cast<unsigned char>(clips.size());
++        }
++        return remaining==0;
++    }
++public:
++    // FILE ownership stays with the caller. Reject an incomplete file as a
++    // unit, even when some earlier slots could be read.
++    bool load(std::FILE* stream) {
++        if (!stream || std::fseek(stream,0,SEEK_END)) return false;
++        const long size=std::ftell(stream);
++        if (size<8 || size>8*1024*1024 || std::fseek(stream,0,SEEK_SET)) return false;
++        std::vector<unsigned char> bytes(static_cast<std::size_t>(size));
++        if (std::fread(bytes.data(),1,bytes.size(),stream)!=bytes.size()) return false;
++        Bank next;
++        if (!next.parse(bytes.data(),bytes.size())) return false;
++        *this=std::move(next);
++        return true;
++    }
++    const Clip* find(int slot) const {
++        if (slot<0 || static_cast<std::size_t>(slot)>=index.size() || !index[slot]) return nullptr;
++        return &clips[index[slot]-1];
++    }
++};
++
++const Bank& shared();
++
++// Match BMD__PlayAnimation's loop period, not its coarse integer key index.
++inline float phase(float frame,int count,bool locked,bool stopAtEnd=false) {
++    if (count<=1 || !(frame>0.f)) return 0.f;
++    return (std::min)(1.f,frame/float(count-(locked || stopAtEnd)));
++}
++
++inline float castWeight(float t) {
++    const float x=(std::clamp)((std::min)(t,1.f-t)/.08f,0.f,1.f);
++    return x*x*(3.f-2.f*x);
++}
++
++class Sample {
++    const Clip* clip;
++    const std::int16_t *a=nullptr, *b=nullptr;
++    float frac=0;
++public:
++    explicit Sample(const Clip* source=nullptr,float t=0) : clip(source) {
++        if (!clip) return;
++        const int last=clip->frames-1;
++        const float frame=last*(t>0.f ? (std::min)(1.f,t) : 0.f);
++        const int i=int(frame);
++        a=clip->keys.data()+i*clip->stride;
++        b=i<last ? a+clip->stride : a;
++        frac=frame-i;
++    }
++    explicit operator bool() const { return clip!=nullptr; }
++    bool has(int bone) const {
++        return clip && bone>=0 && bone<Bones && clip->offset[bone];
++    }
++    float rootZ() const { return clip ? (a[0]+frac*(b[0]-a[0]))/64.f : 0.f; }
++    bool rotation(int bone,float* q) const {
++        if (!has(bone)) return false;
++        const auto* first=a+clip->offset[bone];
++        const auto* last=b+clip->offset[bone];
++        float dot=0, norm=0;
++        for (int i=0; i<4; ++i) dot+=float(first[i])*last[i];
++        const float t=dot<0 ? -frac : frac;
++        for (int i=0; i<4; ++i) {
++            q[i]=(1-frac)*first[i]+t*last[i];
++            norm+=q[i]*q[i];
++        }
++        const float inv=1.f/std::sqrt(norm);
++        for (int i=0; i<4; ++i) q[i]*=inv;
++        return true;
++    }
++    // Root travel remains server-owned. MU has a secondary pelvis offset
++    // and weapon sockets whose translations otherwise change between actions.
++    void translation(int bone,const float* rest,float* local) const {
++        if (!clip) return;
++        if (bone==0 || bone==2) {
++            local[0]=local[1]=0.f;
++            local[2]=bone ? 0.f : rootZ();
++        } else if ((bone==33 || bone==42) && rest) {
++            for (int axis=0; axis<3; ++axis) local[axis]=rest[axis];
++        }
++    }
++};
 +}

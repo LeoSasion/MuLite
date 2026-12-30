@@ -10380,16 +10380,17 @@ index 0000000000000000000000000000000000000000..21eb0e5fced0f8ef4a278222a5021cf1
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..7572c6c70c88d511bc433ad2c6cf6dc427b279cf
+index 0000000000000000000000000000000000000000..f6e35890aa796f091e13c961ac5fb210771ea5b0
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,254 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
 +#include "game/entity/ClothPresentation.h"
 +#include "game/entity/PaladinCast.h"
 +#include "game/entity/PaladinMotion.h"
++#include "game/entity/PaladinTracks.h"
 +#include "game/physics/ClothTypes.h"
 +#include "render/BufferedDraw.h"
 +#include "render/Gfx.h"
@@ -10533,7 +10534,9 @@ index 0000000000000000000000000000000000000000..7572c6c70c88d511bc433ad2c6cf6dc4
 +    const auto& bone=owner.BoneMatrices[36];
 +    const auto cast=PaladinCast::Get(&character);
 +    const auto pose=PaladinMotion::Skill(cast.op,cast.t);
-+    const float roll=pose.roll*pose.weight*.01745329252f;
++    const bool packed=cast.op && !character.Change && character.Helper.Type!=818 &&
++                      character.Helper.Type!=819 && PaladinTracks::shared().find(PaladinTracks::CastBase+cast.op);
++    const float roll=packed ? 0.f : pose.roll*pose.weight*.01745329252f;
 +    const float c=std::cos(roll), s=std::sin(roll);
 +    const float ux=-.6f*c-.8f*s, uy=.8f*c-.6f*s;
 +    // The boss sits 18 units along the left forearm, 14 units out on +Z.

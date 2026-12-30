@@ -2,6 +2,10 @@
 
 基于 [Mu-Linux](https://github.com/EmanuelCatania/Mu-Linux) 的精简版，支持 PC 原生客户端和浏览器客户端，面向短时游客 PK。固定基线为 [2465ad0](https://github.com/EmanuelCatania/Mu-Linux/tree/2465ad001ed6a8b3cb4bcf98a1eb9ef3f81f9a06)，两个客户端与同一 GameServer 的协议版本为 **21**。
 
+## 圣骑士可选动作包实验
+
+本分支为 PC 端加入独立的圣骑士动作加载器。动作资源另行安装，未安装时使用现有动画。只需重新编译客户端。基础资源清单、服务端与协议不变。下方 8.9.0 的联调记录仅适用于已发布的基线。
+
 ## V8.9.0 · 塔一寻路、角色动作和物品目录
 
 - **从 V8.8.0 升级时重新构建 GameServer、PC 客户端和网页客户端。** 协议保持 21，867 项基础资源无变化。服务端重启会清空临时游客，请保管好身份密钥和守护配置。
@@ -166,6 +170,8 @@ MU_CLIENT_ROOT="$OUT" MU_ASSET_ROOT="$OUT" "$GAME/client/build/linux-x64-release
 
 PC 端可在基础资源导出和校验后安装圣骑士披风贴图。将所选款式的 `Packs/` 放在 `$OUT` 下，与 `Content/` 同级。贴图路径为 `Packs/<包名>/player/paladin-cape.jpg`。新版接受 256 × 256 或 512 × 512 的 RGB JPEG，最大 256 KiB。原版 V8.9.0 只支持 256 × 256。切换贴图后重启客户端，移除贴图即可恢复内置翼剑。肩颈和布料物理调整需要重新构建客户端。
 
+动作包单独放入 `$OUT/Packs/PaladinMotion/player/paladin-motion.bin`。在导出并校验基础资源之后再复制。完全退出并重新启动客户端后生效。移走该包并重启即可恢复原版动作，披风贴图可单独保留。不要将附加动作写入发布资源清单。运行 `bash tests/paladin_motion/run.sh` 可验证加载与插值，末尾附加动作文件的路径可再验证实际数据。
+
 ### 3. 网页客户端
 
 在 MuLite 根目录执行。先启动上面的 GameServer，并在本终端设置同一个 `MU_SERVER_KEY` 公钥。使用 Emscripten SDK 4.0.23、CMake、Ninja 和 Python 3.11+。先激活 emsdk 并加载其 `emsdk_env.sh`，确保环境变量 `EMSDK` 已设置。首次编译需要下载依赖和 emdawnwebgpu。网关建议使用独立 Python 虚拟环境。
@@ -258,7 +264,7 @@ python3 -B tools/stage_client.py --verify work/web-assets
 | [游戏规则](docs/GAMEPLAY.md) | 游戏设计与默认数值 |
 | [工程维护](docs/ENGINEERING.md) | 模块位置、容量限制、部署和验收 |
 
-相对固定上游，本版包含 528 项源码和配置变更，清除 7,313 个旧路径（含 159 个源码与配置迁移原路径），迁移 46 项共用资源。补丁中不含测试角色、注入代码、运行密钥、录像、可执行程序或构建缓存。
+相对固定上游，本分支包含 529 项源码和配置变更，清除 7,313 个旧路径（含 159 个源码与配置迁移原路径），迁移 46 项共用资源。补丁中不含测试角色、注入代码、运行密钥、录像、可执行程序或构建缓存。
 
 ### V8.9.0 验证范围
 
