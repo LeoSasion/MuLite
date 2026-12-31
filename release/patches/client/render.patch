@@ -14702,10 +14702,10 @@ index 4c15d74e60e061de126800adce522ab7fc318ee8..3ed66b50d01cb2e75aa4e01fd8fe2a87
  void Release();
  }
 diff --git a/client/src/render/model/Skinning.cpp b/client/src/render/model/Skinning.cpp
-index c898f1aada1620b3559e389b9806bbca8dab44f0..5546ae86f06fb16d2d19f4977e6432af6fa5fd77 100644
+index c898f1aada1620b3559e389b9806bbca8dab44f0..99370e6bffa01150a91d42aff847c1996d49afd3 100644
 --- a/client/src/render/model/Skinning.cpp
 +++ b/client/src/render/model/Skinning.cpp
-@@ -1,7 +1,7 @@
+@@ -1,9 +1,10 @@
  // Pose de skinning capturada al terminar Skeleton_Transform, común a los
  // backends: paleta de huesos, escalas, origen, luz y la posición/luz CPU de
  // cada malla para reconocer dibujos que la CPU deformó después de la pose.
@@ -14713,7 +14713,40 @@ index c898f1aada1620b3559e389b9806bbca8dab44f0..5546ae86f06fb16d2d19f4977e6432af
 +#include "render/model/Skinning.h"
  #include <algorithm>
  #include <cstring>
++#include <xmmintrin.h>
  
+ namespace Skinning {
+ namespace {
+@@ -53,7 +54,28 @@ bool LightMatches(const Mesh& m,const float* colors,int normalCount,const float*
+     // El shader calcula la luz por normal; si la CPU dejó otro color (un
+     // efecto que lo modificó), hay que dibujar con los colores CPU.
+     if(normalCount!=m.normalCount || !colors) return false;
+-    for(int n=0;n<m.normalCount;++n)
++    // A changed body light usually fails on the first normal.
++    if(normalCount<=0) return true;
++    for(int k=0;k<3;++k) if(colors[k]!=m.lighting[0]*bodyLight[k]) return false;
++    int n=1;
++    if(normalCount>=5) {
++        const float r=bodyLight[0], g=bodyLight[1], b=bodyLight[2];
++        const __m128 rgbr=_mm_setr_ps(r,g,b,r);
++        const __m128 gbrg=_mm_setr_ps(g,b,r,g);
++        const __m128 brgb=_mm_setr_ps(b,r,g,b);
++        // Four intensities (a,b,c,d) map to twelve interleaved RGB values.
++        // Ordered float equality preserves signed zero and rejects NaNs.
++        for(; n<=normalCount-4; n+=4) {
++            const __m128 v=_mm_loadu_ps(m.lighting.data()+n);
++            const float* rgb=colors+n*3;
++            const __m128 x=_mm_mul_ps(_mm_shuffle_ps(v,v,_MM_SHUFFLE(1,0,0,0)),rgbr);
++            const __m128 y=_mm_mul_ps(_mm_shuffle_ps(v,v,_MM_SHUFFLE(2,2,1,1)),gbrg);
++            const __m128 z=_mm_mul_ps(_mm_shuffle_ps(v,v,_MM_SHUFFLE(3,3,3,2)),brgb);
++            const __m128 xy=_mm_and_ps(_mm_cmpeq_ps(x,_mm_loadu_ps(rgb)),_mm_cmpeq_ps(y,_mm_loadu_ps(rgb+4)));
++            if(_mm_movemask_ps(_mm_and_ps(xy,_mm_cmpeq_ps(z,_mm_loadu_ps(rgb+8))))!=15) return false;
++        }
++    }
++    for(;n<normalCount;++n)
+         for(int k=0;k<3;++k) if(colors[n*3+k]!=m.lighting[n]*bodyLight[k]) return false;
+     return true;
+ }
 diff --git a/client/src/render/sprite/Render_LegacyBillboards.cpp b/client/src/render/sprite/Render_LegacyBillboards.cpp
 index a94071f9d79add38378ce82df68b00b3ae729dfd..a83dafdac6fdbff85c127806d51d0f4a5ede5a7f 100644
 --- a/client/src/render/sprite/Render_LegacyBillboards.cpp
