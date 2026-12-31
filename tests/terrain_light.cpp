@@ -31,6 +31,18 @@ void DynamicLight(const float* p, const float* rgb, float radius)
 }
 }
 
+static unsigned FrustrumBoundMinX_1, FrustrumBoundMaxX_1, FrustrumBoundMinY_1, FrustrumBoundMaxY_1;
+static float WorldTime;
+using float10 = double;
+static double fsin(double x) { return std::sin(x); }
+static std::size_t copied;
+static void CopyLight(float* dst, const float* src, std::size_t bytes)
+{
+    copied += bytes;
+    std::memcpy(dst, src, bytes);
+}
+#include "frame.inc"
+
 #define __cdecl
 namespace Before {
 #include "baseline.inc"
@@ -103,6 +115,65 @@ static void Compare()
     std::printf("PASS %d accumulated light grids and GPU calls, %d RGB samples\n", count, samples);
 }
 
+static void CompareFrames()
+{
+    std::mt19937 rng(230);
+    auto& grid = TowerGrid::floor;
+    auto reset = [&]() {
+        std::memset(&grid, 0, sizeof(grid));
+        for (auto& c : grid.ambient) c = Uniform(rng, 0.f, 1.f);
+    };
+    reset();
+    gUserSettings = {};
+    Gfx::supported = false;
+    auto update = [&](unsigned x0, unsigned y0, unsigned x1, unsigned y1, int i) {
+        FrustrumBoundMinX_1 = x0;
+        FrustrumBoundMinY_1 = y0;
+        FrustrumBoundMaxX_1 = x1;
+        FrustrumBoundMaxY_1 = y1;
+        WorldTime = i * 63.f;
+        static float expected[TowerGrid::Count * 3];
+        std::memcpy(expected, grid.light, sizeof(expected));
+        // Reference restores every visible cell, including previously unseen cells,
+        // but preserves all light outside the current view.
+        for (unsigned y = y0; y <= y1 + 3 && y < TowerGrid::Height; ++y)
+            for (unsigned x = std::max(x0, unsigned(TowerGrid::Left)); x <= x1 + 3; ++x) {
+                const int j = 3 * TowerGrid::Index(x, y);
+                std::copy_n(grid.ambient + j, 3, expected + j);
+            }
+        copied = 0;
+        TerrainDraw::UpdateFrame();
+        Check(!std::memcmp(expected, grid.light, sizeof(expected)), "frame", i);
+        return copied;
+    };
+    auto first = update(180, 24, 216, 60, 0);
+    auto idle = update(180, 24, 216, 60, 1);
+    auto pan = update(184, 24, 220, 60, 2);
+    float rgb[3]{.5f, -.6f, 2.f};
+    After::AddTerrainLight(20000, 4200, rgb, 3);
+    auto moved = update(184, 24, 220, 60, 3);
+    Check(first == 19200 && idle == 0 && pan <= 1920 && moved <= 2400, "restore bytes", 3);
+    for (int i = 4; i < 2052; ++i) {
+        if (i % 113 == 0) reset();
+        const unsigned count = i % 3 ? rng() % 7 : 0;
+        for (unsigned k = 0; k < count; ++k) {
+            const float x = i % 31 ? Uniform(rng, 14000, 26800) : -50.f;
+            const float y = i % 23 ? Uniform(rng, -800, 15500) : 25650.f;
+            After::AddTerrainLight(x, y, rgb, 1 + rng() % 7);
+        }
+        if (i % 4 == 0) update(148, 0, 251, 148, i);
+        else if (i % 4 == 1) update(180, 24, 216, 60, i);
+        else {
+            const unsigned x = rng() % 252, y = rng() % 252;
+            const unsigned right = x + rng() % (252 - x);
+            const unsigned bottom = y + rng() % (252 - y);
+            update(x, y, right, bottom, i);
+        }
+    }
+    std::printf("PASS 2052 full-grid frame checks. 40x40 bytes first=%zu idle=%zu pan=%zu relight=%zu\n",
+                first, idle, pan, moved);
+}
+
 static void Benchmark(int radius)
 {
     struct Point { float x, y, rgb[3]; };
@@ -158,6 +229,7 @@ static void Benchmark(int radius)
 int main(int argc, char** argv)
 {
     Compare();
+    CompareFrames();
     if (argc == 2 && !std::strcmp(argv[1], "--bench"))
         for (int radius : {2, 3, 6, 0}) Benchmark(radius);
 }

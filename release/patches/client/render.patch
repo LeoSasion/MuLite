@@ -14697,10 +14697,10 @@ index 288ee80bfc378fab579a4336b47960b932a99149..8992b68c1aeb1fd0ffb0a65270adfe26
  using Reference=void(*)(const Tile&,const FrameData&,bool draw);
  struct Result { bool drawn=false;std::uint64_t draws=0,referenceTiles=0,composedTiles=0,splitTiles=0,splitAlpha=0,splitFace=0,splitState=0,rejectedTiles=0,geometryBytes=0,lightBytes=0,dataBytes=0;const char* reason=""; };
 diff --git a/client/src/render/terrain/TerrainFrame.cpp b/client/src/render/terrain/TerrainFrame.cpp
-index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..e60ab10e25b6b982f79a450793547897d59351cb 100644
+index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..c9de43d9c2214d6b7365b8a09440efa2553fa98f 100644
 --- a/client/src/render/terrain/TerrainFrame.cpp
 +++ b/client/src/render/terrain/TerrainFrame.cpp
-@@ -1,121 +1,30 @@
+@@ -1,121 +1,47 @@
 -// Terrain_Water.cpp
 -// IDA: Terrain_Water (0x004F95E0)
 -//
@@ -14748,9 +14748,7 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..e60ab10e25b6b982f79a450793547897
 -    float10 fVar11;
 -    float10 fVar12, fVar13;
 -    long long uVar14;
-+namespace TerrainDraw {
-+float flowByColumn[256] = {};
- 
+-
 -    // ── 1) Copy lighting data into live buffer for viewport rect ──────────────
 -    int rowMax = FrustrumBoundMaxY_1 + 3;
 -    uVar8 = FrustrumBoundMinY_1;  // viewport start row
@@ -14795,7 +14793,9 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..e60ab10e25b6b982f79a450793547897
 -    }
 -
 -    int iVar2b = gMapManager.GetCurrentMap();
--
++namespace TerrainDraw {
++float flowByColumn[256] = {};
+ 
 -    // ── 3) Fill water height table with sine wave ─────────────────────────────
 -    if ((int)uVar8 <= rowMax) {
 -        int iVar9 = (int)uVar8 << 8;   // row * 256
@@ -14814,13 +14814,6 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..e60ab10e25b6b982f79a450793547897
 -                fVar13=(float10)fsin(fVar12*(float10)fVar1+fVar11);
 -                waveColumns[column]=(float)(fVar13*(float10)10.0f);
 -                fVar12+=(float10)1.0f;
--            }
--            do {
--                pfVar6=(float*)((char*)&TerrainGrassWind+(iVar9+FrustrumBoundMinX_1)*4);
--                std::memcpy(pfVar6,waveColumns.data(),waveColumns.size()*sizeof(float));
--                iVar9+=0x100;
--            } while(--rowCount!=0);
--            iVar4=0; // el contador de columnas original termina en cero.
 +void UpdateFrame()
 +{
 +    // Bounds are inclusive block origins. Restore only the visible rows.
@@ -14829,10 +14822,33 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..e60ab10e25b6b982f79a450793547897
 +    if (firstX > lastX || firstY > lastY) return;
 +    const int startX = firstX < TowerGrid::Left ? TowerGrid::Left : firstX;
 +    if (startX <= lastX) {
-+        const auto bytes = (lastX - startX + 1) * 3 * sizeof(float);
 +        for (int y = firstY; y <= lastY && y < TowerGrid::Height; ++y) {
-+            const int offset = 3 * TowerGrid::Index(startX, y);
-+            std::memcpy(TowerGrid::floor.light + offset, TowerGrid::floor.ambient + offset, bytes);
++            auto& clean = TowerGrid::floor.clean[y];
++            if (clean.first <= startX && clean.last >= lastX) continue;
++            const auto restore = [y](int first, int last) {
++                const auto bytes = (last - first + 1) * 3 * sizeof(float);
++                const int offset = 3 * TowerGrid::Index(first, y);
++                std::memcpy(TowerGrid::floor.light + offset, TowerGrid::floor.ambient + offset, bytes);
++            };
++            if (clean.last < startX || clean.first > lastX) {
++                restore(startX, lastX);
++                clean = {static_cast<unsigned char>(startX), static_cast<unsigned char>(lastX)};
++            } else {
++                if (startX < clean.first) {
++                    restore(startX, clean.first - 1);
++                    clean.first = static_cast<unsigned char>(startX);
++                }
++                if (lastX > clean.last) {
++                    restore(clean.last + 1, lastX);
++                    clean.last = static_cast<unsigned char>(lastX);
++                }
+             }
+-            do {
+-                pfVar6=(float*)((char*)&TerrainGrassWind+(iVar9+FrustrumBoundMinX_1)*4);
+-                std::memcpy(pfVar6,waveColumns.data(),waveColumns.size()*sizeof(float));
+-                iVar9+=0x100;
+-            } while(--rowCount!=0);
+-            iVar4=0; // el contador de columnas original termina en cero.
          }
      }
  

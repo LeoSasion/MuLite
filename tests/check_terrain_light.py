@@ -25,11 +25,26 @@ def extract(patch, path):
     path.write_bytes(code[start:end] + b"\n")
 
 
+def extract_frame(path):
+    patch = (ROOT / "release/patches/client/render.patch").read_bytes()
+    unit = b"client/src/render/terrain/TerrainFrame.cpp"
+    block = patch.split(b"diff --git a/" + unit + b" b/" + unit + b"\n")[1].split(b"diff --git ")[0]
+    expected = block.splitlines()[0].split(b"..")[1].split()[0]
+    code = b"".join(line[1:] for line in block.splitlines(keepends=True)[4:]
+                    if line.startswith((b" ", b"+")))
+    if subprocess.check_output(["git", "hash-object", "--stdin"], input=code).strip() != expected:
+        raise ValueError("expected a complete TerrainFrame.cpp hunk")
+    # Count actual bytes while retaining the production copy operation.
+    code = code[code.index(b"namespace TerrainDraw {"):]
+    path.write_bytes(code.replace(b"std::memcpy(", b"CopyLight("))
+
+
 def run(work, args):
     reference = (args.reference.read_bytes() if args.reference else
                  subprocess.check_output(["git", "show", ORIGINAL + ":" + PATCH], cwd=ROOT))
     if hashlib.sha256(reference).hexdigest() != DIGEST:
         raise ValueError("expected original c3f370e terrain.patch")
+    extract_frame(work / "frame.inc")
     extract(reference, work / "baseline.inc")
     extract((ROOT / PATCH).read_bytes(), work / "current.inc")
     subprocess.run(["git", "init", "-q"], cwd=work, check=True)

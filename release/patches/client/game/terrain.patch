@@ -809,10 +809,10 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..87714f7aed62b159bc2cea9c865e653b
 -}
 -
 diff --git a/client/src/game/terrain/Terrain_Light.cpp b/client/src/game/terrain/Terrain_Light.cpp
-index a8060d16ab357f9e5c2597f16a0eee666d452e06..a654637cf2953adff55191efdaa87a8944efafef 100644
+index a8060d16ab357f9e5c2597f16a0eee666d452e06..bfefacd27a0d2307f93314939f09c8a081487e82 100644
 --- a/client/src/game/terrain/Terrain_Light.cpp
 +++ b/client/src/game/terrain/Terrain_Light.cpp
-@@ -1,85 +1,72 @@
+@@ -1,85 +1,73 @@
 -#include <cstdint>
 -// Terrain_Light.cpp
 -// Terrain light map computation and per-entity light colour lookup.
@@ -930,6 +930,7 @@ index a8060d16ab357f9e5c2597f16a0eee666d452e06..a654637cf2953adff55191efdaa87a89
 +    for (int row = y0; row <= y1; ++row) {
 +        const int y = row & 255;
 +        if (y >= TowerGrid::Height) continue;
++        TowerGrid::floor.clean[y] = {};
 +        const float dy = cy - row;
 +        for (int col = x0; col <= x1; ++col) {
 +            const int x = col & 255;
@@ -956,7 +957,7 @@ index a8060d16ab357f9e5c2597f16a0eee666d452e06..a654637cf2953adff55191efdaa87a89
  //   type 0xe1 with flag 0x200 → animated sine wave brightness
  //   dark-map flag at param_1+0xdc → full light from map
  //   otherwise → map light * 0.2 scale
-@@ -96,12 +83,6 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+@@ -96,12 +84,6 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
    float &local_8 = rgb[1];
    float &local_4 = rgb[2];
  
@@ -969,7 +970,7 @@ index a8060d16ab357f9e5c2597f16a0eee666d452e06..a654637cf2953adff55191efdaa87a89
    // El DWORD opaco +0x78 precede a los punteros: conservar su contrato de bytes.
    static_assert(offsetof(OBJECT, Teleport) == 0x7c);
    std::uint32_t ownerFlags = 0;
-@@ -118,26 +99,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+@@ -118,26 +100,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
    model->LightEnable = object->LightEnable;
    if (object->LightEnable != '\0') {
      RequestTerrainLight(object->Position[0],object->Position[1],rgb);
@@ -997,7 +998,7 @@ index a8060d16ab357f9e5c2597f16a0eee666d452e06..a654637cf2953adff55191efdaa87a89
          rgb[0] = rgb[1] = rgb[2] = 1.0f;
      }
      model->BodyLight[0] = local_c + object->Light[0];
-@@ -146,13 +108,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+@@ -146,13 +109,7 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
      return;
    }
    RequestTerrainLight(object->Position[0],object->Position[1],rgb);
@@ -1012,7 +1013,7 @@ index a8060d16ab357f9e5c2597f16a0eee666d452e06..a654637cf2953adff55191efdaa87a89
      rgb[0] = rgb[1] = rgb[2] = 1.0f;
    }
    local_8 = local_8 * 0.1f;
-@@ -162,7 +118,3 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
+@@ -162,7 +119,3 @@ void __cdecl Entity_GetLightScale(uintptr_t param_1,uintptr_t param_2)
    model->BodyLight[2] = local_4 + object->Light[2];
    return;
  }
@@ -1328,10 +1329,10 @@ index 0000000000000000000000000000000000000000..7ba828e91708d813613cfc241bfbc218
 +} // namespace TowerFloor
 diff --git a/client/src/game/terrain/TowerGrid.h b/client/src/game/terrain/TowerGrid.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..00fcf9ecab5da3920d9fadb8b463ea4a9031b039
+index 0000000000000000000000000000000000000000..a3093b5376b87e7d6809d42f29d1bb981d900c94
 --- /dev/null
 +++ b/client/src/game/terrain/TowerGrid.h
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,55 @@
 +#pragma once
 +#include "game/terrain/LiteMaps.h"
 +
@@ -1355,6 +1356,11 @@ index 0000000000000000000000000000000000000000..00fcf9ecab5da3920d9fadb8b463ea4a
 +    unsigned char base[Count], overlay[Count], wall[Count];
 +    float height[Count], alpha[Count];
 +    float ambient[Count * 3], light[Count * 3];
++
++    // Inclusive X spans last restored from ambient. A zero end invalidates
++    // the whole row, including on Load's zero-initialization.
++    struct Span { unsigned char first, last; } clean[Height];
++    static_assert(Left > 0 && Left + Width <= 256);
 +};
 +extern Surface floor;
 +
