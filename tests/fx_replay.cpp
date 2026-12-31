@@ -1,0 +1,169 @@
+// Both revisions see the same real pool layout. No scene or GPU is required.
+#include "stdafx.h"
+#include "game/frame/RenderFxSnapshots.h"
+#include "game/frame/RenderDerivedState.h"
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <random>
+#include <thread>
+#include <vector>
+
+int SceneFlag=5;
+DWORD EnableMainRender=1, LoadingWorld=0;
+std::uintptr_t Models=0;
+OBJECT Effects[kEffectPoolSize]{}, Boids[TowerBatCount]{}, Butterfles[10]{}, Planes[100]{};
+JOINT Joints[kJointPoolSize]{};
+PARTICLE Particles[kParticlePoolSize]{};
+char g_RenderPool_07c608a8[100 * 0x2f0]{};
+void RenderDerivedState_Cancel() {}
+void RenderDerivedState_Forget(const void*) {}
+void RenderDerivedState_SaveFx(void*,std::size_t,bool) {}
+
+void OldBeginStep();
+void OldEndStep();
+void OldReset();
+void OldNew(const void*);
+bool OldRead(RenderFxPool,int,RenderFxView&);
+void OldDrawFx(float);
+void DrawFx(float);
+
+struct Domain {
+    unsigned char* base;
+    std::size_t bytes;
+    int count;
+    std::vector<unsigned char> input, result;
+    Domain(void* pool, std::size_t stride, int size):
+        base(static_cast<unsigned char*>(pool)), bytes(stride), count(size),
+        input(bytes*count), result(bytes*count) {}
+    unsigned char* slot(int i) { return base+bytes*i; }
+};
+static Domain domains[]{
+    {Effects,sizeof(OBJECT),kEffectPoolSize}, {Joints,sizeof(JOINT),kJointPoolSize},
+    {Particles,sizeof(PARTICLE),kParticlePoolSize}, {Boids,sizeof(OBJECT),TowerBatCount},
+    {Butterfles,sizeof(OBJECT),10}, {g_RenderPool_07c608a8,0x2f0,100}, {Planes,sizeof(OBJECT),100}
+};
+static_assert(std::size(domains)==int(RenderFxPool::Count));
+
+static void Compare(int step)
+{
+    int domain=0;
+    for (auto& d: domains) {
+        const auto id=RenderFxPool(domain++);
+        assert(RenderFxSnapshots_Count(id)==d.count);
+        for (int i=0;i<d.count;++i) {
+            RenderFxView a,b;
+            const bool live=OldRead(id,i,a);
+            assert(live==RenderFxSnapshots_Read(id,i,b));
+            if (!live) continue;
+            assert(a.slot==b.slot && a.slot==d.slot(i) && a.bytes==d.bytes && b.bytes==d.bytes);
+            assert(a.continuous==b.continuous && (a.current==a.slot)==(b.current==b.slot));
+            assert(!std::memcmp(a.previous,b.previous,d.bytes));
+            assert(!std::memcmp(a.current,b.current,d.bytes));
+        }
+        std::memcpy(d.input.data(),d.base,d.input.size());
+    }
+    const float fraction=(step%41)/40.f;
+    OldDrawFx(fraction);
+    for (auto& d:domains) {
+        std::memcpy(d.result.data(),d.base,d.result.size());
+        std::memcpy(d.base,d.input.data(),d.input.size());
+    }
+    DrawFx(fraction);
+    for (auto& d:domains) {
+        assert(!std::memcmp(d.result.data(),d.base,d.result.size()));
+        std::memcpy(d.base,d.input.data(),d.input.size());
+    }
+}
+
+static void Replay(int steps,unsigned seed,int hz)
+{
+    std::mt19937 random(seed);
+    using Clock=std::chrono::steady_clock;
+    const auto start=Clock::now();
+    for (int n=0;n<steps;++n) {
+        // Alternate empty, busy and saturated pools. Include holes and the last slot.
+        if (n%100==0) for (auto& d:domains)
+            for (int i=0;i<d.count;++i)
+                d.slot(i)[0]=(n%500==400 || (n%500 && (i%37==0 || i==d.count-1)));
+        LoadingWorld=n%59==27 ? 31 : 0;
+        EnableMainRender=n%67!=45;
+        Tower::ready=n%71!=24;
+        OldBeginStep();
+        RenderFxSnapshots_BeginStep();
+        if (n%53==29) { OldReset(); RenderFxSnapshots_Reset(); }
+        if (n%47==22) Models^=1;
+        for (auto& d:domains) {
+            for (int j=0;j<10;++j) {
+                const int i=random()%d.count;
+                auto* p=d.slot(i);
+                switch (random()%6) {
+                case 0: p[0]^=1; break;
+                case 1: OldNew(p); RenderFxSnapshots_New(p); p[0]=1; break;
+                case 2: p[4]^=1; break;
+                default: break;
+                }
+            }
+        }
+        const int i=n%kJointPoolSize;
+        Joints[i].Live=1;
+        Joints[i].NumTails=n%MAX_JOINT_TAILS;
+        Joints[i].Tails[0][0][0]=float(n%23);
+        Effects[0].Live=Particles[0].Live=1;
+        Effects[0].Position[0]=Particles[0].Position[0]=float(n%83);
+        Effects[0].Angle[1]=n%2 ? 359.f : 1.f;
+        const int length=1+n%30;
+        g_RenderPool_07c608a8[0]=1;
+        std::memcpy(g_RenderPool_07c608a8+16,&length,4);
+        OldEndStep();
+        RenderFxSnapshots_EndStep();
+        if (n%17==7) { OldNew(Effects); RenderFxSnapshots_New(Effects); }
+        if (n%97==63) { OldReset(); RenderFxSnapshots_Reset(); }
+        Compare(n);
+        if (hz) std::this_thread::sleep_until(start+std::chrono::microseconds(1000000LL*(n+1)/hz));
+        if ((n+1)%1500==0 || n+1==steps) {
+            std::printf("PASS %d steps, 7 pools, snapshots and interpolated bytes, seed=%u, %.2fs\n",
+                        n+1,seed,std::chrono::duration<double>(Clock::now()-start).count());
+            std::fflush(stdout);
+        }
+    }
+}
+
+static void Benchmark(int stride)
+{
+    int population=0;
+    for (auto& d:domains) for (int i=0;i<d.count;++i)
+        population+=(d.slot(i)[0]=stride>0 && i%stride==0);
+    Tower::ready=true;
+    LoadingWorld=0;
+    EnableMainRender=1;
+    OldReset();
+    RenderFxSnapshots_Reset();
+    for (int capture:{1,0}) {
+        std::array<double,11> a,b;
+        const int repeats=stride==1 ? 20 : 200;
+        for (int batch=-1;batch<11;++batch) for (int j:{0,1}) {
+            const bool old=(batch+1+j)%2;
+            const auto start=std::clock();
+            for (int i=0;i<repeats;++i) {
+                if (capture) {
+                    if (old) { OldBeginStep(); OldEndStep(); }
+                    else { RenderFxSnapshots_BeginStep(); RenderFxSnapshots_EndStep(); }
+                } else (old ? OldDrawFx : DrawFx)(0.5f);
+            }
+            if (batch>=0) (old?a:b)[batch]=1e6*(std::clock()-start)/CLOCKS_PER_SEC/repeats;
+        }
+        std::sort(a.begin(),a.end());
+        std::sort(b.begin(),b.end());
+        std::printf("%s live=%d median CPU us %.3f -> %.3f\n", capture?"capture":"apply",population,a[5],b[5]);
+    }
+}
+int main(int argc,char** argv)
+{
+    assert(argc==5);
+    Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]));
+    if (!std::strcmp(argv[3],"bench")) for (int stride:{0,100,10,1}) Benchmark(stride);
+}
