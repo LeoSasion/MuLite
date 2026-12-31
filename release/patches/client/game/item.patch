@@ -1627,10 +1627,10 @@ index 23fdbd9e0f6965cf98126b4243812a4715d15093..2cf93ecc7e0b213e70052c62512d294b
      if (EquipmentItem) return;                               // EquipmentItem
      EquipmentItem = 1;
 diff --git a/client/src/game/item/Item_Inventory.cpp b/client/src/game/item/Item_Inventory.cpp
-index 30724eb3fa414c73db4e074e171ecd3c55d90338..2cb70903ed7f3937e58562afceddfee5e8afadde 100644
+index 30724eb3fa414c73db4e074e171ecd3c55d90338..4fad517971cb2c87a84bc40ba12c9501994c0cf7 100644
 --- a/client/src/game/item/Item_Inventory.cpp
 +++ b/client/src/game/item/Item_Inventory.cpp
-@@ -1,421 +1,233 @@
+@@ -1,421 +1,234 @@
 -// Item_Inventory.cpp — port directo desde MU 0.52 (sub_404830 / sub_425850 / sub_428C30)
 -//
 -// El código de 0.52 está libre de anti-tamper / hash-table noise. Estructuras
@@ -2161,7 +2161,8 @@ index 30724eb3fa414c73db4e074e171ecd3c55d90338..2cb70903ed7f3937e58562afceddfee5
 +    const int header = msg[0] == 0xC2 ? 6 : 5;
 +    constexpr int stride = 1 + ITEM_INFO_SIZE;
 +    constexpr int slots = kWear + kColumns * kRows;
-+    if (length < header) return;
++    if (length < header || msg[header - 3] != 0xF3 || msg[header - 2] != 0x10) return;
++    if (msg[0] == 0xC2 ? ((msg[1] << 8) | msg[2]) != length : msg[1] != BYTE(length)) return;
 +    const int count = msg[header - 1];
 +    if (count > slots || length != header + count * stride) return;
 +
