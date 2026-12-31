@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two prepared MuLite trees at the FX interpolation, trail and shield-cast submission boundary."""
+"""Compare two prepared MuLite trees at the FX interpolation, restoration and submission boundary."""
 import argparse
 import hashlib
 import os
@@ -12,6 +12,8 @@ from check_rigid import compare
 HERE = Path(__file__).resolve().parent
 # SHA-256 of the V8.9.0 (c3f370e) sources. Includes unchanged upstream code.
 BASE = {
+    "game/frame/FramePointerSet.h": "d27e79c7c3b81f6b0837e4dcf2e7ffcac80eb6c9788fa80a9ce2230221ebf97d",
+    "game/frame/RenderDerivedState.cpp": "54341020c0b83f6a3bdc286516a2780cfd7d73782382115057994bf1ae952a61",
     "render/entity/PaladinVisuals.cpp": "9c1db50a431cc25db9054efd4557d459f9ffa46d88641aaa0dc4583ee54403d3",
     "game/frame/RenderFxSnapshots.h": "585704ec7ba017fe9b6a3add9e15fa253f1a331f7e18f3898c3f43aff6d4b083",
     "game/frame/RenderFxSnapshots.cpp": "223500dd820cfc6881ddaf1c58fd96b4fcd72a5a7037e4d174fba8a5d0f41313",
@@ -39,7 +41,7 @@ def render(game, out, original):
 
 
 def verify(before, after):
-    for n in range(44):
+    for n in range(52):
         name = f"frame{n:03}.ppm"
         changed, total = compare((before/name).read_bytes(), (after/name).read_bytes())
         print(f"{name}   {changed}/{total}   {changed/total:.5%}")

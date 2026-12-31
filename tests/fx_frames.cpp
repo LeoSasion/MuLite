@@ -28,8 +28,20 @@ JOINT Joints[kJointPoolSize]{};
 PARTICLE Particles[kParticlePoolSize]{};
 alignas(4) char g_RenderPool_07c608a8[100 * 0x2f0]{};
 
-void RenderDerivedState_Cancel() {}
-void RenderDerivedState_Forget(const void*) {}
+// Observable storage accessed by the real draw-time save/restore pass.
+std::uintptr_t CharactersClient=0;
+alignas(8) char CharacterView[0x580]{};
+alignas(8) unsigned char Items[1000*GROUND_ITEM_STRIDE]{};
+char DAT_05826e18[200*0x10], g_BoneScratch[200*0x30];
+float DAT_06989c9c_matrix[12], &DAT_06989c9c=DAT_06989c9c_matrix[0];
+float _DAT_005597c8, ObjectSelect_Angle, _DAT_07ea9530, _DAT_07ea9534, ObjectSelect_HeadAngle;
+short ObjectSelect_Type, ObjectSelect_PriorAction;
+int ObjectSelect_AnimationFrame, ObjectSelect_PriorAnimationFrame;
+namespace ResourceTables { std::size_t ModelCount() { return 0; } }
+namespace RenderProfile {
+InterpolationScope::InterpolationScope(InterpolationWork kind) : work(kind), measured(false) {}
+InterpolationScope::~InterpolationScope() = default;
+}
 
 namespace RenderState {
 static Fixed state;
@@ -162,6 +174,65 @@ void Frame(int tick) {
     SaveFrame(tick);
 }
 
+// Reuse a slot while its old pose and bones are saved. A stale restore
+// changes both the next frame's ribbon and the observed pool bytes.
+void RestoreFrames() {
+    Models=0; SceneFlag=5; LoadingWorld=0; EnableMainRender=1; Tower::ready=true;
+    vec34_t bones[2]{};
+    auto& object=Effects[2];
+    object.BoneMatrices=bones;
+    SceneObjects::RegisterBones(&object,bones,sizeof(bones));
+    OBJECT prop{};
+    SceneObjects::Register(&prop);
+    for (int step=0;step<8;++step) {
+        const int live=step%2 ? 4200 : 300;
+        for (int i=0;i<kParticlePoolSize;++i) {
+            Particles[i].Live=i<live;
+            Particles[i].Position[0]=float(i);
+        }
+        object.Live=1;
+        object.Position[0]=bones[0][0][0]=prop.Position[0]=7;
+        for (int n=0;n<12;++n) Populate(n,step,19);
+        RenderDerivedState_Begin();
+        RenderDerivedState_SaveObject(&prop);
+        prop.Position[0]=15;
+        RenderDerivedState_SaveObject(&prop); // duplicate must not overwrite the saved pose
+        if (step==2) { SceneObjects::Unregister(&prop); SceneObjects::Register(&prop); }
+        object.Position[0]=bones[0][0][0]=9;
+        if (step&1) RenderFxSnapshots_New(&object);
+        if (step==4) SceneObjects::UnregisterBones(&object);
+        for (int i=0;i<live;++i) {
+            if ((i+step)%5==0) RenderFxSnapshots_New(&Particles[i]);
+            Particles[i].Position[0]+=1;
+        }
+        for (int n=0;n<12;++n) {
+            char* slot=g_RenderPool_07c608a8+0x2f0*n;
+            if ((n+step)%3==0) RenderFxSnapshots_New(slot);
+            Populate(n,step+18,11);
+        }
+        if (step==6) RenderDerivedState_Cancel();
+        if (step==7) Tower::ready=false;
+        RenderDerivedState_End();
+        Tower::ready=true;
+        const bool canceled=step>=6;
+        assert(prop.Position[0]==(canceled || step==2 ? 15 : 7));
+        assert(object.Position[0]==(canceled || (step&1) ? 9 : 7));
+        assert(bones[0][0][0]==(canceled || (step&1) || step==4 ? 9 : 7));
+        if (step==4) SceneObjects::RegisterBones(&object,bones,sizeof(bones));
+        for (int i=0;i<live;++i)
+            assert(Particles[i].Position[0]==float(i+(canceled || (i+step)%5==0)));
+        Record(Particles,live*sizeof(PARTICLE));
+        Record(bones,sizeof(bones));
+        memset(pixels,0,sizeof(pixels));
+        Trail_RenderAll();
+        BufferedDraw::Flush();
+        SaveFrame(44+step);
+    }
+    SceneObjects::Unregister(&prop);
+    SceneObjects::UnregisterBones(&object);
+    object.BoneMatrices=nullptr;
+}
+
 void CastFrames() {
     CHARACTER hero{};
     int n=32;
@@ -199,6 +270,31 @@ void Benchmark() {
         auto end=clock();
         const double us=1.e6/CLOCKS_PER_SEC/loops;
         std::printf("capture-%d %.4f\napply-%d %.4f\n",percent,(mid-start)*us,percent,(end-mid)*us);
+    }
+    Models=0;
+    for (int d=0;d<int(RenderFxPool::Count);++d) {
+        auto kind=RenderFxPool(d);
+        for (int i=0;i<RenderFxSnapshots_Count(kind);++i) {
+            RenderFxView v;
+            if (RenderFxSnapshots_Read(kind,i,v)) v.slot[0]=0;
+        }
+    }
+    for (int live : {96,2048}) {
+        for (int i=0;i<live;++i) Particles[i].Live=1;
+        for (int births : {0,4,128}) {
+            constexpr int loops=160;
+            auto start=clock();
+            for (int i=0;i<loops;++i) {
+                RenderDerivedState_Begin();
+                for (int j=0;j<births;++j) {
+                    int index=(i*7+j*31)%live;
+                    if (j%2) index+=live;
+                    RenderFxSnapshots_New(&Particles[index]);
+                }
+                RenderDerivedState_End();
+            }
+            std::printf("restore-%d-%d %.4f\n",live,births,(clock()-start)*1.e6/CLOCKS_PER_SEC/loops);
+        }
     }
     for (int count : {2,10,29}) {
         for (int n=0;n<100;++n) Populate(n,0,count);
@@ -254,6 +350,7 @@ int main(int argc,char**) {
     trace=fopen("fx.trace","wb");
     if (!trace) return 1;
     for (int i=0;i<32;++i) Frame(i);
+    RestoreFrames();
     CastFrames();
     return fclose(trace)!=0;
 }
