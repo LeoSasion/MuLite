@@ -17555,10 +17555,10 @@ index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..039e9ff0bc140f18e0982cd8ebf4b0d0
  }
 diff --git a/client/src/render/world/WorldSprites.cpp b/client/src/render/world/WorldSprites.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..e9c893b2a31c58f7cc476be189db2c8d646bd02e
+index 0000000000000000000000000000000000000000..fdc55e7d57a5beea94ac97de64a38c7bebd3bde7
 --- /dev/null
 +++ b/client/src/render/world/WorldSprites.cpp
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,105 @@
 +#include "stdafx.h"
 +#include "app/config/UserSettings.h"
 +#include "game/frame/RenderInterpolation.h"
@@ -17622,11 +17622,19 @@ index 0000000000000000000000000000000000000000..e9c893b2a31c58f7cc476be189db2c8d
 +void Sprite_ReplayStep()
 +{
 +    // Replaying several frames must never accumulate the owner's offset.
++    // This replay writes billboards only. A run of sprites with the same
++    // owner shares one verified offset, including a non-continuous result.
++    const void* owner = nullptr;
++    float offset[3];
++    bool moved = false;
 +    for (int i = 0; i < capturedCount && count < kSpritePoolSize; ++i) {
 +        Billboard& sprite = sprites[count++];
 +        sprite = captured[i];
-+        float offset[3];
-+        if (RenderInterpolation_OwnerOffset(sprite.owner, offset))
++        if (i == 0 || owner != sprite.owner) {
++            owner = sprite.owner;
++            moved = RenderInterpolation_OwnerOffset(owner, offset);
++        }
++        if (moved)
 +            for (int axis = 0; axis < 3; ++axis) sprite.position[axis] += offset[axis];
 +    }
 +}
