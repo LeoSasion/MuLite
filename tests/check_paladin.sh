@@ -13,7 +13,10 @@ mapfile -d '' -t server < <(find "$objects/CMakeFiles/GameServer.dir" -name '*.o
 "${CXX:-c++}" -std=c++17 -O0 -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -DMU_GUARD -DUTF8PROC_STATIC -I"$src" -I"$src/../Common" -I"$game/client/src" \
     tests/paladin.cpp "${server[@]}" "$objects/libMuData.a" -lpthread -o "$tmp/paladin"
-"$tmp/paladin" "$game/server/MuServer/Data/Item/Item.txt"
+# ReadScript can exit successfully after reporting a missing data file.
+# Require the final assertion group to have run as well as a zero exit status.
+"$tmp/paladin" "$game/server/MuServer/Data/Item/Item.txt" | tee "$tmp/result"
+grep -q '^Paladin OK:' "$tmp/result" || { echo 'Paladin tests ended early' >&2; exit 1; }
 
 "${CXX:-c++}" -std=c++17 -O2 -I"$game/client/src" tests/paladin_visuals.cpp \
     "$game/client/src/render/Texture/ImageCodec.cpp" -o "$tmp/visuals"

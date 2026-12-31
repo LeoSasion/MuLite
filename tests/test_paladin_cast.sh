@@ -25,4 +25,6 @@ TMPDIR="$tmp" "${CXX:-c++}" -std=c++17 -O0 -ffunction-sections -fdata-sections \
     -Wl,--gc-sections -Wl,--wrap=_ZN14CSocketManager8DataSendEiPhi \
     "${defines[@]}" -I"$src" -I"$src/../Common" tests/paladin_cast.cpp \
     "${server[@]}" "$objects/libMuData.a" -lpthread -o "$tmp/paladin_cast"
-(cd "$tmp" && ./paladin_cast "$data")
+# A data loader may call exit(0) before any combat assertion runs.
+(cd "$tmp" && ./paladin_cast "$data") | tee "$tmp/result"
+grep -q '^Passed E9 ' "$tmp/result" || { echo 'Cast tests ended early' >&2; exit 1; }
