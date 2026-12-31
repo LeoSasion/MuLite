@@ -1,8 +1,8 @@
 diff --git a/client/src/game/path/AutoWalk.cpp b/client/src/game/path/AutoWalk.cpp
-index 4b92f01292d708eb02982f0575457cf3062c755b..351f41d8371fe28e9cc9cd1b26866ed1ba2de772 100644
+index 4b92f01292d708eb02982f0575457cf3062c755b..099b0f6b4d8e974e891d5ba60b5aad4fab26cd8e 100644
 --- a/client/src/game/path/AutoWalk.cpp
 +++ b/client/src/game/path/AutoWalk.cpp
-@@ -1,6 +1,8 @@
+@@ -1,184 +1,208 @@
  #include "stdafx.h"
 -#include "game/core/AutoWalk.h"
 -#include "game/core/MapManager.h"
@@ -13,63 +13,139 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..351f41d8371fe28e9cc9cd1b26866ed1
  #include "globals.h"
  #include "functions.h"
  #include "platform/ITimer.h"
-@@ -34,8 +36,8 @@ constexpr unsigned int MinSendInterval = 200;
+-#include <queue>
++#include <algorithm>
++#include <cstdint>
++#include <functional>
+ #include <vector>
+ #include <stdlib.h>
+ #include <string.h>
+ 
+ CAutoWalk gAutoWalk;
+ 
+ namespace {
+ // Tramo que se le pide a Path_FindRoute.  El server avanza al personaje a su
+ // propio ritmo y sólo se resincroniza con el inicio de cada 0x10; el cliente
+ // camina un poco más rápido, así que la diferencia crece con el tramo.  Con 12
+ // casillas llegaba a 4-5 (la tolerancia es 4: MoveCheckTolerance) y el server
+ // devolvía al personaje a mitad de camino.  Con tramos de 6 y el siguiente
+ // pedido a 2 del final, se manda un 0x10 cada ~4 casillas, como al mantener el
+ // click al piso, y la diferencia queda en 1-2.
+ constexpr int SegmentLength = 6;
+ // Se pide el tramo siguiente cuando al actual le quedan estas casillas, así la
+ // caminata no se frena entre tramos.
+ constexpr int RefillAt = 2;
+ constexpr int MaxWalked = 4;
+ // El server descarta en silencio un 0x10 que llega a menos de 100 ms del
+ // anterior (CGMoveRecv, LastMoveTime).  Si se descarta un tramo, el cliente lo
+ // camina igual y el siguiente arranca lejos de la posición del server, que lo
+ // rechaza y devuelve al personaje.  Se deja margen sobre esos 100 ms.
+ constexpr unsigned int MinSendInterval = 200;
+ 
+ // La misma regla que el pathfinder (Path_Legacy.cpp, iWall = 2): el bit 0x20
  // (ACTION) no bloquea; sólo se pasa con atributo 0 o 1 (zona segura).
  bool Walkable(int x, int y)
  {
 -    if (x < 0 || x > 255 || y < 0 || y > 255) return false;
 -    unsigned int a = TerrainWall[y * 256 + x];
-+    if (!TowerGrid::Contains(x, y)) return false;
-+    unsigned int a = TowerGrid::WallAt(x, y);
-     if (a & 0x20) a -= 0x20;
-     return a < 2;
+-    if (a & 0x20) a -= 0x20;
+-    return a < 2;
++    return (TowerGrid::WallAt(x, y) & ~0x21u) == 0;
  }
-@@ -46,8 +48,11 @@ int TileOf(float pos) { return (int)(pos * 0.01f); }
+ 
+ int TileOf(float pos) { return (int)(pos * 0.01f); }
+ }
+ 
  bool CAutoWalk::BuildPath(int sx, int sy)
  {
      // A* de 8 vecinos sobre el mapa entero, sin cortar esquinas (como PF_AStar).
 -    static unsigned char  cameDir[65536];
 -    static unsigned int   gScore[65536];
-+    if (!TowerGrid::Contains(sx, sy) || !TowerGrid::Contains(m_TargetX, m_TargetY)) return false;
-+    // The queue keeps wire indices for the original tie order. Only the scratch
-+    // tables use dense offsets into the tower rectangle.
++    const int tx = m_TargetX, ty = m_TargetY;
++    if (!TowerGrid::Contains(sx, sy)) return false;
++    if (sx == tx && sy == ty) {
++        m_Count = m_Index = 0;
++        return false;
++    }
++    // A retry can find a previously free target occupied.
++    if (!Walkable(tx, ty)) return false;
++
 +    static unsigned char  cameDir[TowerGrid::Count];
 +    static unsigned int   gScore[TowerGrid::Count];
      static const int DX[8] = { 1, 1, 1, 0, -1, -1, -1,  0 };
      static const int DY[8] = {-1, 0, 1, 1,  1,  0, -1, -1 };
      static const int COST[8] = { 14, 10, 14, 10, 14, 10, 14, 10 };
-@@ -63,8 +68,8 @@ bool CAutoWalk::BuildPath(int sx, int sy)
-     typedef std::pair<unsigned int, int> Node;   // (f, índice)
-     std::priority_queue<Node, std::vector<Node>, std::greater<Node>> open;
+-    const int tx = m_TargetX, ty = m_TargetY;
+-    auto heuristic = [&](int x, int y) {
++    auto heuristic = [tx, ty](int x, int y) -> unsigned int {
+         const int dx = abs(x - tx), dy = abs(y - ty);
+         const int lo = dx < dy ? dx : dy, hi = dx < dy ? dy : dx;
+         return 14 * lo + 10 * (hi - lo);
+     };
+-    memset(cameDir, 0xFF, sizeof(cameDir));
+-    for (unsigned int& g : gScore) g = 0xFFFFFFFFu;
++    // Each expansion can reach at most one new row on either side.
++    // A predecessor is always written before the cell enters the queue.
++    int firstRow = sy, lastRow = sy;
++    auto resetRow = [](int row) {
++        memset(gScore + row * TowerGrid::Width, 0xFF, TowerGrid::Width * sizeof(*gScore));
++    };
++    resetRow(sy);
+ 
+-    typedef std::pair<unsigned int, int> Node;   // (f, índice)
+-    std::priority_queue<Node, std::vector<Node>, std::greater<Node>> open;
++    // A single comparison preserves (f, y * 256 + x) lexicographic order.
++    using Node = std::uint64_t;
++    static std::vector<Node> open;
++    open.clear();
++    auto push = [](unsigned int f, int tile) {
++        open.push_back((Node(f) << 16) | unsigned(tile));
++        std::push_heap(open.begin(), open.end(), std::greater<Node>());
++    };
      const int start = sy * 256 + sx, goal = ty * 256 + tx;
 -    gScore[start] = 0;
 -    cameDir[start] = 0xFE;
-+    gScore[TowerGrid::Index(sx, sy)] = 0;
-+    cameDir[TowerGrid::Index(sx, sy)] = 0xFE;
-     open.push(Node((unsigned int)heuristic(sx, sy), start));
-     bool found = false;
-     while (!open.empty()) {
-@@ -72,29 +77,29 @@ bool CAutoWalk::BuildPath(int sx, int sy)
-         open.pop();
-         if (cur.second == goal) { found = true; break; }
-         const int cx = cur.second & 0xFF, cy = cur.second >> 8;
+-    open.push(Node((unsigned int)heuristic(sx, sy), start));
+-    bool found = false;
+-    while (!open.empty()) {
+-        const Node cur = open.top();
+-        open.pop();
+-        if (cur.second == goal) { found = true; break; }
+-        const int cx = cur.second & 0xFF, cy = cur.second >> 8;
 -        const unsigned int g = gScore[cur.second];
+-        if (cur.first > g + (unsigned int)heuristic(cx, cy)) continue;   // entrada vieja
++    gScore[TowerGrid::Index(sx, sy)] = 0;
++    push(heuristic(sx, sy), start);
++    while (!open.empty() && int(open.front() & 0xFFFFu) != goal) {
++        std::pop_heap(open.begin(), open.end(), std::greater<Node>());
++        const Node cur = open.back();
++        open.pop_back();
++        const int tile = int(cur & 0xFFFFu);
++        const int cx = tile & 0xFF, cy = tile >> 8;
 +        const unsigned int g = gScore[TowerGrid::Index(cx, cy)];
-         if (cur.first > g + (unsigned int)heuristic(cx, cy)) continue;   // entrada vieja
++        if ((cur >> 16) > g + heuristic(cx, cy)) continue;   // entrada vieja
++        if (cy == firstRow && firstRow > 0) resetRow(--firstRow);
++        if (cy == lastRow && lastRow + 1 < TowerGrid::Height) resetRow(++lastRow);
          for (int d = 0; d < 8; ++d) {
              const int nx = cx + DX[d], ny = cy + DY[d];
-             if (!Walkable(nx, ny)) continue;
-             if ((d & 1) == 0 && !Walkable(cx + DX[d], cy) && !Walkable(cx, cy + DY[d])) continue;
+-            if (!Walkable(nx, ny)) continue;
+-            if ((d & 1) == 0 && !Walkable(cx + DX[d], cy) && !Walkable(cx, cy + DY[d])) continue;
 -            const int n = ny * 256 + nx;
++            if (!TowerGrid::Contains(nx, ny)) continue;
 +            const int n = TowerGrid::Index(nx, ny);
              const unsigned int ng = g + COST[d];
-             if (ng >= gScore[n]) continue;
+-            if (ng >= gScore[n]) continue;
++            if (ng >= gScore[n] || !Walkable(nx, ny)) continue;
++            if ((d & 1) == 0 && !Walkable(cx + DX[d], cy) && !Walkable(cx, cy + DY[d])) continue;
              gScore[n] = ng;
              cameDir[n] = (unsigned char)d;
 -            open.push(Node(ng + (unsigned int)heuristic(nx, ny), n));
-+            open.push(Node(ng + (unsigned int)heuristic(nx, ny), ny * 256 + nx));
++            push(ng + heuristic(nx, ny), ny * 256 + nx);
          }
      }
++    const bool found = !open.empty();
++    // Keep at most 8 KiB between clicks. Large searches can still grow freely.
++    if (open.capacity() > 1024) std::vector<Node>().swap(open);
      if (!found) return false;
  
      // De atrás para adelante y después se da vuelta.
@@ -84,7 +160,22 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..351f41d8371fe28e9cc9cd1b26866ed1
          if (d > 7) return false;
          idx = ((idx >> 8) - DY[d]) * 256 + ((idx & 0xFF) - DX[d]);
      }
-@@ -117,7 +122,7 @@ bool CAutoWalk::Start(int x, int y)
+     for (int i = 0, j = count - 1; i < j; ++i, --j) {
+         unsigned char t = m_PathX[i]; m_PathX[i] = m_PathX[j]; m_PathX[j] = t;
+         t = m_PathY[i]; m_PathY[i] = m_PathY[j]; m_PathY[j] = t;
+     }
+     m_Count = count;
+     m_Index = 0;
+     return count > 0;
+ }
+ 
+ bool CAutoWalk::Start(int x, int y)
+ {
+     m_Active = false;
+     if (!Hero || SceneFlag != 5 || !Walkable(x, y)) return false;
+     const CHARACTER* hero = AsCharacter(Hero);
+     const int sx = TileOf(hero->Object.Position[0]), sy = TileOf(hero->Object.Position[1]);
+     if (sx == x && sy == y) return false;
      m_TargetX = x;
      m_TargetY = y;
      if (!BuildPath(sx, sy)) return false;
@@ -93,7 +184,9 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..351f41d8371fe28e9cc9cd1b26866ed1
      m_LastSend = Platform::GetTimer().Ticks();   // el primer click del doble ya mandó un 0x10
      m_Retries = 0;
      m_Active = true;
-@@ -127,7 +132,7 @@ bool CAutoWalk::Start(int x, int y)
+     return true;
+ }
+ 
  void CAutoWalk::Tick()
  {
      if (!m_Active) return;
@@ -102,6 +195,57 @@ index 4b92f01292d708eb02982f0575457cf3062c755b..351f41d8371fe28e9cc9cd1b26866ed1
      unsigned char* ent = (unsigned char*)Hero;
      CHARACTER* hero = AsCharacter(ent);
      if (hero->Dead != 0 || EditFlag != 0) { m_Active = false; return; }
+ 
+     const int hx = TileOf(hero->Object.Position[0]), hy = TileOf(hero->Object.Position[1]);
+     if (hx == m_TargetX && hy == m_TargetY) { m_Active = false; return; }
+ 
+     if (Platform::GetTimer().Ticks() - m_LastSend < MinSendInterval) return;
+ 
+     // Mientras camina, el tramo siguiente se pide recién cuando al actual le
+     // quedan pocas casillas, y sólo si la casilla de arranque guardada sigue
+     // cerca del héroe (el mismo gate que el click al piso).
+     if (hero->Movement != 0) {
+         // También cuando ya caminó MaxWalked casillas del tramo: si Path_FindRoute
+         // rodeó algo (un monstruo en el camino) el tramo sale más largo y la
+         // diferencia con el server volvía a pasar la tolerancia.
+         if ((int)hero->PathNum - (int)hero->PathCurrent > RefillAt &&
+             (int)hero->PathCurrent < MaxWalked) return;
+         if (abs(hero->PositionX - hx) >= 2 || abs(hero->PositionY - hy) >= 2) return;
+     }
+ 
+     // Casilla de la ruta más cercana al héroe, buscando hacia adelante.
+     int best = m_Index, bestDist = 0x7FFFFFFF;
+     const int limit = m_Index + 40 < m_Count ? m_Index + 40 : m_Count;
+     for (int i = m_Index; i < limit; ++i) {
+         const int d = abs(m_PathX[i] - hx) + abs(m_PathY[i] - hy);
+         if (d < bestDist) { bestDist = d; best = i; }
+     }
+     // Lejos de la ruta (lo empujaron, lo frenó un monstruo): se recalcula.
+     if (bestDist > 3) {
+         if (++m_Retries > 3 || !BuildPath(hx, hy)) { m_Active = false; return; }
+         best = 0;
+     }
+     m_Index = best;
+ 
+     // Desde la casilla guardada, como el click al piso y el joystick.
+     const int srcX = hero->PositionX, srcY = hero->PositionY;
+     unsigned char* path = FieldAddress(ent, &hero->PathCurrent);
+     for (int step = SegmentLength; step >= 1; --step) {
+         const int i = best + step < m_Count ? best + step : m_Count - 1;
+         const int tx = m_PathX[i], ty = m_PathY[i];
+         if (tx == srcX && ty == srcY) continue;
+         if ((char)Path_FindRoute(srcX, srcY, tx, ty, path, 0.0f) == 0) continue;
+         ::TargetX = (DWORD)tx;
+         ::TargetY = (DWORD)ty;
+         hero->MovementType = 0;
+         Combat_SendMovePathPacket(hero, AsObject(ent));
+         m_Retries = 0;
+         m_LastSend = Platform::GetTimer().Ticks();
+         return;
+     }
+     // Ningún tramo sirvió (algo bloquea la ruta): se recalcula desde acá.
+     if (++m_Retries > 3 || !BuildPath(hx, hy)) { m_Active = false; return; }
+ }
 diff --git a/client/src/game/path/AutoWalk.h b/client/src/game/path/AutoWalk.h
 index 4a65dc4c1fd5c1be2e418ccbcb6ceb4d5283de19..5c5e64abbff77390b6865ec7041161cc9ccbfb6d 100644
 --- a/client/src/game/path/AutoWalk.h
