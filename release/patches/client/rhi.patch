@@ -86,7 +86,7 @@ index bfb8c87713a36af21c28943e4ca2b4eba44cce27..56e8aeb8dd55bafeb9d3af5755f2eb69
          const auto& last=vertices[mesh.indices.back()];SetCurrent(last.color,last.uv);return true;
      }
 diff --git a/client/src/rhi/GL/ShadowMap.cpp b/client/src/rhi/GL/ShadowMap.cpp
-index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..e7be7e79334c268c5b25d9a90cb68f65b7343204 100644
+index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..d4c91422cf6991e3747d97403de5aa3ab5cbc59e 100644
 --- a/client/src/rhi/GL/ShadowMap.cpp
 +++ b/client/src/rhi/GL/ShadowMap.cpp
 @@ -5,7 +5,7 @@
@@ -118,7 +118,107 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..e7be7e79334c268c5b25d9a90cb68f65
          // El borde del mapa (256 tiles de 100) se cierra con niebla.
          float border = min(min(world.x, world.y), min(25600.0 - world.x, 25600.0 - world.y));
          // Sólo las últimas 3 casillas y lejos del personaje.
-@@ -415,12 +415,7 @@ void Atmosphere(int mode, const float* color, float density, float start) {
+@@ -340,8 +340,7 @@ bool Capturing() {
+     const bool additive = s.caps[RenderState::CapIndex(Gfx::Cap::Blend)] && s.blendDestination == Gfx::Factor::One;
+     return s.caps[RenderState::CapIndex(Gfx::Cap::DepthTest)] && s.depthWrite && !additive;
+ }
+-void Capture(const CasterVertex* triangles, std::size_t count) {
+-    if (!count) return;
++static CasterVertex* AppendCasters(std::size_t count) {
+     if (matrixRevision != RenderState::MatrixRevision()) {
+         ShadowLight::Multiply(inverseView, RenderState::Top(Gfx::Matrix::ModelView), toWorld);
+         matrixRevision = RenderState::MatrixRevision();
+@@ -351,37 +350,67 @@ void Capture(const CasterVertex* triangles, std::size_t count) {
+     const GLuint texture = textured ? GLuint(s.texture) : 0u;
+     const std::size_t first = casters.size();
+     casters.resize(first + count);
+-    const float* m = toWorld;
+-    for (std::size_t i = 0; i < count; ++i) {
+-        const float* p = triangles[i].position;
+-        CasterVertex& v = casters[first + i];
+-        v.position[0] = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
+-        v.position[1] = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+-        v.position[2] = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
+-        v.uv[0] = triangles[i].uv[0]; v.uv[1] = triangles[i].uv[1];
+-    }
+     if (!batches.empty() && batches.back().texture == texture && batches.back().textured == textured &&
+         batches.back().first + batches.back().count == first) batches.back().count += count;
+     else batches.push_back({texture, textured, first, count});
++    return casters.data() + first;
++}
++
++static void TransformCaster(CasterVertex& v, const float* p, float u, float t) {
++    const float* m = toWorld;
++    v.position[0] = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
++    v.position[1] = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
++    v.position[2] = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
++    v.uv[0] = u;
++    v.uv[1] = t;
++}
++
++void Capture(const CasterVertex* triangles, std::size_t count) {
++    if (!count) return;
++    CasterVertex* out = AppendCasters(count);
++    for (std::size_t i = 0; i < count; ++i)
++        TransformCaster(out[i], triangles[i].position, triangles[i].uv[0], triangles[i].uv[1]);
+ }
++
+ void CaptureImmediate(unsigned mode, const BufferedDraw::Vertex* vertices, std::size_t count) {
+-    // Triángulos, strips, abanicos y quads (numeración de OpenGL 1.1).
+-    static std::vector<CasterVertex> triangles;
+-    triangles.clear();
+-    auto corner = [&](std::size_t i) {
+-        const auto& v = vertices[i];
+-        triangles.push_back({{v.position[0], v.position[1], v.position[2]}, {v.uv[0] / (v.uv[3] ? v.uv[3] : 1.0f), v.uv[1] / (v.uv[3] ? v.uv[3] : 1.0f)}});
+-    };
+-    // Lo que se dibuja semitransparente por su color no proyecta.
++    if (count < 3) return;
++    // Reject the entire submission, including any incomplete final primitive.
+     for (std::size_t i = 0; i < count; ++i) if (vertices[i].color[3] < 0.99f) return;
++    std::size_t size;
+     switch (mode) {
+-    case 4: for (std::size_t i = 0; i + 2 < count; i += 3) { corner(i); corner(i + 1); corner(i + 2); } break;
+-    case 5: for (std::size_t i = 0; i + 2 < count; ++i) { corner(i); corner(i + 1); corner(i + 2); } break;
+-    case 6: for (std::size_t i = 1; i + 1 < count; ++i) { corner(0); corner(i); corner(i + 1); } break;
+-    case 7: for (std::size_t i = 0; i + 3 < count; i += 4) { corner(i); corner(i + 1); corner(i + 2); corner(i); corner(i + 2); corner(i + 3); } break;
++    case 4: size = count / 3 * 3; break;
++    case 5: case 6: size = (count - 2) * 3; break;
++    case 7: size = count / 4 * 6; break;
+     default: return;
+     }
+-    Capture(triangles.data(), triangles.size());
++    if (!size) return;
++    CasterVertex* out = AppendCasters(size);
++    auto corner = [&](std::size_t i) {
++        const auto& v = vertices[i];
++        const float w = v.uv[3] ? v.uv[3] : 1.f;
++        TransformCaster(*out++, v.position, v.uv[0] / w, v.uv[1] / w);
++    };
++    // Expand in the original order. Adjacent triangles share already
++    // transformed corners, including their projective texture coordinates.
++    if (mode == 4) {
++        for (std::size_t i = 0; i < size; ++i) corner(i);
++    } else if (mode == 7) {
++        for (std::size_t i = 0; i + 3 < count; i += 4) {
++            corner(i); corner(i + 1); corner(i + 2);
++            out[0] = out[-3];
++            out[1] = out[-1];
++            out += 2;
++            corner(i + 3);
++        }
++    } else {
++        corner(0); corner(1); corner(2);
++        for (std::size_t i = 3; i < count; ++i) {
++            out[0] = mode == 5 ? out[-2] : out[-3];
++            out[1] = out[-1];
++            out += 2;
++            corner(i);
++        }
++    }
+ }
+ }
+ 
+@@ -415,12 +444,7 @@ void Atmosphere(int mode, const float* color, float density, float start) {
      fogMode = mode; fogDensity = density; fogStart = start;
      if (color) std::memcpy(fogColor, color, sizeof(fogColor));
  }

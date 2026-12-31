@@ -81,6 +81,7 @@ def run(args, work):
     test("check_terrain_frame.py", before, args.game, *output("terrain"))
     test("check_terrain_blocks.py", args.game, "--reference", ref/"render.patch")
     test("check_terrain_gl.py", args.game, "--reference", ref/"rhi.patch", *output("gl"))
+    test("check_shadow_gl.py", args.game, "--original", before)
 
 
 if __name__ == "__main__":
