@@ -114,7 +114,24 @@ static void Inspect(GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLs
         }
 }
 
-static void Run(int pass)
+// glReadPixels starts at the bottom. Keep the full RGBA equality test
+// independent of these optional top-down RGB previews.
+static void Save(const char* label, int pass, int view, const std::vector<unsigned char>& rgba)
+{
+    char path[64];
+    std::snprintf(path, sizeof(path), "%s/pass%d-view%02d.ppm", label, pass, view);
+    FILE* out = std::fopen(path, "wb");
+    Check(out && std::fprintf(out, "P6\n%d %d\n255\n", size, size) > 0, "capture header");
+    std::array<unsigned char, size*3> row;
+    for (int y=size-1; y>=0; --y) {
+        for (int x=0; x<size; ++x)
+            std::memcpy(row.data()+x*3, rgba.data()+(y*size+x)*4, 3);
+        Check(std::fwrite(row.data(), 1, row.size(), out)==row.size(), "capture pixels");
+    }
+    Check(std::fclose(out)==0, "capture close");
+}
+
+static void Run(int pass, bool save)
 {
     Context context;
     subImage = glad_glTexSubImage2D;
@@ -200,6 +217,10 @@ static void Run(int pass)
         };
         auto ref = draw(BaselineGL::Draw, {0, v.y, TowerGrid::Width, v.h+1});
         auto candidate = draw(TerrainRendererGL::Draw, {v.x-TowerGrid::Left, v.y, v.w+1, v.h+1});
+        if (save) {
+            Save("original", pass, id, ref);
+            Save("current", pass, id, candidate);
+        }
         Check(ref == candidate, "framebuffer");
         tiles.front().indices[1]++;
         uploads = 0;
@@ -214,8 +235,9 @@ static void Run(int pass)
                 static_cast<unsigned long long>(beforeBytes), static_cast<unsigned long long>(afterBytes));
 }
 
-int main()
+int main(int argc, char** argv)
 {
-    Run(0);
-    Run(1); // new context, draw order and alpha composition
+    const bool save = argc==2 && std::strcmp(argv[1],"--save")==0;
+    Run(0, save);
+    Run(1, save); // new context, draw order and alpha composition
 }

@@ -36,7 +36,10 @@ def run(work, args):
     subprocess.run([*cxx, ROOT / "tests/terrain_gl.cpp", source / UNIT, "old.o",
                     src / "platform/GLFunctions.cpp", src / "render/RenderState.cpp",
                     "-l:libEGL.so.1", "-o", "terrain"], cwd=work, check=True)
-    subprocess.run(["./terrain"], cwd=work, check=True,
+    if args.out:
+        (args.out/"original").mkdir(parents=True)
+        (args.out/"current").mkdir()
+    subprocess.run([work/"terrain", *(["--save"] if args.out else [])], cwd=args.out or work, check=True,
                    env={**os.environ, "LIBGL_ALWAYS_SOFTWARE": "1", "MESA_SHADER_CACHE_DISABLE": "true"})
 
 
@@ -44,5 +47,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("game", type=Path, help="prepared Mu-Linux tree")
     ap.add_argument("--reference", type=Path, help="V8.9.0 rhi.patch for shallow clones")
+    ap.add_argument("--out", type=Path, help="new directory for the 20 pairs of Mesa captures")
     with tempfile.TemporaryDirectory() as temp:
         run(Path(temp), ap.parse_args())
