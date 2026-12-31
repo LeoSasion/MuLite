@@ -126,10 +126,10 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
  void RenderDerivedState_SaveObject(void *node);
 diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
-index 01a416b967413642bf3b28a2be212e531ffe57fb..2fa8385de92700af56f29c585e73233b2829e7e9 100644
+index 01a416b967413642bf3b28a2be212e531ffe57fb..75e5b9b6a0a3bd31ab0d58b1808278c2ef506ed9 100644
 --- a/client/src/game/frame/RenderFxSnapshots.cpp
 +++ b/client/src/game/frame/RenderFxSnapshots.cpp
-@@ -1,74 +1,90 @@
+@@ -1,74 +1,87 @@
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
 -#include "game/core/RenderDerivedState.h"
@@ -146,7 +146,6 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..2fa8385de92700af56f29c585e73233b
  namespace {
  struct Identity {
 -    std::uint64_t generation=0, epoch=0;
-+    std::uint64_t generation=0;
      unsigned int type=0, subtype=0, owner=0;
      bool live=false;
 +    std::uint16_t sample=0; // dense index in the corresponding frame, not a pool slot
@@ -158,9 +157,9 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..2fa8385de92700af56f29c585e73233b
      int count, typeOffset, typeBytes, subtypeOffset, ownerOffset;
      std::vector<unsigned char> previous, current;
 -    std::vector<Identity> before, after;
-+    std::vector<Identity> after;
-     std::vector<std::uint64_t> generations;
+-    std::vector<std::uint64_t> generations;
 -    std::vector<bool> continuous;
++    std::vector<Identity> after;
 +    std::vector<std::uint16_t> previousSample;
 +    std::vector<std::uint16_t> paired;
      Pool(void *value, std::size_t stride, int size, int type, int width, int sub, int owner):
@@ -168,9 +167,9 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..2fa8385de92700af56f29c585e73233b
          typeBytes(width), subtypeOffset(sub), ownerOffset(owner),
 -        previous(stride*size), current(stride*size), before(size), after(size),
 -        generations(size), continuous(size,false) {}
-+        after(size), generations(size), previousSample(size,NoSample) { paired.reserve(size); }
++        after(size), previousSample(size,NoSample) { paired.reserve(size); }
 +
-+    // Flat slot identities preserve owner lookup and generation checks. The
++    // Flat slot identities preserve owner lookup and reuse checks. The
 +    // large payloads (especially JOINT tails) only need storage for live slots.
 +    // Grow geometrically to each frame's high-water mark, never past the pool.
 +    std::uint16_t Capture(std::vector<unsigned char>& data, int index, int& used) {
@@ -228,7 +227,6 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..2fa8385de92700af56f29c585e73233b
      id.live=source[0]!=0;
      if (!id.live) return id; // Nunca interpretar el payload de un slot libre.
 -    id.generation=pool.generations[index]; id.epoch=epoch;
-+    id.generation=pool.generations[index];
      memcpy(&id.type,source+pool.typeOffset,pool.typeBytes);
      if (pool.subtypeOffset>=0) memcpy(&id.subtype,source+pool.subtypeOffset,4);
      if (pool.ownerOffset>=0) memcpy(&id.owner,source+pool.ownerOffset,4);
@@ -236,11 +234,11 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..2fa8385de92700af56f29c585e73233b
  }
  bool Same(const Identity& a, const Identity& b) {
 -    return a.live && b.live && a.generation==b.generation && a.epoch==b.epoch &&
-+    return a.live && b.live && a.generation==b.generation &&
++    return a.live && b.live &&
          a.type==b.type && a.subtype==b.subtype && a.owner==b.owner;
  }
  }
-@@ -78,24 +94,43 @@ void RenderFxSnapshots_BeginStep() {
+@@ -78,24 +91,43 @@ void RenderFxSnapshots_BeginStep() {
      const bool context=published && Context();
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
          Pool &pool=Pools()[domain];
@@ -293,7 +291,18 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..2fa8385de92700af56f29c585e73233b
          }
      }
      published=context;
-@@ -112,11 +147,28 @@ void RenderFxSnapshots_New(const void *slot) {
+@@ -107,16 +139,38 @@ void RenderFxSnapshots_New(const void *slot) {
+         const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
+         if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
+             RenderDerivedState_Forget(slot);
+-            ++pool.generations[offset/pool.bytes];
++            // Only one identity is published per slot. Invalidate it even
++            // if a replacement has the same type, subtype and owner. Also
++            // break a pending pair when creation falls inside a step.
++            const auto index=offset/pool.bytes;
++            pool.after[index].live=false;
++            pool.previousSample[index]=NoSample;
+             return;
          }
      }
  }
@@ -323,7 +332,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..2fa8385de92700af56f29c585e73233b
  bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
      const int count=RenderFxSnapshots_Count(domain);
      out={};
-@@ -125,21 +177,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+@@ -125,21 +179,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
      const Identity live=ReadIdentity(pool,index);
      if (!live.live) return false;
      out.bytes=pool.bytes;

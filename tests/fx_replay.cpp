@@ -79,6 +79,50 @@ static void Compare(int step)
     }
 }
 
+// Reuse an unchanged payload immediately before, during and after a
+// step. A new allocation at a paired address must never inherit the old
+// interpolation, including a second replacement within the same tick.
+static void CheckSameIdentityReuse()
+{
+    Tower::ready=true;
+    LoadingWorld=0;
+    EnableMainRender=1;
+    auto step=[] {
+        OldBeginStep(); RenderFxSnapshots_BeginStep();
+        OldEndStep(); RenderFxSnapshots_EndStep();
+    };
+    auto replace=[] {
+        for (auto& d:domains) for (int i:{0,d.count-1}) {
+            OldNew(d.slot(i));
+            RenderFxSnapshots_New(d.slot(i));
+        }
+    };
+    auto check=[](bool continuous) {
+        for (int n=0;n<int(RenderFxPool::Count);++n) {
+            auto& d=domains[n];
+            for (int i:{0,d.count-1}) {
+                RenderFxView v;
+                assert(RenderFxSnapshots_Read(RenderFxPool(n),i,v));
+                assert(v.continuous==continuous);
+            }
+        }
+        Compare(17);
+    };
+    for (auto& d:domains) d.slot(0)[0]=d.slot(d.count-1)[0]=1;
+    OldReset(); RenderFxSnapshots_Reset();
+    step(); step(); check(true);
+    replace(); check(false); // published pair is still a draw candidate
+    step(); check(false);    // replacement before BeginStep
+    step(); check(true);
+    OldBeginStep(); RenderFxSnapshots_BeginStep();
+    replace(); replace();    // replacement between captures
+    OldEndStep(); RenderFxSnapshots_EndStep();
+    check(false);
+    step(); check(true);
+    for (auto& d:domains) d.slot(0)[0]=d.slot(d.count-1)[0]=0;
+    OldReset(); RenderFxSnapshots_Reset();
+}
+
 static void Replay(int steps,unsigned seed,int hz)
 {
     std::mt19937 random(seed);
@@ -178,6 +222,7 @@ static void Benchmark(int stride,bool longTails=false)
 int main(int argc,char** argv)
 {
     assert(argc==5);
+    CheckSameIdentityReuse();
     Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]));
     if (!std::strcmp(argv[3],"bench")) {
         for (int stride:{0,100,10,1}) Benchmark(stride);
