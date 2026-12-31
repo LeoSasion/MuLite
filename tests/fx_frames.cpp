@@ -5,12 +5,20 @@
 #include "render/BufferedDraw.h"
 #include "game/terrain/Tower.h"
 #include "game/frame/RenderInterpolation.cpp"  // exercise internal ApplyFx
+#include "render/entity/PaladinVisuals.cpp"  // exercise internal DrawShieldCast
 #include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <vector>
+
+CUserSettings gUserSettings;
+static PaladinCast::Pose spell{};
+PaladinCast::Pose PaladinCast::Get(const CHARACTER*) { return spell; }
+void GL_SetAlphaTest(char mode) { assert(mode==0); }
+void GL_DisableDepthWrites() {}
+void GL_DisableCullFace() {}
 
 int SceneFlag = 5;
 DWORD EnableMainRender = 1, LoadingWorld = 0;
@@ -61,10 +69,10 @@ void Triangle(const Vertex& a, const Vertex& b, const Vertex& c) {
         if (std::min({i,j,k})<0) continue;
         const float u=i*a.uv[0]+j*b.uv[0]+k*c.uv[0];
         const float v=i*a.uv[1]+j*b.uv[1]+k*c.uv[1];
-        const float alpha=(1-.85f*std::abs(2*v-1))*(.9f-.3f*u);
+        const float alpha=spell.op ? 1.f : (1-.85f*std::abs(2*v-1))*(.9f-.3f*u);
         for (int ch=0;ch<3;++ch) {
             auto& dst=pixels[y][x][ch];
-            const float tint=(texture-0x48d)==ch ? 255.f : 175.f;
+            const float tint=(spell.op || (texture-0x48d)==ch) ? 255.f : 175.f;
             const float src=(i*a.color[ch]+j*b.color[ch]+k*c.color[ch])*tint;
             dst=std::clamp(int(dst*(additive ? 1 : 1-alpha)+src*alpha),0,255);
         }
@@ -87,6 +95,14 @@ void Populate(int n, int tick, int count) {
             Put(p,off+8,3.f*std::cos(a));
         }
     }
+}
+
+void SaveFrame(int tick) {
+    char filename[64];
+    std::snprintf(filename,sizeof(filename),"frame%03d.ppm",tick);
+    FILE* fp=fopen(filename,"wb");
+    if (!fp || fprintf(fp,"P6\n%d %d\n255\n",W,H)<0 ||
+        fwrite(pixels,1,sizeof(pixels),fp)!=sizeof(pixels) || fclose(fp)) std::abort();
 }
 
 void Frame(int tick) {
@@ -143,11 +159,23 @@ void Frame(int tick) {
     assert(submitted>0);
     auto last=BufferedDraw::CaptureAttributes();
     Record(&last,sizeof(last));
-    char filename[64];
-    std::snprintf(filename,sizeof(filename),"frame%03d.ppm",tick);
-    FILE* fp=fopen(filename,"wb");
-    if (!fp || fprintf(fp,"P6\n%d %d\n255\n",W,H)<0 ||
-        fwrite(pixels,1,sizeof(pixels),fp)!=sizeof(pixels) || fclose(fp)) std::abort();
+    SaveFrame(tick);
+}
+
+void CastFrames() {
+    CHARACTER hero{};
+    int n=32;
+    for (int op : {1,2,3}) for (int i=0;i<4;++i) {
+        memset(pixels,0,sizeof(pixels));
+        spell={op,(op==1 ? .12f : op==2 ? .32f : .60f)+i*.08f};
+        hero.Object.Alpha=1.f-i*.12f;
+        hero.Object.Angle[2]=i*79.f;
+        submitted=0;
+        DrawShieldCast(hero);
+        BufferedDraw::Flush();
+        assert(submitted>0);
+        SaveFrame(n++);
+    }
 }
 
 void Benchmark() {
@@ -179,6 +207,19 @@ void Benchmark() {
         for (int i=0;i<loops;++i) { Trail_RenderAll(); BufferedDraw::Flush(); }
         std::printf("trails-%d %.4f\n",count,(clock()-start)*1.e6/CLOCKS_PER_SEC/loops);
     }
+    CHARACTER hero{};
+    hero.Object.Alpha=1;
+    for (int op : {1,2,3}) {
+        spell={op,op==3 ? .71f : .42f};
+        constexpr int loops=10000;
+        auto start=clock();
+        for (int i=0;i<loops;++i) {
+            hero.Object.Angle[2]=float(i%360);
+            DrawShieldCast(hero);
+            BufferedDraw::Flush();
+        }
+        std::printf("cast-%d %.4f\n",op,(clock()-start)*1.e6/CLOCKS_PER_SEC/loops);
+    }
 }
 }
 
@@ -194,8 +235,15 @@ void Submit(unsigned mode, const Vertex* v, size_t count) {
     if (!trace) return;
     Record(&mode,sizeof(mode)); Record(&count,sizeof(count)); Record(v,count*sizeof(*v));
     for (size_t i=0;i<count;i+=4) {
-        Triangle(v[i],v[i+1],v[i+2]);
-        Triangle(v[i],v[i+2],v[i+3]);
+        Vertex quad[4];
+        std::memcpy(quad,v+i,sizeof(quad));
+        if (spell.op) for (auto& corner:quad) {
+            auto* p=corner.position;
+            p[0]=160+.67f*p[0];
+            p[1]=135+.32f*p[1]-.57f*p[2];
+        }
+        Triangle(quad[0],quad[1],quad[2]);
+        Triangle(quad[0],quad[2],quad[3]);
     }
 }
 }
@@ -206,5 +254,6 @@ int main(int argc,char**) {
     trace=fopen("fx.trace","wb");
     if (!trace) return 1;
     for (int i=0;i<32;++i) Frame(i);
+    CastFrames();
     return fclose(trace)!=0;
 }

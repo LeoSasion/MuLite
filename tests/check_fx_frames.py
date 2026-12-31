@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two prepared MuLite trees at the FX interpolation and submission boundary."""
+"""Compare two prepared MuLite trees at the FX interpolation, trail and shield-cast submission boundary."""
 import argparse
 import hashlib
 import os
@@ -12,6 +12,7 @@ from check_rigid import compare
 HERE = Path(__file__).resolve().parent
 # SHA-256 of the V8.9.0 (c3f370e) sources. Includes unchanged upstream code.
 BASE = {
+    "render/entity/PaladinVisuals.cpp": "9c1db50a431cc25db9054efd4557d459f9ffa46d88641aaa0dc4583ee54403d3",
     "game/frame/RenderFxSnapshots.h": "585704ec7ba017fe9b6a3add9e15fa253f1a331f7e18f3898c3f43aff6d4b083",
     "game/frame/RenderFxSnapshots.cpp": "223500dd820cfc6881ddaf1c58fd96b4fcd72a5a7037e4d174fba8a5d0f41313",
     "game/frame/RenderInterpolation.cpp": "ad5f75dc53c2c23f894c58f40872efe90bf4c2faf75eb5f1a6aa348e8e3e084d",
@@ -29,7 +30,8 @@ def render(game, out, original):
             if hashlib.sha256((src/name).read_bytes()).hexdigest() != digest:
                 raise ValueError(f"{name} differs from original c3f370e")
     out.mkdir()
-    units = [src/p for p in BASE if p.endswith(".cpp") and not p.endswith("/RenderInterpolation.cpp")]
+    included = {"RenderInterpolation.cpp", "PaladinVisuals.cpp"}
+    units = [src/p for p in BASE if p.endswith(".cpp") and Path(p).name not in included]
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-ffp-contract=off",
                     "-fno-strict-aliasing", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                     "-I", src, HERE / "fx_frames.cpp", *units, "-o", "fx"], cwd=out, check=True)
@@ -37,7 +39,7 @@ def render(game, out, original):
 
 
 def verify(before, after):
-    for n in range(32):
+    for n in range(44):
         name = f"frame{n:03}.ppm"
         changed, total = compare((before/name).read_bytes(), (after/name).read_bytes())
         print(f"{name}   {changed}/{total}   {changed/total:.5%}")
