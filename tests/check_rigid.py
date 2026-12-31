@@ -22,6 +22,11 @@ def build(dest, patch):
     src = dest / "client/src"
     code = (src / "render/entity/PaladinVisuals.cpp").read_text()
     section = code[code.index("void DrawRigid("):code.index("void DrawLance(")]
+    # Use the real socket call sites too. Their signatures can differ between revisions.
+    for gear in ("Shield", "Lance"):
+        start = code.index("DrawRigid(Paladin" + gear + "::")
+        call = code[start:code.index(";", start)+1]
+        section += f"void draw{gear}(const float transform[3][4], const Light& lighting) {{ {call} }}\n"
     (dest / "DrawRigid.inc").write_text(section)
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-ffp-contract=off",
                     "-I", src, "-I", dest, ROOT / "tests/rigid_frames.cpp", "-o", "probe"],

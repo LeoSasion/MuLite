@@ -10040,10 +10040,10 @@ index 0000000000000000000000000000000000000000..7a63a34ec9c626002f02235db60f66a8
 +}
 diff --git a/client/src/render/entity/PaladinLance.h b/client/src/render/entity/PaladinLance.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..29c929dd63edf8dec00892bbd9e40a013836fb62
+index 0000000000000000000000000000000000000000..a401b2dd46a80db3d7b46e306b2996237f4fd28d
 --- /dev/null
 +++ b/client/src/render/entity/PaladinLance.h
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,79 @@
 +#pragma once
 +#include "render/entity/PaladinLighting.h"
 +#include <cmath>
@@ -10073,7 +10073,7 @@ index 0000000000000000000000000000000000000000..29c929dd63edf8dec00892bbd9e40a01
 +    return Point{p.x,-Radius*Radius/Shaft,p.z}.unit();
 +}
 +
-+inline const std::vector<Vertex>& geometry()
++inline const PaladinLighting::RigidMesh& rigidMesh()
 +{
 +    static const auto mesh = [] {
 +        std::vector<Vertex> out;
@@ -10116,25 +10116,23 @@ index 0000000000000000000000000000000000000000..29c929dd63edf8dec00892bbd9e40a01
 +            emit(rim(i+1,profile[stations-1]),{0xbecbe0,Surface::Cone});
 +            emit({0,-Tip,0},{0xeff7ff,Surface::Cone});
 +        }
-+        return out;
++        return PaladinLighting::RigidMesh(std::move(out),false);
 +    }();
 +    return mesh;
 +}
 +
-+inline const auto& facets() {
-+    static const auto data=PaladinLighting::facets(geometry(),false);
-+    return data;
-+}
++inline const auto& geometry() { return rigidMesh().vertices; }
 +}
 diff --git a/client/src/render/entity/PaladinLighting.h b/client/src/render/entity/PaladinLighting.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea39282d42b4a5bdf3a4824796167a6d191e7e92
+index 0000000000000000000000000000000000000000..2971ccb3f54ed352b4060368e176e070b15e828d
 --- /dev/null
 +++ b/client/src/render/entity/PaladinLighting.h
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,127 @@
 +#pragma once
 +#include <algorithm>
 +#include <cmath>
++#include <utility>
 +#include <vector>
 +
 +// World-space vertex lighting for the untextured gear and the modulated cape.
@@ -10174,31 +10172,36 @@ index 0000000000000000000000000000000000000000..ea39282d42b4a5bdf3a4824796167a6d
 +    bool plate, quad;
 +};
 +
-+inline std::vector<Facet> facets(const std::vector<Vertex>& mesh, bool shield) {
-+    std::vector<Facet> out;
-+    out.reserve(mesh.size()/3);
-+    auto same=[](const Vertex& a,const Vertex& b) {
-+        return a.p.x==b.p.x && a.p.y==b.p.y && a.p.z==b.p.z &&
-+               a.paint==b.paint;
-+    };
-+    for (std::size_t i=0; i<mesh.size(); i+=3) {
-+        const auto* tri=&mesh[i];
-+        const Vec n=(tri[1].p-tri[0].p).cross(tri[2].p-tri[0].p);
-+        const bool plate=shield && n.x==0 && n.y==0 && tri[0].p.z>0;
-+        // A B C, C D A. Smooth plate normals depend only on position.
-+        if (i && !out.back().quad && same(tri[-3],tri[2]) && same(tri[-1],tri[0])) {
-+            auto& prev=out.back();
-+            const Vec d=n.unit()-prev.normal.unit();
-+            if (plate==prev.plate && (plate || d.dot(d)<1.e-10f)) {
-+                prev.quad=true;
-+                continue;
++// Keep each face list and the exact vertex stream it indexes together.
++struct RigidMesh {
++    std::vector<Vertex> vertices;
++    std::vector<Facet> faces;
++
++    RigidMesh(std::vector<Vertex> source,bool shield) : vertices(std::move(source)) {
++        faces.reserve(vertices.size()/3);
++        auto same=[](const Vertex& a,const Vertex& b) {
++            return a.p.x==b.p.x && a.p.y==b.p.y && a.p.z==b.p.z &&
++                   a.paint==b.paint;
++        };
++        for (std::size_t i=0; i+2<vertices.size(); i+=3) {
++            const auto* tri=&vertices[i];
++            const Vec n=(tri[1].p-tri[0].p).cross(tri[2].p-tri[0].p);
++            const bool plate=shield && n.x==0 && n.y==0 && tri[0].p.z>0;
++            // A B C, C D A. Smooth plate normals depend only on position.
++            if (i && !faces.back().quad && same(tri[-3],tri[2]) && same(tri[-1],tri[0])) {
++                auto& prev=faces.back();
++                // Tolerate the rounding difference between the two cross products.
++                const Vec d=n.unit()-prev.normal.unit();
++                if (plate==prev.plate && (plate || d.dot(d)<1.e-10f)) {
++                    prev.quad=true;
++                    continue;
++                }
 +            }
++            faces.push_back({n,plate,false});
 +        }
-+        out.push_back({n,plate,false});
++        faces.shrink_to_fit();
 +    }
-+    out.shrink_to_fit();
-+    return out;
-+}
++};
 +
 +struct Light {
 +    Vec eye, fill;
@@ -10255,10 +10258,10 @@ index 0000000000000000000000000000000000000000..ea39282d42b4a5bdf3a4824796167a6d
 +}
 diff --git a/client/src/render/entity/PaladinShield.h b/client/src/render/entity/PaladinShield.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e1cf34df6ff9a099600ae146ec688d387b94d8e
+index 0000000000000000000000000000000000000000..2ccdd1f0df60ef86fbabd457133d2c2e0b2edd18
 --- /dev/null
 +++ b/client/src/render/entity/PaladinShield.h
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,163 @@
 +#pragma once
 +#include "render/entity/PaladinLighting.h"
 +#include <cmath>
@@ -10274,7 +10277,7 @@ index 0000000000000000000000000000000000000000..9e1cf34df6ff9a099600ae146ec688d3
 +
 +// A single rigid shield. The 36 sides divide evenly into twelve inlays and
 +// three locks. All the relief stays fixed, including during guard and bash.
-+inline const std::vector<Corner>& geometry()
++inline const PaladinLighting::RigidMesh& rigidMesh()
 +{
 +    static const auto mesh = [] {
 +        std::vector<Corner> out;
@@ -10415,22 +10418,19 @@ index 0000000000000000000000000000000000000000..9e1cf34df6ff9a099600ae146ec688d3
 +            v.p.y *= Scale;
 +            v.p.z = GripZ + (v.p.z - GripZ) * Scale;
 +        }
-+        return out;
++        return PaladinLighting::RigidMesh(std::move(out),true);
 +    }();
 +    return mesh;
 +}
 +
-+inline const auto& facets() {
-+    static const auto data=PaladinLighting::facets(geometry(),true);
-+    return data;
-+}
++inline const auto& geometry() { return rigidMesh().vertices; }
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..9fcffcae739879cb79b8a9fa4537f8b22b5f4335
+index 0000000000000000000000000000000000000000..a4387b34c39302482a13643c3191c77f35fa1832
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,255 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
@@ -10531,23 +10531,22 @@ index 0000000000000000000000000000000000000000..9fcffcae739879cb79b8a9fa4537f8b2
 +
 +// Both sockets use rigid transforms with uniform scale. Work in offsets
 +// until the final translation to keep the tiny bevels accurate far from 0.
-+void DrawRigid(const std::vector<PaladinLighting::Vertex>& mesh,
-+               const float transform[3][4], const Light& lighting, bool shield)
++void DrawRigid(const PaladinLighting::RigidMesh& mesh,
++               const float transform[3][4], const Light& lighting)
 +{
 +    const Point origin{transform[0][3],transform[1][3],transform[2][3]};
 +    const Point x{transform[0][0],transform[1][0],transform[2][0]};
 +    const Point y{transform[0][1],transform[1][1],transform[2][1]};
 +    const Point z{transform[0][2],transform[1][2],transform[2][2]};
 +    auto rotate=[&](Point p) { return x*p.x+y*p.y+z*p.z; };
-+    const auto& faces=shield ? PaladinShield::facets() : PaladinLance::facets();
 +    struct Lit { Point world, rgb; };
 +    auto emit=[](const Lit& v) {
 +        Color3f(v.rgb.x,v.rgb.y,v.rgb.z);
 +        Vertex3f(v.world.x,v.world.y,v.world.z);
 +    };
 +    Begin(Primitive::Triangles);
-+    const auto* tri=mesh.data();
-+    for (const auto& face:faces) {
++    const auto* tri=mesh.vertices.data();
++    for (const auto& face:mesh.faces) {
 +        const bool cone=tri[0].paint.surface==PaladinLighting::Surface::Cone;
 +        const Point facet=(cone || face.plate) ? Point{} : rotate(face.normal).unit();
 +        auto shade=[&](const PaladinLighting::Vertex& v) -> Lit {
@@ -10576,7 +10575,7 @@ index 0000000000000000000000000000000000000000..9fcffcae739879cb79b8a9fa4537f8b2
 +        for (int j=0; j<4; ++j) transform[i][j]=owner.Scale*bone[i][j];
 +        transform[i][3]+=owner.Position[i];
 +    }
-+    DrawRigid(PaladinLance::geometry(),transform,lighting,false);
++    DrawRigid(PaladinLance::rigidMesh(),transform,lighting);
 +}
 +
 +void DrawShield(const CHARACTER& character, const Light& lighting)
@@ -10597,7 +10596,7 @@ index 0000000000000000000000000000000000000000..9fcffcae739879cb79b8a9fa4537f8b2
 +        transform[i][2]=owner.Scale*a[2];
 +        transform[i][3]=owner.Position[i]+owner.Scale*(18*a[0]+14*a[2]+a[3]);
 +    }
-+    DrawRigid(PaladinShield::geometry(),transform,lighting,true);
++    DrawRigid(PaladinShield::rigidMesh(),transform,lighting);
 +}
 +
 +// Untextured light ribbons. All distances are in player space, +y forward.

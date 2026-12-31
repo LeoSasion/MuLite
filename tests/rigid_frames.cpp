@@ -45,8 +45,8 @@ static void draw(bool shield,const View& v,float delta=0) {
         {c,s*t,s*u,anchor.x}, {0,u,-t,anchor.y}, {-s,c*t,c*u,anchor.z}
     };
     const Light light(anchor+Point{0,0,1100},v.terrain);
-    if (shield) DrawRigid(PaladinShield::geometry(),transform,light,true);
-    else DrawRigid(PaladinLance::geometry(),transform,light,false);
+    if (shield) drawShield(transform,light);
+    else drawLance(transform,light);
     if (used!=(shield ? 1047 : 320)*3) std::abort();
 }
 
