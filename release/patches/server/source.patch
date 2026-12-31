@@ -2489,10 +2489,10 @@ index 0000000000000000000000000000000000000000..11badc26729a75f02bb22cb071fb788d
 +}
 diff --git a/server/Source/MuServer/GameServer/ArenaSmith.cpp b/server/Source/MuServer/GameServer/ArenaSmith.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..caf6307fd8abdee07f31267e5b263625f4d08c37
+index 0000000000000000000000000000000000000000..7761e7fce81f0281114a82ee34bc4350ca6b9be5
 --- /dev/null
 +++ b/server/Source/MuServer/GameServer/ArenaSmith.cpp
-@@ -0,0 +1,442 @@
+@@ -0,0 +1,454 @@
 +#include "stdafx.h"
 +#include "ArenaSmith.h"
 +#include "ItemManager.h"
@@ -2703,37 +2703,49 @@ index 0000000000000000000000000000000000000000..caf6307fd8abdee07f31267e5b263625
 +// before commit. An input from the backpack can free its own rectangle.
 +class Space {
 +    static_assert(INVENTORY_SIZE - INVENTORY_WEAR_SIZE == 8 * 8, "expected classic 8x8 bag");
-+    std::array<BYTE, INVENTORY_SIZE - INVENTORY_WEAR_SIZE> cells;
-+    int positions[9][9]{};
++    static_assert(INVENTORY_WEAR_SIZE > 0 && INVENTORY_SIZE <= Empty, "reserved slot markers");
++    BYTE freeRows[8]; // Bit x is set if column x is available.
++    BYTE positions[8][8]{}; // 0 = untested, Empty = no fit, otherwise an absolute slot.
 +public:
 +    Space(LPOBJ p, BYTE slot, const ITEM_INFO* base)
 +    {
-+        std::copy_n(p->InventoryMap, cells.size(), cells.begin());
++        unsigned common = 0xff;
++        for (int y = 0; y < 8; ++y) {
++            unsigned row = 0;
++            for (int x = 0; x < 8; ++x)
++                row |= unsigned(p->InventoryMap[y * 8 + x] == Empty) << x;
++            freeRows[y] = BYTE(row);
++            common &= row;
++        }
++        // Every shape fits at the first cell of an empty bag.
++        if (common == 0xff) {
++            for (auto& row : positions) std::fill_n(row, 8, BYTE(INVENTORY_WEAR_SIZE));
++            return;
++        }
 +        if (!base || !INVENTORY_MAIN_RANGE(slot)) return;
 +        const int start = slot - INVENTORY_WEAR_SIZE;
 +        if (base->Width <= 0 || base->Width > 8 - start % 8 ||
 +            base->Height <= 0 || base->Height > 8 - start / 8) return;
++        const BYTE mask = BYTE(((1u << base->Width) - 1) << (start % 8));
 +        for (int y = 0; y < base->Height; ++y)
-+            std::fill_n(&cells[start + y * 8], base->Width, Empty);
++            freeRows[start / 8 + y] |= mask;
 +    }
 +
 +    BYTE Place(const ITEM_INFO& info)
 +    {
 +        const int w = info.Width, h = info.Height;
 +        if (w <= 0 || h <= 0 || w > 8 || h > 8) return Empty;
-+        int& pos = positions[w][h];
-+        if (pos) return BYTE(pos);
++        BYTE& pos = positions[w - 1][h - 1];
++        if (pos) return pos;
 +        for (int y = 0; y <= 8 - h; ++y) {
-+            for (int x = 0; x <= 8 - w; ++x) {
-+                const int start = y * 8 + x;
-+                bool free = true;
-+                for (int j = 0; free && j < h; ++j)
-+                    for (int i = 0; i < w; ++i)
-+                        if (cells[start + j * 8 + i] != Empty) { free = false; break; }
-+                if (free) return BYTE(pos = start + INVENTORY_WEAR_SIZE);
-+            }
++            // Intersect h rows, then keep the left edge of each free run of width w.
++            unsigned starts = freeRows[y];
++            for (int j = 1; j < h; ++j) starts &= freeRows[y + j];
++            for (int i = 1; i < w; ++i) starts &= starts >> 1;
++            for (int x = 0; starts; ++x, starts >>= 1)
++                if (starts & 1u) return pos = BYTE(y * 8 + x + INVENTORY_WEAR_SIZE);
 +        }
-+        return Empty;
++        return pos = Empty;
 +    }
 +};
 +

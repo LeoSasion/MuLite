@@ -122,10 +122,10 @@ index 4a65dc4c1fd5c1be2e418ccbcb6ceb4d5283de19..5c5e64abbff77390b6865ec7041161cc
  
  extern CAutoWalk gAutoWalk;
 diff --git a/client/src/game/path/PathFinder.cpp b/client/src/game/path/PathFinder.cpp
-index 608fd2230968738a9051b3cf5871312555baff73..29cfff3ddbd241cede8a166a8d524ba5831e1306 100644
+index 608fd2230968738a9051b3cf5871312555baff73..8b1f37339eacc27db679251c0d233eb8a5ba833d 100644
 --- a/client/src/game/path/PathFinder.cpp
 +++ b/client/src/game/path/PathFinder.cpp
-@@ -1,566 +1,360 @@
+@@ -1,566 +1,369 @@
 -#include <cstdint>
 -// PathFinder.cpp
 -// A* pathfinder and BST priority-queue helpers.
@@ -246,6 +246,8 @@ index 608fd2230968738a9051b3cf5871312555baff73..29cfff3ddbd241cede8a166a8d524ba5
 +        return ((float)(dx * dx + dy * dy)) < (fDistance * fDistance);
 +    };
 +
++    if (isGoal(sx, sy)) return 0; // Already within skill radius.
++
 +    // Chequeo estricto del destino: sólo existe en la rama `_Value == 0.0` del
 +    // binario, y ahí el attr va CRUDO (sin restarle 0x20).
 +    if (bErrorCheck && !bRadius) {
@@ -281,8 +283,15 @@ index 608fd2230968738a9051b3cf5871312555baff73..29cfff3ddbd241cede8a166a8d524ba5
 +    const int maxNodes = bErrorCheck ? searchLimit : 50;
 +    static AstarNode s_heap[heapCapacity];
 +
-+    memset(s_cameDir, 0xFF, sizeof(s_cameDir));
-+    for (int i = 0; i < TowerGrid::Count; ++i) s_gScore[i] = 0xFFFF;
++    // The first visit to a row makes both adjacent rows candidates. A*
++    // takes one step at a time, so the initialized rows stay contiguous.
++    // Each predecessor is written with its score before entering the heap.
++    // Backtracking stops at the origin, so no direction clear is needed.
++    int firstRow = sy, lastRow = sy;
++    auto resetRow = [](int y) {
++        memset(s_gScore + y * TowerGrid::Width, 0xFF, TowerGrid::Width * sizeof(*s_gScore));
++    };
++    resetRow(sy);
 +    int heapSize = 0;
 +
 +    auto heapPush = [&](AstarNode n) {
@@ -321,7 +330,6 @@ index 608fd2230968738a9051b3cf5871312555baff73..29cfff3ddbd241cede8a166a8d524ba5
 +    int sIdx = sy * 256 + sx;
 +    int tIdx = ty * 256 + tx;
 +    s_gScore[TowerGrid::Index(sx, sy)] = 0;
-+    s_cameDir[TowerGrid::Index(sx, sy)] = 0xFE;               // marca visitado (ni 0..7 ni 0xFF)
 +    heapPush(AstarNode{ (unsigned short)heuristic(sx, sy), (unsigned short)sIdx });
 +
 +    const int DX[8] = { 1, 1, 1, 0, -1, -1, -1,  0 };
@@ -332,13 +340,14 @@ index 608fd2230968738a9051b3cf5871312555baff73..29cfff3ddbd241cede8a166a8d524ba5
 +    bool found = false;
 +    int goalIdx = tIdx;
 +    int bestIdx = sIdx, bestCost = origCost(sx, sy);
-+    if (isGoal(sx, sy)) return 0;          // ya estamos dentro del radio
 +    while (heapSize > 0 && explored < maxNodes) {
 +        AstarNode cur = heapPop();
 +        int cx = cur.idx & 0xFF;
 +        int cy = cur.idx >> 8;
 +        if (isGoal(cx, cy)) { found = true; goalIdx = cur.idx; break; }
 +        int curG = s_gScore[TowerGrid::Index(cx, cy)];
++        if (cy == firstRow && firstRow > 0) resetRow(--firstRow);
++        if (cy == lastRow && lastRow + 1 < TowerGrid::Height) resetRow(++lastRow);
 +        ++explored;
 +        if (!bErrorCheck) {                // mejor esfuerzo, como el original
 +            int c = origCost(cx, cy);
