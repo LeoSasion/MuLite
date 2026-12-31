@@ -6019,6 +6019,162 @@ index d2e22863f3ec6eb409a5dbb049552bedd0eafa97..62a25eec5a55680d957e4ef1fcbe5964
 -  return Joint_Create(type, p1, p2, p3, subType, owner, scale, link, flag);
 +    return Joint_Create(type, start, end, angles, subType, owner, scale, link, flag);
  }
+diff --git a/client/src/render/effects/Joint_Render.cpp b/client/src/render/effects/Joint_Render.cpp
+index bd1e492de9769429d16f51b473449020e7e6a947..f4d5e9a75a73de7c7cbc06ab8027d9cc9360e162 100644
+--- a/client/src/render/effects/Joint_Render.cpp
++++ b/client/src/render/effects/Joint_Render.cpp
+@@ -1,110 +1,50 @@
+-// Joint_Render.cpp
+-// FUN_0046c3e0 @ 0x0046c3e0
+-//
+-// Joint_RenderAll — renders all active joints as textured triangle strips.
+-//
+-// Iterates the joint render pool starting at DAT_07c608b4 (stride 0x2f0
+-// bytes = 0xbc int-words).  For each active slot (piVar2[-3] != 0):
+-//   - Selects blend mode based on joint type and blink flag (+0x1be):
+-//       type < 3 and !blink → GL_SetBlendAdditive (additive)
+-//       otherwise           → GL_SetBlendSrcAlpha (src-alpha)
+-//   - Binds the texture via GL_BindTextureSlot(type + 0x48d)
+-//   - Draws (segCount - 1) quad strips using GL_TRIANGLE_STRIP (glBegin 6):
+-//       Each segment has 4 vertices (top/bottom of current and next node)
+-//       with UV coords interpolated along the strip.
+-//       Colour fades from 1.0 → 0.0 along the strip when !blink.
+-//
+-// Pool slot layout (relative to piVar2, which is &slot[3]):
+-//   piVar2[-3] (byte) — active flag
+-//   piVar2[-2] (int)  — joint sub-type (0–5)
+-//   piVar2[-1]        — unused / padding
+-//   piVar2[0]  (int*) — pointer to model/entity base (for blink flag)
+-//   piVar2[1]  (int)  — segment count
+-//   piVar2[2]  (int)  — colour R (float reinterpreted as int)
+-//   piVar2[3]  (int)  — colour G
+-//   piVar2[4]  (int)  — colour B
+-//   piVar2[0x5f..]    — vertex positions (stride 3 floats = 12 bytes)
+-//                       relative to piVar2+0x5f, each vertex 3 floats
+-//
+-// Sub-functions:
+-//   GL_SetBlendAdditive — GL_SetBlendAdditive (blend type 3)
+-//   GL_SetBlendSrcAlpha — GL_SetBlendSrcAlpha (blend type 4)
+-//   GL_BindTextureSlot — GL_BindTextureSlot (texture slot)
+-//
+-// Globals:
+-//   DAT_07c608b4 — joint render pool base (ends at 0x7c72e74)
+-//   _DAT_0055256c — float 1.0
+-
+ #include "stdafx.h"
+ #include "render/BufferedDraw.h"
++#include <cstring>
+ 
++// mc_CreateBlur stores two packed arrays of 30 positions after a 32-byte
++// header. Read their bytes without aliasing the pool through int* or float*.
++namespace {
++constexpr int Capacity=30, Stride=0x2f0, Slots=100;
++constexpr int Tip=32, Base=Tip+Capacity*12;
++static_assert(Base+Capacity*12==Stride && sizeof(g_RenderPool_07c608a8)==Stride*Slots);
+ 
++void EmitEdge(const char* source,float u,float v) {
++    float point[3];
++    std::memcpy(point,source,sizeof(point));
++    BufferedDraw::TexCoord2f(u,v);
++    BufferedDraw::Vertex3fv(point);
++}
++}
+ 
+-/* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
+-
+-// IDA: Trail_RenderAll (0x0046C3E0)
+-// Pool g_RenderPool_07c608a8 (100 slots × 0x2f0, en globals.cpp); DAT_07c608b4
+-// es el ancla +12 dentro del slot[0]. Se itera por cuenta explícita.
+-void Trail_RenderAll(void)
+-
+-{
+-  float fVar1;
+-  int *piVar2;
+-  int iVar3;
+-  int *piVar4;
+-  int local_8;
++void __cdecl Trail_RenderAll() {
++    for (int slot=0;slot<Slots;++slot) {
++        const char* trail=g_RenderPool_07c608a8+slot*Stride;
++        if (!trail[0] || !g_TrailOwner[slot]) continue;
++        int type,count;
++        std::memcpy(&type,trail+4,sizeof(type));
++        std::memcpy(&count,trail+16,sizeof(count));
++        const bool fade=AsCharacter(g_TrailOwner[slot])->Level==0;
++        if (fade && type<3) GL_SetBlendAdditive();
++        else GL_SetBlendSrcAlpha();
++        if (count<2 || count>Capacity) continue;
++        GL_BindTextureSlot(0x48d+(type>=3 ? type-3 : type));
+ 
+-  piVar2 = (int*)&DAT_07c608b4;
+-  for (int slotIdx = 0; slotIdx < 100; ++slotIdx, piVar2 += 0xbc) {
+-    if ((char)piVar2[-3] != '\0') {
+-      iVar3 = piVar2[-2];
+-      if ((*(short*)&AsCharacter(g_TrailOwner[slotIdx])->Level == 0) && (iVar3 < 3)) {
+-        GL_SetBlendAdditive();
+-      }
+-      else {
+-        GL_SetBlendSrcAlpha();
+-      }
+-      if (2 < iVar3) {
+-        iVar3 = iVar3 + -3;
+-      }
+-      if (1 < piVar2[1]) {
+-        GL_BindTextureSlot(iVar3 + 0x48d);
+-        local_8 = 0;
+-        if (piVar2[1] != 1 && -1 < piVar2[1] + -1) {
+-          piVar4 = piVar2 + 0x5f;
+-          do {
+-            BufferedDraw::Begin(BufferedDraw::Primitive::TriangleFan);
+-            fVar1 = 1.0f;
+-            if (*(short*)&AsCharacter(g_TrailOwner[slotIdx])->Level == 0) {
+-              fVar1 = (float)(piVar2[1] - local_8) / (float)piVar2[1];
+-            }
+-            // IDA Trail_RenderAll lee el color como FLOAT (`*((float*)v0+2)`):
+-            // reinterpretar los bits, no convertir int→float.
+-            BufferedDraw::Color3f(fVar1 * *(float*)&piVar2[2],fVar1 * *(float*)&piVar2[3],fVar1 * *(float*)&piVar2[4]);
+-            iVar3 = piVar2[1];
+-            BufferedDraw::TexCoord2f((float)local_8 / (float)iVar3,1.0f);
+-            BufferedDraw::Vertex3fv((const float*)(piVar4 + -0x5a));
+-            BufferedDraw::TexCoord2f((float)local_8 / (float)iVar3,0);
+-            BufferedDraw::Vertex3fv((const float*)piVar4);
+-            fVar1 = 1.0f;
+-            if (*(short*)&AsCharacter(g_TrailOwner[slotIdx])->Level == 0) {
+-              fVar1 = (float)((piVar2[1] - local_8) + -1) / (float)piVar2[1];
+-            }
+-            // IDA Trail_RenderAll lee el color como FLOAT (`*((float*)v0+2)`):
+-            // reinterpretar los bits, no convertir int→float.
+-            BufferedDraw::Color3f(fVar1 * *(float*)&piVar2[2],fVar1 * *(float*)&piVar2[3],fVar1 * *(float*)&piVar2[4]);
+-            local_8 = local_8 + 1;
+-            iVar3 = piVar2[1];
+-            BufferedDraw::TexCoord2f((float)local_8 / (float)iVar3,0);
+-            BufferedDraw::Vertex3fv((const float*)(piVar4 + 3));
+-            BufferedDraw::TexCoord2f((float)local_8 / (float)iVar3,1.0f);
+-            BufferedDraw::Vertex3fv((const float*)(piVar4 + -0x57));
+-            BufferedDraw::End();
+-            piVar4 = piVar4 + 3;
+-          } while (local_8 < piVar2[1] + -1);
++        float color[3];
++        std::memcpy(color,trail+20,sizeof(color));
++        // BufferedDraw expands each pair as A[i], B[i], B[i+1], A[i+1].
++        // Sharing the edge preserves the original fan diagonal and draw order.
++        BufferedDraw::Begin(BufferedDraw::Primitive::QuadStrip);
++        float u=0;
++        for (int i=0;i<count;++i) {
++            const float alpha=fade ? float(count-i)/count : 1.f;
++            BufferedDraw::Color3f(alpha*color[0],alpha*color[1],alpha*color[2]);
++            u=float(i)/count;
++            EmitEdge(trail+Tip+i*12,u,1);
++            EmitEdge(trail+Base+i*12,u,0);
+         }
+-      }
++        // The fan left the upper edge as the current UV for the next draw.
++        BufferedDraw::TexCoord2f(u,1);
++        BufferedDraw::End();
+     }
+-  }  // end of explicit count loop (advance happens in for-statement)
+-  return;
+ }
 diff --git a/client/src/render/effects/MoveEffect.cpp b/client/src/render/effects/MoveEffect.cpp
 index 91ba9f34dc808067b6c32b5198c9ba5302938608..aa793a9e42e91643f658b23407600c004043613e 100644
 --- a/client/src/render/effects/MoveEffect.cpp
@@ -7519,33 +7675,77 @@ index 37366a91d8c8f6d15e78b5ed76318004d33e6270..e5700949c2b8b0bba6e4f17dd30d92b9
          return iVar6;
      case 0x598:
 diff --git a/client/src/render/effects/Render_LegacyTrails.cpp b/client/src/render/effects/Render_LegacyTrails.cpp
-index 1a144220b6bd3dc53bbbffc55f2d063e67a34bc8..0cd9ad9dff0f43f1647f344e954f1ef3d12b152f 100644
+index 1a144220b6bd3dc53bbbffc55f2d063e67a34bc8..2c3969a22489c017b5132756164ca2c89250b2c8 100644
 --- a/client/src/render/effects/Render_LegacyTrails.cpp
 +++ b/client/src/render/effects/Render_LegacyTrails.cpp
-@@ -2,23 +2,11 @@
- 
+@@ -1,63 +1,7 @@
+-// Render_LegacyTrails.cpp
+-
  #include "stdafx.h"
- #include "render/BufferedDraw.h"
+-#include "render/BufferedDraw.h"
 -void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
 -void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
- #include "globals.h"
- #include "functions.h"
- 
+-#include "globals.h"
+-#include "functions.h"
+-
 -// -- Declaraciones de funciones definidas en otros modulos -----------------
 -// Cloth_Integrate vive en Physics/Cloth_Simulation.cpp y Cloth_Solve en
 -// Net/Crypto.cpp.
 -void __fastcall Cloth_Integrate(int*, float);
 -int  __cdecl    Cloth_Solve(DWORD *a1);
 -
- #include "net/Net.h"
- 
+-#include "net/Net.h"
+-
 -extern "C" BYTE OffsetInventoryItems[];
 -extern void __cdecl operator_delete(void* ptr);
 -extern void MapFileDecrypt(BYTE* buf, int size);
--
- // Particle_Update @ 0x0046C3E0 — Trail_RenderAll: render weapon/beam trails in pool.
- // Pool: g_RenderPool_07c608a8 (= shared joint/trail pool, 100 slots × 0x2f0);
- // iteration count is 100 (matching IDA bound `< 0x7c72e74` = base + 100*0x2f0).
+ 
+-// Particle_Update @ 0x0046C3E0 — Trail_RenderAll: render weapon/beam trails in pool.
+-// Pool: g_RenderPool_07c608a8 (= shared joint/trail pool, 100 slots × 0x2f0);
+-// iteration count is 100 (matching IDA bound `< 0x7c72e74` = base + 100*0x2f0).
+-void __cdecl Particle_Update(void)
+-{
+-    int *slot = (int *)&DAT_07c608b4;
+-    for (int slotIdx = 0; slotIdx < 100; ++slotIdx, slot = reinterpret_cast<int*>(reinterpret_cast<char*>(slot) + 0x2f0)) {
+-        if ((char)slot[-3] != '\0') {
+-            int mode = slot[-2];
+-            if (*(short*)&AsCharacter(g_TrailOwner[slotIdx])->Level == 0 && mode < 3)
+-                GL_SetBlendAdditive();
+-            else
+-                GL_SetBlendSrcAlpha();
+-            if (mode > 2) mode -= 3;
+-            int seg = slot[1];
+-            if (seg > 1) {
+-                GL_BindTextureSlot(mode + 0x48d);
+-                int *vp = slot + 0x5f;
+-                for (int i = 0; i < seg - 1; i++, vp += 3) {
+-                    BufferedDraw::Begin(BufferedDraw::Primitive::TriangleFan);
+-                    float alpha = 1.0f;
+-                    if (*(short*)&AsCharacter(g_TrailOwner[slotIdx])->Level == 0)
+-                        alpha = (float)(seg - i) / (float)seg;
+-                    BufferedDraw::Color3f(alpha*(float)slot[2], alpha*(float)slot[3], alpha*(float)slot[4]);
+-                    BufferedDraw::TexCoord2f((float)i / (float)seg, 1.0f);
+-                    BufferedDraw::Vertex3fv((float *)(vp - 0x5a));
+-                    BufferedDraw::TexCoord2f((float)i / (float)seg, 0.0f);
+-                    BufferedDraw::Vertex3fv((float *)vp);
+-                    float alpha2 = 1.0f;
+-                    if (*(short*)&AsCharacter(g_TrailOwner[slotIdx])->Level == 0)
+-                        alpha2 = (float)(seg - i - 1) / (float)seg;
+-                    BufferedDraw::Color3f(alpha2*(float)slot[2], alpha2*(float)slot[3], alpha2*(float)slot[4]);
+-                    BufferedDraw::TexCoord2f((float)(i+1) / (float)seg, 0.0f);
+-                    BufferedDraw::Vertex3fv((float *)(vp + 3));
+-                    BufferedDraw::TexCoord2f((float)(i+1) / (float)seg, 1.0f);
+-                    BufferedDraw::Vertex3fv((float *)(vp - 0x57));
+-                    BufferedDraw::End();
+-                }
+-            }
+-        }
+-    }  // end of explicit count loop (advance happens in for-statement)
++// Both names refer to the same legacy entry point at 0x0046C3E0.
++// Keep the compatibility symbol without a second decoder for packed colors.
++void __cdecl Particle_Update() {
++    Trail_RenderAll();
+ }
 diff --git a/client/src/render/entity/Entity_AnimationLegacy.cpp b/client/src/render/entity/Entity_AnimationLegacy.cpp
 index 960db83996a2e2a07d48b33779e9199446cbe5c5..ca27ba60150a1d3ff3a16a23228e7129f8827030 100644
 --- a/client/src/render/entity/Entity_AnimationLegacy.cpp
