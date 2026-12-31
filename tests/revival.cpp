@@ -21,6 +21,7 @@ void* CharacterAttribute = attributes;
 char* Hero;
 int SceneFlag = MAIN_SCENE;
 DWORD HeroIndex, TargetX, TargetY, MoveSceneFrame, EditFlag, ItemKey;
+char DAT_083a4299;
 DWORD MouseLButton, MouseLButtonPush, MouseLButtonPop, MouseRButton, MouseRButtonPush;
 DWORD MouseUpdateTime, MouseUpdateTimeMax, MovementSkillTarget, DAT_07d7809c;
 int SelectedCharacter, SelectedNpc, SelectedItem, Attacking, DAT_00559c70, DAT_00559ce8;
@@ -95,6 +96,7 @@ int main()
             MouseUpdateTimeMax = 46;
             MouseUpdateTime = 1;
             DAT_07d78098 = MouseLButton = MouseLButtonPush = MouseLButtonPop = 1;
+            DAT_083a4299 = 1;
             Teleport = MouseRButton = MouseRButtonPush = 1;
             Proto::PMSG_CHARACTER_REGEN_SEND packet{};
             packet.header = {0xc1, sizeof(packet), 0xf3, 0x04};
@@ -119,7 +121,7 @@ int main()
             assert(!c.Skill && !c.SkillStage && !c.SkillSuccess && c.TargetCharacter == -1);
             assert(c.CurrentSkill == 5 && c.Appearance == GuestRole::Paladin && c.PK == 4);
             assert(!DAT_07d78098 && !DAT_07d7809c && MovementSkillTarget == HeroIndex);
-            assert(!MouseLButton && !MouseLButtonPush && !MouseLButtonPop && !MouseRButton && !MouseRButtonPush);
+            assert(!DAT_083a4299 && !MouseLButton && !MouseLButtonPush && !MouseLButtonPop && !MouseRButton && !MouseRButtonPush);
             assert(!Teleport && MouseUpdateTime >= MouseUpdateTimeMax);
             assert(SelectedCharacter == -1 && SelectedNpc == -1 && SelectedItem == -1 && Attacking == -1);
             assert(DAT_00559c70 == -1 && DAT_00559ce8 == -1 && !ItemKey);

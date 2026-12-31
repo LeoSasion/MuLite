@@ -7,7 +7,27 @@
 #include "game/path/AutoWalk.h"
 #include "net/Recv/NetRecv.h"
 #include "platform/ITimer.h"
+#include "game/terrain/TowerConfig.h"
+#include "ui/hud/MiniMap.h"
+#include "ui/UIState.h"
 #include <cassert>
+
+char DAT_083a4299;
+DWORD MouseX = 372, MouseY = 234;
+int MouseOnWindow;
+CWindow gWindow;
+int CWindow::GetRightShift() const { return 0; }
+HRESULT PlayBuffer(int,const OBJECT*,BOOL) { return 0; }
+void CUserSettings::SetMiniMap(int,int) {}
+namespace UIState {
+bool HasTextInput() { return false; }
+bool HasRightPanel() { return false; }
+void CaptureMouseForUI() {}
+}
+const TowerConfig& TowerSettings() {
+    static const TowerConfig cfg{"LT1", true, MapMiniMap::FullMap, {}};
+    return cfg;
+}
 
 namespace {
 CHARACTER pool[400]{};
@@ -184,6 +204,8 @@ int main()
     CheckMixedVitals();
     Tower::ready = true;
     auto& hero = pool[HeroIndex];
+    gMiniMap.Toggle();
+    assert(gMiniMap.IsOpen());
     Proto::PMSG_CHARACTER_REGEN_SEND msg{};
     msg.X = 202; msg.Y = 75; msg.Map = MAP_LOST_TOWER;
     msg.Experience = 0xf2345678;
@@ -207,9 +229,14 @@ int main()
         MouseLButton = MouseLButtonPush = MouseLButtonPop = MouseRButton = MouseRButtonPush = 1;
         DAT_07d78098 = DAT_07d7809c = Attacking = 1;
         MouseUpdateTimeMax = 32;
+        DAT_083a4299 = 1; // map double click not yet dispatched by UpdateWindowsMouse
         Recv_Revival(packet, sizeof(msg) - 1);
+        assert(DAT_083a4299);
         assert(hero.Dead && hero.PathNum == 4 && gAutoWalk.IsActive());
         Recv_Revival(packet, sizeof(msg));
+        assert(!gAutoWalk.IsActive());
+        gMiniMap.UpdateMouse();
+        assert(!gAutoWalk.IsActive() && !DAT_083a4299);
         const auto before = moves;
         ticks += 500;
         gAutoWalk.Tick();
@@ -226,12 +253,14 @@ int main()
         DWORD experience;
         memcpy(&experience, stats + 16, sizeof(experience));
         assert(experience == msg.Experience);
-        assert(gAutoWalk.Start(204, 76));
+        DAT_083a4299 = 1;
+        gMiniMap.UpdateMouse();
+        assert(gAutoWalk.IsActive());
         ticks += 500;
         gAutoWalk.Tick();
         assert(moves == before + 1);
     }
     CheckHomeGate(hero);
     ReleaseCharacterVisuals(&hero);
-    puts("PASS 0x26/27 inventory and vitals, F3:04 reset for movement, pickup, NPC, attack and skill, fresh input, wide stats and 0x1C home gate");
+    puts("PASS 0x26/27 inventory and vitals, F3:04 reset for movement, pickup, NPC, attack and skill, stale and fresh map double clicks, wide stats and 0x1C home gate");
 }
