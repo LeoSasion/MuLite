@@ -8079,7 +8079,7 @@ index 1a144220b6bd3dc53bbbffc55f2d063e67a34bc8..2c3969a22489c017b5132756164ca2c8
 +    Trail_RenderAll();
  }
 diff --git a/client/src/render/entity/Entity_AnimationLegacy.cpp b/client/src/render/entity/Entity_AnimationLegacy.cpp
-index 960db83996a2e2a07d48b33779e9199446cbe5c5..ca27ba60150a1d3ff3a16a23228e7129f8827030 100644
+index 960db83996a2e2a07d48b33779e9199446cbe5c5..f05693fb49fcdff4ed9eb57b5a32aff177f133db 100644
 --- a/client/src/render/entity/Entity_AnimationLegacy.cpp
 +++ b/client/src/render/entity/Entity_AnimationLegacy.cpp
 @@ -10,13 +10,12 @@
@@ -8135,7 +8135,113 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..ca27ba60150a1d3ff3a16a23228e7129
                  continue;
              }
          }
-@@ -340,10 +334,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -259,9 +253,17 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+         // el tipo de entidad, el modelo y los dos numeros, para poder atacar la
+         // causa (que el modelo y el BoneTransform no correspondan) con datos.
+         const int nBonesGuard = (int)(short)*(short*)((char*)this_ + 0x22);
++        const auto* mesh = reinterpret_cast<const ClothModelMesh*>(meshPtr);
++        const auto* vertices = mesh->Vertices;
++        const auto* normals = static_cast<const unsigned char*>(mesh->Normals);
++        const float rotationScale = _DAT_005597c8;
++        const auto& model = *AsModel(this_);
++        const bool light = model.LightEnable != 0;
++        const float scale = model.BodyScale;
++        const float origin[3] = {model.BodyOrigin[0], model.BodyOrigin[1], model.BodyOrigin[2]};
+         for (intptr_t vi = 0; vi < vertCount; vi++) {
+-            short* vs = (short*)((char*)(vi * 0x10) + (intptr_t)((ClothModelMesh*)(uintptr_t)meshPtr)->Vertices);
+-            const int boneIdx = (int)*vs;
++            const auto* vs = vertices + vi * 16;
++            const int boneIdx = *reinterpret_cast<const short*>(vs);
+             if (boneIdx < 0 || (nBonesGuard > 0 && boneIdx >= nBonesGuard) || boneIdx >= 200) {
+                 static bool s_loggedBadBone = false;
+                 if (!s_loggedBadBone) {
+@@ -276,37 +278,39 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+                 pfOut += 3;
+                 continue;
+             }
+-            float* pfDst = pfOut - 2;
+-            if (_DAT_005597c8 == 1.0f) {
+-                Vector_Transform((float*)(vs + 2), (float*)(*vs * 0x30 + param_1), pfDst);
+-                if (param_5 != '\0') {
+-                    float sc = *(float*)&((BMD*)(uintptr_t)(this_))->BodyScale;
+-                    pfDst[0] *= sc; pfOut[-1] *= sc; *pfOut *= sc;
+-                }
+-            } else {
+-                Vector_Rotate((float*)(vs + 2), (float*)(*vs * 0x30 + param_1), pfDst);
+-                pfDst[0]  = _DAT_005597c8 * pfDst[0]  + *(float*)(*vs * 0x30 + 0x0c + param_1);
+-                pfOut[-1] = _DAT_005597c8 * pfOut[-1] + *(float*)(*vs * 0x30 + 0x1c + param_1);
+-                *pfOut    = _DAT_005597c8 * *pfOut    + *(float*)(*vs * 0x30 + 0x2c + param_1);
+-                if (param_5 != '\0') {
+-                    float sc = *(float*)&((BMD*)(uintptr_t)(this_))->BodyScale;
+-                    pfDst[0] *= sc; pfOut[-1] *= sc; *pfOut *= sc;
+-                }
++            float pfDst[3];
++            const float* matrix = boneMatrices + boneIdx * 12;
++            TransformMath::Rotate(reinterpret_cast<const float*>(vs + 4), matrix, pfDst);
++            // Scale rotation only. Matrix translation precedes body scaling
++            // and the editor measures the same pre-origin bounds as before.
++            if (rotationScale != 1.f) {
++                pfDst[0] *= rotationScale;
++                pfDst[1] *= rotationScale;
++                pfDst[2] *= rotationScale;
++            }
++            pfDst[0] += matrix[3];
++            pfDst[1] += matrix[7];
++            pfDst[2] += matrix[11];
++            if (param_5) {
++                pfDst[0] *= scale;
++                pfDst[1] *= scale;
++                pfDst[2] *= scale;
+             }
+             if (EditFlag == 2) {
+                 // update AABB (min/max per axis)
+                 if (pfDst[0] < local_54[0]) local_54[0] = pfDst[0];
+                 if (local_54[3] < pfDst[0]) local_54[3] = pfDst[0];
+-                if (pfOut[-1] < local_54[1]) local_54[1] = pfOut[-1];
+-                if (local_54[4] < pfOut[-1]) local_54[4] = pfOut[-1];
+-                if (*pfOut < local_54[2]) local_54[2] = *pfOut;
+-                if (local_54[5] < *pfOut) local_54[5] = *pfOut;
++                if (pfDst[1] < local_54[1]) local_54[1] = pfDst[1];
++                if (local_54[4] < pfDst[1]) local_54[4] = pfDst[1];
++                if (pfDst[2] < local_54[2]) local_54[2] = pfDst[2];
++                if (local_54[5] < pfDst[2]) local_54[5] = pfDst[2];
+             }
+             if (param_5 != '\0') {
+-                pfDst[0]  += *(float*)&((BMD*)(uintptr_t)(this_))->BodyOrigin[0];
+-                pfOut[-1] += *(float*)&((BMD*)(uintptr_t)(this_))->BodyOrigin[1];
+-                *pfOut    += *(float*)&((BMD*)(uintptr_t)(this_))->BodyOrigin[2];
++                pfDst[0] += origin[0];
++                pfDst[1] += origin[1];
++                pfDst[2] += origin[2];
+             }
++            std::memcpy(pfOut - 2, pfDst, sizeof(pfDst));
+             pfOut += 3;
+         }
+         // normal transform + per-vertex lighting (IDA sub_4404E0 L172-206).
+@@ -321,14 +325,14 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+         float* pfNrmBase = (float*)((char*)&DAT_06f433bc + local_64);  // v20 — normal buffer (3 floats/normal)
+         int normCount = (int)(short)*(short*)(meshPtr + 6);
+         for (intptr_t ni = 0; ni < normCount; ni++) {
+-            short* ns = (short*)(ni * 0x14 + (intptr_t)((ClothModelMesh*)(uintptr_t)meshPtr)->Normals);
+-            // VectorRotate(normal_src, boneMatrix, dst=normal buffer)
+-            Vector_Rotate((float*)(ns + 2), (float*)(*ns * 0x30 + param_1), pfNrmBase);
+-            if (*(char*)&((BMD*)(uintptr_t)(this_))->LightEnable != '\0') {
+-                // dot(transformed_light_dir, transformed_normal):
+-                // Ghidra local_38 == local_54[7] (Y), local_34 == local_54[8] (Z).
+-                float lit = (local_54[7] * pfNrmBase[1] + local_54[6] * pfNrmBase[0] + local_54[8] * pfNrmBase[2])
+-                            * 0.8f + 0.4f;
++            const auto* ns = normals + ni * 20;
++            const int bone = *reinterpret_cast<const short*>(ns);
++            float rotated[3];
++            TransformMath::Rotate(reinterpret_cast<const float*>(ns + 4), boneMatrices + bone * 12, rotated);
++            std::memcpy(pfNrmBase, rotated, sizeof(rotated));
++            if (light) {
++                float lit = (local_54[7] * rotated[1] + local_54[6] * rotated[0] + local_54[8] * rotated[2])
++                          * 0.8f + 0.4f;
+                 if (lit < 0.2f) lit = 0.2f;
+                 *local_68 = lit;
+             }
+@@ -340,10 +344,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
              float* pfFirst = (float*)((char*)&DAT_05846224 + 0);
          }
          local_6c += sizeof(ClothModelMesh);
@@ -8148,7 +8254,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..ca27ba60150a1d3ff3a16a23228e7129
      }
      // DESVIACION: capturar huesos/atributos de esta pose antes de que otro
      // objeto reutilice los scratch CPU. No retirar los consumidores lógicos.
-@@ -355,8 +347,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -355,8 +357,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
          const auto* vp=(const unsigned char*)(uintptr_t)(intptr_t)((ClothModelMesh*)(uintptr_t)mesh)->Vertices;
          const auto* np=(const unsigned char*)(uintptr_t)(intptr_t)((ClothModelMesh*)(uintptr_t)mesh)->Normals;
          if((uintptr_t)vp<0x10000u || (uintptr_t)np<0x10000u || vc<=0 || vc>20000 || nc<0 || nc>20000) continue;
@@ -8159,7 +8265,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..ca27ba60150a1d3ff3a16a23228e7129
      }
      const float zero[3]{},coefficients[3]{0.8f,0.4f,0.2f};
      Skinning::Capture(this_,(const float*)(uintptr_t)param_1,(std::min)(200,int(*(short*)((char*)this_+0x22))),
-@@ -375,8 +367,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -375,8 +377,8 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
  }
  // BMD_TransformPosition — implemented in src/game/math/Math_3D.cpp (Bone_TransformVertex)
  // Triangle_ComputeNormal — implemented in src/game/math/Math_3D.cpp
@@ -8170,7 +8276,7 @@ index 960db83996a2e2a07d48b33779e9199446cbe5c5..ca27ba60150a1d3ff3a16a23228e7129
  // PressKey — implemented in src/platform/input/Input.cpp
  // UIChatLogWindow_AddText — UIChatLogWindow_AddText — implemented above as UIChatLogWindow_AddText
  // TestFrustrum2D — implemented in src/game/terrain/Terrain_Utils.cpp
-@@ -386,9 +378,9 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
+@@ -386,9 +388,9 @@ void __cdecl Skeleton_Transform(void* this_, float* boneMatrices, float* param_2
  // CSimpleModulus crypto (CSimpleModulus_Encode/cd20/cca0/ce30 + helpers) vive en
  // src/net/Crypto.cpp.
  
