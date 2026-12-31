@@ -1306,7 +1306,7 @@ index a3d6db4827a10f2dad48a1706b033fbdd3a049cc..5c9333f8abf3f9473f3a5f20fd170bb6
 +    return 0;
  }
 diff --git a/client/src/game/core/Player_InputTick.cpp b/client/src/game/core/Player_InputTick.cpp
-index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd04451d768 100644
+index 117950679c073a8fea0fa5ec86268601e32f8953..2b21385393fff2c25b52c87f34f2f0df4af5e72c 100644
 --- a/client/src/game/core/Player_InputTick.cpp
 +++ b/client/src/game/core/Player_InputTick.cpp
 @@ -1,38 +1,26 @@
@@ -1920,7 +1920,17 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
      // ── WALKER (corre cada tick, INDEPENDIENTE de gates) ─────────────────────
      // Va fuera del gate de debounce `bec <= d28` (que se setea a `wpCount*3+4` en
      // cada envío de camino) y ARRIBA del gate `MouseOnWindow` (hover sobre la skill
-@@ -1052,14 +854,10 @@ void __cdecl Player_ProcessInput(void)
+@@ -921,8 +723,7 @@ void __cdecl Player_ProcessInput(void)
+                 SetPlayerWalk(AsCharacter(ent));
+             }
+             if (!isIdle) {
+-                unsigned int moveOk = Entity_AdvancePath(ent, '\x01');
+-                if ((char)moveOk == '\0') {
++                if (!Combat_AdvanceHeroPath(AsCharacter(ent))) {
+                     MoveCharacterPosition(AsCharacter(ent));
+                 } else {
+                     // Al llegar al destino se resetean wp_count + cur_wp para que isIdle sea true
+@@ -1052,14 +853,10 @@ void __cdecl Player_ProcessInput(void)
          // Solución: edge-guard que cubre un ciclo entero (DOWN→UP→idle).
          // El ciclo se abre con cualquier flag activo y se cierra cuando todo
          // queda idle (sin click held, sin latch, sin pending).
@@ -1935,7 +1945,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
          {
              static int s_lastGameState = -1;
              int curState = (int)SceneFlag;
-@@ -1069,11 +867,9 @@ void __cdecl Player_ProcessInput(void)
+@@ -1069,11 +866,9 @@ void __cdecl Player_ProcessInput(void)
                      MouseLButtonPush = '\0';
                      MouseLButtonPop = '\0';
                      MouseLButton = 0;
@@ -1947,7 +1957,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                      Attacking = -1;
                      DAT_00559c70 = -1;
                      DAT_00559ce8 = -1;
-@@ -1082,9 +878,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1082,9 +877,6 @@ void __cdecl Player_ProcessInput(void)
                      // ése es un state flag (is_moving / in_action) que server
                      // maneja, no un "alive" flag (per IDA ReceiveAction:20
                      // setea a 0 durante acciones de entidades vivas).
@@ -1957,7 +1967,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                      if (Hero) {
                          BYTE* hero = (BYTE*)Hero;
                          *(char *)&AsCharacter(hero)->MovementType = 0;            // action queue
-@@ -1135,7 +928,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1135,7 +927,6 @@ void __cdecl Player_ProcessInput(void)
          // Si cambia el target de hover con el click mantenido (p.ej. muere el mob A y
          // el mouse pasa a B), es un intent nuevo: se resetea el ciclo. Sólo con
          // bClickHeld; un latch colgado más un cambio de hover atacaría al pasar el mouse.
@@ -1965,7 +1975,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
          int curHoverMob = (int)SelectedCharacter;
          if (curHoverMob != -1 && curHoverMob != s_lastHoverMob && bClickHeld) {
              // Cambió el objetivo bajo el mouse Y el mouse está efectivamente apretado → intención de arrastre.
-@@ -1145,7 +937,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1145,7 +936,6 @@ void __cdecl Player_ProcessInput(void)
  
          // Detectar el flanco DOWN del click: cada click nuevo dispara un ciclo nuevo,
          // aunque sea sobre el mismo mob.
@@ -1973,7 +1983,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
          if (bClickHeld && !s_prevClickHeld) {
              // Rising edge: new click started
              s_clickCycleConsumed = false;
-@@ -1181,8 +972,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1181,8 +971,6 @@ void __cdecl Player_ProcessInput(void)
              MouseLButtonPop = 0;
          }
  
@@ -1982,7 +1992,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
          {
              static int s_inWorldFramesEdge = 0;
              if (SceneFlag == 5) s_inWorldFramesEdge++;
-@@ -1256,7 +1045,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -1256,7 +1044,7 @@ void __cdecl Player_ProcessInput(void)
          {
              const bool bHasClick = (bMousePush || bClickHeld || bClickLatched);
              const bool bAutoAttackEngaged = (m_bAutoAttack != 0)
@@ -1991,7 +2001,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                                           && (g_Attacking == 1)
                                           && (SelectedCharacter != -1);
              if (!bAutoAttackEngaged && !bHasClick) {
-@@ -1382,7 +1171,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -1382,7 +1170,7 @@ void __cdecl Player_ProcessInput(void)
                  // el ataque continua al soltar mientras el objetivo siga
                  // vivo (sub_4B0310 lo mantiene fijo).
                  const bool bAutoAttackGoOn = m_bAutoAttack != 0          // m_bAutoAttack
@@ -2000,7 +2010,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                                            && (int)Attacking == 1;     // Attacking
                  if (SelectedCharacter > -1 && (bClickEdge || bClickHeld || bAutoAttackGoOn)) {
                      // IDA Player.cpp (0x004ACEF0) gates the character-attack
-@@ -1403,7 +1192,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1403,7 +1191,6 @@ void __cdecl Player_ProcessInput(void)
                          // Muerto — limpia el estado de hover para que el click siguiente no quede
                          // pegado al cadáver, y sale.
                          SelectedCharacter = -1;
@@ -2008,7 +2018,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                          Attacking = 0;
                          DAT_00559c70 = -1;
                          goto end_tick_inc;
-@@ -1419,8 +1207,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1419,8 +1206,6 @@ void __cdecl Player_ProcessInput(void)
                      TargetX = (DWORD)dstX;
                      TargetY = (DWORD)dstY;
  
@@ -2017,7 +2027,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                      DAT_00559c70    = SelectedCharacter;
  
                      // Pathfind to hover target
-@@ -1450,7 +1236,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1450,7 +1235,6 @@ void __cdecl Player_ProcessInput(void)
                      //   else
                      //   {
                      //       v148 = c;
@@ -2025,7 +2035,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                      //       {
                      //           SendMove(c, c);             // MELEE: caminar
                      //           goto LABEL_390;
-@@ -1488,7 +1273,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -1488,7 +1272,7 @@ void __cdecl Player_ProcessInput(void)
                                            || (lh >= 144 && lh < 160)
                                            || (rh >= 128 && rh < 135)
                                            || (rh == 145);
@@ -2034,7 +2044,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                              Combat_SendMovePathPacket(AsCharacter(ent), AsObject(ent));   // IDA: SendMove
                              goto end_tick_inc;
                          }
-@@ -1519,112 +1304,35 @@ void __cdecl Player_ProcessInput(void)
+@@ -1519,112 +1303,35 @@ void __cdecl Player_ProcessInput(void)
              }
          }
  
@@ -2171,7 +2181,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                  AsCharacter(ent)->MovementType = 1;
                  ItemKey = (DWORD)SelectedItem;   // latch, IDA L1281
                  // SelectedItem es índice del pool de items del suelo (DAT_07e12840, stride
-@@ -1656,20 +1364,6 @@ void __cdecl Player_ProcessInput(void)
+@@ -1656,20 +1363,6 @@ void __cdecl Player_ProcessInput(void)
              }
  
              // ── Ground click: ray cast → terrain check → pathfind ────────────
@@ -2192,7 +2202,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
              // Atacar desde el mando sin monstruo a mano no es un click al piso.
              if (PadControls_ActionHeld()) goto end_tick_inc;
              // Per IDA Player_InputTick:416,566: bloquear el ground click cuando el mouse
-@@ -1695,7 +1389,8 @@ void __cdecl Player_ProcessInput(void)
+@@ -1695,7 +1388,8 @@ void __cdecl Player_ProcessInput(void)
                      int my = (int)MouseY;
                      int mx = (int)MouseX;
                      // si mouse está cerca de la skill bar zone, ignorar click
@@ -2202,7 +2212,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                          goto end_tick_inc;
                      }
                  }
-@@ -1729,15 +1424,15 @@ void __cdecl Player_ProcessInput(void)
+@@ -1729,15 +1423,15 @@ void __cdecl Player_ProcessInput(void)
                          // lectura en el dibujo del cursor).
                          //
                          // MoveHero @ 0x004ACEF0 lo calcula con un operador coma:
@@ -2221,7 +2231,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
                          if (terrAttr < 8 || (terrAttr & 0x20) == 0x20)
                              DontMove = 0;   // DontMove = false
                          else
-@@ -1793,7 +1488,7 @@ void __cdecl Player_ProcessInput(void)
+@@ -1793,7 +1487,7 @@ void __cdecl Player_ProcessInput(void)
                      }
                  }
              }
@@ -2230,7 +2240,7 @@ index 117950679c073a8fea0fa5ec86268601e32f8953..14365b3782ac21f757c26c3d3ca5dbd0
      }
      // IDA Player_InputTick (0x4ACEF0 L586-588) NO borra los flags de click cuando
      // el gate de debounce bloquea:
-@@ -1810,31 +1505,4 @@ end_tick_inc:
+@@ -1810,31 +1504,4 @@ end_tick_inc:
  end_tick:
      // ── Per-frame entity state update ─────────────────────────────────────────
      Combat_DispatchHeroSkillAttack(Hero);
