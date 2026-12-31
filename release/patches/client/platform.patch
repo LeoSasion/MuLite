@@ -2075,10 +2075,10 @@ index b06650de38a26ac0d752d7d07cf0f1ae973903f6..4320b98e1e4212b2b1527b2961c1b5f1
      bool Read(char (&output)[36], const char*& error) override {
 diff --git a/client/src/platform/Web/browser.js b/client/src/platform/Web/browser.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea98e268569e8efe0c4beff56fddb40cd703742f
+index 0000000000000000000000000000000000000000..764b878b6bba8645e33b979c5966b3fab84c3ecc
 --- /dev/null
 +++ b/client/src/platform/Web/browser.js
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,167 @@
 +'use strict';
 +var Module;
 +(() => {
@@ -2092,6 +2092,7 @@ index 0000000000000000000000000000000000000000..ea98e268569e8efe0c4beff56fddb40c
 +
 +function fail(message) {
 +    if (failed) return;
++    if (!playing) performance.mark('mulite-start-failed');
 +    failed = true;
 +    playing = false;
 +    statusLine.textContent = message;
@@ -2164,6 +2165,7 @@ index 0000000000000000000000000000000000000000..ea98e268569e8efe0c4beff56fddb40c
 +        }
 +    } catch { /* Private sessions may deny Cache Storage. */ }
 +
++    performance.mark('mulite-pack-fetch');
 +    const response = await fetch(url, {cache:cache ? 'no-store' : 'default'});
 +    if (!response.ok) throw new Error('Pack unavailable');
 +    const bytes = await response.arrayBuffer();
@@ -2185,7 +2187,9 @@ index 0000000000000000000000000000000000000000..ea98e268569e8efe0c4beff56fddb40c
 +        return fail('请使用支持 WebGPU 和 WebAssembly JSPI 的新版 Chrome 或 Edge。');
 +    const adapter = await navigator.gpu.requestAdapter();
 +    if (!adapter) return fail('未找到 WebGPU 设备，请启用浏览器图形加速。');
-+    if (adapter.info?.isFallbackAdapter) {
++    const fallback = adapter.info?.isFallbackAdapter ?? null;
++    performance.mark('mulite-adapter-ready', {detail:{fallback}});
++    if (fallback) {
 +        // Only the page's in-memory template changes on software adapters.
 +        // Leave the shared resource export and hardware defaults untouched.
 +        Module.onRuntimeInitialized = () => {
@@ -2204,6 +2208,7 @@ index 0000000000000000000000000000000000000000..ea98e268569e8efe0c4beff56fddb40c
 +    const check = await fetch('/renew', {method:'POST', cache:'no-store'});
 +    if (!check.ok || await check.text() !== 'ok') return fail('请允许本站使用 Cookie 保存一天的游客身份。');
 +    statusLine.textContent = '正在加载游戏资源';
++    performance.mark('mulite-session-ready');
 +    // Only static build files get versioned URLs. A guest identity never
 +    // enters the cache key. The same data pack survives code-only releases.
 +    const versions = JSON.parse(guest.headers.get('X-Mu-Assets') || '{}');
@@ -2220,6 +2225,7 @@ index 0000000000000000000000000000000000000000..ea98e268569e8efe0c4beff56fddb40c
 +    if (versions['main.data']) {
 +        try {
 +            let data = await readPack(url('main.data'), versions['main.data']);
++            performance.mark('mulite-pack-verified');
 +            // Emscripten consumes this synchronously, then MEMFS owns the pack.
 +            Module.getPreloadedPackage = (name, size) => {
 +                const pack = data;
@@ -2228,6 +2234,7 @@ index 0000000000000000000000000000000000000000..ea98e268569e8efe0c4beff56fddb40c
 +                    fail('资源与游戏版本不一致，请刷新后重试。');
 +                    throw new Error('Pack size mismatch');
 +                }
++                performance.mark('mulite-pack-handoff');
 +                return pack;
 +            };
 +        } catch { return fail('游戏资源加载或校验失败，请刷新后重试。'); }
