@@ -3461,7 +3461,7 @@ index 82b30063febf3f58465fc050a360529e8bc3275d..eb7b307f7755571f83de096a3eeb99ae
 -  }
 -}
 diff --git a/client/src/render/effects/Effect_Tick.cpp b/client/src/render/effects/Effect_Tick.cpp
-index 9cedc55ad704228f279de6fb19f656defeb5c3fd..a63185006b38e5cc8e4bb8c13a394c2554f9f6e7 100644
+index 9cedc55ad704228f279de6fb19f656defeb5c3fd..a0750418d049a3914934ebd1046a674625c3412c 100644
 --- a/client/src/render/effects/Effect_Tick.cpp
 +++ b/client/src/render/effects/Effect_Tick.cpp
 @@ -6,7 +6,6 @@
@@ -3472,7 +3472,164 @@ index 9cedc55ad704228f279de6fb19f656defeb5c3fd..a63185006b38e5cc8e4bb8c13a394c25
  // MovePoints @ 0x00479380 — Effect_TickSpark
  //
  // Effect pool:  Effects, stride 0x1bc bytes (0x6f * sizeof(float))
-@@ -200,64 +199,6 @@ void Effect_TickFade(void)
+@@ -73,112 +72,55 @@ void Joint_TickAll(void)
+ 
+ 
+ // Effect_DrawRing — Effect_DrawRing
+-// Draws a cylindrical ring effect by emitting GL_QUADS segments along a helical
+-// arc. Uses EulerToMatrix to build rotation matrix from Euler angles, and
+-// Vector_Rotate (EulerToMatrix3x4) to transform each ring-segment midpoint.
+-// param_1: texture slot
+-// param_2: center position float[3]
+-// param_3/4/5: radii bit-patterns (float bits in undefined4) for inner/outer ring corners
+-// param_6: z offset base
+-// param_7: alpha channel param (color for inner verts, packed bits)
+-// param_8: V-coord offset
+-//
+-// El decompile de Ghidra tiene decenas de variables `local_<N>` declaradas
+-// escalares pero usadas como vec3 contiguos pasados a Vector_Rotate y luego
+-// leídos en bloque por glVertex3fv con `((int)&local_f0 + iVar5)` y stride de
+-// 12. MSVC no preserva ese layout, así que se usan arrays float[4][3]
+-// explícitos. Mismo patrón que Camera_BuildMouseRay (mouse-ray) y
+-// FUN_004f70b0 (terrain normals).
+-void __cdecl
+-Effect_DrawRing(int param_1,float *param_2,undefined4 param_3,undefined4 param_4,undefined4 param_5,
+-            float param_6,undefined4 param_7,float param_8)
++// Adjacent quads share a pair of rotated corners. Keep the last edge at
++// 360 + rotation: it is not bit-identical to the first edge at rotation.
++void __cdecl Effect_DrawRing(int texture, float* center, unsigned innerBits, unsigned outerBits,
++                             unsigned heightBits, float rotation, unsigned colorBits, float v)
+ {
+-  // 4 quad vertices: positions (12 contiguous floats), colors (12), UVs (8 = 4×2).
+-  float verts [4][3];
+-  unsigned int colors[4][3];   // stored as bit-patterns; reinterpreted by glColor3fv as float
+-  float uv    [4][2];
+-  float matA  [12], matB[12];
+-  float angles[3];
+-  float input_vec[3];
+-
+-  GL_BindTextureSlot(param_1);
+-
+-  // Verts 0,1: white (1.0f bits = 0x3f800000); Verts 2,3: param_7 alpha bits.
+-  colors[0][0] = colors[0][1] = colors[0][2] = 0x3f800000;
+-  colors[1][0] = colors[1][1] = colors[1][2] = 0x3f800000;
+-  colors[2][0] = colors[2][1] = colors[2][2] = (unsigned int)param_7;
+-  colors[3][0] = colors[3][1] = colors[3][2] = (unsigned int)param_7;
+-
+-  float t = 0.0f;
+-  float fVar2 = 0.0f;
+-  do {
+-    float fVar1 = t * 0.083333336f;
+-    fVar2 = t + 1.0f;
+-    float fVar3 = fVar2 * 0.083333336f;
+-
+-    // UV ramp — TEXCOORD(dest, U-float, V-bits) writes [U as float][V as int-bits]
+-    TEXCOORD(&uv[0][0], fVar1, 0x3f800000);
+-    TEXCOORD(&uv[1][0], fVar3, 0x3f800000);
+-    TEXCOORD(&uv[2][0], fVar3, 0);
+-    TEXCOORD(&uv[3][0], fVar1, 0);
+-
+-    // Two rotation matrices around Z at angle1 / angle2.
+-    angles[0] = 0.0f;
+-    angles[1] = 0.0f;
+-    angles[2] = t * 30.0f + param_6;
+-    EulerToMatrix(angles, matA);
+-    angles[2] = fVar2 * 30.0f + param_6;
+-    EulerToMatrix(angles, matB);
+-
+-    // Vert 0: matA * (0, param_3, 0) + center
+-    input_vec[0] = 0.0f;
+-    *(unsigned int*)&input_vec[1] = (unsigned int)param_3;
+-    input_vec[2] = 0.0f;
+-    Vector_Rotate(input_vec, matA, &verts[0][0]);
+-    verts[0][0] += param_2[0];
+-    verts[0][1] += param_2[1];
+-    verts[0][2] += param_2[2];
+-
+-    // Vert 1: matB * (0, param_3, 0) + center
+-    input_vec[0] = 0.0f;
+-    *(unsigned int*)&input_vec[1] = (unsigned int)param_3;
+-    input_vec[2] = 0.0f;
+-    Vector_Rotate(input_vec, matB, &verts[1][0]);
+-    verts[1][0] += param_2[0];
+-    verts[1][1] += param_2[1];
+-    verts[1][2] += param_2[2];
+-
+-    // Vert 2: matB * (0, param_4, 0) + center  (param_5 also stored at +8 in original but unused for vec3 input)
+-    input_vec[0] = 0.0f;
+-    *(unsigned int*)&input_vec[1] = (unsigned int)param_4;
+-    *(unsigned int*)&input_vec[2] = (unsigned int)param_5;
+-    Vector_Rotate(input_vec, matB, &verts[2][0]);
+-    verts[2][0] += param_2[0];
+-    verts[2][1] += param_2[1];
+-    verts[2][2] += param_2[2];
+-
+-    // Vert 3: matA * (0, param_4, param_5) + center
+-    input_vec[0] = 0.0f;
+-    *(unsigned int*)&input_vec[1] = (unsigned int)param_4;
+-    *(unsigned int*)&input_vec[2] = (unsigned int)param_5;
+-    Vector_Rotate(input_vec, matA, &verts[3][0]);
+-    verts[3][0] += param_2[0];
+-    verts[3][1] += param_2[1];
+-    verts[3][2] += param_2[2];
+-
+-    BufferedDraw::Begin(BufferedDraw::Primitive::Quads);  // GL_QUADS
+-    for (int i = 0; i < 4; i++) {
+-      BufferedDraw::TexCoord2f(uv[i][0], param_8 + uv[i][1]);
+-      BufferedDraw::Color3fv((const float*)&colors[i][0]);
+-      BufferedDraw::Vertex3fv(&verts[i][0]);
++    auto asFloat = [](unsigned bits) {
++        float value;
++        static_assert(sizeof(value) == sizeof(bits));
++        memcpy(&value, &bits, sizeof(value));
++        return value;
++    };
++    float inner[3]{0.f, asFloat(innerBits), 0.f};
++    float outer[3]{0.f, asFloat(outerBits), asFloat(heightBits)};
++    const float shade = asFloat(colorBits);
++    struct Edge { float low[3], high[3]; };
++    auto edge = [&](int index) {
++        float angles[3]{0.f, 0.f, index * 30.f + rotation}, matrix[12];
++        EulerToMatrix(angles, matrix);
++        Edge result;
++        Vector_Rotate(inner, matrix, result.low);
++        Vector_Rotate(outer, matrix, result.high);
++        for (int axis = 0; axis < 3; ++axis) {
++            result.low[axis] += center[axis];
++            result.high[axis] += center[axis];
++        }
++        return result;
++    };
++
++    GL_BindTextureSlot(texture);
++    auto left = edge(0);
++    BufferedDraw::Begin(BufferedDraw::Primitive::Quads);
++    for (int i = 0; i < 12; ++i) {
++        const auto right = edge(i + 1);
++        const float u0 = i * (1.f / 12.f), u1 = (i + 1) * (1.f / 12.f);
++        BufferedDraw::Color3f(1.f, 1.f, 1.f);
++        BufferedDraw::TexCoord2f(u0, v + 1.f);
++        BufferedDraw::Vertex3fv(left.low);
++        BufferedDraw::TexCoord2f(u1, v + 1.f);
++        BufferedDraw::Vertex3fv(right.low);
++        BufferedDraw::Color3f(shade, shade, shade);
++        BufferedDraw::TexCoord2f(u1, v + 0.f);
++        BufferedDraw::Vertex3fv(right.high);
++        BufferedDraw::TexCoord2f(u0, v + 0.f);
++        BufferedDraw::Vertex3fv(left.high);
++        left = right;
+     }
+     BufferedDraw::End();
+-    t = fVar2;
+-  } while (fVar2 < 12.0f);
+-  return;
+ }
+ 
+-
+ // IDA: MovePlanes (0x00475090), mismo pool que Player_Render (100 OBJECT).
+ void Effect_TickFade(void)
+ {
+@@ -200,64 +142,6 @@ void Effect_TickFade(void)
    }
  }
  
