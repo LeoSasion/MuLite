@@ -9,7 +9,7 @@
 namespace {
 alignas(ITEM) BYTE machine[0x584]{};
 CHARACTER player{}, other{};
-int expectedEffect, expectedTint, launches;
+int expectedEffect, expectedTint, launches, expectedGlow;
 }
 char* Hero = reinterpret_cast<char*>(&player);
 void* CharacterMachine = machine;
@@ -19,7 +19,7 @@ int CContentCatalog::GetItemBehavior(int type) const { return type; }
 HRESULT PlayBuffer(int, const OBJECT*, BOOL) { return 0; }
 void PartObjectColor(int model, float, float, float* rgb, char)
 {
-    assert(model == expectedTint && ItemGlow::Current() == 2);
+    assert(model == expectedTint && ItemGlow::Current() == expectedGlow);
     rgb[0] = 0.5f;
 }
 float* CreateEffect(int effect, float*, float*, float* light, float*, float*, float*, float*, BYTE)
@@ -34,6 +34,10 @@ int main()
 {
     struct Weapon { int slot, index, effect; };
     constexpr Weapon weapons[] = {
+        {1, 0, MODEL_ARROW}, {1, 1, MODEL_ARROW}, {1, 2, MODEL_ARROW_V},
+        {1, 3, MODEL_ARROW}, {1, 4, MODEL_ARROW}, {0, 8, MODEL_ARROW_STEEL},
+        {0, 9, MODEL_ARROW_STEEL}, {0, 10, MODEL_ARROW_SAW}, {0, 11, MODEL_ARROW_LASER},
+        {0, 12, MODEL_ARROW_THUNDER},
         {1, 5, MODEL_ARROW}, {1, 6, MODEL_ARROW_NATURE}, {0, 13, MODEL_ARROW_WING},
         {0, 14, MODEL_ARROW_BOMB}, {0, 16, MODEL_ARROW_DOUBLE}, {1, 17, 0xF3},
         {0, 18, MODEL_ARROW_DOUBLE}, {0, -1, -1},
@@ -42,7 +46,10 @@ int main()
     constexpr Shot shots[] = {{0, 0, 1}, {24, 1, 3}, {24, 2, 5}, {51, 1, 1}, {52, 2, 1}};
     for (auto* c : {&player, &other}) {
         for (const auto& weapon : weapons) {
-            for (int glow : {0, 2}) {
+            for (int style : {0,1,2,3}) {
+                const int glow = (style & 1) ? 2 : 0;
+                expectedGlow = glow;
+                const int level = (style & 2) ? 7 : 0;
                 auto* gear = AsItem(machine + 536);
                 gear[0].Type = gear[1].Type = -1;
                 c->Weapon[0].Type = c->Weapon[1].Type = -1;
@@ -50,15 +57,17 @@ int main()
                 const int kind = 4 * 32 + weapon.index;
                 const int model = ITEM_MODEL_BASE + kind;
                 expectedEffect = weapon.effect;
-                expectedTint = glow ? model : -1;
+                expectedTint = glow || level ? model : -1;
                 if (weapon.index >= 0) {
                     assert(ArenaSupplies::Ammo(hand, kind) > 0);
                     if (c == &player) {
                         gear[hand].Type = kind;
                         gear[hand].Glow = glow;
+                        gear[hand].Level = level << 3;
                     } else {
                         c->Weapon[hand].Type = model;
                         c->Weapon[hand].Glow = glow;
+                        c->Weapon[hand].Level = level;
                     }
                 }
                 for (const auto& shot : shots) {
@@ -72,5 +81,5 @@ int main()
             }
         }
     }
-    puts("PASS bow and crossbow launch dispatch, local and remote weapons, glow isolation, 160 cases");
+    puts("PASS bow and crossbow launch dispatch, local and remote weapons, glow isolation, 720 cases");
 }
