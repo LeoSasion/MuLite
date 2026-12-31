@@ -65,6 +65,15 @@ async def response_headers(request, response):
     })
 
 
+class WholeFileResponse(web.FileResponse):
+    async def prepare(self, request):
+        # FileResponse processes Range at prepare time, after the route returns.
+        headers = request.headers.copy()
+        headers.popall("Range", None)
+        headers.popall("If-Range", None)
+        return await super().prepare(request.clone(headers=headers))
+
+
 def create_app(root, origin, game_host, game_port):
     public = urlsplit(origin)
     tls = public.scheme == "https"
@@ -184,10 +193,18 @@ def create_app(root, origin, game_host, game_port):
         # Also compress the bootstrap and worker scripts. They still require
         # revalidation because they have no content hash in the URL.
         headers["Vary"] = "Accept-Encoding"
-        if accepts_gzip(request.headers.get("Accept-Encoding", ""), "Range" in request.headers):
+        offers = ",".join(request.headers.getall("Accept-Encoding", ()))
+        ranged = "Range" in request.headers
+        response = web.FileResponse
+        if ranged and "If-Range" in request.headers and request.if_range is None:
+            # aiohttp only checks dates. Ignore the range for ETags and invalid
+            # validators rather than mixing this release with cached bytes.
+            response = WholeFileResponse
+            ranged = False
+        if accepts_gzip(offers, ranged):
             path = path.with_name(name + ".packed")
             headers["Content-Encoding"] = "gzip"
-        return web.FileResponse(path, headers=headers)
+        return response(path, headers=headers)
 
     app.router.add_post("/guest", session)
     app.router.add_post("/renew", session)

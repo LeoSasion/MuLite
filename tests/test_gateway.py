@@ -95,6 +95,29 @@ class Gateway(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.status, 416)
         self.assertEqual(r.headers["Content-Range"], f"bytes */{len(PACK)}")
 
+    async def test_if_range_validators(self):
+        # Even the unversioned URL must not splice bytes into an old pack.
+        raw, _ = await self.fetch(path="/main.data")
+        for validator in ('"outdated"', 'W/"weak"', 'invalid', 'Thu, 01 Jan 1970 00:00:00 GMT'):
+            r, data = await self.fetch(path="/main.data", Range="bytes=12-19", **{"If-Range": validator})
+            self.assertEqual(r.status, 200, validator)
+            self.assertNotIn("Content-Range", r.headers)
+            self.assertTrue(data == PACK)
+        r, data = await self.fetch(Range="bytes=12-19", **{"If-Range": raw.headers["Last-Modified"]})
+        self.assertEqual((r.status, data), (206, PACK[12:20]))
+        r, data = await self.fetch(coding="gzip, identity;q=0", Range="bytes=12-19",
+                                   **{"If-Range": '"outdated"'})
+        self.assertTrue(r.status == 200 and gzip.decompress(data) == PACK)
+
+    async def test_multiple_encoding_fields(self):
+        for offers, status in [(("gzip;q=0.3", "identity;q=1"), 200), (("br", "identity;q=0"), 406)]:
+            headers = [("Accept-Encoding", offer) for offer in offers]
+            async with self.client.get(self.path, headers=headers) as response:
+                self.assertEqual(response.status, status)
+                self.assertNotIn("Content-Encoding", response.headers)
+                if status == 200:
+                    self.assertTrue(await response.read() == PACK)
+
     async def test_encoding_preferences(self):
         for offer in ("gzip;q=0.3, identity;q=1", "gzip;q=oops", "*;q=1, gzip;q=0"):
             r, data = await self.fetch(coding=offer)
