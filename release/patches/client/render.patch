@@ -10040,10 +10040,10 @@ index 0000000000000000000000000000000000000000..7a63a34ec9c626002f02235db60f66a8
 +}
 diff --git a/client/src/render/entity/PaladinLance.h b/client/src/render/entity/PaladinLance.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..965a0d9a2e55839a22f4ccc90c5ece2bb034ba3c
+index 0000000000000000000000000000000000000000..29c929dd63edf8dec00892bbd9e40a013836fb62
 --- /dev/null
 +++ b/client/src/render/entity/PaladinLance.h
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,82 @@
 +#pragma once
 +#include "render/entity/PaladinLighting.h"
 +#include <cmath>
@@ -10120,16 +10120,22 @@ index 0000000000000000000000000000000000000000..965a0d9a2e55839a22f4ccc90c5ece2b
 +    }();
 +    return mesh;
 +}
++
++inline const auto& facets() {
++    static const auto data=PaladinLighting::facets(geometry(),false);
++    return data;
++}
 +}
 diff --git a/client/src/render/entity/PaladinLighting.h b/client/src/render/entity/PaladinLighting.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..bec932d58ada4b1961797fe887866b688be62ad3
+index 0000000000000000000000000000000000000000..5ebe7167620094fcdc4624e14587716db7248573
 --- /dev/null
 +++ b/client/src/render/entity/PaladinLighting.h
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,114 @@
 +#pragma once
 +#include <algorithm>
 +#include <cmath>
++#include <vector>
 +
 +// World-space vertex lighting for the untextured gear and the modulated cape.
 +// No extra pass, reflection map or backend-specific shader is needed.
@@ -10155,6 +10161,36 @@ index 0000000000000000000000000000000000000000..bec932d58ada4b1961797fe887866b68
 +    constexpr Paint(unsigned color,Surface kind=Surface::Metal) : rgb(color),surface(kind) {}
 +};
 +struct Vertex { Vec p; Paint paint; };
++
++// The geometry is immutable. Cache local normals and identify the two
++// triangles of flat quads once, before the first draw. Never weld a seam,
++// hard edge or material boundary.
++struct Facet {
++    Vec normal;
++    bool plate, quad;
++};
++
++inline std::vector<Facet> facets(const std::vector<Vertex>& mesh, bool shield) {
++    std::vector<Facet> out;
++    out.reserve(mesh.size()/3);
++    auto same=[](const Vertex& a,const Vertex& b) {
++        return a.p.x==b.p.x && a.p.y==b.p.y && a.p.z==b.p.z &&
++               a.paint.rgb==b.paint.rgb && a.paint.surface==b.paint.surface;
++    };
++    for (std::size_t i=0; i<mesh.size(); i+=3) {
++        const auto* tri=&mesh[i];
++        const Vec n=(tri[1].p-tri[0].p).cross(tri[2].p-tri[0].p);
++        const bool plate=shield && n.x==0 && n.y==0 && tri[0].p.z>0;
++        // A B C, C D A. Smooth plate normals depend only on position.
++        if (i && same(tri[-3],tri[2]) && same(tri[-1],tri[0])) {
++            auto& prev=out.back();
++            const Vec d=n.unit()-prev.normal.unit();
++            prev.quad=plate==prev.plate && (plate || d.dot(d)<1.e-10f);
++        }
++        out.push_back({n,plate,false});
++    }
++    return out;
++}
 +
 +struct Light {
 +    Vec eye, fill;
@@ -10212,10 +10248,10 @@ index 0000000000000000000000000000000000000000..bec932d58ada4b1961797fe887866b68
 +}
 diff --git a/client/src/render/entity/PaladinShield.h b/client/src/render/entity/PaladinShield.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..21eb0e5fced0f8ef4a278222a5021cf15c765ba5
+index 0000000000000000000000000000000000000000..9e1cf34df6ff9a099600ae146ec688d387b94d8e
 --- /dev/null
 +++ b/client/src/render/entity/PaladinShield.h
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,166 @@
 +#pragma once
 +#include "render/entity/PaladinLighting.h"
 +#include <cmath>
@@ -10376,13 +10412,18 @@ index 0000000000000000000000000000000000000000..21eb0e5fced0f8ef4a278222a5021cf1
 +    }();
 +    return mesh;
 +}
++
++inline const auto& facets() {
++    static const auto data=PaladinLighting::facets(geometry(),true);
++    return data;
++}
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..7e7ae75a43ca307fd486524f6691b7ed94b49c11
+index 0000000000000000000000000000000000000000..257b62374de75cc1ebb66e15900abd5131690154
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,257 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
@@ -10491,24 +10532,30 @@ index 0000000000000000000000000000000000000000..7e7ae75a43ca307fd486524f6691b7ed
 +    const Point y{transform[0][1],transform[1][1],transform[2][1]};
 +    const Point z{transform[0][2],transform[1][2],transform[2][2]};
 +    auto rotate=[&](Point p) { return x*p.x+y*p.y+z*p.z; };
++    const auto& faces=shield ? PaladinShield::facets() : PaladinLance::facets();
++    struct Lit { Point world, rgb; };
++    auto emit=[](const Lit& v) {
++        Color3f(v.rgb.x,v.rgb.y,v.rgb.z);
++        Vertex3f(v.world.x,v.world.y,v.world.z);
++    };
 +    Begin(Primitive::Triangles);
-+    for (std::size_t i=0; i<mesh.size(); i+=3) {
-+        const auto* tri=&mesh[i];
++    for (std::size_t i=0; i<faces.size(); ++i) {
++        const auto* tri=&mesh[i*3];
++        const auto& face=faces[i];
 +        const bool cone=tri[0].paint.surface==PaladinLighting::Surface::Cone;
-+        const auto normal=(tri[1].p-tri[0].p).cross(tri[2].p-tri[0].p);
-+        const Point facet=rotate(normal).unit();
-+        // A slight crown in the plate normals keeps the entire silver
-+        // disc from flashing at once. Leave the sharp bevels untouched.
-+        const bool plate=shield && normal.x==0 && normal.y==0 && tri[0].p.z>0;
-+        for (int j=0; j<3; ++j) {
-+            const Point p=tri[j].p;
-+            const Point world=origin+rotate(p);
++        const Point facet=rotate(face.normal).unit();
++        auto shade=[&](const PaladinLighting::Vertex& v) -> Lit {
++            const Point p=v.p, world=origin+rotate(p);
 +            Point n=facet;
 +            if (cone) n=rotate(PaladinLance::coneNormal(p)).unit();
-+            else if (plate) n=(z+(x*p.x+y*p.y)*.005f).unit();
-+            const Point rgb=lighting.rigid(world,n,tri[j].paint);
-+            Color3f(rgb.x,rgb.y,rgb.z);
-+            Vertex3f(world.x,world.y,world.z);
++            else if (face.plate) n=(z+(x*p.x+y*p.y)*.005f).unit();
++            return {world,lighting.rigid(world,n,v.paint)};
++        };
++        const auto a=shade(tri[0]), c=shade(tri[2]);
++        emit(a); emit(shade(tri[1])); emit(c);
++        if (face.quad) {
++            emit(c); emit(shade(tri[4])); emit(a);
++            ++i;
 +        }
 +    }
 +    End();
