@@ -77,6 +77,41 @@ struct Clock : ITimer {
 ITimer& GetTimer() { static Clock clock; return clock; }
 }
 
+static void CheckMixedVitals()
+{
+    constexpr DWORD life = 90000, mana = 113000, ag = 105000;
+    BYTE hp[12] = {0xc1, 12, 0x26, 0, 0xfd, 0xe8};
+    BYTE mp[16] = {0xc1, 16, 0x27, 0, 0xfd, 0xe8, 0xfd, 0xe8};
+    memcpy(hp + 8, &life, 4);
+    memcpy(mp + 8, &mana, 4);
+    memcpy(mp + 12, &ag, 4);
+    for (bool maximum : {false, true}) {
+        const auto read = [=](eHeroVital vital) {
+            return maximum ? gHeroVitals.GetMax(vital) : gHeroVitals.GetCurrent(vital);
+        };
+        hp[3] = mp[3] = maximum ? 0xfe : 0xff;
+        hp[1] = 12; mp[1] = 16;
+        NetRecv_26(hp, 12, 0, 0, false);
+        NetRecv_27(mp, 16, 0, 0, false);
+        // An unchanged WORD clamp still denotes the last complete reading.
+        hp[1] = 7; mp[1] = 8;
+        NetRecv_26(hp, 7, 0, 0, false);
+        NetRecv_27(mp, 8, 0, 0, false);
+        assert(read(VITAL_LIFE) == life && read(VITAL_MANA) == mana && read(VITAL_AG) == ag);
+        // Explicit, smaller values replace it, even without a HUD read between frames.
+        hp[4] = mp[4] = mp[6] = 0;
+        hp[5] = mp[5] = mp[7] = 1;
+        NetRecv_26(hp, 7, 0, 0, false);
+        NetRecv_27(mp, 8, 0, 0, false);
+        hp[4] = mp[4] = mp[6] = 0xfd;
+        hp[5] = mp[5] = mp[7] = 0xe8;
+        NetRecv_26(hp, 7, 0, 0, false);
+        NetRecv_27(mp, 8, 0, 0, false);
+        for (auto vital : {VITAL_LIFE, VITAL_MANA, VITAL_AG}) assert(read(vital) == 65000);
+    }
+    gHeroVitals.Reset();
+}
+
 static void CheckVitalsAndBag()
 {
     // 0x26/27 use big-endian WORDs plus optional little-endian DWORDs.
@@ -146,6 +181,7 @@ static void CheckHomeGate(CHARACTER& hero)
 int main()
 {
     CheckVitalsAndBag();
+    CheckMixedVitals();
     Tower::ready = true;
     auto& hero = pool[HeroIndex];
     Proto::PMSG_CHARACTER_REGEN_SEND msg{};

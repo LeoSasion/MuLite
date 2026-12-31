@@ -4366,7 +4366,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..c46e1036fa83fbc59f8f2b8267a696c4
 -    ReceiveGGAuth97k(Msg, Size, bEncrypted);
 -}
 diff --git a/client/src/net/Recv/Recv_Character.cpp b/client/src/net/Recv/Recv_Character.cpp
-index 0ac0b863c505f93a2f863316ec24d10ba454aac4..1334ab5f979b0acfb81518ec91bbd980214dc2f8 100644
+index 0ac0b863c505f93a2f863316ec24d10ba454aac4..1ebb3b49e8072f2684fb77650fd7dbc18867f3c2 100644
 --- a/client/src/net/Recv/Recv_Character.cpp
 +++ b/client/src/net/Recv/Recv_Character.cpp
 @@ -3,14 +3,14 @@
@@ -5675,7 +5675,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..1334ab5f979b0acfb81518ec91bbd980
      } else {
          // El server usa gate=0 para el teleport de skill. IDA
          // completa ese efecto visual y limpia Teleport acá.
-@@ -1691,6 +917,19 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1691,6 +917,31 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      SetPlayerStop(AsCharacter(hero));
  }
  
@@ -5692,10 +5692,22 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..1334ab5f979b0acfb81518ec91bbd980
 +    }
 +}
 +
++// Call after writing the legacy WORD. A matching clamp may still represent
++// the previous full value. A different WORD supersedes it, so a later 65000
++// must not bring back an old 32-bit reading from before that change.
++static void UpdateVital(eHeroVital vital, bool maximum, const BYTE* view)
++{
++    DWORD value;
++    if (view) memcpy(&value, view, sizeof(value));
++    else value = maximum ? gHeroVitals.GetMax(vital) : gHeroVitals.GetCurrent(vital);
++    if (maximum) gHeroVitals.SetMax(vital, value);
++    else gHeroVitals.SetCurrent(vital, value);
++}
++
  // 0x26
  void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  {
-@@ -1707,6 +946,12 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1707,26 +958,21 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      if (CharacterAttribute == 0) return;
      BYTE* charAttr = (BYTE*)(uintptr_t)CharacterAttribute;
      if (sub == 0xFD) {
@@ -5708,9 +5720,12 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..1334ab5f979b0acfb81518ec91bbd980
          EnableUse = 0;
      } else if (sub == 0xFE) {
          *(WORD*)(charAttr + 32) = (WORD)((Msg[4] << 8) | Msg[5]);
-@@ -1715,18 +960,7 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+-        if (Size >= 12) gHeroVitals.SetMax(VITAL_LIFE, *(const DWORD*)(Msg + 8));   // ViewHP
++        UpdateVital(VITAL_LIFE, true, Size >= 12 ? Msg + 8 : nullptr);
+     } else if (sub == 0xFF) {
          *(WORD*)(charAttr + 28) = (WORD)((Msg[4] << 8) | Msg[5]);
-         if (Size >= 12) gHeroVitals.SetCurrent(VITAL_LIFE, *(const DWORD*)(Msg + 8));
+-        if (Size >= 12) gHeroVitals.SetCurrent(VITAL_LIFE, *(const DWORD*)(Msg + 8));
++        UpdateVital(VITAL_LIFE, false, Size >= 12 ? Msg + 8 : nullptr);
      } else {
 -        int slot = (int)sub - 12;
 -        if (slot >= 0 && slot < 64) {
@@ -5728,10 +5743,28 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..1334ab5f979b0acfb81518ec91bbd980
      }
  }
  
-@@ -1759,93 +993,24 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1745,107 +991,34 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+     if (sub == 0xFE) {
+         *(WORD*)(charAttr + 34) = (WORD)((Msg[4] << 8) | Msg[5]);
+         *(WORD*)(charAttr + 38) = (WORD)((Msg[6] << 8) | Msg[7]);
+-        if (Size >= 16) {                                   // ViewMP / ViewBP
+-            gHeroVitals.SetMax(VITAL_MANA, *(const DWORD*)(Msg + 8));
+-            gHeroVitals.SetMax(VITAL_AG, *(const DWORD*)(Msg + 12));
+-        }
++        UpdateVital(VITAL_MANA, true, Size >= 16 ? Msg + 8 : nullptr);
++        UpdateVital(VITAL_AG, true, Size >= 16 ? Msg + 12 : nullptr);
+     } else if (sub == 0xFF) {
+         *(WORD*)(charAttr + 30) = (WORD)((Msg[4] << 8) | Msg[5]);
+         *(WORD*)(charAttr + 36) = (WORD)((Msg[6] << 8) | Msg[7]);
+-        if (Size >= 16) {
+-            gHeroVitals.SetCurrent(VITAL_MANA, *(const DWORD*)(Msg + 8));
+-            gHeroVitals.SetCurrent(VITAL_AG, *(const DWORD*)(Msg + 12));
+-        }
++        UpdateVital(VITAL_MANA, false, Size >= 16 ? Msg + 8 : nullptr);
++        UpdateVital(VITAL_AG, false, Size >= 16 ? Msg + 12 : nullptr);
      } else {
          *(WORD*)(charAttr + 30) = (WORD)((Msg[4] << 8) | Msg[5]);
-         if (Size >= 16) gHeroVitals.SetCurrent(VITAL_MANA, *(const DWORD*)(Msg + 8));
+-        if (Size >= 16) gHeroVitals.SetCurrent(VITAL_MANA, *(const DWORD*)(Msg + 8));
 -        int slot = (int)sub - 12;
 -        if (slot >= 0 && slot < 64) {
 -            BYTE* invBase = (BYTE*)&DAT_07ea9328;
@@ -5781,6 +5814,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..1334ab5f979b0acfb81518ec91bbd980
 -        DWORD maxLvl = *(const DWORD*)(Msg + 4);
 -        NetLog("NET:  → 0xDF MaxCharacterLevel=%u", maxLvl);
 -        g_MaxCharacterLevel = maxLvl;
++        UpdateVital(VITAL_MANA, false, Size >= 16 ? Msg + 8 : nullptr);
 +        ConsumeBagItem(sub);
      }
  }
