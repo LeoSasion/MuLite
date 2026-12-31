@@ -387,7 +387,7 @@ index f700f5b729b2f490db556f4fc19161367cc3ada6..ceecdf0afe8b6fa0c519ccaf9dee3a58
  int RenderFxSnapshots_Count(RenderFxPool pool);
  bool RenderFxSnapshots_Owner(const void *owner, RenderFxView& out);
 diff --git a/client/src/game/frame/RenderInterpolation.cpp b/client/src/game/frame/RenderInterpolation.cpp
-index e9b31e0d66415e753e1b1f3c471250ab002c97b2..beaebcc9fd2aae42201f6f8bc3b35da72430f855 100644
+index e9b31e0d66415e753e1b1f3c471250ab002c97b2..722fbf8f40031b330b172218ee8e1f1a9e99a3cc 100644
 --- a/client/src/game/frame/RenderInterpolation.cpp
 +++ b/client/src/game/frame/RenderInterpolation.cpp
 @@ -1,10 +1,10 @@
@@ -406,9 +406,26 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..beaebcc9fd2aae42201f6f8bc3b35da7
  #include <algorithm>
  
  namespace {
-@@ -52,26 +52,18 @@ bool Near(const RenderFxView &view, int offset) {
+@@ -51,27 +51,35 @@ bool Near(const RenderFxView &view, int offset) {
+     float a[3],b[3]; memcpy(a,view.previous+offset,12); memcpy(b,view.current+offset,12);
      return Near(a,b);
  }
++// Match RenderBlend, including the exact endpoints. Load unaligned rows
++// once and keep the component loop independent for vectorization. A joint
++// has four XYZ corners per row, a trail has one XYZ per side.
++template<int N>
++void BlendRow(unsigned char *out, const unsigned char *previous, const unsigned char *current) {
++    const float t=fraction;
++    if (t<=0 || t>=1) {
++        memcpy(out,t<=0 ? previous : current,N*sizeof(float));
++        return;
++    }
++    float a[N], b[N];
++    memcpy(a,previous,sizeof(a));
++    memcpy(b,current,sizeof(b));
++    for (int i=0;i<N;++i) b[i]=a[i]+(b[i]-a[i])*t;
++    memcpy(out,b,sizeof(b));
++}
  void ApplyFx() {
 -    struct Source { void *base; int stride; };
 -    const Source sources[]={
@@ -440,7 +457,33 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..beaebcc9fd2aae42201f6f8bc3b35da7
                      Near(pair.previous.position,pair.current.position);
                  ApplyObject(*(OBJECT *)out,pair);
              } else if (pool==RenderFxPool::Joints) {
-@@ -104,12 +96,9 @@ void ApplyFx() {
+@@ -85,31 +93,26 @@ void ApplyFx() {
+                 BlendVector(out,view,0x34); BlendField(out,view,0x0c);
+                 // La cola nueva nace colapsada en el último extremo previo;
+                 // NumTails/MaxTails y lifetime conservan siempre su valor SIM.
+-                for (int row=0;row<=count;++row) for (int component=0;component<12;++component) {
+-                    const int oldOffset=tailsOffset+(std::min)(row,previousCount)*48+component*4;
+-                    const int offset=tailsOffset+row*48+component*4;
+-                    const float value=RenderBlend(Load<float>(view.previous,oldOffset),Load<float>(view.current,offset),fraction);
+-                    memcpy(out+offset,&value,4);
++                for (int row=0;row<=count;++row) {
++                    const int oldOffset=tailsOffset+(std::min)(row,previousCount)*48;
++                    const int offset=tailsOffset+row*48;
++                    BlendRow<12>(out+offset,view.previous+oldOffset,view.current+offset);
+                 }
+             } else if (pool==RenderFxPool::Trails) {
+                 const int oldCount=Load<int>(view.previous,16),count=Load<int>(view.current,16);
+                 if (oldCount<1 || oldCount>30 || count<1 || count>30) continue;
+                 if (!Near(view,32) || !Near(view,392)) continue;
+-                for (int start:{32,392}) for (int row=0;row<count;++row) for (int axis=0;axis<3;++axis) {
+-                    const int offset=start+row*12+axis*4,oldOffset=start+(std::min)(row,oldCount-1)*12+axis*4;
+-                    const float value=RenderBlend(Load<float>(view.previous,oldOffset),Load<float>(view.current,offset),fraction);
+-                    memcpy(out+offset,&value,4);
++                for (int start:{32,392}) for (int row=0;row<count;++row) {
++                    const int offset=start+row*12,oldOffset=start+(std::min)(row,oldCount-1)*12;
++                    BlendRow<3>(out+offset,view.previous+oldOffset,view.current+offset);
+                 }
+                 BlendVector(out,view,20);
              } else {
                  if (!Near(view,0x10)) continue;
                  BlendVector(out,view,0x10);

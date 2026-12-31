@@ -112,12 +112,25 @@ static void Replay(int steps,unsigned seed,int hz)
         Joints[i].Live=1;
         Joints[i].NumTails=n%MAX_JOINT_TAILS;
         Joints[i].Tails[0][0][0]=float(n%23);
+        // Exercise every component, including newly extended and shrinking
+        // tails. The old and new draws must still agree at both endpoints.
+        auto& joint=Joints[0];
+        joint.Live=1;
+        joint.NumTails=(n*7)%MAX_JOINT_TAILS;
+        for (int row=0;row<=joint.NumTails;++row)
+            for (int corner=0;corner<4;++corner)
+                for (int axis=0;axis<3;++axis)
+                    joint.Tails[row][corner][axis]=((n%61)-30)*.125f+row+corner*3-axis;
         Effects[0].Live=Particles[0].Live=1;
         Effects[0].Position[0]=Particles[0].Position[0]=float(n%83);
         Effects[0].Angle[1]=n%2 ? 359.f : 1.f;
         const int length=1+n%30;
         g_RenderPool_07c608a8[0]=1;
         std::memcpy(g_RenderPool_07c608a8+16,&length,4);
+        for (int side:{32,392}) for (int j=0;j<length*3;++j) {
+            const float value=(n%23)*.5f+(side==32 ? j : -j);
+            std::memcpy(g_RenderPool_07c608a8+side+j*4,&value,4);
+        }
         OldEndStep();
         RenderFxSnapshots_EndStep();
         if (n%17==7) { OldNew(Effects); RenderFxSnapshots_New(Effects); }
@@ -132,11 +145,12 @@ static void Replay(int steps,unsigned seed,int hz)
     }
 }
 
-static void Benchmark(int stride)
+static void Benchmark(int stride,bool longTails=false)
 {
     int population=0;
     for (auto& d:domains) for (int i=0;i<d.count;++i)
         population+=(d.slot(i)[0]=stride>0 && i%stride==0);
+    if (longTails) for (auto& joint:Joints) joint.NumTails=25;
     Tower::ready=true;
     LoadingWorld=0;
     EnableMainRender=1;
@@ -158,12 +172,15 @@ static void Benchmark(int stride)
         }
         std::sort(a.begin(),a.end());
         std::sort(b.begin(),b.end());
-        std::printf("%s live=%d median CPU us %.3f -> %.3f\n", capture?"capture":"apply",population,a[5],b[5]);
+        std::printf("%s live=%d median CPU us %.3f -> %.3f\n", longTails ? (capture?"capture25":"apply25") : (capture?"capture":"apply"),population,a[5],b[5]);
     }
 }
 int main(int argc,char** argv)
 {
     assert(argc==5);
     Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]));
-    if (!std::strcmp(argv[3],"bench")) for (int stride:{0,100,10,1}) Benchmark(stride);
+    if (!std::strcmp(argv[3],"bench")) {
+        for (int stride:{0,100,10,1}) Benchmark(stride);
+        for (int stride:{100,10,1}) Benchmark(stride,true);
+    }
 }
