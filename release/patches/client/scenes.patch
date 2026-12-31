@@ -1420,12 +1420,13 @@ index 0000000000000000000000000000000000000000..3ee88097a41c4723a84db773cf30b9ff
 +void UpdateTowerProp(std::uintptr_t object);
 diff --git a/client/src/scenes/WorldObjects.cpp b/client/src/scenes/WorldObjects.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..375b8f8d346f4b8ce3e01231cdb08b49ca304e72
+index 0000000000000000000000000000000000000000..37fda0a15e2d5049a8fe09e60a78c9f258a0032d
 --- /dev/null
 +++ b/client/src/scenes/WorldObjects.cpp
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,92 @@
 +#include "stdafx.h"
 +#include "render/effects/JointTypes.h"
++#include "scenes/ObjectRegistry.h"
 +#include "game/entity/EntityName.h"
 +#include "render/ResourceTables.h"
 +#include "ui/hud/HealthBar.h"
@@ -1482,33 +1483,34 @@ index 0000000000000000000000000000000000000000..375b8f8d346f4b8ce3e01231cdb08b49
 +    memset(DAT_07c80110, 0, sizeof(DAT_07c80110));
 +}
 +
-+void __cdecl ClearCharacters(int param_1) {
++void __cdecl ClearCharacters(int keepKey) {
 +    gHealthBar.Clear();
-+    // DESVIACION: cerrar las extensiones al reconstruir el mapa, sin borrar catálogos.
-+    char* butterflesEnd = (char*)&Butterfles[10];
-+    for (int i = 0; i < 400 * CHARACTER_STRIDE; i += CHARACTER_STRIDE) {
-+        char* puVar1 = (char*)(i + CharactersClient);
-+        // El slot puede reutilizarse antes de que MoveJoint observe Live=0.
-+        // Cancela el Mana Shield del ocupante anterior, incluso si ya fue borrado.
-+        if (param_1 == -1 || *(short*)&AsCharacter(puVar1)->Key != (short)param_1) {
-+            JOINT* joints = Joints;
-+            for (size_t jointIndex = 0; jointIndex < kJointPoolSize; ++jointIndex) {
-+                JOINT& joint = joints[jointIndex];
-+                if (joint.Live && joint.Type == 266 && joint.SubType == 0 &&
-+                    joint.Target == reinterpret_cast<OBJECT*>(puVar1))
-+                    joint.Live = 0;
++    constexpr int slots = 400;
++    static_assert(offsetof(CHARACTER, Object) == 0);
++    auto* characters = AsCharacter(CharactersClient);
++    const auto key = static_cast<WORD>(keepKey);
++
++    // A slot can be reused before MoveJoint sees Live == 0. Cancel Mana Shield
++    // for removed slots too. Targets from other pools or inside a slot don't
++    // identify a character, so only read keys through validated pool indices.
++    for (auto& joint : Joints) {
++        if (!joint.Live || joint.Type != 266 || joint.SubType != 0) continue;
++        if (!SceneObjects::IsSlot(joint.Target, characters, slots * CHARACTER_STRIDE, CHARACTER_STRIDE))
++            continue;
++        const auto offset = reinterpret_cast<std::uintptr_t>(joint.Target) - CharactersClient;
++        if (keepKey == -1 || characters[offset / CHARACTER_STRIDE].Key != key)
++            joint.Live = 0;
++    }
++
++    for (int i = 0; i < slots; ++i) {
++        auto& c = characters[i];
++        if (c.Object.Live && c.Key != key) {
++            c.Object.Live = 0;
++            for (auto& bug : Butterfles) {
++                if (bug.Live && bug.Owner == &c.Object) bug.Live = 0;
 +            }
 +        }
-+        if (*puVar1 != '\0' && *(short*)&AsCharacter(puVar1)->Key != (short)param_1) {
-+            *puVar1 = 0;
-+            char* pcVar2 = reinterpret_cast<char*>(Butterfles);
-+            do {
-+                if (*pcVar2 != '\0' && *(void**)(pcVar2 + 0xfc) == puVar1)
-+                    *pcVar2 = '\0';
-+                pcVar2 += OBJECT_STRIDE;
-+            } while (pcVar2 < butterflesEnd);
-+        }
-+        DeleteCloth(AsCharacter(puVar1), AsObject(puVar1), nullptr);
++        DeleteCloth(&c, &c.Object, nullptr);
 +    }
 +
 +    // Gate/map transition removes the viewport but not Party membership.
