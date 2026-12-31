@@ -14955,10 +14955,10 @@ index ccd02e3e9965d6219c0133e6507f4fd24d287bdc..51619069e54d050b3d6a6a21e80a2371
 -
 -void Terrain_TickRenderWater();
 diff --git a/client/src/render/terrain/Terrain_RenderBlocks.cpp b/client/src/render/terrain/Terrain_RenderBlocks.cpp
-index d37c0a68ab3cf871ab3ce7edc900d7c7bff77dcf..0ce2467a59f380625b6f7d7a53543ab204992f50 100644
+index d37c0a68ab3cf871ab3ce7edc900d7c7bff77dcf..6c9b35e1d38eed2a04f4ce93170a2d2bcf588826 100644
 --- a/client/src/render/terrain/Terrain_RenderBlocks.cpp
 +++ b/client/src/render/terrain/Terrain_RenderBlocks.cpp
-@@ -1,78 +1,11 @@
+@@ -1,80 +1,38 @@
  // Terrain_RenderBlocks.cpp
  //
 -// Culling/render de bloques de terreno y la variante de luz dinámica clampeada.
@@ -14967,6 +14967,8 @@ index d37c0a68ab3cf871ab3ce7edc900d7c7bff77dcf..0ce2467a59f380625b6f7d7a53543ab2
  #include "stdafx.h"
 -#include "render/DrawDistance.h"
 +#include "render/camera/DrawDistance.h"
++#include "game/terrain/TowerGrid.h"
++#include <cstring>
  #include "globals.h"
  #include "functions.h"
 -// AddTerrainLightClip @ 0x004F7800 (~74 lines) — adds clamped light to terrain buffer
@@ -15026,19 +15028,54 @@ index d37c0a68ab3cf871ab3ce7edc900d7c7bff77dcf..0ce2467a59f380625b6f7d7a53543ab2
 -                        }
 -                    }
 -                }
--
++// RenderTerrainBlock @ 0x004F9720 (~33 lines) — renders a 4x4 terrain tile block
++void __cdecl RenderTerrainBlock(float xf, float yf, int xi, int yi, bool EditFlag) {
++    const auto submit = [EditFlag](float x, float y, int gridX, int gridY) {
++        int bitsX, bitsY;
++        static_assert(sizeof(int) == sizeof(float));
++        std::memcpy(&bitsX, &x, sizeof(x));
++        std::memcpy(&bitsY, &y, sizeof(y));
++        RenderTerrainTile(bitsX, bitsY, gridX, gridY, 1.0f, 1, EditFlag);
++    };
+ 
 -                ix++;
 -                fX += 1.0f;  // 1.0f
 -            } while (ix <= xEnd);
--        }
++    // Outside LT1 a draw only overwrites g_TilePickBuf. Find its last
++    // visible writer without skipping any picking or partially covered block.
++    static_assert(LiteMaps::Blocked & 8);
++    if (!EditFlag && (xi + 3 < TowerGrid::Left || yi >= TowerGrid::Height)) {
++        for (int i = 15; i >= 0; --i) {
++            const int col = i % 4, row = i / 4;
++            const float x = xf + col, y = yf + row;
++            if (CameraTopViewEnabled || TestFrustrum2D(x + .5f, y + .5f, 0.f)) {
++                submit(x, y, xi + col, yi + row);
++                break;
++            }
+         }
 -        fY += 1.0f;  // 1.0f
 -        iy++;
 -    } while (iy <= yEnd);
 -}
--
- // RenderTerrainBlock @ 0x004F9720 (~33 lines) — renders a 4x4 terrain tile block
- void __cdecl RenderTerrainBlock(float xf, float yf, int xi, int yi, bool EditFlag) {
++        return;
++    }
+ 
+-// RenderTerrainBlock @ 0x004F9720 (~33 lines) — renders a 4x4 terrain tile block
+-void __cdecl RenderTerrainBlock(float xf, float yf, int xi, int yi, bool EditFlag) {
      // 0x004F9720 — renders a 4x4 terrain tile block
+     // _DAT_00552504 = 0.5f (half-tile center), _DAT_0055256c = 1.0f (tile stride)
+     // CameraTopViewEnable = CameraTopViewEnabled
+@@ -89,9 +47,7 @@ void __cdecl RenderTerrainBlock(float xf, float yf, int xi, int yi, bool EditFla
+         do {
+             unsigned short visible = TestFrustrum2D(xf + 0.5f, centerY, 0.0f);
+             if (visible || CameraTopViewEnabled != 0) {
+-                // RenderTerrainTile(xf, yf, col+xi, row+yi, 1.0f, 1, EditFlag)
+-                // functions.h declares first 2 params as int; reinterpret float bits
+-                RenderTerrainTile(*(int*)&xf, *(int*)&yf, col + xi, row + yi, 1.0f, 1, (int)EditFlag);
++                submit(xf, yf, col + xi, row + yi);
+             }
+             xf = xf + 1.0f;  // 1.0f
+             col++;
 diff --git a/client/src/render/terrain/Terrain_RenderFace.cpp b/client/src/render/terrain/Terrain_RenderFace.cpp
 index c70909f5ffc6261d3ef41ea5a833f0fa235090ae..fc6155f13c54be7986c92ca884066f4eb95ee75c 100644
 --- a/client/src/render/terrain/Terrain_RenderFace.cpp
