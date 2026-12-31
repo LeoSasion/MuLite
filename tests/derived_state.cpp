@@ -1,0 +1,163 @@
+// Run the actual derived-state guard, FX generations, particle allocation,
+// slot reuse hooks and bone registry without a display or server.
+#include "stdafx.h"
+#include "game/frame/RenderDerivedState.h"
+#include "game/frame/RenderFxSnapshots.h"
+#include "game/frame/RenderSnapshots.h"
+#include "render/ResourceTables.h"
+#include "scenes/ObjectRegistry.h"
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+
+int SceneFlag = 5;
+namespace RenderProfile {
+InterpolationScope::InterpolationScope(InterpolationWork w):work(w),measured(false) {}
+InterpolationScope::~InterpolationScope() = default;
+}
+extern "C" { BYTE OffsetInventoryItems[64 * 0x44]{}; }
+void Equipment_Invalidate(const void*) {}
+void ItemDrop_SetupRenderRef(BYTE*) { std::abort(); }
+void Vector_AddRotated(float*,float*,float*) { std::abort(); }
+void Matrix_BuildFromEuler(float*,float*) { std::abort(); }
+float* Vector_Rotate(float*,float*,float*) { std::abort(); }
+HRESULT PlayBuffer(int,const OBJECT*,BOOL) { std::abort(); }
+
+static CHARACTER characters[400]{};
+static float origin[3] = {30,40,50}, angle[3]{}, light[3] = {1,1,1};
+static void Spawn(int index)
+{
+    const int slot = Particle_Spawn(BITMAP_SMOKE, origin, angle, light, 10, 1.f, 0);
+    assert(slot == index && Particles[slot].Live);
+}
+
+static void CheckReuse()
+{
+    auto& actor = characters[399];
+    auto& effect = Effects[900];
+    auto& item = *AsObject(Items + 999 * GROUND_ITEM_STRIDE + 72);
+    actor.Object.Live = effect.Live = item.Live = 1;
+    vec34_t effectBones[3]{}, nodeBones[3]{};
+    effect.BoneMatrices = effectBones;
+    SceneObjects::RegisterBones(&effect, effectBones, sizeof(effectBones));
+    OBJECT node{};
+    node.BoneMatrices = nodeBones;
+    SceneObjects::Register(&node);
+    SceneObjects::RegisterBones(&node, nodeBones, sizeof(nodeBones));
+    Joints[5].Live = 1;
+    Spawn(0);
+    for (int i = 0; i < 2; ++i) {
+        RenderFxSnapshots_BeginStep();
+        RenderFxSnapshots_EndStep();
+    }
+    RenderFxView view;
+    assert(RenderFxSnapshots_Owner(Particles,view) && view.continuous);
+    RenderDerivedState_Begin();
+    RenderDerivedState_SaveObject(&node);
+    nodeBones[0][0][0] = node.Scale = Joints[5].Scale = 4;
+    RenderDerivedState_SaveObject(&node);
+    RenderDerivedState_SaveFx(&Joints[5], sizeof(JOINT), false);
+    Spawn(1); // absent during capture
+    RenderDerivedState_SaveFx(&Particles[1], sizeof(PARTICLE), false);
+    Particles[1].Scale = 3; // the earlier miss must not consume a future save
+    Particles[0].Live = 0;
+    g_ParticleFreeHint = 0;
+    Spawn(0); // reallocated with the exact same type, subtype and owner
+    assert(RenderFxSnapshots_Owner(Particles,view) && !view.continuous);
+    Particles[0].Scale = 8;
+    RenderFxSnapshots_New(&effect);
+    RenderFxSnapshots_New(&effect);
+    effect.Scale = effectBones[0][0][0] = 6;
+    RenderDerivedState_SaveFx(&effect, sizeof(effect), true);
+    effect.Scale = effectBones[0][0][0] = 7;
+    RenderSnapshots_NewCharacter(&actor);
+    RenderSnapshots_NewItem(999);
+    actor.Object.Scale = item.Scale = ObjectSelect_Angle = 9;
+    AsModel(Models)->BodyScale = 9;
+    RenderDerivedState_End();
+    assert(Particles[1].Live && Particles[1].Scale == 1 && Particles[0].Scale == 8);
+    assert(effect.Scale == 7 && effectBones[0][0][0] == 7);
+    assert(actor.Object.Scale == 9 && item.Scale == 9 && ObjectSelect_Angle == 0);
+    assert(AsModel(Models)->BodyScale == 0);
+    assert(node.Scale == 0 && nodeBones[0][0][0] == 0 && Joints[5].Scale == 0);
+
+    RenderDerivedState_Begin();
+    RenderDerivedState_SaveObject(&node);
+    SceneObjects::Unregister(&node);
+    SceneObjects::Register(&node);
+    node.Scale = nodeBones[0][0][0] = 11;
+    SceneObjects::UnregisterBones(&effect);
+    effect.Scale = effectBones[0][0][0] = 12;
+    RenderDerivedState_Forget(nullptr); // invalidates the ownerless globals
+    ObjectSelect_Angle = AsModel(Models)->BodyScale = 13;
+    RenderDerivedState_End();
+    assert(node.Scale == 11 && nodeBones[0][0][0] == 11);
+    assert(effect.Scale == 7 && effectBones[0][0][0] == 12 && ObjectSelect_Angle == 13);
+    assert(AsModel(Models)->BodyScale == 13);
+    SceneObjects::Unregister(&node);
+    SceneObjects::UnregisterBones(&node);
+    RenderDerivedState_Begin();
+    RenderFxSnapshots_Reset();
+    effect.Scale = 14;
+    RenderDerivedState_End();
+    assert(effect.Scale == 14);
+}
+
+static void CheckGrowth()
+{
+    // Cross every pointer-table growth threshold, then reuse sparsely.
+    for (int count : {126, 254, 510, 1022, 2046, 4094, kParticlePoolSize, 53}) {
+        for (int i = 0; i < kParticlePoolSize; ++i) {
+            Particles[i].Live = i < count;
+            Particles[i].Scale = 1;
+        }
+        RenderDerivedState_Begin();
+        for (int i = 0; i < kParticlePoolSize; ++i) {
+            auto& p = Particles[i];
+            if (i % 5 == 1) RenderFxSnapshots_New(&p);
+            p.Scale = 2;
+        }
+        RenderDerivedState_End();
+        for (int i = 0; i < kParticlePoolSize; ++i)
+            assert(Particles[i].Scale == (i >= count || i % 5 == 1 ? 2 : 1));
+    }
+}
+
+static void Measure(int live, int burst, bool reuse)
+{
+    for (int i = 0; i < kParticlePoolSize; ++i) Particles[i].Live = i < live;
+    auto frame = [&] {
+        RenderDerivedState_Begin();
+        if (reuse) for (int i = 0; i < burst; ++i) Particles[live-burst+i].Live = 0;
+        g_ParticleFreeHint = 0;
+        for (int i = 0; i < burst; ++i) Spawn((reuse ? live-burst : live)+i);
+        RenderDerivedState_End();
+        if (!reuse) for (int i = 0; i < burst; ++i) Particles[live+i].Live = 0;
+    };
+    for (int i = 0; i < 20; ++i) frame();
+    const int repeats = live > 1500 ? 150 : 500;
+    const auto start = std::clock();
+    for (int i = 0; i < repeats; ++i) frame();
+    const double us = 1e6 * (std::clock()-start) / CLOCKS_PER_SEC / repeats;
+    std::printf("%d_%s_%d %.3f\n",live,reuse ? "reuse" : "new",burst,us);
+}
+
+int main(int argc, char**)
+{
+    Tower::ready = true;
+    EnableMainRender = 1;
+    CharactersClient = reinterpret_cast<std::uintptr_t>(characters);
+    Models = reinterpret_cast<std::uintptr_t>(ResourceTables::ModelBase());
+    if (argc > 1) {
+        for (int n : {128,1024,4096}) {
+            for (int burst : {0,1,16,64}) Measure(n,burst,false);
+            Measure(n,16,true);
+        }
+    } else {
+        CheckReuse();
+        CheckGrowth();
+        std::puts("PASS fresh and reused slots, generations, bones, duplicates, growth, globals and reload");
+    }
+    return 0;
+}

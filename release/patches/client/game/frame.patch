@@ -1,5 +1,42 @@
+diff --git a/client/src/game/frame/FramePointerSet.h b/client/src/game/frame/FramePointerSet.h
+index 2895d631092d831aa43840769b6dacfc86877bb0..ecb1235f8fa174926d5ba6a077912d87fc190133 100644
+--- a/client/src/game/frame/FramePointerSet.h
++++ b/client/src/game/frame/FramePointerSet.h
+@@ -15,6 +15,12 @@ class FramePointerSet {
+         value^=value>>4;value*=0x9e3779b9u;value^=value>>16;
+         return static_cast<std::size_t>(value)&(slots.size()-1);
+     }
++    std::size_t FindSlot(const void* key) const {
++        auto index=Index(key);
++        while(slots[index] && slots[index]!=key)
++            index=(index+1)&(slots.size()-1);
++        return index;
++    }
+     void Grow() {
+         auto previous=std::move(slots);
+         slots.assign(previous.empty()?256:previous.size()*2,nullptr);used=0;
+@@ -22,14 +28,14 @@ class FramePointerSet {
+     }
+ public:
+     void Reset() { std::fill(slots.begin(),slots.end(),nullptr);used=0; }
++    bool Contains(const void* key) const {
++        return key && !slots.empty() && slots[FindSlot(key)]==key;
++    }
+     bool Insert(const void* key) {
+         if(!key) return false;
+         if((used+1)*2>=slots.size()) Grow();
+-        auto index=Index(key);
+-        while(slots[index]) {
+-            if(slots[index]==key) return false;
+-            index=(index+1)&(slots.size()-1);
+-        }
++        const auto index=FindSlot(key);
++        if(slots[index]) return false;
+         slots[index]=key;++used;return true;
+     }
+ };
 diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
-index d638e21a581c40b3010b5c80c36428be8b8b4af9..801e6a28d0f279d57fd1a94a880f591b3f06d7e2 100644
+index d638e21a581c40b3010b5c80c36428be8b8b4af9..246a11838e706b84078cf74fd248da5200184a21 100644
 --- a/client/src/game/frame/RenderDerivedState.cpp
 +++ b/client/src/game/frame/RenderDerivedState.cpp
 @@ -1,13 +1,13 @@
@@ -44,7 +81,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..801e6a28d0f279d57fd1a94a880f591b
      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
      RenderFxSnapshots_SaveRenderState();
-@@ -99,8 +94,12 @@ void RenderDerivedState_Begin() {
+@@ -99,19 +94,27 @@ void RenderDerivedState_Begin() {
  void RenderDerivedState_SaveObject(void *node) {
      if (active && node) SaveObject(node,sizeof(OBJECT),true);
  }
@@ -59,7 +96,14 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..801e6a28d0f279d57fd1a94a880f591b
  }
  // Una recarga puede conservar escena/mapa/base BMD: invalida explícitamente.
  void RenderDerivedState_Cancel() { active=false; }
-@@ -111,7 +110,7 @@ void RenderDerivedState_Forget(const void *owner) {
+ void RenderDerivedState_Forget(const void *owner) {
+     if (!active) return;
++    // Fresh slots have no saved state. A reused owner may also have a
++    // bone block. Preserve both the full invalidation and the frame's
++    // deduplication entry. Ownerless globals still use the null key.
++    if (owner && !savedObjects.Contains(owner)) return;
+     for (std::size_t i=0; i<used; ++i) if (blocks[i].owner==owner) blocks[i].valid=false;
+ }
  void RenderDerivedState_End() {
      if (!active) return;
      active=false;
