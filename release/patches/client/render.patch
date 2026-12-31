@@ -107,7 +107,7 @@ index 8abb3de9fbd3583b3f4cfbdb85acbcdc7ee32a7c..5ebdd50f64f1b9a9289862f5218c4562
 +void __cdecl EnableAlphaBlend() { GL_SetBlendAdditive(); }
 +void __cdecl EnableAlphaTest(bool writeDepth) { GL_SetBlendSrcOver(writeDepth); }
 diff --git a/client/src/render/Gfx.cpp b/client/src/render/Gfx.cpp
-index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..48535d1c818f68242bf264c6224784afd8b8b675 100644
+index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..93fdd9f5e0850f6e5725f56c4f71fee6ceb9b7f1 100644
 --- a/client/src/render/Gfx.cpp
 +++ b/client/src/render/Gfx.cpp
 @@ -7,7 +7,7 @@
@@ -282,7 +282,29 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..48535d1c818f68242bf264c6224784af
      int count = 0;
      if (light.dynamicLights) {
          const double now = Seconds();
-@@ -456,7 +321,7 @@ void Lighting(const SceneLight& light) {
+@@ -446,17 +311,23 @@ void Lighting(const SceneLight& light) {
+         int live = 0;
+         for (int i = 0; i < pointLightCount; ++i)
+             if (pointLights[i].tick == lightTick) order[live++] = i;
+-        auto distance = [&](int i) {
+-            const float dx = pointLights[i].position[0] - light.focus[0], dy = pointLights[i].position[1] - light.focus[1];
+-            return dx * dx + dy * dy;
+-        };
+-        if (live > MaxSentLights)
++        if (live > MaxSentLights) {
++            // Sort the same slot indices, including ties. A slot may be left
++            // over from the previous tick, so only cache current distances.
++            float distance2[MaxDynamicLights];
++            for (int n = 0; n < live; ++n) {
++                const int i = order[n];
++                const float dx = pointLights[i].position[0] - light.focus[0];
++                const float dy = pointLights[i].position[1] - light.focus[1];
++                distance2[i] = dx * dx + dy * dy;
++            }
+             std::partial_sort(order, order + MaxSentLights, order + live,
+-                              [&](int a, int b) { return distance(a) < distance(b); });
++                              [&](int a, int b) { return distance2[a] < distance2[b]; });
++        }
          count = std::min(live, MaxSentLights);
          for (int n = 0; n < count; ++n) {
              const PointLight& l = pointLights[order[n]];
@@ -291,7 +313,7 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..48535d1c818f68242bf264c6224784af
              p[0] = l.position[0]; p[1] = l.position[1]; p[2] = l.position[2]; p[3] = l.radius * (l.small ? 1.0f : light.radius);
              p[4] = l.color[0]; p[5] = l.color[1]; p[6] = l.color[2];
          }
-@@ -464,24 +329,10 @@ void Lighting(const SceneLight& light) {
+@@ -464,24 +335,10 @@ void Lighting(const SceneLight& light) {
      params[0] = (float)count;
      GfxDevice::Lighting(params);
  }
@@ -318,7 +340,7 @@ index 4e4425c5be49af53f5f6f0c9d09cd9b376f22452..48535d1c818f68242bf264c6224784af
      GfxDevice::PostEffects(params);
  }
  void SetShadowCasting(bool enabled) {
-@@ -489,19 +340,12 @@ void SetShadowCasting(bool enabled) {
+@@ -489,19 +346,12 @@ void SetShadowCasting(bool enabled) {
      BufferedDraw::Flush();
      GfxDevice::ShadowCasting(enabled);
  }
