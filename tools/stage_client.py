@@ -67,7 +67,9 @@ def fingerprint(name, data):
         for i in range(5, 8):
             masked[4+i:end:8] = bytes(12690)
         return 'mlt1:' + hashlib.sha256(masked).hexdigest()
-    return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+    digest = hashlib.sha1(b'blob %d\0' % len(data))
+    digest.update(data)
+    return digest.hexdigest()
 
 
 def checked_bytes(root, name, expected):
@@ -83,12 +85,22 @@ def checked_bytes(root, name, expected):
 def verify_client(root, manifest=MANIFEST):
     root = safe(root.absolute())
     files = load_manifest(manifest)
-    for path in root.rglob('*'):
-        safe(path)
-        if not path.is_dir() and path.relative_to(root).as_posix() not in files:
-            raise ValueError(f'发布清单以外的文件 {path}')
-    for name, expected in files.items():
-        checked_bytes(root, name, expected)
+    # Validate each entry once. checked_bytes still checks every parent
+    # for links immediately before reading a file. Never descend into a link.
+    remaining = files.copy()
+    directories = [root]
+    while directories:
+        for path in directories.pop().iterdir():
+            name = path.relative_to(root).as_posix()
+            expected = remaining.pop(name, None)
+            if expected is not None:
+                checked_bytes(root, name, expected)
+            elif safe(path).is_dir():
+                directories.append(path)
+            else:
+                raise ValueError(f'发布清单以外的文件 {path}')
+    if remaining:
+        raise ValueError(f'资源缺失 {min(remaining)}')
     return files
 
 
