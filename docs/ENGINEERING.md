@@ -245,9 +245,9 @@ bash tests/test_paladin_cast.sh
 ## 网页缓存和部署
 
 1. 使用全新导出目录编译。为每次部署生成独立的 `site/`，同一实例运行期间保持目录内容不变。
-2. 网关启动时对 `main.js`、`main.wasm`、`main.data` 的原始内容分别计算 SHA-256，使用临时目录存储 gzip 副本。更新站点后重新启动网关。部署切换时同时更新网关和站点。
+2. 网关启动时对 `main.js`、`main.wasm`、`main.data` 的原始内容分别计算 SHA-256，所有静态文件在临时目录保存原始和 gzip 两份快照，预留两份文件的总空间。Range 请求按原始文件偏移读取。更新站点后重新启动网关。部署切换时同时更新网关和站点。
 3. 反向代理保留查询参数、`X-Mu-Assets`、`Vary`、`Content-Encoding` 和浏览器隔离响应头。入口文件每次重新验证，带正确摘要的静态文件可长期缓存。旧摘要请求返回 404，刷新页面获取新版本。
-4. 网页在验证 Cookie 后并行载入程序和数据。浏览器的 `mulite-assets-v1` 缓存只存一份资源包，命中后重新核对摘要。损坏或版本变化会重新下载，禁用存储或配额不足时仍可在线运行。游客凭证只由 HttpOnly Cookie 管理。`/guest` 和 `/renew` 必须保持 `no-store`。
+4. 网页拿到合法资源摘要后，在验证 Cookie 的同时查询本地缓存并校验内容，验证 Cookie 成功后才发起程序和资源包下载。浏览器的 `mulite-assets-v1` 缓存只存一份资源包，命中后重新核对摘要。损坏或版本变化会重新下载，禁用存储或配额不足时仍可在线运行。缓存写入在后台完成，MEMFS 只能接管一次校验通过的字节。游客凭证只由 HttpOnly Cookie 管理。`/guest` 和 `/renew` 必须保持 `no-store`。
 5. 浏览器端用 `performance.getEntriesByName('mulite-ready')` 查看从导航开始至游戏就绪的耗时，用 `performance.getEntriesByName('mulite-pack-hit')` 核对资源包命中。对比冷、热启动时保持分辨率、图形适配器和游戏服一致。普通刷新时保留 Cookie，检查游客 ID 和余额。
 
 ## 发布验收

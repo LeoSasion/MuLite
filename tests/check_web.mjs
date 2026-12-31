@@ -16,8 +16,8 @@ const digest = Buffer.from(await webcrypto.subtle.digest('SHA-256', bytes)).toSt
 const key = '/main.data';
 const url = key + '?v=' + digest;
 
-async function start(cache, {body = bytes, marks = [], renew = 'ok', fallback} = {}) {
-    const requests = [], scripts = [];
+async function start(cache, {body = bytes, marks = [], renew = 'ok', fallback,
+                             assets = {'main.data': digest}, links = [], requests = [], scripts = []} = {}) {
     const status = {};
     let done;
     const settled = new Promise(resolve => { done = resolve; });
@@ -29,7 +29,7 @@ async function start(cache, {body = bytes, marks = [], renew = 'ok', fallback} =
         addEventListener() {}, setInterval() {}, MutationObserver: class { observe() {} },
         document: {
             getElementById: id => ({status, retry})[id] ?? {addEventListener() {}, focus() {}},
-            createElement: () => ({}), head: {append() {}},
+            createElement: () => ({}), head: {append(link) { links.push(link.href); }},
             body: {append(script) { scripts.push(script.src); done(); }},
         },
         performance: {mark(name, options) {
@@ -40,9 +40,9 @@ async function start(cache, {body = bytes, marks = [], renew = 'ok', fallback} =
         fetch: async (path, options) => {
             requests.push(path);
             if (path === '/guest') return new Response(new Uint8Array(16), {
-                headers: {'X-Mu-Assets': JSON.stringify({'main.data': digest})},
+                headers: assets ? {'X-Mu-Assets': JSON.stringify(assets)} : {},
             });
-            if (path === '/renew') return new Response(renew);
+            if (path === '/renew') return new Response(await renew);
             assert.equal(path, url);
             assert.equal(options.cache, cache ? 'no-store' : 'default');
             return new Response(body);
@@ -126,8 +126,7 @@ test('a delayed cache hit precedes handoff and game readiness stays separate', a
     assert.deepEqual(marks, ['mulite-adapter-ready', 'mulite-session-ready', 'read-complete',
         'mulite-pack-hit', 'mulite-pack-verified']);
     module.getPreloadedPackage(key, bytes.length);
-    module.ready();
-    module.ready();
+    for (let frame = 0; frame < 10000; ++frame) module.ready();
     module.closed();
     assert.deepEqual(marks.slice(5), ['mulite-pack-handoff', 'mulite-ready']);
 });
@@ -143,4 +142,47 @@ test('cookie rejection and wrong pack size report failure without false readines
     module.ready();
     assert.deepEqual(marks, ['mulite-adapter-ready', 'mulite-session-ready', 'mulite-pack-fetch',
         'mulite-pack-verified', 'mulite-start-failed']);
+});
+
+test('local reads overlap renewal while preloads and execution wait for the cookie', async () => {
+    for (const hit of [true, false]) {
+        const links = [], requests = [], scripts = [];
+        const assets = {'main.data': digest, 'main.js': '1'.repeat(64), 'main.wasm': '2'.repeat(64)};
+        let release, reads = 0;
+        const renew = new Promise(resolve => { release = resolve; });
+        const pending = start({
+            async match() {
+                ++reads;
+                if (hit) return new Response(bytes, {headers: {'X-Mu-Pack': digest}});
+            },
+            async put() {},
+        }, {renew, assets, links, requests, scripts});
+        await new Promise(setImmediate);
+        assert.equal(reads, 1);
+        assert.deepEqual(requests, ['/guest', '/renew']);
+        assert.deepEqual(links, []);
+        assert.deepEqual(scripts, []);
+        release('ok');
+        const {module, marks} = await pending;
+        assert.deepEqual(links, ['/main.js?v=' + assets['main.js'], '/main.wasm?v=' + assets['main.wasm']]);
+        assert.deepEqual(scripts, [links[0]]);
+        assert.equal(requests.filter(path => path === url).length, hit ? 0 : 1);
+        assert.deepEqual(marks, ['mulite-adapter-ready', 'mulite-session-ready',
+            hit ? 'mulite-pack-hit' : 'mulite-pack-fetch', 'mulite-pack-verified']);
+        module.getPreloadedPackage(key, bytes.length);
+        assert.throws(() => module.getPreloadedPackage(key, bytes.length), /size mismatch/);
+        assert.equal(marks.filter(name => name === 'mulite-pack-handoff').length, 1);
+    }
+});
+
+test('missing pack or malformed bundle digests fail before any static request', async () => {
+    for (const assets of [null, {}, {'main.data': [digest]}, {'main.data': 'bad'},
+                          {'main.data': digest, 'main.js': null}, {'main.data': digest, 'main.wasm': 'bad'}]) {
+        const links = [];
+        const {marks, requests, scripts} = await start(undefined, {assets, links});
+        assert.deepEqual(marks, ['mulite-adapter-ready', 'mulite-start-failed']);
+        assert.deepEqual(requests, ['/guest']);
+        assert.deepEqual(links, []);
+        assert.deepEqual(scripts, []);
+    }
 });

@@ -2075,10 +2075,10 @@ index b06650de38a26ac0d752d7d07cf0f1ae973903f6..4320b98e1e4212b2b1527b2961c1b5f1
      bool Read(char (&output)[36], const char*& error) override {
 diff --git a/client/src/platform/Web/browser.js b/client/src/platform/Web/browser.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..764b878b6bba8645e33b979c5966b3fab84c3ecc
+index 0000000000000000000000000000000000000000..55cf0d957b274c65480b5fe4b441ed908334ad0a
 --- /dev/null
 +++ b/client/src/platform/Web/browser.js
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,177 @@
 +'use strict';
 +var Module;
 +(() => {
@@ -2146,36 +2146,42 @@ index 0000000000000000000000000000000000000000..764b878b6bba8645e33b979c5966b3fa
 +
 +// Chrome can skip its HTTP cache for large responses. Keep one verified
 +// resource pack per origin, independent of both the guest and the executable.
-+async function readPack(url, digest) {
-+    const key = '/main.data';
-+    const valid = async bytes => {
-+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-+        return Array.from(hash, x => x.toString(16).padStart(2, '0')).join('') === digest;
-+    };
++const packKey = '/main.data';
++async function validPack(bytes, digest) {
++    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
++    return Array.from(hash, x => x.toString(16).padStart(2, '0')).join('') === digest;
++}
++
++async function cachedPack(digest) {
 +    let cache;
 +    try {
 +        cache = await caches.open('mulite-assets-v1');
-+        const saved = await cache.match(key);
++        const saved = await cache.match(packKey);
 +        if (saved && saved.headers.get('X-Mu-Pack') === digest) {
 +            const bytes = await saved.arrayBuffer();
-+            if (await valid(bytes)) {
-+                performance.mark('mulite-pack-hit');
-+                return bytes;
-+            }
++            if (await validPack(bytes, digest)) return {bytes};
 +        }
 +    } catch { /* Private sessions may deny Cache Storage. */ }
++    return {cache};
++}
 +
++async function readPack(url, digest, pending) {
++    const {bytes:hit, cache} = await pending;
++    if (hit) {
++        performance.mark('mulite-pack-hit');
++        return hit;
++    }
 +    performance.mark('mulite-pack-fetch');
 +    const response = await fetch(url, {cache:cache ? 'no-store' : 'default'});
 +    if (!response.ok) throw new Error('Pack unavailable');
 +    const bytes = await response.arrayBuffer();
-+    if (!await valid(bytes)) throw new Error('Pack version mismatch');
++    if (!await validPack(bytes, digest)) throw new Error('Pack version mismatch');
 +    if (cache) {
 +        try {
 +            // Response copies the verified buffer before MEMFS takes ownership.
 +            // Let the game start while Cache Storage commits this optional copy.
 +            const snapshot = new Response(bytes, {headers:{'X-Mu-Pack':digest}});
-+            cache.put(key, snapshot).catch(() => {});
++            cache.put(packKey, snapshot).catch(() => {});
 +        } catch { /* Storage or snapshot creation may fail synchronously. */ }
 +    }
 +    return bytes;
@@ -2204,14 +2210,20 @@ index 0000000000000000000000000000000000000000..764b878b6bba8645e33b979c5966b3fa
 +    if (!guest.ok) throw new Error('Guest session unavailable');
 +    Module.guest = new Uint8Array(await guest.arrayBuffer());
 +    if (Module.guest.length !== 16) throw new Error('Invalid guest response');
-+    // Verify cookie storage before loading the asset bundle.
++    // Require verified pack metadata. Programs may use unversioned URLs.
++    const versions = JSON.parse(guest.headers.get('X-Mu-Assets') || '{}');
++    const digest = versions?.['main.data'];
++    const valid = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
++    if (!valid(digest) || ['main.js','main.wasm'].some(name => name in versions && !valid(versions[name])))
++        return fail('资源版本信息不完整，请检查网关或刷新后重试。');
++    // Overlap local verification only. Downloads still wait for the cookie.
++    const pending = cachedPack(digest);
 +    const check = await fetch('/renew', {method:'POST', cache:'no-store'});
 +    if (!check.ok || await check.text() !== 'ok') return fail('请允许本站使用 Cookie 保存一天的游客身份。');
 +    statusLine.textContent = '正在加载游戏资源';
 +    performance.mark('mulite-session-ready');
 +    // Only static build files get versioned URLs. A guest identity never
 +    // enters the cache key. The same data pack survives code-only releases.
-+    const versions = JSON.parse(guest.headers.get('X-Mu-Assets') || '{}');
 +    const url = name => '/' + name + (versions[name] ? '?v=' + versions[name] : '');
 +    Module.locateFile = (name, prefix) => versions[name] ? url(name) : prefix + name;
 +    for (const [name, as] of [['main.js', 'script'], ['main.wasm', 'fetch']]) {
@@ -2222,23 +2234,21 @@ index 0000000000000000000000000000000000000000..764b878b6bba8645e33b979c5966b3fa
 +        preload.href = url(name);
 +        document.head.append(preload);
 +    }
-+    if (versions['main.data']) {
-+        try {
-+            let data = await readPack(url('main.data'), versions['main.data']);
-+            performance.mark('mulite-pack-verified');
-+            // Emscripten consumes this synchronously, then MEMFS owns the pack.
-+            Module.getPreloadedPackage = (name, size) => {
-+                const pack = data;
-+                data = null;
-+                if (pack.byteLength !== size) {
-+                    fail('资源与游戏版本不一致，请刷新后重试。');
-+                    throw new Error('Pack size mismatch');
-+                }
-+                performance.mark('mulite-pack-handoff');
-+                return pack;
-+            };
-+        } catch { return fail('游戏资源加载或校验失败，请刷新后重试。'); }
-+    }
++    let data;
++    try { data = await readPack(url('main.data'), digest, pending); }
++    catch { return fail('游戏资源加载或校验失败，请刷新后重试。'); }
++    performance.mark('mulite-pack-verified');
++    // Emscripten consumes this synchronously, then MEMFS owns the pack.
++    Module.getPreloadedPackage = (name, size) => {
++        const pack = data;
++        data = null;
++        if (!pack || pack.byteLength !== size) {
++            fail('资源与游戏版本不一致，请刷新后重试。');
++            throw new Error('Pack size mismatch');
++        }
++        performance.mark('mulite-pack-handoff');
++        return pack;
++    };
 +    const script = document.createElement('script');
 +    script.src = url('main.js');
 +    script.onerror = () => fail('客户端加载失败，请检查网络后重试。');

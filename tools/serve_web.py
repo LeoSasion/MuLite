@@ -27,19 +27,30 @@ MIME = {
 }
 
 
-def accepts_gzip(header):
+def accepts_gzip(header, ranged=False):
+    # Pack ranges refer to uncompressed Emscripten offsets. A slice of a gzip
+    # stream cannot be decoded independently or verified against these bytes.
+    quality = {}
     for token in header.lower().split(","):
         coding, *params = token.split(";")
-        if coding.strip() != "gzip":
+        coding = coding.strip()
+        if coding not in ("gzip", "identity", "*"):
             continue
+        weight = 1
         for opt in params:
             key, _, value = opt.partition("=")
             if key.strip() == "q":
                 try:
-                    return 0 < float(value) <= 1
+                    weight = float(value)
                 except ValueError:
-                    return False
+                    weight = 0
+                break
+        quality[coding] = weight if 0 < weight <= 1 else 0
+    gz = quality.get("gzip", quality.get("*", 0))
+    if not ranged and gz and gz >= quality.get("identity", 0):
         return True
+    if not quality.get("identity", quality.get("*") != 0):
+        raise web.HTTPNotAcceptable(headers={"Cache-Control": "no-store", "Vary": "Accept-Encoding"})
     return False
 
 
@@ -67,26 +78,33 @@ def create_app(root, origin, game_host, game_port):
     app = web.Application(client_max_size=1024)
     app.on_response_prepare.append(response_headers)
 
-    # One immutable snapshot per gateway process. Keep compressed copies out
-    # of the install tree. No per-request compression or in-memory file cache.
+    # Serve one release for the gateway's entire lifetime. Never mix an
+    # immutable URL with bytes or stale .gz/.br sidecars from a later build.
     versions = {}
-    compressed = {}
+    files = {}
 
     async def prepare_bundles(app):
         with tempfile.TemporaryDirectory(prefix="mulite-") as directory:
-            for name in BUNDLES:
+            for name in MIME:
                 source = root / name
                 if not source.is_file() or source.is_symlink():
-                    raise ValueError(f"Missing or invalid bundle {name}")
-                target = Path(directory) / (name + ".packed")
+                    if name in BUNDLES or name in ("index.html", "browser.js"):
+                        raise ValueError(f"Missing or invalid bundle {name}")
+                    continue  # optional worker scripts
+                files[name] = raw = Path(directory) / name
                 digest = hashlib.sha256()
-                with source.open("rb") as src, target.open("wb") as out, gzip.GzipFile(
-                        filename="", mode="wb", fileobj=out, compresslevel=6, mtime=0) as dst:
+                with (
+                    source.open("rb") as src,
+                    raw.open("wb") as plain,
+                    raw.with_name(name + ".packed").open("wb") as out,
+                    gzip.GzipFile(filename="", mode="wb", fileobj=out, compresslevel=6, mtime=0) as dst,
+                ):
                     while block := src.read(256 * 1024):
                         digest.update(block)
+                        plain.write(block)
                         dst.write(block)
-                versions[name] = digest.hexdigest()
-                compressed[name] = target
+                if name in BUNDLES:
+                    versions[name] = digest.hexdigest()
             yield
 
     app.cleanup_ctx.append(prepare_bundles)
@@ -153,8 +171,8 @@ def create_app(root, origin, game_host, game_port):
 
     async def asset(request):
         name = request.match_info.get("name", "") or "index.html"
-        path = root / name
-        if name not in MIME or path.is_symlink() or not path.is_file():
+        path = files.get(name)
+        if path is None:
             raise web.HTTPNotFound()
         headers = {"Content-Type": MIME[name], "Cache-Control": "no-cache"}
         if name in versions:
@@ -163,10 +181,12 @@ def create_app(root, origin, game_host, game_port):
                 raise web.HTTPNotFound(headers={"Cache-Control": "no-store"})
             if version:
                 headers["Cache-Control"] = "public, max-age=31536000, immutable"
-            headers["Vary"] = "Accept-Encoding"
-            if accepts_gzip(request.headers.get("Accept-Encoding", "")):
-                path = compressed[name]
-                headers["Content-Encoding"] = "gzip"
+        # Also compress the bootstrap and worker scripts. They still require
+        # revalidation because they have no content hash in the URL.
+        headers["Vary"] = "Accept-Encoding"
+        if accepts_gzip(request.headers.get("Accept-Encoding", ""), "Range" in request.headers):
+            path = path.with_name(name + ".packed")
+            headers["Content-Encoding"] = "gzip"
         return web.FileResponse(path, headers=headers)
 
     app.router.add_post("/guest", session)
