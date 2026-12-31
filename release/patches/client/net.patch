@@ -4366,7 +4366,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..c46e1036fa83fbc59f8f2b8267a696c4
 -    ReceiveGGAuth97k(Msg, Size, bEncrypted);
 -}
 diff --git a/client/src/net/Recv/Recv_Character.cpp b/client/src/net/Recv/Recv_Character.cpp
-index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8abc94d6c 100644
+index 0ac0b863c505f93a2f863316ec24d10ba454aac4..1334ab5f979b0acfb81518ec91bbd980214dc2f8 100644
 --- a/client/src/net/Recv/Recv_Character.cpp
 +++ b/client/src/net/Recv/Recv_Character.cpp
 @@ -3,14 +3,14 @@
@@ -5560,7 +5560,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8
      NetLog("NET: 0x1C Teleport gate=%u map=%u xy=(%u,%u) dir=%u",
             (unsigned)gate, (unsigned)map, (unsigned)gridX,
             (unsigned)gridY, (unsigned)direction);
-@@ -1563,8 +863,8 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1563,79 +863,21 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      // preserva el offset vertical original antes de terminar el
      // teleport animation.
      float worldZ = RequestTerrainHeight(worldX, worldY);
@@ -5569,9 +5569,11 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8
 +    if (Tower::CurrentId() != -1 && AsCharacter(hero)->Helper.Type == 819 && !AsCharacter(hero)->SafeZone)
 +        worldZ += 30.0f;
      AsCharacter(hero)->Object.Position[2] = worldZ;
-     // IDA L141-160: solo +904/+908 (la grilla).  El camino viejo no se
-     // retoma porque el final del handler hace c+748 = 0 y SetPlayerStop.
-@@ -1573,69 +873,10 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+-    // IDA L141-160: solo +904/+908 (la grilla).  El camino viejo no se
+-    // retoma porque el final del handler hace c+748 = 0 y SetPlayerStop.
++    // Update the accepted grid first so the gate reset targets the new tile.
+     *(DWORD *)&AsCharacter(hero)->PositionX = gridX;
+     *(DWORD *)&AsCharacter(hero)->PositionY = gridY;
      AsCharacter(hero)->Object.Angle[2] = ((float)direction - 1.0f) * 45.0f;
  
      if (gate != 0) {
@@ -5580,8 +5582,10 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8
 -        // es deliberadamente distinto del Teleport de mago: los gates
 -        // no llaman a CreateTeleportEnd; recargan el mundo
 -        // cuando hace falta y esperan los paquetes de viewport nuevos.
-+        // A gate move resets visibility even on the same floor. The game
-+        // server waits for F3/12 before sending the replacement viewport.
++        // HomeGate stays on this floor. World checks alone cannot stop the
++        // old route, and an automatic 0x10 would race the viewport handshake.
++        Player_ResetCommands(*AsCharacter(hero));
++        // The server waits for F3/12 before sending the replacement viewport.
          ClearItems();
          ClearCharacters((int)HeroKey);
 -
@@ -5643,7 +5647,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8
          {
              BYTE ackPkt[4] = { 0xC1, 0x04, 0xF3, 0x12 };
              gNetwork.Send(ackPkt, 4);
-@@ -1658,27 +899,15 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1658,27 +900,11 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          MouseUpdateTime = 0;                 // MouseUpdateTime
          MouseUpdateTimeMax = 6;                 // MouseUpdateTimeMax
          InventoryOpened = 0;
@@ -5657,11 +5661,11 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8
                       (float*)-1, nullptr, 0);
          *(DWORD *)&AsCharacter(hero)->Object.Alpha = 0;
 -        EnableEvent = 0;                  // EnableEvent
-         SelectedItem = -1;                 // SelectedItem
-         SelectedNpc = -1;                 // SelectedNpc
-         SelectedCharacter = -1;                 // SelectedCharacter
+-        SelectedItem = -1;                 // SelectedItem
+-        SelectedNpc = -1;                 // SelectedNpc
+-        SelectedCharacter = -1;                 // SelectedCharacter
 -        SelectedOperate = -1;                 // SelectedOperate
-         Attacking = -1;                 // Attacking
+-        Attacking = -1;                 // Attacking
          DAT_00559c6d = -1;
 -        // IDA hace un store de DWORD en 07EAA134. En este port de C++
 -        // sólo está representado su byte vivo RepairEnable_0; no
@@ -5671,7 +5675,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8
      } else {
          // El server usa gate=0 para el teleport de skill. IDA
          // completa ese efecto visual y limpia Teleport acá.
-@@ -1691,6 +920,19 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1691,6 +917,19 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      SetPlayerStop(AsCharacter(hero));
  }
  
@@ -5691,7 +5695,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8
  // 0x26
  void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  {
-@@ -1707,6 +949,12 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1707,6 +946,12 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      if (CharacterAttribute == 0) return;
      BYTE* charAttr = (BYTE*)(uintptr_t)CharacterAttribute;
      if (sub == 0xFD) {
@@ -5704,7 +5708,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8
          EnableUse = 0;
      } else if (sub == 0xFE) {
          *(WORD*)(charAttr + 32) = (WORD)((Msg[4] << 8) | Msg[5]);
-@@ -1715,18 +963,7 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1715,18 +960,7 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          *(WORD*)(charAttr + 28) = (WORD)((Msg[4] << 8) | Msg[5]);
          if (Size >= 12) gHeroVitals.SetCurrent(VITAL_LIFE, *(const DWORD*)(Msg + 8));
      } else {
@@ -5724,7 +5728,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..3e908c9f8917f8e80cbc6489ceabd1d8
      }
  }
  
-@@ -1759,93 +996,24 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1759,93 +993,24 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      } else {
          *(WORD*)(charAttr + 30) = (WORD)((Msg[4] << 8) | Msg[5]);
          if (Size >= 16) gHeroVitals.SetCurrent(VITAL_MANA, *(const DWORD*)(Msg + 8));

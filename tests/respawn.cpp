@@ -29,7 +29,18 @@ char* Hero = reinterpret_cast<char*>(&pool[HeroIndex]);
 void* CharacterAttribute = stats;
 alignas(ITEM) BYTE OffsetInventoryItems[64 * sizeof(ITEM)]{};
 CUserSettings gUserSettings;
-DWORD EnableUse;
+DWORD EnableUse, HeroKey, LoadingWorld, DAT_07e11dc4, DAT_07e11dc8;
+BYTE DAT_00559c6d;
+char InventoryOpened;
+static int acks, skills, returns;
+void Item_ReturnPickedItem() { ++returns; }
+extern "C" void CreateTeleportEnd(OBJECT*) { ++skills; }
+CNetwork gNetwork;
+void CNetwork::Send(const BYTE* msg, int len)
+{
+    assert(len == 4 && msg[0] == 0xc1 && msg[1] == 4 && msg[2] == 0xf3 && msg[3] == 0x12);
+    ++acks;
+}
 void UIChatLogWindow_AddText(const char*, const char*, int) {}
 CContentCatalog gContentCatalog;
 void CContentCatalog::ClearEntityParts(const void*) {}
@@ -96,6 +107,42 @@ static void CheckVitalsAndBag()
     assert(gHeroVitals.GetMax(VITAL_MANA) == 65000 && gHeroVitals.GetMax(VITAL_AG) == 65000);
 }
 
+static void CheckHomeGate(CHARACTER& hero)
+{
+    hero.PositionX = 210; hero.PositionY = 75;
+    hero.Object.Position[0] = 21050;
+    hero.Object.Position[1] = 7550;
+    assert(gAutoWalk.Start(228, 75));
+    hero.Movement = hero.PathSubstep = hero.JumpTime = 1;
+    hero.MovementType = 3;
+    hero.PathNum = 5;
+    hero.TargetCharacter = DAT_00559ce8 = 42;
+    hero.CurrentSkill = 5;
+    MouseLButtonPush = 0; // no user input after the server moves the hero
+    BYTE gate[]{0xc1, 8, 0x1c, 42, MAP_LOST_TOWER, 202, 75, 2};
+    NetRecv_1C(gate, 7, 0, 0, false);
+    assert(gAutoWalk.IsActive() && hero.PathNum == 5 && !acks && !returns);
+    const unsigned before = moves;
+    NetRecv_1C(gate, sizeof(gate), 0, 0, false);
+    ticks += 500;
+    gAutoWalk.Tick();
+    assert(moves == before && !gAutoWalk.IsActive());
+    assert(acks == 1 && returns == 1 && !skills);
+    assert(hero.PositionX == 202 && hero.PositionY == 75 && TargetX == 202 && TargetY == 75);
+    assert(!hero.Movement && !hero.MovementType && !hero.JumpTime && !hero.PathNum);
+    assert(hero.CurrentSkill == 5 && hero.TargetCharacter == -1 && DAT_00559ce8 == -1);
+    assert(!MouseLButtonPush && MouseUpdateTimeMax == 6 && LoadingWorld == 30);
+    assert(gAutoWalk.Start(204, 75));
+    ticks += 500;
+    gAutoWalk.Tick();
+    assert(moves == before + 1);
+    gAutoWalk.Cancel();
+    gate[3] = 0;
+    Teleport = 1;
+    NetRecv_1C(gate, sizeof(gate), 0, 0, false);
+    assert(!Teleport && acks == 1 && returns == 2 && skills == 1);
+}
+
 int main()
 {
     CheckVitalsAndBag();
@@ -148,6 +195,7 @@ int main()
         gAutoWalk.Tick();
         assert(moves == before + 1);
     }
+    CheckHomeGate(hero);
     ReleaseCharacterVisuals(&hero);
-    puts("PASS 0x26/27 inventory and vitals, F3:04 reset for movement, pickup, NPC, attack and skill, fresh input and wide stats");
+    puts("PASS 0x26/27 inventory and vitals, F3:04 reset for movement, pickup, NPC, attack and skill, fresh input, wide stats and 0x1C home gate");
 }
