@@ -2703,7 +2703,7 @@ index 412ef16739decbd6eb7053afdbaa2a26c9378a96..f779996048d499e030d4902cf6887e2a
 -    return true;
 -}
 diff --git a/client/src/platform/input/Mouse_Hover.cpp b/client/src/platform/input/Mouse_Hover.cpp
-index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..46287db75f585317c5d1514c695b28f25fb2430b 100644
+index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..6a4d2871e1aceb624fe957a1275cc1eab7a86317 100644
 --- a/client/src/platform/input/Mouse_Hover.cpp
 +++ b/client/src/platform/input/Mouse_Hover.cpp
 @@ -5,46 +5,29 @@
@@ -2908,33 +2908,87 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..46287db75f585317c5d1514c695b28f2
          }
          if (draw) {
              GL_DisableDepthTest();
-@@ -345,7 +277,6 @@ void Map_InitRayCast()
- int __cdecl Entity_SelectNearest(int param_1_int)
- {
-     byte param_1 = (byte)param_1_int;
--    bool bVar17 = (SceneFlag == 4);  // SceneFlag == CharSelect
+@@ -338,23 +270,25 @@ void Map_InitRayCast()
  
-     // Pass 1: set highlight flags and color tints for visible entities
-     byte *pbVar4 = (byte *)(CharactersClient + 0x84);
-@@ -374,45 +305,16 @@ int __cdecl Entity_SelectNearest(int param_1_int)
-     float best_perp = 1e12f;
-     int   best_idx  = -1;
-     int   ent_idx   = 0;
+ 
+ // Entity_SelectNearest @ 0x004AFDC0
+-// Two-pass entity scan: (1) sets +0x58 visible-flag and +0x64..6f RGB tint per entity type;
+-// (2) finds the nearest entity (matching mask bits at +0x84) to the camera and syncs
+-// party HP bar ID arrays.  Returns the entity index of the nearest match, or -1.
+-// IDA: FUN_004afdc0
+-int __cdecl Entity_SelectNearest(int param_1_int)
++// Visit the full pool in index order on every call. Lighting touches only
++// LightEnable/Light. Party links and picking read neither field.
++int __cdecl Entity_SelectNearest(int type)
+ {
+-    byte param_1 = (byte)param_1_int;
+-    bool bVar17 = (SceneFlag == 4);  // SceneFlag == CharSelect
+-
+-    // Pass 1: set highlight flags and color tints for visible entities
+-    byte *pbVar4 = (byte *)(CharactersClient + 0x84);
+-    for (int loop1 = 400; loop1 != 0; loop1--, pbVar4 += CHARACTER_STRIDE) {
+-        if (((*pbVar4 & param_1) == *pbVar4) && (pbVar4[-0x84] != 0) && (AsObject(pbVar4 - 0x84)->Visible != 0) &&
+-            (0.0f < *(float *)(FieldAddress(pbVar4, &AsObject(pbVar4)->Alpha) - 0x84))) {
+-            pbVar4[0x58] = 1;
++    const byte mask = (byte)type;
++    float best = 1e12f;
++    int selected = -1;
++    auto* characters = AsCharacter(CharactersClient);
++    for (int i = 0; i < EntityView::Capacity; ++i) {
++        auto& c = characters[i];
++        auto& o = c.Object;
++        if (!o.Live || !o.Visible || !(0.0f < o.Alpha)) continue;
++
++        // Still tint visible dead characters and the hero. The lighting
++        // pass used a byte mask, the selection pass a char mask operand.
++        if ((o.Kind & mask) == o.Kind) {
++            o.LightEnable = 1;
+             float r, g, b;
+-            switch (*(short *)(FieldAddress(pbVar4, &AsCharacter(pbVar4)->Level) - 0x84)) {
++            switch (c.Level) {
+             case 0:  r =  0.2f; g =  0.2f; b =  0.2f; break;
+             case 1:  r = -0.4f; g = -0.4f; b = -0.4f; break;
+             case 2:  r =  0.2f; g = -0.6f; b = -0.6f; break;
+@@ -362,276 +296,88 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+             case 4:  r =  0.3f; g =  0.2f; b = -0.5f; break;
+             default: r =  0.0f; g =  0.0f; b =  0.0f; break;
+             }
+-            if (AsCharacter(pbVar4 - 0x84)->PK > 5) { r = -0.4f; g = -0.4f; b = -0.4f; }
+-            *(float *)(pbVar4 + 0x64) = r;
+-            *(float *)(pbVar4 + 0x68) = g;
+-            *(float *)(pbVar4 + 0x6c) = b;
++            if (c.PK > 5) r = g = b = -0.4f;
++            o.Light[0] = r;
++            o.Light[1] = g;
++            o.Light[2] = b;
+         }
+-    }
+ 
+-    // Pass 2: entre las entidades cuya OBB corta el rayo del mouse, gana la mas
+-    // cercana a la camara (ver abajo).
+-    float best_perp = 1e12f;
+-    int   best_idx  = -1;
+-    int   ent_idx   = 0;
 -    // DIAG: rate-limited per slot, log filter rejection reasons
 -    static DWORD s_lastFilt[5] = {0,0,0,0,0};
 -    bool diagFilt = (SceneFlag == 4);
 -
 -    for (int ofs = 0; ofs < 400 * CHARACTER_STRIDE; ofs += CHARACTER_STRIDE, ent_idx++) {
-+    for (int ofs = 0; ofs < EntityView::Capacity * CHARACTER_STRIDE; ofs += CHARACTER_STRIDE, ent_idx++) {
-         char *ent = (char *)(ofs + CharactersClient);
+-        char *ent = (char *)(ofs + CharactersClient);
 -        if (diagFilt && ent_idx < 5) {
 -            DWORD now = Platform::GetTimer().Ticks();
 -            if (now - s_lastFilt[ent_idx] > 1000) {
 -                s_lastFilt[ent_idx] = now;
 -            }
 -        }
-         if ((*ent == '\0') || (*(char *)&AsObject(ent)->Visible == '\0') ||
-             (!(0.0f < AsObject(ent)->Alpha)) || (FieldAs(ent, AsCharacter(ent)->Dead) != '\0'))
+-        if ((*ent == '\0') || (*(char *)&AsObject(ent)->Visible == '\0') ||
+-            (!(0.0f < AsObject(ent)->Alpha)) || (FieldAs(ent, AsCharacter(ent)->Dead) != '\0'))
++        if (c.Dead) continue;
++        // The entire party must be linked even on a monster or NPC scan.
++        if (PartyNumber) Party_LinkVisiblePlayer(i);
++        const char kind = static_cast<char>(o.Kind);
++        if (&c == AsCharacter(Hero) || (kind & mask) != kind) continue;
++        if (!Collision_SegmentToOBB((float*)&CameraRayOriginX, (float*)&DAT_083a4110, o.OBB))
              continue;
  
 -        // Party name matching for DarkLord entities
@@ -2957,18 +3011,26 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..46287db75f585317c5d1514c695b28f2
 -                }
 -            }
 -        }
-+        if (PartyNumber) Party_LinkVisiblePlayer(ent_idx);
- 
-         // Visibility + nearest check
+-
+-        // Visibility + nearest check
 -        if ((!bVar17) && (ent == (char *)Hero)) continue;
-+        if (ent == (char *)Hero) continue;
-         if ((*(char *)&AsObject(ent)->Kind & param_1) != *(char *)&AsObject(ent)->Kind) continue;
- 
-         // IDA sub_4AFDC0 L38-52: test del RAYO del mouse contra la OBB de la
-@@ -430,208 +332,72 @@ int __cdecl Entity_SelectNearest(int param_1_int)
-             const float d2 = dz * dz + dy * dy + dx * dx;
-             if (!(d2 < best_perp)) continue;
- 
+-        if ((*(char *)&AsObject(ent)->Kind & param_1) != *(char *)&AsObject(ent)->Kind) continue;
+-
+-        // IDA sub_4AFDC0 L38-52: test del RAYO del mouse contra la OBB de la
+-        // entidad (o+0x130, 12 floats que llena Calc_RenderObject) con
+-        // sub_513260, y gana la MAS CERCANA A LA CAMARA.
+-        {
+-            float box[12];
+-            memcpy(box, (const void*)&AsObject(ent)->OBB[0], sizeof(box));
+-            if (!Collision_SegmentToOBB((float*)&CameraRayOriginX, (float*)&DAT_083a4110, box))
+-                continue;
+-
+-            const float dy = AsObject(ent)->Position[1] - _DAT_083a42d8;   // CameraPosition[1]
+-            const float dz = AsObject(ent)->Position[2] - _DAT_083a42dc;   // CameraPosition[2]
+-            const float dx = AsObject(ent)->Position[0] - _DAT_083a42d4;   // CameraPosition[0]
+-            const float d2 = dz * dz + dy * dy + dx * dx;
+-            if (!(d2 < best_perp)) continue;
+-
 -            // Filtro de techos (IDA L~115-131): en Lorencia (World 0) una entidad
 -            // sobre un tile 4, y en Devias (World 2) sobre un tile 3, solo se
 -            // puede elegir si el heroe esta en ese mismo tipo de tile.
@@ -2984,12 +3046,19 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..46287db75f585317c5d1514c695b28f2
 -                if (tile == roof && tile != HeroTile)
 -                    continue;
 -            }
-             best_perp = d2;
-         }
- 
-         best_idx  = ent_idx;
+-            best_perp = d2;
+-        }
+-
+-        best_idx  = ent_idx;
++        const float dy = o.Position[1] - _DAT_083a42d8;
++        const float dz = o.Position[2] - _DAT_083a42dc;
++        const float dx = o.Position[0] - _DAT_083a42d4;
++        const float d2 = dz * dz + dy * dy + dx * dx;
++        if (!(d2 < best)) continue;
++        best = d2;
++        selected = i;
      }
- 
+-
 -    // Pass 3: sync party HP bar entity IDs by player name
 -    if (0 < (int)DAT_07eaa0e0) {
 -        int *piVar12 = (int *)((char *)&DAT_07e11e80 + 0x1c);
@@ -3008,8 +3077,9 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..46287db75f585317c5d1514c695b28f2
 -            }
 -        }
 -    }
+-    return best_idx;
 +    if (PartyNumber) Party_ResolveMissingPlayers();
-     return best_idx;
++    return selected;
  }
  
  // ItemOnGround_HoverTest @ 0x004AFA40
