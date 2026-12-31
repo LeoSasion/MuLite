@@ -1152,15 +1152,16 @@ index ee231fe578f6b7e650c47478e9a4752fe403b736..ef09198034a12540232e484d30cf4c7b
  
      if (g_pRenderText != 0 && *(BYTE*)(g_pRenderText + 8) == 1) {
 diff --git a/client/src/render/Render_LegacyTransforms.cpp b/client/src/render/Render_LegacyTransforms.cpp
-index 23031447a462f0b9e802c1efbdc963dc82c9e5e7..96980ed976f73e811c4fcd7768283e19b1740e4e 100644
+index 23031447a462f0b9e802c1efbdc963dc82c9e5e7..e4449ad07fa9fbfdc18d8a92c69f7df5131b3af1 100644
 --- a/client/src/render/Render_LegacyTransforms.cpp
 +++ b/client/src/render/Render_LegacyTransforms.cpp
-@@ -1,23 +1,11 @@
+@@ -1,23 +1,12 @@
  // Render_LegacyTransforms.cpp
  
  #include "stdafx.h"
 -void __fastcall FUN_0045aaa0_impl(void *_this, char flags);
 -void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
++#include <xmmintrin.h>
  #include "globals.h"
  #include "functions.h"
  
@@ -1179,7 +1180,82 @@ index 23031447a462f0b9e802c1efbdc963dc82c9e5e7..96980ed976f73e811c4fcd7768283e19
  // EulerToMatrix @ 0x004F9E90 — EulerToMatrix(angles[3], out_mat[12])
  // Converts Euler angles (in game units × π/180) to 3×4 rotation matrix.
  // Row-major: out[0..2]=X-row, out[4..6]=Y-row, out[8..10]=Z-row; out[3,7,11]=0.
-@@ -113,29 +101,6 @@ void __cdecl QuatSlerp(const float* q1, float* q2, float t, float* out) {
+@@ -42,21 +31,27 @@ void __cdecl EulerToMatrix(float *param_1, float *param_2) {
+     param_2[10] = cx * cy;
+ }
+ 
++static inline void ConcatRows(const float *p, __m128 x, __m128 y, __m128 z, float *o) {
++    // Four columns at a time. Preserve the two different addition orders
++    // in row zero, and add the parent offset only to the last column.
++    const __m128 a = _mm_mul_ps(x, _mm_set1_ps(p[0]));
++    const __m128 b = _mm_mul_ps(y, _mm_set1_ps(p[1]));
++    const __m128 c = _mm_mul_ps(z, _mm_set1_ps(p[2]));
++    _mm_storeu_ps(o, _mm_add_ps(_mm_add_ps(c, _mm_move_ss(a, b)), _mm_move_ss(b, a)));
++    o[3] += p[3];
++    for (int i : {4, 8}) {
++        const __m128 u = _mm_mul_ps(x, _mm_set1_ps(p[i]));
++        const __m128 v = _mm_mul_ps(y, _mm_set1_ps(p[i+1]));
++        const __m128 w = _mm_mul_ps(z, _mm_set1_ps(p[i+2]));
++        _mm_storeu_ps(o+i, _mm_add_ps(_mm_add_ps(u, v), w));
++        o[i+3] += p[i+3];
++    }
++}
++
+ // R_ConcatTransforms @ 0x004F9F70 — Bone_CombineMatrices(parent[12], rot[12], out[12])
+ // 3×4 matrix multiply: out = parent × rot.
+ void __cdecl R_ConcatTransforms(float *p, float *r, float *o) {
+-    o[0]  = p[2]*r[8]  + p[1]*r[4]  + p[0]*r[0];
+-    o[1]  = p[2]*r[9]  + p[0]*r[1]  + p[1]*r[5];
+-    o[2]  = p[2]*r[10] + p[0]*r[2]  + p[1]*r[6];
+-    o[3]  = p[2]*r[11] + p[0]*r[3]  + p[1]*r[7]  + p[3];
+-    o[4]  = p[4]*r[0]  + p[5]*r[4]  + p[6]*r[8];
+-    o[5]  = p[4]*r[1]  + p[5]*r[5]  + p[6]*r[9];
+-    o[6]  = p[4]*r[2]  + p[5]*r[6]  + p[6]*r[10];
+-    o[7]  = p[4]*r[3]  + p[5]*r[7]  + p[6]*r[11] + p[7];
+-    o[8]  = r[0]*p[8]  + p[9]*r[4]  + p[10]*r[8];
+-    o[9]  = r[1]*p[8]  + p[9]*r[5]  + p[10]*r[9];
+-    o[10] = r[2]*p[8]  + p[9]*r[6]  + p[10]*r[10];
+-    o[11] = r[3]*p[8]  + p[9]*r[7]  + p[10]*r[11] + p[11];
++    ConcatRows(p, _mm_loadu_ps(r), _mm_loadu_ps(r+4), _mm_loadu_ps(r+8), o);
+ }
+ 
+ // EulerToQuat @ 0x004FA1D0 — EulerToQuat(angles[3], out_quat[4])
+@@ -76,22 +71,18 @@ void __cdecl EulerToQuat(const float* param_1, float* param_2, int ic, int id) {
+     param_2[3] = (float)(cx * cy * cz + sxsy * sz);
+ }
+ 
+-// QuatToMatrix @ 0x004FA270 — QuatToMatrix(quat[4], out_mat[12])
+-// Converts unit quaternion to 3×3 rotation matrix (stored in [0,1,2,4,5,6,8,9,10]).
+-void __cdecl QuatToMatrix(const float* q, float* m, int ic, int id) {
+-    (void)ic; (void)id;
+-    float x2 = q[1]*q[1], z2 = q[2]*q[2];
+-    m[0]  = 1.0f - (x2+x2) - (z2+z2);
+-    float t = q[0]*q[1] + q[2]*q[3]; m[4]  = t+t;
+-    m[8]  = (q[2]*q[0]+q[2]*q[0]) - (q[3]*q[1]+q[3]*q[1]);
+-    m[1]  = (q[0]*q[1]+q[0]*q[1]) - (q[2]*q[3]+q[2]*q[3]);
+-    float y2 = q[0]*q[0];           z2 = q[2]*q[2];
+-    m[5]  = 1.0f - (y2+y2) - (z2+z2);
+-    t = q[0]*q[3] + q[2]*q[1];      m[9]  = t+t;
+-    t = q[3]*q[1] + q[2]*q[0];      m[2]  = t+t;
+-    m[6]  = (q[2]*q[1]+q[2]*q[1]) - (q[0]*q[3]+q[0]*q[3]);
+-    y2 = q[0]*q[0]; x2 = q[1]*q[1];
+-    m[10] = 1.0f - (y2+y2) - (x2+x2);
++// Build each child row directly from the quaternion and local translation.
++// Preserve the original product, doubling and subtraction order.
++void __cdecl R_ConcatBoneTransform(const float* parent, const float* q, float tx, float ty, float tz, float* out) {
++    const float x = q[0], y = q[1], z = q[2], w = q[3];
++    const float xx = x*x, yy = y*y, zz = z*z;
++    const float xy = x*y, zx = z*x, zy = z*y;
++    const float xw = x*w, wy = w*y, zw = z*w;
++    const float a = xy + zw, b = wy + zx, c = xw + zy;
++    const auto row0 = _mm_setr_ps(1.f - (yy+yy) - (zz+zz), (xy+xy) - (zw+zw), b+b, tx);
++    const auto row1 = _mm_setr_ps(a+a, 1.f - (xx+xx) - (zz+zz), (zy+zy) - (xw+xw), ty);
++    const auto row2 = _mm_setr_ps((zx+zx) - (wy+wy), c+c, 1.f - (xx+xx) - (yy+yy), tz);
++    ConcatRows(parent, row0, row1, row2, out);
+ }
+ 
+ // QuatSlerp @ 0x004FA350 — QuatSlerp(q1[4], q2[4], t, out[4])
+@@ -113,29 +104,6 @@ void __cdecl QuatSlerp(const float* q1, float* q2, float t, float* out) {
      for (int i=0;i<4;i++) out[i] = scale0*q1[i] + scale1*q2[i];
  }
  

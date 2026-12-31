@@ -1,0 +1,143 @@
+// 400 visible players, real shared animation tracks and CPU pose worker team.
+// Input is synthetic. No renderer, server, hit resolution or network clock.
+#include "stdafx.h"
+#include "functions.h"
+#include "globals.h"
+#include "game/entity/ObjectPose.h"
+#include "game/entity/PaladinCast.h"
+#include "render/ResourceTables.h"
+#include "render/TransformWorkers.h"
+#include "platform/IFileSystem.h"
+#include "model_fixture.h"
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <chrono>
+#include <fstream>
+#include <thread>
+#include <unistd.h>
+#include <vector>
+
+int SceneFlag = 5;
+static std::array<CHARACTER, 400> actors;
+static std::array<PaladinCast::Pose, 400> casts;
+namespace PaladinCast {
+Pose Get(const CHARACTER* c) { return casts.at(c - actors.data()); }
+}
+
+static long residentKiB() {
+    std::ifstream file("/proc/self/statm");
+    long size, pages;
+    return file >> size >> pages ? pages * sysconf(_SC_PAGESIZE) / 1024 : -1;
+}
+
+static void update(BMD& model, int tick) {
+    static constexpr int actions[] = {3, 15, 23, 35, 40, 44, 61, 62, 67, 66, 63, 47, 78, 79, 81, 85, 129, 131};
+    for (int i = 0; i < int(actors.size()); ++i) {
+        auto& c = actors[i];
+        auto& o = c.Object;
+        o.Live = o.Visible = 1;
+        o.Alpha = 1.f;
+        o.Type = 390;
+        const int t = tick + 337 * i;
+        const int a = actions[(t/41) % std::size(actions)];
+        assert(model.HasAction(a));
+        o.PriorAction = o.CurrentAction;
+        o.PriorAnimationFrame = o.AnimationFrame;
+        o.CurrentAction = a;
+        const int length = model.Actions[a].FrameCount;
+        o.AnimationFrame = float((t%41) * length) / 41.f;
+        o.Angle[2] = (13 * t) % 360;
+        o.HeadAngle[0] = float(t % 47 - 23);
+        o.HeadAngle[1] = float(t % 71 - 35);
+        o.Scale = .75f + .03f * (i % 13);
+        o.Position[0] = 19810.f + (i%20)*100;
+        o.Position[1] = 5730.f + (i/20)*100;
+        c.Class = GuestRole::ClassByte(GuestRole::Paladin);
+        c.Appearance = i%5 == 0 ? GuestRole::Paladin : 0;
+        c.Helper.Type = (t/135)%3 ? -1 : 818;
+        casts[i] = {1+(t/41)%3, float(t%41)/40.f};
+    }
+}
+
+static void frame(BMD& model, int tick, bool trace) {
+    update(model, tick);
+    ObjectPose_BeginBatch();
+    // The first actor changes after the freeze to exercise the serial fallback.
+    const int edited = tick % actors.size();
+    actors[edited].Object.Angle[2] += .25f;
+    constexpr auto floats = 200 * 12;
+    static std::array<std::array<float, floats>, 400> poses{};
+    const int sample = (edited + 23) % actors.size();
+    float parent[12];
+    char quaternions[sizeof(DAT_05826e18)];
+    const auto bytes = model.NumBones * 12 * sizeof(float);
+    for (int i = 0; i < int(actors.size()); ++i) {
+        ObjectPose_PrepareBones(&actors[i].Object, &model, poses[i].data(), 1);
+        if (trace) {
+            writeData(poses[i].data(), bytes);
+            writeData(DAT_05826e18, model.NumBones * 16);
+            writeData(DAT_06989c9c_matrix, sizeof(parent));
+        }
+        if (i == sample) {
+            std::memcpy(parent, DAT_06989c9c_matrix, sizeof(parent));
+            std::memcpy(quaternions, DAT_05826e18, sizeof(quaternions));
+        }
+    }
+    ObjectPose_EndBatch();
+    // Compare one cached pose and one changed pose against the serial worker.
+    for (int i : {sample, edited}) {
+        std::array<float, floats> serial{};
+        ObjectPose_PrepareBones(&actors[i].Object, &model, serial.data(), 1);
+        assert(!std::memcmp(poses[i].data(), serial.data(), bytes));
+        if (i == sample) {
+            assert(!std::memcmp(parent, DAT_06989c9c_matrix, sizeof(parent)));
+            assert(!std::memcmp(quaternions, DAT_05826e18, sizeof(quaternions)));
+        }
+    }
+}
+
+int main(int argc, char** argv) {
+    assert(argc == 4);
+    const int seconds = std::atoi(argv[1]), hz = std::atoi(argv[2]);
+    assert(seconds >= 0 && seconds <= 7200 && hz >= 1 && hz <= 60);
+    CharactersClient = reinterpret_cast<std::uintptr_t>(actors.data());
+    Hero = reinterpret_cast<char*>(actors.data());
+    Models = reinterpret_cast<std::uintptr_t>(ResourceTables::ModelBase());
+    auto& model = AsModel(Models)[390];
+    BMD__Open(&model, "", argv[3], 0);
+    assert(model.NumBones > 0 && model.NumBones <= 200 && model.HasAction(131));
+    model.BoneHead = ModelAnimationKeys::PlayerHead;
+    auto& team = TransformWorkers::SharedTeam();
+    std::fprintf(stderr, "%u workers, %d bones, %d actions, %d Hz\n", team.Workers(), model.NumBones, model.NumActions, hz);
+    if (!team.Workers()) return 2;
+    if (!seconds) {
+        for (int k = 0; k < 32; ++k) frame(model, k, true);
+    } else {
+        using namespace std::chrono;
+        std::vector<double> times;
+        times.reserve(60 * hz);
+        int slow = 0;
+        std::puts("tick,elapsed_s,poses,serial_checks,rss_kib,p50_us,p95_us,p99_us,max_us,over_50ms");
+        const auto start = steady_clock::now();
+        for (int k = 1; k <= seconds * hz; ++k) {
+            const auto t = steady_clock::now();
+            frame(model, k-1, false);
+            const auto us = duration<double, std::micro>(steady_clock::now()-t).count();
+            times.push_back(us);
+            slow += us > 50000;
+            std::this_thread::sleep_until(start + microseconds(1000000LL * k / hz));
+            if (k % (60 * hz) == 0 || k == seconds * hz) {
+                std::sort(times.begin(), times.end());
+                auto q = [&](int pct) { return times[((times.size()*pct + 99)/100)-1]; };
+                std::printf("%d,%.3f,%lld,%d,%ld,%.1f,%.1f,%.1f,%.1f,%d\n", k,
+                    duration<double>(steady_clock::now()-start).count(), 400LL*k, 2*k, residentKiB(),
+                    q(50), q(95), q(99), times.back(), slow);
+                std::fflush(stdout);
+                times.clear();
+                slow = 0;
+            }
+        }
+    }
+    BMD__Release(&model);
+}
