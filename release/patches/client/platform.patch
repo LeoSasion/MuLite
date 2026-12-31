@@ -2693,7 +2693,7 @@ index 412ef16739decbd6eb7053afdbaa2a26c9378a96..f779996048d499e030d4902cf6887e2a
 -    return true;
 -}
 diff --git a/client/src/platform/input/Mouse_Hover.cpp b/client/src/platform/input/Mouse_Hover.cpp
-index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..3ff782951d775f49ed81b85b458fadddba72c5e4 100644
+index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..46287db75f585317c5d1514c695b28f25fb2430b 100644
 --- a/client/src/platform/input/Mouse_Hover.cpp
 +++ b/client/src/platform/input/Mouse_Hover.cpp
 @@ -5,46 +5,29 @@
@@ -2955,7 +2955,7 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..3ff782951d775f49ed81b85b458faddd
          if ((*(char *)&AsObject(ent)->Kind & param_1) != *(char *)&AsObject(ent)->Kind) continue;
  
          // IDA sub_4AFDC0 L38-52: test del RAYO del mouse contra la OBB de la
-@@ -430,45 +332,13 @@ int __cdecl Entity_SelectNearest(int param_1_int)
+@@ -430,208 +332,72 @@ int __cdecl Entity_SelectNearest(int param_1_int)
              const float d2 = dz * dz + dy * dy + dx * dx;
              if (!(d2 < best_perp)) continue;
  
@@ -3002,7 +3002,74 @@ index 2089ba42d6d55fad22d76be4607ab8ec40977cc9..3ff782951d775f49ed81b85b458faddd
      return best_idx;
  }
  
-@@ -525,113 +395,34 @@ int __cdecl ItemOnGround_HoverTest(void)
+ // ItemOnGround_HoverTest @ 0x004AFA40
+-// DESVIACION: el path fiel (sub_4AFA40) hace un test de rayo contra la OBB del
+-// item con `sub_513260` (Collision_SegmentToOBB, ya portado); aca se elige el
+-// item cuya posicion de PANTALLA esta mas cerca del cursor (umbral ~24 px).  Si
+-// el hover de items se comporta distinto al original, ese es el cambio a hacer.
+-//
+-// El pool DAT_07e12840 es 1000x0x204; layout por slot (base = pool + i*0x204):
+-//   base+72   active flag
+-//   base+424  visible flag (lo setea el render)
+-//   base+16/20  world X/Y del item
+-//   base+164/166  posicion de pantalla (short, la escribe el render)
+-//   base+304/308/312  light color (0.2 normal, 1.5 al hover)
+-// IDA: FUN_004afa40
++// Render_WorldHelpers stores the projected screen coordinates at OBJECT+92.
++// Tinting cannot affect them. Defer the highlight until the nearest slot is known.
+ int __cdecl ItemOnGround_HoverTest(void)
+ {
+-    BYTE* pool = (BYTE*)&Items[0];
+-
+-    // Pass 1: atenuar todos los items activos + visibles.
+-    for (int i = 0; i < 1000; ++i) {
+-        BYTE* base = pool + i * GROUND_ITEM_STRIDE;
+-        if (base[72] && AsObject(base + 72)->Visible) {
+-            *(DWORD*)(base + 304) = 0x3E4CCCCD;   // 0.2f
+-            *(DWORD*)(base + 308) = 0x3E4CCCCD;
+-            *(DWORD*)(base + 312) = 0x3E4CCCCD;
+-        }
+-    }
+-
+-    // Pass 2: item cuya posición de pantalla (v1+92/94, la computa el render con
+-    // World_ToScreen) esté cerca del cursor. Screen-space, sin picker de terreno
+-    // (que dibujaba la cuadrícula). Umbral generoso ~24 px (el modelo del item
+-    // es chico en el suelo).
+-    int mouseX = (int)MouseX;
+-    int mouseY = (int)MouseY;
+-    int best = -1, bestD = 24 * 24 + 1;
++    const std::int64_t mouseX = int(MouseX), mouseY = int(MouseY);
++    int best = -1;
++    std::uint64_t bestD = 24 * 24 + 1;
+     for (int i = 0; i < 1000; ++i) {
+-        BYTE* base = pool + i * GROUND_ITEM_STRIDE;
+-        if (base[72] && AsObject(base + 72)->Visible) {
+-            int sx = *(short*)(base + 72 + 92);   // = v1+92
+-            int sy = *(short*)(base + 72 + 94);
+-            int dx = sx - mouseX, dy = sy - mouseY;
+-            int d = dx * dx + dy * dy;
+-            if (d < bestD) { bestD = d; best = i; }
+-        }
++        BYTE* base = Items + i * GROUND_ITEM_STRIDE + 72;
++        auto* item = AsObject(base);
++        if (!item->Live || !item->Visible) continue;
++        item->Light[0] = item->Light[1] = item->Light[2] = 0.2f;
++
++        short screen[2];
++        memcpy(screen, base + 92, sizeof(screen));
++        // Offscreen projections can reach both signed-short limits.
++        const auto dx = screen[0] - mouseX, dy = screen[1] - mouseY;
++        const auto d = std::uint64_t(dx * dx) + std::uint64_t(dy * dy);
++        if (d < bestD) { bestD = d; best = i; }
+     }
+     if (best >= 0) {
+-        BYTE* base = pool + best * GROUND_ITEM_STRIDE;
+-        *(DWORD*)(base + 304) = 0x3FC00000;   // 1.5f (highlight)
+-        *(DWORD*)(base + 308) = 0x3FC00000;
+-        *(DWORD*)(base + 312) = 0x3FC00000;
++        auto* item = AsObject(Items + best * GROUND_ITEM_STRIDE + 72);
++        item->Light[0] = item->Light[1] = item->Light[2] = 1.5f;
+     }
      return best;
  }
  
