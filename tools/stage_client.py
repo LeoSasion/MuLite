@@ -16,15 +16,24 @@ FLOOR = 'Content/map/04-LostTower/terrain/Floor1.mlt'
 PLAYER = 'Content/player/base/player.bmd'
 
 
-def safe(path):
-    """检查所有父目录，包括 Windows 联接点。"""
+def checked_stat(path, *, undo=None):
+    """检查各级链接和 Windows 联接点。导出时同时创建缺少的父目录。"""
     for p in (*reversed(path.parents), path):
         try:
             info = p.lstat()
         except FileNotFoundError:
+            if undo is not None and p != path:
+                p.mkdir()
+                undo.callback(p.rmdir)
+            info = None
             continue
         if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
             raise ValueError(f'拒绝符号链接或重解析点 {p}')
+    return info
+
+
+def safe(path):
+    checked_stat(path)
     return path.resolve()
 
 
@@ -56,6 +65,10 @@ def load_manifest(manifest=MANIFEST):
     return files
 
 
+def blob_digest(size):
+    return hashlib.sha1(b'blob %d\0' % size)
+
+
 def fingerprint(name, data):
     if name == FLOOR:
         # RGB comes from a locally decoded JPEG and may vary across compilers.
@@ -67,17 +80,28 @@ def fingerprint(name, data):
         for i in range(5, 8):
             masked[4+i:end:8] = bytes(12690)
         return 'mlt1:' + hashlib.sha256(masked).hexdigest()
-    digest = hashlib.sha1(b'blob %d\0' % len(data))
+    digest = blob_digest(len(data))
     digest.update(data)
     return digest.hexdigest()
 
 
-def checked_bytes(root, name, expected):
-    path = safe(root / name)
-    if not path.is_file() or path.stat().st_size != expected[0]:
+def checked_bytes(root, name, expected, *, verify_only=False):
+    # root was resolved once and entries() rejects absolute paths and "..".
+    # Recheck all links at each access, reusing the final lstat for type/size.
+    path = root / name
+    info = checked_stat(path)
+    if info is None or not stat.S_ISREG(info.st_mode) or info.st_size != expected[0]:
         raise ValueError(f'资源缺失或长度异常 {name}')
-    data = path.read_bytes()
-    if len(data) != expected[0] or fingerprint(name, data) != expected[1]:
+    if verify_only and name != FLOOR and info.st_size > 256 * 1024:
+        # Hash large models in chunks. Export still receives the checked bytes.
+        with path.open('rb') as src:
+            digest = hashlib.file_digest(src, lambda: blob_digest(info.st_size))
+        data = None
+        valid = digest.hexdigest() == expected[1]
+    else:
+        data = path.read_bytes()
+        valid = len(data) == expected[0] and fingerprint(name, data) == expected[1]
+    if not valid:
         raise ValueError(f'资源内容与清单不符 {name}')
     return data
 
@@ -94,8 +118,8 @@ def verify_client(root, manifest=MANIFEST):
             name = path.relative_to(root).as_posix()
             expected = remaining.pop(name, None)
             if expected is not None:
-                checked_bytes(root, name, expected)
-            elif safe(path).is_dir():
+                checked_bytes(root, name, expected, verify_only=True)
+            elif (info := checked_stat(path)) and stat.S_ISDIR(info.st_mode):
                 directories.append(path)
             else:
                 raise ValueError(f'发布清单以外的文件 {path}')
@@ -122,11 +146,7 @@ def stage(source, output, manifest=MANIFEST):
             total += len(data)
 
             target = dst / name
-            safe(target)
-            for directory in reversed(target.parents):
-                if not directory.exists():
-                    directory.mkdir()
-                    undo.callback(directory.rmdir)
+            checked_stat(target, undo=undo)
             with target.open('xb') as out:
                 undo.callback(target.unlink)
                 out.write(data)
