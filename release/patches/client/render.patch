@@ -10128,10 +10128,10 @@ index 0000000000000000000000000000000000000000..29c929dd63edf8dec00892bbd9e40a01
 +}
 diff --git a/client/src/render/entity/PaladinLighting.h b/client/src/render/entity/PaladinLighting.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..5ebe7167620094fcdc4624e14587716db7248573
+index 0000000000000000000000000000000000000000..ea39282d42b4a5bdf3a4824796167a6d191e7e92
 --- /dev/null
 +++ b/client/src/render/entity/PaladinLighting.h
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,121 @@
 +#pragma once
 +#include <algorithm>
 +#include <cmath>
@@ -10154,11 +10154,15 @@ index 0000000000000000000000000000000000000000..5ebe7167620094fcdc4624e14587716d
 +inline float saturate(float x) { return (std::clamp)(x,0.f,1.f); }
 +inline Vec bounded(Vec x) { return {saturate(x.x),saturate(x.y),saturate(x.z)}; }
 +
-+enum class Surface { Metal, Enamel, Cone };
++enum class Surface : unsigned char { Metal, Enamel, Cone };
 +struct Paint {
-+    unsigned rgb;
++    unsigned char r,g,b;
 +    Surface surface;
-+    constexpr Paint(unsigned color,Surface kind=Surface::Metal) : rgb(color),surface(kind) {}
++    constexpr Paint(unsigned color,Surface kind=Surface::Metal)
++        : r(color>>16),g((color>>8)&255),b(color&255),surface(kind) {}
++    constexpr bool operator==(Paint other) const {
++        return r==other.r && g==other.g && b==other.b && surface==other.surface;
++    }
 +};
 +struct Vertex { Vec p; Paint paint; };
 +
@@ -10175,20 +10179,24 @@ index 0000000000000000000000000000000000000000..5ebe7167620094fcdc4624e14587716d
 +    out.reserve(mesh.size()/3);
 +    auto same=[](const Vertex& a,const Vertex& b) {
 +        return a.p.x==b.p.x && a.p.y==b.p.y && a.p.z==b.p.z &&
-+               a.paint.rgb==b.paint.rgb && a.paint.surface==b.paint.surface;
++               a.paint==b.paint;
 +    };
 +    for (std::size_t i=0; i<mesh.size(); i+=3) {
 +        const auto* tri=&mesh[i];
 +        const Vec n=(tri[1].p-tri[0].p).cross(tri[2].p-tri[0].p);
 +        const bool plate=shield && n.x==0 && n.y==0 && tri[0].p.z>0;
 +        // A B C, C D A. Smooth plate normals depend only on position.
-+        if (i && same(tri[-3],tri[2]) && same(tri[-1],tri[0])) {
++        if (i && !out.back().quad && same(tri[-3],tri[2]) && same(tri[-1],tri[0])) {
 +            auto& prev=out.back();
 +            const Vec d=n.unit()-prev.normal.unit();
-+            prev.quad=plate==prev.plate && (plate || d.dot(d)<1.e-10f);
++            if (plate==prev.plate && (plate || d.dot(d)<1.e-10f)) {
++                prev.quad=true;
++                continue;
++            }
 +        }
 +        out.push_back({n,plate,false});
 +    }
++    out.shrink_to_fit();
 +    return out;
 +}
 +
@@ -10228,8 +10236,7 @@ index 0000000000000000000000000000000000000000..5ebe7167620094fcdc4624e14587716d
 +        const float overhead=1.f/(1.f+92.f*a*a);
 +        const float side=1.f/(1.f+130.f*b*b);
 +        const float edge=1.f-saturate(std::abs(facing));
-+        const unsigned c=paint.rgb;
-+        const Vec base=Vec{float(c>>16),float((c>>8)&255),float(c&255)}*(1.f/255.f);
++        const Vec base=Vec{float(paint.r),float(paint.g),float(paint.b)}*(1.f/255.f);
 +        const bool enamel=paint.surface==Surface::Enamel;
 +        const Vec diffuse=base*fill*((enamel ? .80f : .58f)+.36f*key(n));
 +        Vec specular;
@@ -10420,10 +10427,10 @@ index 0000000000000000000000000000000000000000..9e1cf34df6ff9a099600ae146ec688d3
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..257b62374de75cc1ebb66e15900abd5131690154
+index 0000000000000000000000000000000000000000..9fcffcae739879cb79b8a9fa4537f8b22b5f4335
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,256 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
@@ -10539,11 +10546,10 @@ index 0000000000000000000000000000000000000000..257b62374de75cc1ebb66e15900abd51
 +        Vertex3f(v.world.x,v.world.y,v.world.z);
 +    };
 +    Begin(Primitive::Triangles);
-+    for (std::size_t i=0; i<faces.size(); ++i) {
-+        const auto* tri=&mesh[i*3];
-+        const auto& face=faces[i];
++    const auto* tri=mesh.data();
++    for (const auto& face:faces) {
 +        const bool cone=tri[0].paint.surface==PaladinLighting::Surface::Cone;
-+        const Point facet=rotate(face.normal).unit();
++        const Point facet=(cone || face.plate) ? Point{} : rotate(face.normal).unit();
 +        auto shade=[&](const PaladinLighting::Vertex& v) -> Lit {
 +            const Point p=v.p, world=origin+rotate(p);
 +            Point n=facet;
@@ -10555,8 +10561,8 @@ index 0000000000000000000000000000000000000000..257b62374de75cc1ebb66e15900abd51
 +        emit(a); emit(shade(tri[1])); emit(c);
 +        if (face.quad) {
 +            emit(c); emit(shade(tri[4])); emit(a);
-+            ++i;
 +        }
++        tri+=face.quad ? 6 : 3;
 +    }
 +    End();
 +}
