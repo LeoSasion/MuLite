@@ -15,6 +15,7 @@ check() {
 }
 check inventory_snapshot "$src/game/item/Item_Inventory.cpp"
 check move_packet "$src/game/combat/Combat.cpp" "$tmp/path.o"
+check chase "$src/game/combat/Combat.cpp" "$tmp/path.o"
 check respawn "$src/game/core/Player_InputTick.cpp" "$src/net/Recv/Recv_Character.cpp" \
     "$src/game/entity/Entity_Spawn.cpp" "$src/game/core/HeroVitals.cpp" \
     "$src/game/path/AutoWalk.cpp" "$tmp/path.o"
