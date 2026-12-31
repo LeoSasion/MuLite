@@ -396,7 +396,7 @@ index f700f5b729b2f490db556f4fc19161367cc3ada6..ceecdf0afe8b6fa0c519ccaf9dee3a58
  int RenderFxSnapshots_Count(RenderFxPool pool);
  bool RenderFxSnapshots_Owner(const void *owner, RenderFxView& out);
 diff --git a/client/src/game/frame/RenderInterpolation.cpp b/client/src/game/frame/RenderInterpolation.cpp
-index e9b31e0d66415e753e1b1f3c471250ab002c97b2..722fbf8f40031b330b172218ee8e1f1a9e99a3cc 100644
+index e9b31e0d66415e753e1b1f3c471250ab002c97b2..455e6cd393a7fa5add543d03b206ce26517206d6 100644
 --- a/client/src/game/frame/RenderInterpolation.cpp
 +++ b/client/src/game/frame/RenderInterpolation.cpp
 @@ -1,10 +1,10 @@
@@ -507,6 +507,64 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..722fbf8f40031b330b172218ee8e1f1a
                  }
              }
          }
+@@ -117,17 +120,28 @@ void ApplyFx() {
+ }
+ }
+ float RenderInterpolation_Alpha() { return active ? fraction : 1.0f; }
+-bool RenderInterpolation_OwnerContinuous(const void *owner) {
+-    RenderPosePair pair;
+-    const int slot=CharacterSlot(owner);
++namespace {
++// A sprite needs the same verified samples as the continuity test.
++// Keep the result local to one lookup, never across a slot replacement.
++bool ReadOwner(const void *owner, RenderPosePair& pair) {
+     if (!active) return false;
++    const int slot=CharacterSlot(owner);
+     if (slot>=0) return RenderSnapshots_Character(slot,RenderInterpolation_MaxDisplacement,pair) && pair.continuous;
+     if (SceneObjects::Contains(owner)) return RenderSnapshots_Object(owner,RenderInterpolation_MaxDisplacement,pair) && pair.continuous;
+     const uintptr_t itemOffset=(uintptr_t)owner-((uintptr_t)Items+72);
+     if (itemOffset<1000*GROUND_ITEM_STRIDE && itemOffset%GROUND_ITEM_STRIDE==0)
+         return RenderSnapshots_Item((int)(itemOffset/GROUND_ITEM_STRIDE),RenderInterpolation_MaxDisplacement,pair) && pair.continuous;
+     RenderFxView view;
+-    return RenderFxSnapshots_Owner(owner,view) && view.bytes!=0x2f0 && view.continuous && Near(view,0x10);
++    if (!RenderFxSnapshots_Owner(owner,view) || view.bytes==0x2f0 || !view.continuous || !Near(view,0x10))
++        return false;
++    memcpy(pair.previous.position,view.previous+0x10,sizeof(pair.previous.position));
++    memcpy(pair.current.position,view.current+0x10,sizeof(pair.current.position));
++    return true;
++}
++}
++bool RenderInterpolation_OwnerContinuous(const void *owner) {
++    RenderPosePair pair;
++    return ReadOwner(owner,pair);
+ }
+ void RenderInterpolation_Begin(int remainder) {
+     active=true; fraction=RenderSnapshots_Alpha(remainder);
+@@ -172,23 +186,8 @@ void RenderInterpolation_Begin(int remainder) {
+ void RenderInterpolation_End() { active=false; fraction=1; }
+ 
+ bool RenderInterpolation_OwnerOffset(const void *owner, float *offset) {
+-    if (!RenderInterpolation_OwnerContinuous(owner)) return false;
+     RenderPosePair pair;
+-    bool pose=false;
+-    const int slot=CharacterSlot(owner);
+-    if (slot>=0) pose=RenderSnapshots_Character(slot,RenderInterpolation_MaxDisplacement,pair);
+-    else if (SceneObjects::Contains(owner)) pose=RenderSnapshots_Object(owner,RenderInterpolation_MaxDisplacement,pair);
+-    else {
+-        const uintptr_t itemOffset=(uintptr_t)owner-((uintptr_t)Items+72);
+-        if (itemOffset<1000*GROUND_ITEM_STRIDE && itemOffset%GROUND_ITEM_STRIDE==0)
+-            pose=RenderSnapshots_Item((int)(itemOffset/GROUND_ITEM_STRIDE),RenderInterpolation_MaxDisplacement,pair);
+-    }
+-    if (!pose) {
+-        RenderFxView view;
+-        if (!RenderFxSnapshots_Owner(owner,view)) return false;
+-        memcpy(pair.previous.position,view.previous+0x10,12);
+-        memcpy(pair.current.position,view.current+0x10,12);
+-    }
++    if (!ReadOwner(owner,pair)) return false;
+     for (int axis=0;axis<3;++axis) offset[axis]=RenderBlend(pair.previous.position[axis],pair.current.position[axis],fraction)-pair.current.position[axis];
+     return true;
+ }
 diff --git a/client/src/game/frame/RenderInterpolationMath.cpp b/client/src/game/frame/RenderInterpolationMath.cpp
 index 75f6d4cc5608a0e245da948b04732fc8fd90ab21..4b18d8b8f89b96fe3b42a0cad76297de8cd5acee 100644
 --- a/client/src/game/frame/RenderInterpolationMath.cpp
