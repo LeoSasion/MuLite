@@ -7176,17 +7176,18 @@ index e700639d6b4cbfb13cd57b3175d913068feefecb..5c5ec0abd0051b2ef9c955a924af651c
 -    Party_Keepalive();
 -}
 diff --git a/client/src/net/Recv/Recv_Viewport.cpp b/client/src/net/Recv/Recv_Viewport.cpp
-index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7ad3d04c9 100644
+index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..ee39d0e83694fd14567b19c73966e6126c53da68 100644
 --- a/client/src/net/Recv/Recv_Viewport.cpp
 +++ b/client/src/net/Recv/Recv_Viewport.cpp
-@@ -3,59 +3,24 @@
+@@ -3,59 +3,25 @@
  // Ver Net/Recv/NetRecv.h.
  
  #include "stdafx.h"
 -#include "game/item/Skins.h"
 -#include "render/GmSign.h"
 +#include "game/item/ArenaJewels.h"
-+#include "game/terrain/LiteMaps.h"
++#include "game/terrain/TowerGrid.h"
++#include "game/item/ArenaSupplies.h"
  #include "game/entity/EntityView.h"
 -#include "ui/HealthBar.h"
 +#include "ui/hud/HealthBar.h"
@@ -7244,7 +7245,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
  // cubre el estado inicial, no los cambios.
  //
  // PMSG_ITEM_CHANGE_SEND (ItemManager.h:108, `header.set` -> C1 con PBMSG_HEAD de
-@@ -127,8 +92,6 @@ void Recv_ChangePlayer(const BYTE* Msg, int Size)
+@@ -127,8 +93,6 @@ void Recv_ChangePlayer(const BYTE* Msg, int Size)
          return;
      }
      BYTE* c = (BYTE*)(uintptr_t)CharactersClient + (size_t)idx * CHARACTER_STRIDE;
@@ -7253,7 +7254,47 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
  
      const bool  empty  = (Msg[5] == 0xFF);
      const int   type   = ConvertItemType((BYTE*)Msg + 5);   // 0x0047B110
-@@ -237,6 +200,8 @@ void NetRecv_10(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -214,6 +178,39 @@ void Recv_ChangePlayer(const BYTE* Msg, int Size)
+     SetCharacterScale(AsCharacter(c));   // SetCharacterScale
+ }
+ 
++// Only a server-verified repeat of the same route can preserve the
++// Catmull-Rom segment. A normal same-target move may be a real detour.
++static bool KeepPursuitPath(const CHARACTER& c, int x, int y, int steps)
++{
++    const int current = c.PathCurrent;
++    if (steps < 9 || steps > 14 || c.PathNum != steps + 1 ||
++        !c.Movement || c.Appear || c.JumpTime || c.PathSubstep > 3 ||
++        current == 0 || current + 1 >= steps ||
++        c.Object.Type != 390 || (c.Class & 7) != 2 || c.Run < 40 ||
++        c.TargetX != x || c.TargetY != y || c.PathX[steps] != x || c.PathY[steps] != y)
++        return false;
++    if (ArenaSupplies::Ammo(0, c.Weapon[0].Type - ITEM_MODEL_BASE) < 0 &&
++        ArenaSupplies::Ammo(1, c.Weapon[1].Type - ITEM_MODEL_BASE) < 0) return false;
++
++    // Position advances to the next grid cell at substep zero, sometimes
++    // several ticks before the world position gets there. Ignore the
++    // walker's own occupancy but reject a blocked suffix or closed corner.
++    auto at = [&](int i) { return c.PositionX == c.PathX[i] && c.PositionY == c.PathY[i]; };
++    if (!at(current + 1) && (c.PathSubstep || !at(current))) return false;
++    auto open = [&](int px, int py) {
++        int wall = TowerGrid::WallAt(px, py) & ~0x20;
++        if (px == c.PositionX && py == c.PositionY) wall &= ~2;
++        return wall < 2;
++    };
++    for (int i = current + 1; i <= steps; ++i) {
++        int px = c.PathX[i - 1], py = c.PathY[i - 1];
++        int nx = c.PathX[i], ny = c.PathY[i];
++        if (std::abs(px - nx) > 1 || std::abs(py - ny) > 1 || (px == nx && py == ny) ||
++            !open(nx, ny) || (px != nx && py != ny && !open(px, ny) && !open(nx, py))) return false;
++    }
++    return true;
++}
++
+ // 0x10
+ void NetRecv_10(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+ {
+@@ -237,6 +234,8 @@ void NetRecv_10(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          }
      }
      if (h && AsCharacter(h)->Dead == 0) {
@@ -7262,7 +7303,16 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
          // ReceiveMoveCharacter @ 00427B90: speed is always updated.
          AsCharacter(h)->TargetAngle = (BYTE)(Msg[7] >> 4);
  
-@@ -298,6 +263,8 @@ void NetRecv_11(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -249,6 +248,8 @@ void NetRecv_10(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+                 AsCharacter(h)->PositionY = gy;
+             }
+         } else {
++            // A zero low nibble (including older servers) always replans.
++            if (KeepPursuitPath(*AsCharacter(h), gx, gy, Msg[7] & 15)) return;
+             // ReceiveMoveCharacter 00427B90: remote entities store
+             // el destino del server en +774/+775, calcula la
+             // ruta desde las coordenadas de grilla cacheadas (+904/+908), y después
+@@ -298,6 +299,8 @@ void NetRecv_11(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          }
      }
      if (h) {
@@ -7271,7 +7321,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
          // ReceiveMovePosition 00427F40 sólo refresca el estado de
          // grilla y encola la actualización de posición. Las coordenadas
          // de mundo las avanza el tick normal de la entidad.
-@@ -361,7 +328,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -361,7 +364,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      // ViewSkillState, name[40], tx, ty, DirAndPkLevel, padding = 62 bytes.
      // Protocolo 3 (Fase 5, A5): + PhysiSpeed, MagicSpeed (WORD) = 66 bytes.
      // Protocolo 7 (Fase 5, C2): + ExtItem[9] (WORD) = 84 bytes.
@@ -7280,7 +7330,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
      const int NAME = (int)NetText::CharacterNameSize;
      int entryStart = 4 + hdrOff;
      const int entryStride = 46 + NAME;
-@@ -372,6 +339,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -372,6 +375,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      BYTE* basePtr = (BYTE*)(uintptr_t)CharactersClient;
      for (int i = 0; i < count && (entryStart + (i + 1) * entryStride) <= Size; ++i) {
          const BYTE* e = Msg + entryStart + i*entryStride;
@@ -7288,7 +7338,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
          // Layout decompilado del binario MuEmu
          // server (CViewport::GCViewportPlayerSend, asm a1590).
          // Stride 62 bytes (0.97.40):
-@@ -387,7 +355,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -387,7 +391,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          BYTE dirpk = e[0x14 + NAME];
          BYTE dir = (dirpk >> 4) & 0x0F;
          const WORD viewSkillState = (WORD)(e[0x10] | (e[0x11] << 8));
@@ -7296,7 +7346,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
          // Un refresco de viewport por gate de mapa de MuEmu puede devolver
          // como eco al personaje local. El original mantiene al Hero como único objeto
          // para HeroKey; pasarlo por CreateCharacter crea
-@@ -399,43 +366,20 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -399,43 +402,20 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          BYTE* heroEnt = (BYTE*)(uintptr_t)Hero;
          const WORD heroKeyReal = heroEnt ? AsCharacter(heroEnt)->Key : g_HeroKey;
          if (entityId == g_HeroKey || entityId == heroKeyReal) {
@@ -7347,7 +7397,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
                  // Combat_PacketDispatch (IDA 00429690) no excluye
                  // la fila del jugador local: CreateCharacterPointer
                  // reinicia Character+120, ChangeCharacterExt aplica
-@@ -463,7 +407,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -463,7 +443,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
                     (unsigned)entityId);
              continue;
          }
@@ -7356,7 +7406,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
          // slot por Key sin excluir a nadie —IDA `Combat_PacketDispatch` L86 llama
          // `CreateCharacter(key, 390, x, y, 0.0)` para TODAS las entradas— y si no
          // lo encuentra reusa uno inactivo llamando antes a `DeleteCloth`.  No
-@@ -487,6 +431,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -487,6 +467,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              // has no faithful class/equipment visual setup.
              const BYTE charSet0 = e[4];
              AsCharacter(slot)->Class = (BYTE)(((charSet0 >> 4) | (charSet0 & 0x10)) >> 1);
@@ -7364,7 +7414,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
              AsCharacter(slot)->Skin = 0;
              AsCharacter(slot)->PK = dirpk & 0x0F;
              switch (charSet0 & 0x0F) {
-@@ -536,7 +481,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -536,7 +517,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              // para que Mana Shield y el resto de los buffs persistentes
              // appear without waiting for another 0x07 transition.
              ApplyPersistentSkillEffect97k(slot, viewSkillState, 1);
@@ -7372,7 +7422,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
              NetLog("NET:    0x12 spawn player slot=%d id=%d name=%s pos=(%d,%d)",
                     spawnSlot, entityId, name, x, y);
          }
-@@ -547,173 +491,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -547,173 +527,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      Party_RefreshViewportLinks();
  }
  
@@ -7574,7 +7624,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
          }
      }
  }
-@@ -732,99 +541,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -732,99 +577,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      for (int i = 0; i < entries; ++i) {
          const int offset = 4 + i * 2;
          const int entityId = ((Msg[offset] << 8) | Msg[offset + 1]) & 0x7FFF;
@@ -7674,7 +7724,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..4a464a8ec10f0feb47c78e913ac237a7
  // 0x25
  void NetRecv_25(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  {
-@@ -868,31 +590,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -868,31 +626,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          OBJECT* o = &gi->Object;
  
          *(WORD *)&gi->Item.Type = (WORD)itemType;   // sin el +400 del modelo

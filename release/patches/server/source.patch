@@ -19909,7 +19909,7 @@ index 817a86eaa0aa9a26284193bcf193ace6409c9c51..e1bc9abe071c399f6e88cbc43815644d
  extern CParty gParty;
 \ No newline at end of file
 diff --git a/server/Source/MuServer/GameServer/Protocol.cpp b/server/Source/MuServer/GameServer/Protocol.cpp
-index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c67188aa60ab 100644
+index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..169832e82124ee4c9a8a1c3bcbd31011fb0530ee 100644
 --- a/server/Source/MuServer/GameServer/Protocol.cpp
 +++ b/server/Source/MuServer/GameServer/Protocol.cpp
 @@ -1,58 +1,83 @@
@@ -20551,12 +20551,16 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  	lpObj->Dir = lpMsg->dir;
  
  	lpObj->ActionNumber = lpMsg->action;
-@@ -1183,84 +881,6 @@ void CGActionRecv(PMSG_ACTION_RECV* lpMsg, int aIndex)
+@@ -1183,82 +881,26 @@ void CGActionRecv(PMSG_ACTION_RECV* lpMsg, int aIndex)
  	}
  }
  
 -void CGEventRemainTimeRecv(PMSG_EVENT_REMAIN_TIME_RECV* lpMsg, int aIndex)
--{
++// A destination alone cannot distinguish a new route from the archer's
++// midpoint update. Compare the incoming suffix before CGMoveRecv replaces
++// the old path. This is only a display hint, never a movement authorization.
++static int RepeatedPursuitSteps(const OBJECTSTRUCT& player, const PMSG_MOVE_RECV& move)
+ {
 -	LPOBJ lpObj = &gObj[aIndex];
 -
 -	if (gObjIsConnectedGP(aIndex) == 0)
@@ -20597,7 +20601,14 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
 -
 -			break;
 -		}
--
++    const int steps = player.PathCount - 1;
++    const int first = steps / 2;
++    if (steps < 9 || steps > 14 || player.PathCur < 1 || player.PathCur > first + 1 ||
++        player.Type != OBJECT_USER || player.Class != CLASS_FE ||
++        (move.path[0] & 15) != steps - first || move.header.size != 6 + (steps - first + 1) / 2 ||
++        move.x != player.PathX[first] || move.y != player.PathY[first] ||
++        !player.Inventory || !ArenaSupplies::Equipped(player.Inventory)) return 0;
+ 
 -		case 2:
 -		{
 -			if (BC_LEVEL_RANGE(lpMsg->ItemLevel - 1) != 0)
@@ -20631,12 +20642,17 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
 -	}
 -
 -	DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
--}
--
++    // The high nibble at index zero is the direction into the midpoint.
++    for (int i = 0; i <= steps - first; ++i) {
++        const BYTE pair = move.path[(i + 1) / 2];
++        const int direction = (i && !(i & 1)) ? pair & 15 : pair >> 4;
++        if (direction != player.PathDir[first + i]) return 0;
++    }
++    return steps;
+ }
+ 
  void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
- {
- 	LPOBJ lpObj = &gObj[aIndex];
-@@ -1304,6 +924,12 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+@@ -1304,6 +946,12 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -20649,7 +20665,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  	if (gObjCheckMapTile(lpObj, 1) != 0)
  	{
  		return;
-@@ -1319,17 +945,6 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+@@ -1319,16 +967,7 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -20663,11 +20679,11 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
 -
 -		return;
 -	}
--
++    const int repeatedSteps = RepeatedPursuitSteps(*lpObj, *lpMsg);
+ 
  	lpObj->Dir = lpMsg->path[0] >> 4;
  
- 	lpObj->Rest = 0;
-@@ -1344,8 +959,6 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+@@ -1344,8 +983,6 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
  
  	memset(lpObj->PathY, 0, sizeof(lpObj->PathY));
  
@@ -20676,7 +20692,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  	lpObj->TX = lpMsg->x;
  
  	lpObj->TY = lpMsg->y;
-@@ -1374,8 +987,6 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+@@ -1374,8 +1011,6 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
  
  			lpObj->PathY[n] = lpObj->PathY[n - 1] + RoadPathTable[((lpMsg->path[((n + 1) / 2)] & 0x0F) * 2) + 1];
  
@@ -20685,7 +20701,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  			lpObj->PathDir[n + 0] = lpMsg->path[((n + 1) / 2)] & 0x0F;
  		}
  		else
-@@ -1388,8 +999,6 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+@@ -1388,8 +1023,6 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
  
  			lpObj->PathY[n] = lpObj->PathY[n - 1] + RoadPathTable[((lpMsg->path[((n + 1) / 2)] / 0x10) * 2) + 1];
  
@@ -20694,7 +20710,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  			lpObj->PathDir[n + 0] = lpMsg->path[((n + 1) / 2)] / 0x10;
  		}
  	}
-@@ -1413,14 +1022,16 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+@@ -1413,14 +1046,16 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
  
  		memset(lpObj->PathY, 0, sizeof(lpObj->PathY));
  
@@ -20714,7 +20730,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  	{
  		lpObj->PathCur = 0;
  
-@@ -1432,14 +1043,12 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+@@ -1432,14 +1067,12 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
  
  		memset(lpObj->PathY, 0, sizeof(lpObj->PathY));
  
@@ -20730,7 +20746,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  
  	lpObj->X = lpMsg->x;
  
-@@ -1455,7 +1064,7 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+@@ -1455,7 +1088,7 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
  
  	lpObj->ViewState = 0;
  
@@ -20739,7 +20755,18 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  
  	PMSG_MOVE_SEND pMsg;
  
-@@ -1490,6 +1099,15 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+@@ -1476,6 +1109,10 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
+ 		DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
+ 	}
+ 
++    // Only observers use the reserved low nibble. Legacy receivers read
++    // dir >> 4. Keep the sender ACK and ordinary moves byte-for-byte intact.
++    pMsg.dir |= repeatedSteps;
++
+ 	for (int n = 0; n < MAX_VIEWPORT; n++)
+ 	{
+ 		if (lpObj->VpPlayer2[n].type == OBJECT_USER)
+@@ -1490,6 +1127,15 @@ void CGMoveRecv(PMSG_MOVE_RECV* lpMsg, int aIndex)
  
  void CGConnectAccountRecv(PMSG_CONNECT_ACCOUNT_RECV* lpMsg, int aIndex, int size)
  {
@@ -20755,7 +20782,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  	LPOBJ lpObj = &gObj[aIndex];
  
  	if (lpObj->Connected != OBJECT_CONNECTED)
-@@ -1513,16 +1131,7 @@ void CGConnectAccountRecv(PMSG_CONNECT_ACCOUNT_RECV* lpMsg, int aIndex, int size
+@@ -1513,16 +1159,7 @@ void CGConnectAccountRecv(PMSG_CONNECT_ACCOUNT_RECV* lpMsg, int aIndex, int size
  		return;
  	}
  
@@ -20773,7 +20800,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  
  	if (protocol != MU_PROTOCOL_VERSION)
  	{
-@@ -1547,68 +1156,72 @@ void CGConnectAccountRecv(PMSG_CONNECT_ACCOUNT_RECV* lpMsg, int aIndex, int size
+@@ -1547,68 +1184,72 @@ void CGConnectAccountRecv(PMSG_CONNECT_ACCOUNT_RECV* lpMsg, int aIndex, int size
  		return;
  	}
  
@@ -20890,7 +20917,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  {
  	LPOBJ lpObj = &gObj[aIndex];
  
-@@ -1617,9 +1230,7 @@ void CGCloseClientRecv(PMSG_CLOSE_CLIENT_RECV* lpMsg, int aIndex)
+@@ -1617,9 +1258,7 @@ void CGCloseClientRecv(PMSG_CLOSE_CLIENT_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -20901,7 +20928,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  }
  
  void CGSetLangRecv(PMSG_SET_LANG_RECV* lpMsg, int aIndex)
-@@ -1629,7 +1240,7 @@ void CGSetLangRecv(PMSG_SET_LANG_RECV* lpMsg, int aIndex)
+@@ -1629,7 +1268,7 @@ void CGSetLangRecv(PMSG_SET_LANG_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -20910,7 +20937,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  	{
  		return;
  	}
-@@ -1648,120 +1259,12 @@ void CGSetLangRecv(PMSG_SET_LANG_RECV* lpMsg, int aIndex)
+@@ -1648,120 +1287,12 @@ void CGSetLangRecv(PMSG_SET_LANG_RECV* lpMsg, int aIndex)
  
  void CGSetHwidRecv(PMSG_SET_HWID_RECV* lpMsg, int aIndex)
  {
@@ -21037,7 +21064,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  }
  
  void CGCharacterInfoRecv(PMSG_CHARACTER_INFO_RECV* lpMsg, int aIndex)
-@@ -1773,13 +1276,19 @@ void CGCharacterInfoRecv(PMSG_CHARACTER_INFO_RECV* lpMsg, int aIndex)
+@@ -1773,13 +1304,19 @@ void CGCharacterInfoRecv(PMSG_CHARACTER_INFO_RECV* lpMsg, int aIndex)
  		return;
  	}
  
@@ -21060,7 +21087,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  }
  
  void CGLevelUpPointRecv(PMSG_LEVEL_UP_POINT_RECV* lpMsg, int aIndex)
-@@ -1862,39 +1371,6 @@ void CGCharacterMoveViewportEnableRecv(int aIndex)
+@@ -1862,39 +1399,6 @@ void CGCharacterMoveViewportEnableRecv(int aIndex)
  	lpObj->RegenOk = ((lpObj->RegenOk == 1) ? 2 : lpObj->RegenOk);
  }
  
@@ -21100,7 +21127,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  void GCChatWhisperSend(int aIndex, char* name, char* message)
  {
  	int size = strlen(message);
-@@ -1931,48 +1407,6 @@ void GCMainCheckSend(int aIndex)
+@@ -1931,48 +1435,6 @@ void GCMainCheckSend(int aIndex)
  	DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
  }
  
@@ -21149,7 +21176,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  void GCServerMsgSend(int aIndex, BYTE msg)
  {
  	PMSG_SERVER_MSG_SEND pMsg;
-@@ -1995,20 +1429,9 @@ void GCLiveClientSend(int aIndex, DWORD TickCount)
+@@ -1995,20 +1457,9 @@ void GCLiveClientSend(int aIndex, DWORD TickCount)
  	DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
  }
  
@@ -21171,7 +21198,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  
  	pMsg.header.set(PROTOCOL_CODE2, sizeof(pMsg));
  
-@@ -2025,6 +1448,9 @@ void GCDamageSend(int aIndex, int bIndex, BYTE flag, int damage, int type)
+@@ -2025,6 +1476,9 @@ void GCDamageSend(int aIndex, int bIndex, BYTE flag, int damage, int type)
  	pMsg.ViewCurHP = (DWORD)gObj[bIndex].Life;
  
  	pMsg.ViewDamageHP = damage;
@@ -21181,7 +21208,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  
  	pMsg.rateHP = gObjHealthRate(&gObj[bIndex]);
  
-@@ -2041,7 +1467,6 @@ void GCDamageSend(int aIndex, int bIndex, BYTE flag, int damage, int type)
+@@ -2041,7 +1495,6 @@ void GCDamageSend(int aIndex, int bIndex, BYTE flag, int damage, int type)
  	}
  
  	// Los demás que lo tienen en el viewport.
@@ -21189,7 +21216,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  }
  
  void GCUserDieSend(LPOBJ lpObj, int aIndex, int skill, int bIndex)
-@@ -2085,26 +1510,6 @@ void GCActionSend(LPOBJ lpObj, BYTE action, int aIndex, int bIndex)
+@@ -2085,26 +1538,6 @@ void GCActionSend(LPOBJ lpObj, BYTE action, int aIndex, int bIndex)
  	MsgSendV2(lpObj, (BYTE*)&pMsg, pMsg.header.size);
  }
  
@@ -21216,7 +21243,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  
  void GCLifeSend(int aIndex, BYTE type, int life)
  {
-@@ -2169,159 +1574,6 @@ void GCItemUseSpecialTimeSend(int aIndex, BYTE number, int time)
+@@ -2169,159 +1602,6 @@ void GCItemUseSpecialTimeSend(int aIndex, BYTE number, int time)
  	DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
  }
  
@@ -21376,7 +21403,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  void GCConnectClientSend(int aIndex, BYTE result)
  {
  	PMSG_CONNECT_CLIENT_SEND pMsg;
-@@ -2408,7 +1660,6 @@ void GCCharacterRegenSend(LPOBJ lpObj)
+@@ -2408,7 +1688,6 @@ void GCCharacterRegenSend(LPOBJ lpObj)
  
  	pMsg.Experience = lpObj->Experience;
  
@@ -21384,7 +21411,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  
  #if(GAMESERVER_EXTRA==1)
  
-@@ -2423,75 +1674,6 @@ void GCCharacterRegenSend(LPOBJ lpObj)
+@@ -2423,75 +1702,6 @@ void GCCharacterRegenSend(LPOBJ lpObj)
  	DataSend(lpObj->Index, (BYTE*)&pMsg, pMsg.header.size);
  }
  
@@ -21460,7 +21487,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  void GCPKLevelSend(int aIndex, int PKLevel)
  {
  	PMSG_PK_LEVEL_SEND pMsg;
-@@ -2509,65 +1691,6 @@ void GCPKLevelSend(int aIndex, int PKLevel)
+@@ -2509,65 +1719,6 @@ void GCPKLevelSend(int aIndex, int PKLevel)
  	MsgSendV2(&gObj[aIndex], (BYTE*)&pMsg, pMsg.header.size);
  }
  
@@ -21526,7 +21553,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  void gObjFillViewStats(LPOBJ lpObj, VIEW_CHARACTER_STATS* lpStats)
  {
  	memset(lpStats, 0, sizeof(VIEW_CHARACTER_STATS));
-@@ -2724,7 +1847,6 @@ void GCRejectSend(int aIndex, BYTE head, BYTE reason)
+@@ -2724,7 +1875,6 @@ void GCRejectSend(int aIndex, BYTE head, BYTE reason)
  
  	pMsg.reason = reason;
  
@@ -21534,7 +21561,7 @@ index 04c73dd60b41f3fb11c1f555ed830c3e7d0e1bc2..87a5c5bdae3af3f7afe71fb2dfe0c671
  
  	DataSend(aIndex, (BYTE*)&pMsg, pMsg.header.size);
  }
-@@ -2749,48 +1871,3 @@ BYTE gObjHealthRate(LPOBJ lpObj)
+@@ -2749,48 +1899,3 @@ BYTE gObjHealthRate(LPOBJ lpObj)
  // 0x13, el del blanco en el 0x15, y este aviso sale sólo cuando el % de un
  // monstruo cambia, a los que lo tienen en el viewport (regeneración y los que
  // miran sin pegar).  Mismo formato del F3:E2, con una sola fila.
