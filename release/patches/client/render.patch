@@ -10627,10 +10627,10 @@ index 0000000000000000000000000000000000000000..2ccdd1f0df60ef86fbabd457133d2c2e
 +}
 diff --git a/client/src/render/entity/PaladinVisuals.cpp b/client/src/render/entity/PaladinVisuals.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..a4387b34c39302482a13643c3191c77f35fa1832
+index 0000000000000000000000000000000000000000..31c6f1db51b7c8ca827075f379fcdd0315fcd0de
 --- /dev/null
 +++ b/client/src/render/entity/PaladinVisuals.cpp
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,274 @@
 +#include "stdafx.h"
 +#include "render/entity/PaladinVisuals.h"
 +#include "game/entity/CharacterCloth.h"
@@ -10799,11 +10799,29 @@ index 0000000000000000000000000000000000000000..a4387b34c39302482a13643c3191c77f
 +    DrawRigid(PaladinShield::rigidMesh(),transform,lighting);
 +}
 +
++// The local angles are fixed. Cache both endpoints: i*step + step
++// and (i+1)*step round differently on some segments.
++struct CastRays {
++    struct Direction { float sine, cosine; };
++    struct Arc { Direction start, end; };
++    Arc rim[64];
++    Direction spark[15];
++    CastRays() {
++        auto ray=[](float a) { return Direction{std::sin(a),std::cos(a)}; };
++        for (int i=0;i<64;++i) {
++            const float angle=i*.09817477f;
++            rim[i]={ray(angle),ray(angle+.09817477f)};
++        }
++        for (int i=0;i<15;++i) spark[i]=ray(i*2.39996f);
++    }
++};
++
 +// Untextured light ribbons. All distances are in player space, +y forward.
 +void DrawShieldCast(const CHARACTER& c)
 +{
 +    const auto cast=PaladinCast::Get(&c);
 +    if (!cast.op || cast.op>3 || gUserSettings.GetAntilag(ANTILAG_SKILLS)) return;
++    static const CastRays rays;
 +    const float t=cast.t, theta=c.Object.Angle[2]*.01745329252f;
 +    const float u=std::cos(theta), v=std::sin(theta);
 +    const float* pos=c.Object.Position;
@@ -10823,17 +10841,18 @@ index 0000000000000000000000000000000000000000..a4387b34c39302482a13643c3191c77f
 +        const float lift=PaladinMotion::Ease(0,.21f,t)*(1-PaladinMotion::Ease(.79f,1,t));
 +        const float radius=53+14*lift;
 +        for (int i=0;i<64;++i) {
-+            const float a=i*.09817477f, b=a+.09817477f;
-+            auto ring=[&](float angle,float r,float glow) {
-+                vertex({std::sin(angle)*r,std::cos(angle)*r,6},glow);
++            const auto& a=rays.rim[i].start;
++            const auto& b=rays.rim[i].end;
++            auto ring=[&](CastRays::Direction angle,float r,float glow) {
++                vertex({angle.sine*r,angle.cosine*r,6},glow);
 +            };
 +            ring(a,radius-18,.01f); ring(b,radius-18,.01f); ring(b,radius,.43f); ring(a,radius,.43f);
 +            if (i%8!=7) {
 +                ring(a,radius+4,1); ring(b,radius+4,1); ring(b,radius+6,.8f); ring(a,radius+6,.8f);
 +            }
 +            if (i<18 || i>=46) {
-+                auto wall=[&](float angle,float height,float glow) {
-+                    vertex({std::sin(angle)*radius,std::cos(angle)*radius,6+height*lift},glow);
++                auto wall=[&](CastRays::Direction angle,float height,float glow) {
++                    vertex({angle.sine*radius,angle.cosine*radius,6+height*lift},glow);
 +                };
 +                const float h=i%4==0 ? 125 : 67;
 +                wall(a,0,.31f); wall(b,0,.31f); wall(b,h,0); wall(a,h,0);
@@ -10851,11 +10870,11 @@ index 0000000000000000000000000000000000000000..a4387b34c39302482a13643c3191c77f
 +        const float pulse=(t-(cast.op==2 ? .29f : .58f))*3;
 +        if (pulse>0 && pulse<1) {
 +            for (int i=0;i<15;++i) {
-+                const float a=i*2.39996f;
++                const auto& a=rays.spark[i];
 +                const float r=(56+11*(i%5))*pulse;
 +                auto spark=[&](float d,float offset,float glow) {
-+                    vertex({std::cos(a)*d-std::sin(a)*offset,80+25*pulse,
-+                            104+std::sin(a)*d+std::cos(a)*offset},glow*(1-pulse));
++                    vertex({a.cosine*d-a.sine*offset,80+25*pulse,
++                            104+a.sine*d+a.cosine*offset},glow*(1-pulse));
 +                };
 +                spark(r*.25f,0,0); spark(r,-4,1.4f); spark(r+30,0,0); spark(r,4,1.4f);
 +            }
