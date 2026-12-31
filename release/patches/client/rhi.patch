@@ -146,7 +146,7 @@ index b84c3ec3ce5527ae26cc3e777a49910ea39c474c..740f93b7b0436aca7cef343663d27add
  #include "rhi/GL/FragmentPipeline.h"
  #include "render/RenderProfile.h"
 diff --git a/client/src/rhi/GL/TerrainRenderer.cpp b/client/src/rhi/GL/TerrainRenderer.cpp
-index 68bb7f00f48a58c75859a0a941648121c756bab1..ad006e0c8da5156ceae03002bcfb501bf5a97114 100644
+index 68bb7f00f48a58c75859a0a941648121c756bab1..f3bbf41b406d946f5658f3085494e5546f7c0196 100644
 --- a/client/src/rhi/GL/TerrainRenderer.cpp
 +++ b/client/src/rhi/GL/TerrainRenderer.cpp
 @@ -17,6 +17,7 @@
@@ -224,8 +224,14 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..ad006e0c8da5156ceae03002bcfb501b
  
  }
  TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<TerrainDraw::Tile>& tiles) {
-@@ -347,12 +344,13 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+@@ -345,14 +342,23 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+     if(sampleBuffers){result.reason="Terreno: referencia (multisampling)";return result;}
+     if(matrix[3]!=0||matrix[7]!=0||matrix[15]!=1){result.reason="Terreno: referencia (UV proyectiva)";return result;}
      if(!Init()){result.reason="Terreno: referencia (shader no disponible)";return result;}
++    // The vertex shader fetches one exact texel per validated corner. Include
++    // both far edges and keep the original grid stride in the texture.
++    int firstX = TowerGrid::Left + TowerGrid::Width, lastX = 0;
++    int firstRow = TowerGrid::Height, lastRow = 0;
      std::vector<Operation> ops;ops.reserve(tiles.size()*2);
      for(const auto& t:tiles) {
 -        if(t.x<0||t.y<0||t.x>=255||t.y>=255){result.reason="Terreno: referencia (borde de grilla)";return result;}
@@ -237,11 +243,15 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..ad006e0c8da5156ceae03002bcfb501b
          const float xy[4][2]{{x,y},{x+f.scale,y},{x+f.scale,y+f.scale},{x,y+f.scale}};
          for(int c=0;c<4;++c)if(t.indices[c]!=ids[c]||t.positions[c][0]!=xy[c][0]||t.positions[c][1]!=xy[c][1]||t.positions[c][2]!=f.heights[ids[c]]){result.reason="Terreno: referencia (geometria distinta)";return result;}
 -        ops.push_back({&t,{},0});if(t.layer!=TerrainDraw::Layer::None)ops.push_back({&t,{},t.layer==TerrainDraw::Layer::Water?2:1});
++        firstX = std::min(firstX, t.x);
++        lastX = std::max(lastX, t.x + 1);
++        firstRow = std::min(firstRow, t.y);
++        lastRow = std::max(lastRow, t.y + 1);
 +        ops.push_back({&t,{},0});if(t.layer!=TerrainDraw::Layer::None)ops.push_back({&t,{},1});
      }
      if(cachedMap!=f.map){heights.clear();cachedMap=f.map;ClearPages();}
      if(epoch!=f.textureEpoch){ClearPages();epoch=f.textureEpoch;}
-@@ -373,20 +371,21 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+@@ -373,20 +379,21 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
          const auto base=locations.at(t.base.handle);
          if(t.layer==TerrainDraw::Layer::None){ops.push_back({&t,base,0});continue;}
          const auto upper=locations.at(t.upper.handle);
@@ -270,7 +280,7 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..ad006e0c8da5156ceae03002bcfb501b
              const float xx=x*f.scale,yy=y*f.scale;const float xy[4][2]{{xx,yy},{xx+f.scale,yy},{xx+f.scale,yy+f.scale},{xx,yy+f.scale}};
              for(int c=0;c<4;++c){float* p=&positions[ResidentIndex(x,y)*16+c*4];p[0]=xy[c][0];p[1]=xy[c][1];p[2]=heights[ids[c]];p[3]=(float)ids[c];}
          }
-@@ -396,19 +395,36 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+@@ -396,19 +403,35 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
          result.geometryBytes=positions.size()*sizeof(float);
      }
      // Luz/alpha son datos de la SIM ya congelada: no se modifican sus pools.
@@ -282,17 +292,15 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..ad006e0c8da5156ceae03002bcfb501b
 -    if(!lightWidth){if(!TextureData(2,lighting,256,256,nullptr,true)){result.reason="Terreno: referencia (memoria luz)";return result;}lightWidth=256;}
 -    glTexSubImage2D(GL_TEXTURE_2D,0,0,firstRow,256,lastRow-firstRow+1,GL_RGBA,GL_FLOAT,lights.data());result.lightBytes=lights.size()*sizeof(float);
 +    constexpr int width = TowerGrid::Width;
-+    int firstRow=TowerGrid::Height, lastRow=0;
-+    for (const auto& tile : tiles) {
-+        firstRow = std::min(firstRow, tile.y);
-+        lastRow = std::max(lastRow, tile.y + 1);
-+    }
-+    const int rowCount = lastRow - firstRow + 1;
-+    std::vector<float> lights(rowCount * width * 4);
-+    for (int i=0; i<rowCount*width; ++i) {
-+        const int src = firstRow*width+i;
-+        std::copy_n(f.light+src*3, 3, lights.data()+i*4);
-+        lights[i*4+3] = f.alpha[src];
++    const int columns = lastX - firstX + 1, rowsOfLight = lastRow - firstRow + 1;
++    std::vector<float> lights(rowsOfLight * columns * 4);
++    float* dst = lights.data();
++    for (int y = firstRow; y <= lastRow; ++y) {
++        int src = TowerGrid::Index(firstX, y);
++        for (int x = firstX; x <= lastX; ++x, ++src, dst += 4) {
++            std::copy_n(f.light + src * 3, 3, dst);
++            dst[3] = f.alpha[src];
++        }
 +    }
 +    glActiveTexture(GL_TEXTURE2);
 +    Bind(GL_TEXTURE_2D,lighting);
@@ -303,7 +311,8 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..ad006e0c8da5156ceae03002bcfb501b
 +        }
 +        lightWidth=width;
 +    }
-+    glTexSubImage2D(GL_TEXTURE_2D,0,0,firstRow,width,rowCount,GL_RGBA,GL_FLOAT,lights.data());
++    glTexSubImage2D(GL_TEXTURE_2D, 0, firstX - TowerGrid::Left, firstRow, columns, rowsOfLight,
++                    GL_RGBA, GL_FLOAT, lights.data());
 +    result.lightBytes=lights.size()*sizeof(float);
      const int rows=(int)((ops.size()*5+1023)/1024);std::vector<float> records(rows*1024*4);
      for(std::size_t i=0;i<ops.size();++i) {const auto& op=ops[i];float* p=records.data()+i*20;p[0]=(float)op.texture.layer;p[1]=(float)op.upper.layer;p[2]=(float)op.mode;
@@ -316,7 +325,7 @@ index 68bb7f00f48a58c75859a0a941648121c756bab1..ad006e0c8da5156ceae03002bcfb501b
          }
      }
      if(!TextureData(3,metadata,1024,rows,records.data(),metadataRows!=rows)){metadataRows=0;result.reason="Terreno: referencia (memoria instancias)";return result;}metadataRows=rows;result.dataBytes+=records.size()*sizeof(float);
-@@ -422,23 +438,22 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
+@@ -422,23 +445,22 @@ TerrainDraw::Result Draw(const TerrainDraw::FrameData& f,const std::vector<Terra
      glUniform3f(glGetUniformLocation(program,"fogValues"),state.fogStart,state.fogEnd,state.fogDensity);
      glUniform4fv(glGetUniformLocation(program,"fogColor"),1,state.fogColor);
      glUniform1f(glGetUniformLocation(program,"alphaReference"),alphaReference);
