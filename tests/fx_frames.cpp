@@ -1,0 +1,210 @@
+// Replay the real interpolation and trail paths up to the backend boundary.
+// No GPU, game assets, server or SDL window required.
+#include "stdafx.h"
+#include "render/RenderState.h"
+#include "render/BufferedDraw.h"
+#include "game/terrain/Tower.h"
+#include "game/frame/RenderInterpolation.cpp"  // exercise internal ApplyFx
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <vector>
+
+int SceneFlag = 5;
+DWORD EnableMainRender = 1, LoadingWorld = 0;
+std::uintptr_t Models = 1, g_TrailOwner[100]{};
+OBJECT Effects[kEffectPoolSize]{}, Boids[TowerBatCount]{}, Butterfles[10]{}, Planes[100]{};
+JOINT Joints[kJointPoolSize]{};
+PARTICLE Particles[kParticlePoolSize]{};
+alignas(4) char g_RenderPool_07c608a8[100 * 0x2f0]{};
+
+void RenderDerivedState_Cancel() {}
+void RenderDerivedState_Forget(const void*) {}
+
+namespace RenderState {
+static Fixed state;
+const Fixed& Get() { return state; }
+Fixed& Mutable() { return state; }
+}
+
+namespace {
+using BufferedDraw::Vertex;
+constexpr int W = 320, H = 200;
+unsigned char pixels[H][W][3];
+CHARACTER owner[2]{};
+FILE* trace;
+int additive, texture;
+int submitted;
+
+void Record(const void* p, size_t bytes) {
+    if (trace && fwrite(p,1,bytes,trace)!=bytes) std::abort();
+}
+template<class T> void Put(void* p, int offset, T value) {
+    memcpy(static_cast<unsigned char*>(p)+offset,&value,sizeof(value));
+}
+
+// Fixed procedural texture to expose UV, diagonal, fade, order and blend changes.
+void Triangle(const Vertex& a, const Vertex& b, const Vertex& c) {
+    const auto p = a.position, q = b.position, r = c.position;
+    const float d = (q[1]-r[1])*(p[0]-r[0])+(r[0]-q[0])*(p[1]-r[1]);
+    if (std::abs(d)<1.e-6f) return;
+    const int x0 = std::max(0,int(std::min({p[0],q[0],r[0]})));
+    const int x1 = std::min(W-1,int(std::max({p[0],q[0],r[0]})));
+    const int y0 = std::max(0,int(std::min({p[1],q[1],r[1]})));
+    const int y1 = std::min(H-1,int(std::max({p[1],q[1],r[1]})));
+    for (int y=y0;y<=y1;++y) for (int x=x0;x<=x1;++x) {
+        const float dx=x+.5f-r[0],dy=y+.5f-r[1];
+        const float i=((q[1]-r[1])*dx+(r[0]-q[0])*dy)/d;
+        const float j=((r[1]-p[1])*dx+(p[0]-r[0])*dy)/d, k=1-i-j;
+        if (std::min({i,j,k})<0) continue;
+        const float u=i*a.uv[0]+j*b.uv[0]+k*c.uv[0];
+        const float v=i*a.uv[1]+j*b.uv[1]+k*c.uv[1];
+        const float alpha=(1-.85f*std::abs(2*v-1))*(.9f-.3f*u);
+        for (int ch=0;ch<3;++ch) {
+            auto& dst=pixels[y][x][ch];
+            const float tint=(texture-0x48d)==ch ? 255.f : 175.f;
+            const float src=(i*a.color[ch]+j*b.color[ch]+k*c.color[ch])*tint;
+            dst=std::clamp(int(dst*(additive ? 1 : 1-alpha)+src*alpha),0,255);
+        }
+    }
+}
+
+void Populate(int n, int tick, int count) {
+    auto* p = g_RenderPool_07c608a8+n*0x2f0;
+    p[0]=1;
+    const int row=n%6, t=tick%91;
+    g_TrailOwner[n]=reinterpret_cast<uintptr_t>(&owner[(n/6)%2]);
+    Put(p,4,row); Put(p,12,1+n/6); Put(p,16,count);
+    Put(p,20,.32f+.09f*row); Put(p,24,.9f-.06f*row); Put(p,28,.98f-.004f*t);
+    for (int i=0;i<count;++i) {
+        float a=.078f*i+.043f*t+.21f*row;
+        for (int side=0;side<2;++side) {
+            int off=32+360*side+i*12;
+            Put(p,off,12.f+(n/6%2)*148+i*4.5f+side*std::cos(a)*5);
+            Put(p,off+4,10.f+row*32+11*std::sin(a)+(side ? 11.f : -3.f));
+            Put(p,off+8,3.f*std::cos(a));
+        }
+    }
+}
+
+void Frame(int tick) {
+    memset(pixels,0,sizeof(pixels));
+    const int cycle=tick%32;
+    SceneFlag=cycle==9 ? 3 : 5;
+    LoadingWorld=cycle==22 ? 31 : 0;
+    EnableMainRender=cycle!=24;
+    Tower::ready=cycle!=5;
+    if (cycle==18) RenderFxSnapshots_New(&Effects[0]);
+    Effects[0].Position[2]+=1; // beginning-of-step bytes can differ from previous end
+    RenderFxSnapshots_BeginStep();
+    if (cycle==6) RenderFxSnapshots_Reset();
+    if (cycle==12) ++Models;
+    if (cycle==16) RenderFxSnapshots_New(&Joints[0]);
+    for (int n : {0,1,2,3,4,5,6,7,8,9,10,11,99}) {
+        Populate(n,tick,1+(tick+n*7)%30);
+        if (n==99 && cycle%5==0) g_RenderPool_07c608a8[n*0x2f0]=0;
+    }
+    for (OBJECT* p : {&Effects[0],&Boids[0],&Butterfles[9],&Planes[99]}) {
+        p->Live=1;
+        p->Type=(cycle==2 ? 5 : 7);
+        p->Teleport=cycle==13;
+        p->Position[0]=2.f*tick;
+        p->Angle[0]=float(357+tick%8);
+    }
+    Joints[0].Live=1;
+    Joints[0].NumTails=tick%9;
+    Put(&Joints[0],offsetof(JOINT,Tails),float(tick));
+    auto& particle=Particles[kParticlePoolSize-1];
+    particle.Live=cycle!=19;
+    Put(&particle,16,float(cycle==15 ? 10000 : cycle));
+    RenderFxSnapshots_EndStep();
+    if (cycle==4) RenderFxSnapshots_New(&particle);
+    if (cycle==8) Put(&Joints[0],0x40,55);
+    if (cycle==20) Populate(20,tick,10); // extra draw-time live slot
+    if (cycle==21) g_RenderPool_07c608a8[20*0x2f0]=0;
+    fraction=(tick%5)*.25f;
+    ApplyFx();
+    for (int d=0;d<int(RenderFxPool::Count);++d) {
+        auto pool=RenderFxPool(d);
+        for (int n=0;n<RenderFxSnapshots_Count(pool);++n) {
+            RenderFxView v;
+            if (!RenderFxSnapshots_Read(pool,n,v)) continue;
+            Record(&d,sizeof(d)); Record(&n,sizeof(n));
+            Record(&v.continuous,sizeof(v.continuous));
+            for (const unsigned char* p : {v.previous,v.current,(const unsigned char*)v.slot})
+                Record(p,v.bytes);
+        }
+    }
+    submitted=0;
+    Trail_RenderAll();
+    BufferedDraw::Flush();
+    assert(submitted>0);
+    auto last=BufferedDraw::CaptureAttributes();
+    Record(&last,sizeof(last));
+    char filename[64];
+    std::snprintf(filename,sizeof(filename),"frame%03d.ppm",tick);
+    FILE* fp=fopen(filename,"wb");
+    if (!fp || fprintf(fp,"P6\n%d %d\n255\n",W,H)<0 ||
+        fwrite(pixels,1,sizeof(pixels),fp)!=sizeof(pixels) || fclose(fp)) std::abort();
+}
+
+void Benchmark() {
+    Tower::ready=true;
+    fraction=.5f;
+    for (int percent : {0,1,20,100}) {
+        for (int d=0;d<int(RenderFxPool::Count);++d) {
+            void* starts[]={Effects,Joints,Particles,Boids,Butterfles,g_RenderPool_07c608a8,Planes};
+            const size_t sizes[]={sizeof(OBJECT),sizeof(JOINT),sizeof(PARTICLE),sizeof(OBJECT),
+                                  sizeof(OBJECT),0x2f0,sizeof(OBJECT)};
+            for (int i=0;i<RenderFxSnapshots_Count(RenderFxPool(d));++i)
+                static_cast<unsigned char*>(starts[d])[i*sizes[d]]=(i%100<percent);
+        }
+        const int loops=percent==100 ? 40 : 200;
+        auto capture=[](){ RenderFxSnapshots_BeginStep(); RenderFxSnapshots_EndStep(); };
+        for (int i=0;i<5;++i) { capture(); ApplyFx(); }
+        auto start=clock();
+        for (int i=0;i<loops;++i) capture();
+        auto mid=clock();
+        for (int i=0;i<loops;++i) ApplyFx();
+        auto end=clock();
+        const double us=1.e6/CLOCKS_PER_SEC/loops;
+        std::printf("capture-%d %.4f\napply-%d %.4f\n",percent,(mid-start)*us,percent,(end-mid)*us);
+    }
+    for (int count : {2,10,29}) {
+        for (int n=0;n<100;++n) Populate(n,0,count);
+        auto start=clock();
+        constexpr int loops=500;
+        for (int i=0;i<loops;++i) { Trail_RenderAll(); BufferedDraw::Flush(); }
+        std::printf("trails-%d %.4f\n",count,(clock()-start)*1.e6/CLOCKS_PER_SEC/loops);
+    }
+}
+}
+
+void GL_SetBlendAdditive() { BufferedDraw::Flush(); additive=1; Record(&additive,sizeof(additive)); }
+void GL_SetBlendSrcAlpha() { BufferedDraw::Flush(); additive=0; Record(&additive,sizeof(additive)); }
+void GL_BindTextureSlot(int id) { BufferedDraw::Flush(); texture=id; Record(&texture,sizeof(texture)); }
+
+namespace BufferedDraw::Backend {
+bool Initialize() { return true; }
+void Submit(unsigned mode, const Vertex* v, size_t count) {
+    assert(mode==7 && count%4==0);
+    submitted+=count;
+    if (!trace) return;
+    Record(&mode,sizeof(mode)); Record(&count,sizeof(count)); Record(v,count*sizeof(*v));
+    for (size_t i=0;i<count;i+=4) {
+        Triangle(v[i],v[i+1],v[i+2]);
+        Triangle(v[i],v[i+2],v[i+3]);
+    }
+}
+}
+
+int main(int argc,char**) {
+    owner[1].Level=12;
+    if (argc>1) { Benchmark(); return 0; }
+    trace=fopen("fx.trace","wb");
+    if (!trace) return 1;
+    for (int i=0;i<32;++i) Frame(i);
+    return fclose(trace)!=0;
+}
