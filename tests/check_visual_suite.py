@@ -79,6 +79,7 @@ def run(args, work):
     test("check_fx_frames.py", before, args.game, *output("effects"))
     test("check_ring.py", before, args.game)
     test("check_terrain_frame.py", before, args.game, *output("terrain"))
+    test("check_decals.py", before, args.game)
     test("check_terrain_blocks.py", args.game, "--reference", ref/"render.patch")
     test("check_terrain_gl.py", args.game, "--reference", ref/"rhi.patch", *output("gl"))
     test("check_shadow_gl.py", args.game, "--original", before)

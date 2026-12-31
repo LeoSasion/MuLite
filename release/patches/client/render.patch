@@ -15076,13 +15076,14 @@ index 5e9b4a7e8f8b89b9a8ede2ed47b6c6d94224de09..c9de43d9c2214d6b7365b8a09440efa2
 +}
  }
 diff --git a/client/src/render/terrain/Terrain_LegacyRender.cpp b/client/src/render/terrain/Terrain_LegacyRender.cpp
-index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..2544cd978517706aa5477bb265cd5243aa3be05f 100644
+index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..f8c544eed7d8bb70a7d7fb644e23854bf720eed8 100644
 --- a/client/src/render/terrain/Terrain_LegacyRender.cpp
 +++ b/client/src/render/terrain/Terrain_LegacyRender.cpp
-@@ -1,20 +1,10 @@
+@@ -1,22 +1,13 @@
  #include "stdafx.h"
 +#include "game/terrain/TowerGrid.h"
  #include "render/BufferedDraw.h"
++#include "render/RenderState.h"
  #include "globals.h"
  #include "functions.h"
  #include "structs.h"
@@ -15099,9 +15100,12 @@ index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..2544cd978517706aa5477bb265cd5243
 -#define ITEM_OPTION_ADD_DEFENSE_CODE          63
 -#define ITEM_OPTION_ADD_EXCELLENT_DAMAGE_CODE 72
  // Terrain_RenderQuad @ 0x004F8740 (79 lines) — Terrain_RenderTileQuad
- // Renders a single terrain quad as GL_TRIANGLE_FAN with per-vertex lighting.
+-// Renders a single terrain quad as GL_TRIANGLE_FAN with per-vertex lighting.
++// Renders one terrain quad with optional per-vertex lighting.
  // p1/p2 = grid X/Y, p3 = tile size, p4 = index step, p5 = texcoord array ptr,
-@@ -24,33 +14,28 @@ void __cdecl Terrain_RenderQuad(float p1, float p2, float p3, int p4, const floa
+ // p6 = enable lighting, p7 = alpha value.
+ void __cdecl Terrain_RenderQuad(float p1, float p2, float p3, int p4, const float (*p5)[3], char p6, float p7) {
+@@ -24,117 +15,31 @@ void __cdecl Terrain_RenderQuad(float p1, float p2, float p3, int p4, const floa
      int iY = (int)p2;
      if (iX < 0 || iY < 0 || iX >= 0xff || iY >= 0xff) return;
  
@@ -15109,54 +15113,61 @@ index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..2544cd978517706aa5477bb265cd5243
 -    int idx1 = idx0 + p4;
 -    int idx3 = iX + (iY + p4) * 0x100;
 -    int idx2 = p4 + idx3;
+-
+-    float scale = 100.0f;
+-    float verts[4][3];
+-    verts[0][0] = p1 * scale;
+-    verts[0][1] = p2 * scale;
+-    verts[0][2] = BackTerrainHeight[idx0]; // IDA: BackTerrainHeight (0x080CB2CC)
+-    verts[1][0] = verts[0][0] + p3 * scale;
+-    verts[1][1] = verts[0][1];
+-    verts[1][2] = BackTerrainHeight[idx1];
+-    verts[2][0] = verts[1][0];
+-    verts[2][1] = verts[0][1] + p3 * scale;
+-    verts[2][2] = BackTerrainHeight[idx2];
+-    verts[3][0] = verts[0][0];
+-    verts[3][1] = verts[2][1];
+-    verts[3][2] = BackTerrainHeight[idx3];
 +    const int xs[]{iX, iX + p4, iX + p4, iX};
 +    const int ys[]{iY, iY, iY + p4, iY + p4};
  
-     float scale = 100.0f;
-     float verts[4][3];
-     verts[0][0] = p1 * scale;
-     verts[0][1] = p2 * scale;
--    verts[0][2] = BackTerrainHeight[idx0]; // IDA: BackTerrainHeight (0x080CB2CC)
-+    verts[0][2] = TowerGrid::HeightAt(xs[0], ys[0]);
-     verts[1][0] = verts[0][0] + p3 * scale;
-     verts[1][1] = verts[0][1];
--    verts[1][2] = BackTerrainHeight[idx1];
-+    verts[1][2] = TowerGrid::HeightAt(xs[1], ys[1]);
-     verts[2][0] = verts[1][0];
-     verts[2][1] = verts[0][1] + p3 * scale;
--    verts[2][2] = BackTerrainHeight[idx2];
-+    verts[2][2] = TowerGrid::HeightAt(xs[2], ys[2]);
-     verts[3][0] = verts[0][0];
-     verts[3][1] = verts[2][1];
--    verts[3][2] = BackTerrainHeight[idx3];
-+    verts[3][2] = TowerGrid::HeightAt(xs[3], ys[3]);
- 
-     float light[4][3];
-     if (p6 != '\0') {
+-    float light[4][3];
+-    if (p6 != '\0') {
 -        int indices[4] = { idx0, idx1, idx2, idx3 };
 -        for (int v = 0; v < 4; v++) {
 -            // PrimaryTerrainLight es DAT_081cb608, el mismo buffer que Terrain_Water
 -            // resetea por frame; DAT_07eab250 es un DWORD muerto.
 -            float *src = &DAT_081cb608[indices[v] * 3];
-+        for (int v = 0; v < 4; ++v) {
-+            const float* src = TowerGrid::LightAt(xs[v], ys[v]);
-             light[v][0] = src[0]; light[v][1] = src[1]; light[v][2] = src[2];
+-            light[v][0] = src[0]; light[v][1] = src[1]; light[v][2] = src[2];
++    // Initialization may reset the fixed state. If it fails, preserve
++    // the last UV and color left by the legacy, inactive Begin/End path.
++    if (!BufferedDraw::Initialize()) {
++        if (p6) {
++            const float* c = TowerGrid::LightAt(xs[3], ys[3]);
++            BufferedDraw::Color4f(c[0], c[1], c[2], p7);
          }
++        BufferedDraw::TexCoord2f(p5[3][0], p5[3][1]);
++        return;
      }
-@@ -65,76 +50,11 @@ void __cdecl Terrain_RenderQuad(float p1, float p2, float p3, int p4, const floa
-             }
-         }
-         // IDA 0x004F8740 walks `a5` as 4 records of 3 floats each (stride 12),
+ 
+-    BufferedDraw::Begin(BufferedDraw::Primitive::TriangleFan); // GL_TRIANGLE_FAN
+-    for (int i = 0; i < 4; i++) {
+-        if (p6 != '\0') {
+-            if (p7 == 1.0f) {
+-                BufferedDraw::Color3fv((float *)&light[i]);
+-            } else {
+-                BufferedDraw::Color4f(light[i][0], light[i][1], light[i][2], p7);
+-            }
+-        }
+-        // IDA 0x004F8740 walks `a5` as 4 records of 3 floats each (stride 12),
 -        // consuming the first two components as UVs. Callers such as
 -        // RenderTerrainBitmap/RenderTerrainAlphaBitmap pass rotated quad data in that layout.
-+        // consuming the first two components as UVs.
-+        // RenderTerrainAlphaBitmap passes rotated quad data in that layout.
-         const float *tc = p5[i];
-         BufferedDraw::TexCoord2f(tc[0], tc[1]);
-         BufferedDraw::Vertex3fv((float *)&verts[i]);
-     }
-     BufferedDraw::End();
- }
+-        const float *tc = p5[i];
+-        BufferedDraw::TexCoord2f(tc[0], tc[1]);
+-        BufferedDraw::Vertex3fv((float *)&verts[i]);
+-    }
+-    BufferedDraw::End();
+-}
 -
 -// RenderTerrainBitmap @ 0x004F8980 (116 lines) — Terrain_RenderTexturedObject
 -// Renders a rotated textured object on terrain by tiling into sub-quads.
@@ -15218,8 +15229,20 @@ index 52a63b1446a7a6f3bc353ea4a05e818afab24ef3..2544cd978517706aa5477bb265cd5243
 -            fx += 1.0f;
 -        }
 -        fy += 1.0f;
--    }
--}
++    // End() turns exactly four fan vertices into a quad with diagonal 0-2.
++    // Append that same quad once, preserving UV stride and final attributes.
++    const float x = p1 * 100.0f, y = p2 * 100.0f, edge = p3 * 100.0f;
++    const float* color = RenderState::Get().color;
++    BufferedDraw::Vertex quad[4];
++    for (int i = 0; i < 4; ++i) {
++        const float* rgb = p6 ? TowerGrid::LightAt(xs[i], ys[i]) : color;
++        quad[i] = {{i == 1 || i == 2 ? x + edge : x, i >= 2 ? y + edge : y,
++                    TowerGrid::HeightAt(xs[i], ys[i])},
++                   {rgb[0], rgb[1], rgb[2], p6 ? p7 : color[3]},
++                   {p5[i][0], p5[i][1], 0.f, 1.f}};
+     }
++    BufferedDraw::Quad(quad);
+ }
 -
 -// RenderTerrainAlphaBitmap (0x004F8BB0) vive en Render/Render_LegacyBillboards.cpp.
 diff --git a/client/src/render/terrain/Terrain_Render.cpp b/client/src/render/terrain/Terrain_Render.cpp
