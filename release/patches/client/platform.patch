@@ -2075,10 +2075,10 @@ index b06650de38a26ac0d752d7d07cf0f1ae973903f6..4320b98e1e4212b2b1527b2961c1b5f1
      bool Read(char (&output)[36], const char*& error) override {
 diff --git a/client/src/platform/Web/browser.js b/client/src/platform/Web/browser.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..594509f1d1131ece6aa1093c40e1f4a2af6d96b0
+index 0000000000000000000000000000000000000000..ea98e268569e8efe0c4beff56fddb40cd703742f
 --- /dev/null
 +++ b/client/src/platform/Web/browser.js
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,160 @@
 +'use strict';
 +var Module;
 +(() => {
@@ -2170,8 +2170,11 @@ index 0000000000000000000000000000000000000000..594509f1d1131ece6aa1093c40e1f4a2
 +    if (!await valid(bytes)) throw new Error('Pack version mismatch');
 +    if (cache) {
 +        try {
-+            await cache.put(key, new Response(bytes, {headers:{'X-Mu-Pack':digest}}));
-+        } catch { /* Quota errors must not prevent the game from starting. */ }
++            // Response copies the verified buffer before MEMFS takes ownership.
++            // Let the game start while Cache Storage commits this optional copy.
++            const snapshot = new Response(bytes, {headers:{'X-Mu-Pack':digest}});
++            cache.put(key, snapshot).catch(() => {});
++        } catch { /* Storage or snapshot creation may fail synchronously. */ }
 +    }
 +    return bytes;
 +}
