@@ -10,6 +10,7 @@
 #include "ServerInfo.h"
 #include "SkillManager.h"
 #include "Viewport.h"
+#include "combat_soak.h"
 #include <cassert>
 #include <cstdio>
 #include <string>
@@ -178,9 +179,12 @@ static void verifyProtocol(LPOBJ a, LPOBJ b, int x, int y)
     b->VpPlayer2[0] = {VIEWPORT_WAIT, short(a->Index), OBJECT_USER};
     BYTE packet[] = {0xc1, 6, 0xe9, Charge, BYTE(b->Index >> 8), BYTE(b->Index)};
     frames.clear();
+    impact = -1;
+    const auto life = b->Life;
     for (int i = 0; i < 6; ++i)
         ProtocolCore(0xe9, packet, i, a->Index, 0, -1);
     assert(frames.empty());
+    assert(impact == -1 && b->Life == life);
     ProtocolCore(0xe9, packet, 6, a->Index, 0, -1);
     const std::vector<BYTE> expected = {
         0xc1, 13, 0xe9, Charge, Success, BYTE(a->Index >> 8), BYTE(a->Index),
@@ -191,8 +195,11 @@ static void verifyProtocol(LPOBJ a, LPOBJ b, int x, int y)
     assert(frames[0].index == a->Index && frames[1].index == b->Index);
     assert(frames[0].bytes == expected && frames[1].bytes == expected);
     assert(frames[2].bytes[2] == 0x11 && frames[3].bytes[2] == 0x11);
+    assert(b->Life == life - 100);
     frames.clear();
+    impact = -1;
     ProtocolCore(0xe9, packet, 6, a->Index, 0, -1);
+    assert(impact == -1 && b->Life == life - 100);
     assert(frames.size() == 1 && frames[0].index == a->Index);
     assert(frames[0].bytes.size() == 13 && frames[0].bytes[4] == Cooldown);
 }
@@ -240,18 +247,29 @@ int main(int argc, char** argv)
     gServerInfo.m_GeneralDamageRatePvP = 100;
     gServerInfo.m_DamageRatePvP[CLASS_DK] = 100;
     gServerInfo.m_DamageRateTo[CLASS_DK][CLASS_DK] = 100;
-    auto a = makePlayer(OBJECT_START_USER + 1);
-    auto b = makePlayer(OBJECT_START_USER + 2);
     int x = 0, y = 0;
     for (int j = LiteMaps::Top; j < LiteMaps::Bottom && !x; ++j)
         for (int i = LiteMaps::Left; i <= LiteMaps::Right - 8 && !x; ++i)
             if (clearLane(i, j)) { x = i; y = j; }
     assert(x);
-    place(a, x, y);
-    place(b, x + 2, y);
-    verifyGuard(a, b, x, y);
-    verifyMovement(a, b, x, y);
-    verifyProtocol(a, b, x, y);
-    verifyCombat(a, b);
+    CombatSoak soak("duel", 1);
+    for (int i = 0; i < soak.rounds; ++i) {
+        soak.begin();
+        auto a = makePlayer(OBJECT_START_USER + 1);
+        auto b = makePlayer(OBJECT_START_USER + 2);
+        place(a, x, y);
+        place(b, x + 2, y);
+        verifyGuard(a, b, x, y);
+        verifyMovement(a, b, x, y);
+        verifyProtocol(a, b, x, y);
+        // verifyCombat zeroes the caster slot, including its occupied tile.
+        const int ax = a->OldX, ay = a->OldY;
+        verifyCombat(a, b);
+        gTower.DelStandAttr(ax, ay);
+        gTower.DelStandAttr(b->OldX, b->OldY);
+        assert(clearLane(x, y));
+        soak.end();
+    }
+    soak.finish();
     std::puts("Passed E9 combat, terrain, PvP, cooldowns, protocol order, slot reset and unmounted skill 47.");
 }

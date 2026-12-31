@@ -8,6 +8,8 @@
 #include "net/Protocol/GameServerProtocol.h"
 #include "net/Recv/NetRecv.h"
 #include "platform/ITimer.h"
+#include "scenes/ObjectRegistry.h"
+#include "combat_soak.h"
 #include <cassert>
 #include <cstdio>
 
@@ -66,17 +68,14 @@ void CContentCatalog::ClearEntityParts(const void*) {}
 namespace PaladinCast { void Reset(CHARACTER*) {} }
 namespace EntityName { void Clear(void*) {} }
 
-int main()
+static void revive(CombatSoak& soak)
 {
-    Tower::ready = true;
-    attributes[11] = GuestRole::ClassByte(GuestRole::Paladin);
-    models[390].NumBones = 1;
-    g_HeroKey = 300;
     for (DWORD index : {0u, 399u}) {
         HeroIndex = index;
         auto& c = pool[index];
         Hero = reinterpret_cast<char*>(&c);
         for (int action : {0, 1, 2, 3, 5}) {
+            soak.begin();
             c.PositionX = 180;
             c.PositionY = 30;
             c.Object.Position[0] = 18050;
@@ -114,6 +113,7 @@ int main()
             Recv_Revival(msg, sizeof(packet));
             gAutoWalk.Tick();
             assert(!moves && !gAutoWalk.IsActive());
+            assert(SceneObjects::HasBoneRange(&c, c.Object.BoneMatrices, 0, sizeof(vec34_t)));
             assert(!c.Dead && c.PositionX == 205 && c.PositionY == 75);
             assert(c.Object.Position[2] == 37 && TargetX == 205 && TargetY == 75);
             assert(!c.Movement && !c.MovementType && !c.PathSubstep && !c.PathNum && !c.PathCurrent);
@@ -130,8 +130,22 @@ int main()
             now += 200;
             gAutoWalk.Tick();
             assert(moves == 1 && TargetX == 208 && TargetY == 75);
+            soak.end();
         }
         ReleaseCharacterVisuals(&c);
+        assert(!c.Object.BoneMatrices && SceneObjects::Bones().empty());
     }
-    std::puts("PASS F3:04 x 10, auto-walk canceled, new route accepted, stale actions and short frames");
+}
+
+int main()
+{
+    Tower::ready = true;
+    attributes[11] = GuestRole::ClassByte(GuestRole::Paladin);
+    models[390].NumBones = 1;
+    g_HeroKey = 300;
+    CombatSoak soak("revival", 10);
+    for (int round = 0; round < soak.rounds; ++round) revive(soak);
+    soak.finish();
+    std::printf("PASS F3:04 x %d, auto-walk canceled, new route accepted, stale actions and short frames\n",
+                10 * soak.rounds);
 }
