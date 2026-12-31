@@ -1627,10 +1627,10 @@ index 23fdbd9e0f6965cf98126b4243812a4715d15093..2cf93ecc7e0b213e70052c62512d294b
      if (EquipmentItem) return;                               // EquipmentItem
      EquipmentItem = 1;
 diff --git a/client/src/game/item/Item_Inventory.cpp b/client/src/game/item/Item_Inventory.cpp
-index 30724eb3fa414c73db4e074e171ecd3c55d90338..d288dbb0b40d41e97ba2976d5ecb4d873815e1cb 100644
+index 30724eb3fa414c73db4e074e171ecd3c55d90338..2cb70903ed7f3937e58562afceddfee5e8afadde 100644
 --- a/client/src/game/item/Item_Inventory.cpp
 +++ b/client/src/game/item/Item_Inventory.cpp
-@@ -1,421 +1,173 @@
+@@ -1,421 +1,233 @@
 -// Item_Inventory.cpp — port directo desde MU 0.52 (sub_404830 / sub_425850 / sub_428C30)
 -//
 -// El código de 0.52 está libre de anti-tamper / hash-table noise. Estructuras
@@ -2151,32 +2151,92 @@ index 30724eb3fa414c73db4e074e171ecd3c55d90338..d288dbb0b40d41e97ba2976d5ecb4d87
  }
  
 -extern "C" void __cdecl Recv_InventoryClose(const BYTE* /*Msg*/)
-+// F3:10 full inventory. Each entry is a slot followed by one seven-byte item.
++// F3:10 contains occupied anchors only. Validate the whole layout before
++// ItemConvert can queue a request or the equipment observer can run.
 +extern "C" void __cdecl Recv_Inventory(const BYTE* msg, int length)
  {
 -    InventoryOpened = 0;                               // InventoryOpened = false
-+    // The inbox normalizes C4 frames to C1. Its byte-sized length can wrap.
-+    if (!msg || length <= 0) return;
-+    const bool wide = msg[0] == 0xC2;
-+    const int header = wide ? 6 : 5;
++    if (!msg || length <= 0 || (msg[0] != 0xC1 && msg[0] != 0xC2)) return;
++    // A C4 normalized by PacketInbox can wrap the C1 length byte.
++    const int header = msg[0] == 0xC2 ? 6 : 5;
 +    constexpr int stride = 1 + ITEM_INFO_SIZE;
++    constexpr int slots = kWear + kColumns * kRows;
 +    if (length < header) return;
 +    const int count = msg[header - 1];
-+    if (count > (length - header) / stride) return;
++    if (count > slots || length != header + count * stride) return;
 +
-+    auto* grid = AsItem(OffsetInventoryItems);
-+    for (int i = 0; i < kColumns * kRows; ++i) ClearItem(grid[i]);
-+    if (auto* gear = Equipment())
-+        for (int i = 0; i < kWear; ++i) ClearItem(gear[i]);
-+    if (!count) return;
++    auto* gear = Equipment();
++    const auto* attrs = reinterpret_cast<const ITEM_ATTRIBUTE*>(ItemAttribute_Base());
++    if (!gear || (count && !attrs)) return;
 +
++    // Map each occupied cell to its upper-left slot plus one. Equipped items
++    // consume exactly one slot regardless of their size when placed in the bag.
++    BYTE owner[slots]{};
 +    for (int i = 0; i < count; ++i) {
-+        auto* record = const_cast<BYTE*>(msg + header + i * stride);
-+        if (record[1] != 0xff)
-+            InsertInventoryItem(OffsetInventoryItems, kColumns, kRows, record[0], record + 1, true);
++        const BYTE* record = msg + header + i * stride;
++        const int slot = record[0];
++        const int type = ItemWire_GetType(record + 1);
++        if (slot >= slots || type >= ITEM_MAX_EX) return;
++        const int w = attrs[type].Width, h = attrs[type].Height;
++        if (!w || !h || w > kColumns || h > kRows) return;
++        if (slot < kWear) {
++            if (owner[slot]) return;
++            owner[slot] = BYTE(slot + 1);
++            continue;
++        }
++        const int cell = slot - kWear;
++        if (cell % kColumns + w > kColumns || cell / kColumns + h > kRows) return;
++        for (int y = 0; y < h; ++y) {
++            for (int x = 0; x < w; ++x) {
++                BYTE& mark = owner[slot + y * kColumns + x];
++                if (mark) return;
++                mark = BYTE(slot + 1);
++            }
++        }
 +    }
++
++    ITEM next[slots];
++    for (int i = 0; i < count; ++i) {
++        const BYTE* record = msg + header + i * stride;
++        const int slot = record[0];
++        const int cell = slot - kWear;
++        const int x = slot < kWear ? slot : cell % kColumns;
++        const int y = slot < kWear ? 0 : cell / kColumns;
++        Decode(next[slot], ItemWire_GetType(record + 1), record + 1, x, y);
++        if (slot < kWear) next[slot].Color = 0;
++    }
++    for (int i = 0; i < slots; ++i) {
++        if (!owner[i]) ClearItem(next[i]);
++        else if (owner[i] != i + 1) {
++            memcpy(next + i, next + owner[i] - 1, sizeof(ITEM));
++            next[i].Key = 0;
++        }
++    }
++
++    // HeroEquipWatchdog rebuilds on type/level changes only. Preserve stat
++    // updates for option and durability changes without rebuilding the model.
++    bool modelChanged = false, statsChanged = false;
++    for (int i = 0; i < kWear; ++i) {
++        modelChanged |= gear[i].Type != next[i].Type || gear[i].Level != next[i].Level;
++        statsChanged |= gear[i].Option1 != next[i].Option1 ||
++                        gear[i].byColorState != next[i].byColorState ||
++                        gear[i].Durability != next[i].Durability;
++    }
++    memcpy(gear, next, kWear * sizeof(ITEM));
++    memcpy(OffsetInventoryItems, next + kWear, kColumns * kRows * sizeof(ITEM));
 +    SeedQuickPotionTypesFromInventory();
-+    if (SceneFlag == MAIN_SCENE && Hero) HeroEquipWatchdog(AsCharacter(Hero));
++    if (!Hero) return;
++    auto* hero = AsCharacter(Hero);
++    if (SceneFlag == MAIN_SCENE) {
++        HeroEquipWatchdog(hero);
++        if (!modelChanged && statsChanged && !hero->Change)
++            CalculateAll(static_cast<BYTE*>(CharacterMachine), 0, 0);
++    }
++    for (int i = 0; i <= 6; ++i) {
++        auto& part = i < 2 ? hero->Weapon[i] : hero->BodyPart[i - 1];
++        part.Glow = gear[i].Glow;
++        if (i < 2 || !hero->Change) part.Option1 = gear[i].Option1;
++    }
  }
 diff --git a/client/src/game/item/Item_InventoryGrid.cpp b/client/src/game/item/Item_InventoryGrid.cpp
 index 28261105c738d644061c076b3ea736c0abaf96a0..5a4018e07a16444444bf4b5a1c1bbe4fd25f617c 100644
