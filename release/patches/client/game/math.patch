@@ -1,10 +1,11 @@
 diff --git a/client/src/game/math/Geometry.cpp b/client/src/game/math/Geometry.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..48e65e22c945c1acc52400e1b72bf3d0f544e2f6
+index 0000000000000000000000000000000000000000..6353eee12509267d9abfd78543d593489b5efaa9
 --- /dev/null
 +++ b/client/src/game/math/Geometry.cpp
-@@ -0,0 +1,420 @@
+@@ -0,0 +1,429 @@
 +#include <cstdint>
++#include <xmmintrin.h>
 +
 +#include "stdafx.h"
 +
@@ -237,10 +238,16 @@ index 0000000000000000000000000000000000000000..48e65e22c945c1acc52400e1b72bf3d0
 +    float fMax  = (float)Math_Fmax(fVar2, fVar3);
 +    float fMin  = (float)Math_Fmin(fVar2, fVar3);
 +
-+    float fV3 = param_6  * param_1[2] + param_4  * *param_1 + param_5  * param_1[1];
-+    float fV5 = param_9  * param_1[2] + param_7  * *param_1 + param_8  * param_1[1];
-+    float fV6 = param_12 * param_1[2] + param_10 * *param_1 + param_11 * param_1[1];
-+    float fV7 = param_15 * param_1[2] + param_13 * *param_1 + param_14 * param_1[1];
++    // The four box projections share the axis. Keep the original Z+X+Y
++    // accumulation order in each lane, then the original scalar interval tests.
++    const __m128 z = _mm_setr_ps(param_6, param_9, param_12, param_15);
++    const __m128 x = _mm_setr_ps(param_4, param_7, param_10, param_13);
++    const __m128 y = _mm_setr_ps(param_5, param_8, param_11, param_14);
++    const __m128 zx = _mm_add_ps(_mm_mul_ps(z, _mm_set1_ps(param_1[2])),
++                                 _mm_mul_ps(x, _mm_set1_ps(param_1[0])));
++    float p[4];
++    _mm_storeu_ps(p, _mm_add_ps(zx, _mm_mul_ps(y, _mm_set1_ps(param_1[1]))));
++    const float fV3 = p[0], fV5 = p[1], fV6 = p[2], fV7 = p[3];
 +
 +    float fOMin = fV3, fOMax = fV3;
 +    if (fV5 <= 0.0f) fOMin += fV5; else fOMax = fV3 + fV5;
@@ -406,16 +413,18 @@ index 0000000000000000000000000000000000000000..48e65e22c945c1acc52400e1b72bf3d0
 +                     rayTarget[1] - rayOrigin[1],
 +                     rayTarget[2] - rayOrigin[2] };
 +
-+    float n0[3], n1[3], n2[3];
-+    Vec3_Cross(dir, (float *)(box + 3), n0);
-+    Vec3_Cross(dir, (float *)(box + 6), n1);
-+    Vec3_Cross(dir, (float *)(box + 9), n2);
-+
-+    float *axes[6] = { n0, n1, n2,
-+                       (float *)(box + 3), (float *)(box + 6), (float *)(box + 9) };
-+
++    // Test the same six axes in order. Most misses do not require
++    // constructing all three cross products.
 +    for (int i = 0; i < 6; ++i) {
-+        if (!Collision_ObbAxisOverlap(axes[i], rayOrigin, rayTarget,
++        float cross[3];
++        float* axis;
++        if (i < 3) {
++            Vec3_Cross(dir, (float*)(box + 3 + i*3), cross);
++            axis = cross;
++        } else {
++            axis = (float*)(box + 3 + (i-3)*3);
++        }
++        if (!Collision_ObbAxisOverlap(axis, rayOrigin, rayTarget,
 +                          box[0], box[1], box[2],
 +                          box[3], box[4], box[5],
 +                          box[6], box[7], box[8],
