@@ -1,5 +1,5 @@
 diff --git a/client/src/game/combat/Combat.cpp b/client/src/game/combat/Combat.cpp
-index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab29a170da 100644
+index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..654f995702a56695a43f394f9f9e37fb3eb77d40 100644
 --- a/client/src/game/combat/Combat.cpp
 +++ b/client/src/game/combat/Combat.cpp
 @@ -192,7 +192,6 @@
@@ -45,7 +45,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  static BYTE Combat_ResolveQueuedSkillId97k();
  static int Combat_GetSkillRange97k(int skillType);
  static void Combat_SeedRuntimeState97k(int skillType, int targetIdx);
-@@ -441,11 +443,9 @@ static void Combat_SendPartyRecall97k(char* entity, int targetIdx,
+@@ -441,234 +443,40 @@ static void Combat_SendPartyRecall97k(char* entity, int targetIdx,
  static void Combat_SendDuration1E_97k(char* entity, int skillType,
                                        BYTE field6, BYTE field7, BYTE field8,
                                        int packetX = -1, int packetY = -1);
@@ -54,14 +54,17 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  // Base de la grilla de inventario — la usa el feedback sonoro del mana-scroll de Attack.
 -// Defined in src/render/HUD_Pass3.cpp.
 -extern "C" BYTE OffsetInventoryItems[];
-+// Defined in src/ui/hud/HUD_Pass3.cpp.
- 
- // IDA: SendMove @ 0x00491C40 — Send_MovePacket(entity_ptr, player_entity_ptr)
- // Sends opcode 0x10 movement packet: C1 len 10 wp_count target_x target_y facing path[wp_count]
-@@ -457,102 +457,6 @@ extern "C" BYTE OffsetInventoryItems[];
- // Desviaciones del DLL aplicadas: sin el SetCursorPos de LABEL_168 (NOP en
- // 0x492EBD/0x492EDB, "Fix move cursor") y el 0x31 de la tienda lo manda
- // CloseInventoryRelatedWindows (FixShopNpcClose, hook en 0x4CBB15).
+-
+-// IDA: SendMove @ 0x00491C40 — Send_MovePacket(entity_ptr, player_entity_ptr)
+-// Sends opcode 0x10 movement packet: C1 len 10 wp_count target_x target_y facing path[wp_count]
+-// Codifica con XOR usando la clave hardcodeada de 32 bytes. Saltea si la entidad tiene el bit 0x20 en +0x78.
+-// wp_count se limita a 0xe. Setea MouseUpdateTimeMax = pkt_size_code.
+-// IDA: SendMove (0x00491C40) L436-788 — moverse con una ventana de NPC abierta
+-// la cierra (el personaje igual camina: MuEmu no chequea la interfaz en
+-// CGMoveRecv). Cada ventana avisa al server con su propio paquete.
+-// Desviaciones del DLL aplicadas: sin el SetCursorPos de LABEL_168 (NOP en
+-// 0x492EBD/0x492EDB, "Fix move cursor") y el 0x31 de la tienda lo manda
+-// CloseInventoryRelatedWindows (FixShopNpcClose, hook en 0x4CBB15).
 -extern "C" int g_bServerDivisionEnable;
 -extern "C" int g_bServerDivisionAccept;
 -void __fastcall CSQuest_clearQuest(void* param_1);
@@ -75,7 +78,8 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
 -        !EventWindowOpened && !GoldenArcherOpenType && !questPanel && !g_bServerDivisionEnable) {
 -        return;
 -    }
--
++// Defined in src/ui/hud/HUD_Pass3.cpp.
+ 
 -    if (TradeOpened) {
 -        const BYTE pkt[3] = { 0xC1, 0x03, 0x3D };            // cancelar trade (C3)
 -        gNetwork.Send(pkt, sizeof(pkt));
@@ -150,39 +154,156 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
 -// ruta local ya activa, el cliente seguía caminando hasta el destino.
 -// Separado del envío para que el harness de SendMovePointer pueda stubearlo.
 -static bool SendMove_ChaosBoxBlocks97k(const CHARACTER* character)
--{
++// 0x10 uses one byte for facing and step count, then two steps per
++// byte. Match GameServer's RoadPathTable in clockwise order from NW.
++static BYTE MoveDirection(int dx, int dy)
+ {
 -    if ((const char*)character != (const char*)Hero || !ChaosMixOpened)
 -        return false;
 -    if (Connection_Check(OffsetMixItems, 8, 4) && (int)pPickedItemKey <= 0)
 -        return false;
 -    UIChatLogWindow_AddText("", GlobalText[593], 2);
 -    return true;
--}
++    constexpr BYTE codes[3][3] = {{0,1,2}, {7,0,3}, {6,5,4}};
++    return codes[1 + (dy > 0) - (dy < 0)][1 + (dx > 0) - (dx < 0)];
+ }
  
  void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* object)
  {
-@@ -562,12 +466,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
-     if ((*(unsigned char*)(param_2 + 0x78) & 0x20) == 0x20)
-         return;
- 
+-    auto* param_1 = reinterpret_cast<unsigned char*>(character);
+-    const auto* param_2 = reinterpret_cast<const unsigned char*>(object);
+-    // Saltea si la entidad en param_2+0x78 tiene el flag 0x20 seteado (entidad ocupada/bloqueada)
+-    if ((*(unsigned char*)(param_2 + 0x78) & 0x20) == 0x20)
+-        return;
+-
 -    // Desviación: con items en la Chaos Machine no se camina (ver el helper).
 -    if (SendMove_ChaosBoxBlocks97k(character)) {
 -        AsCharacter(param_1)->PathNum = 0;
--        return;
++    if ((reinterpret_cast<const BYTE*>(object)[0x78] & 0x20) || ErrorMessage == MESSAGE_SERVER_LOST)
+         return;
 -    }
 -
-     unsigned char wpCount = AsCharacter(param_1)->PathNum;
-     if (wpCount < 3)
-         MouseUpdateTimeMax = 0;
-@@ -668,7 +566,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
-     if (ErrorMessage != MESSAGE_SERVER_LOST)
-         AsCharacter(param_1)->Movement = 1;
+-    unsigned char wpCount = AsCharacter(param_1)->PathNum;
+-    if (wpCount < 3)
+-        MouseUpdateTimeMax = 0;
+-    else if (wpCount == 3)
+-        MouseUpdateTimeMax = 5;
+-    else
+-        MouseUpdateTimeMax = (unsigned int)wpCount * 3 + 4;
+-
+-    // IDA sigue aunque no haya camino (activa la ruta y cierra ventanas), pero
+-    // ahi solo se llama tras un PathFinding exitoso. Se conserva como resguardo:
+-    // un llamado sin camino reactivaria la ruta vieja.
+-    if (wpCount == 0)
+-        return;
+-    {
+-    if (wpCount > 0xe)
+-        wpCount = 0xe;
+-
+-    // Per IDA decompile Combat_SendMovePathPacket + server CGMoveRecv:
+-    //   path[0] = (dir0 << 4) | (wpCount - 1)
+-    //   path[1..] cada byte packs 2 dirs: high=dir[2k+1], low=dir[2k+2]
+-    //   total length = 5 + ((wpCount >> 1) + 1) bytes
+-    unsigned char pkt[16];
+-    memset(pkt, 0, sizeof(pkt));
+-    pkt[0] = 0xC1;
+-    // length set abajo
+-    pkt[2] = 0x10;        // PROTOCOL_CODE1 (move opcode)
+-    // pkt[3]/pkt[4] son `entity[+0x357]` y `entity[+0x366]` = path_wp_x[0]/path_wp_y[0]
+-    // (= START de la path = current grid pos), NO entity[+0x306]/[+0x307]
+-    // (= target del último move server-confirmed). Server lee pkt[3]/[4] como
+-    // PathX[0] y camina PathX[1..PathCount-1] aplicando los dirs.
+-    pkt[3] = *(unsigned char*)&((CHARACTER*)(uintptr_t)(param_1))->PathX[0]; // path_wp_x[0] = start grid X
+-    pkt[4] = *(unsigned char*)&((CHARACTER*)(uintptr_t)(param_1))->PathY[0]; // path_wp_y[0] = start grid Y
+-
+-    // Compute directions (8-dir Mu standard: 0=W, 1=SW, 2=S, 3=SE, 4=E, 5=NE, 6=N, 7=NW).
+-    BYTE pathDir[16] = {};
+-    int  numDir = 0;
+-    for (int i = 0; i < wpCount && i < 16; i++) {
+-        BYTE px = (i == 0)
+-            ? AsCharacter(param_1)->TargetX
+-            : *(unsigned char*)(FieldAddress(param_1, &AsCharacter(param_1)->PathX[0]) + i - 1);
+-        BYTE py = (i == 0)
+-            ? AsCharacter(param_1)->TargetY
+-            : *(unsigned char*)(FieldAddress(param_1, &AsCharacter(param_1)->PathY[0]) + i - 1);
+-        BYTE nx = *(unsigned char*)(FieldAddress(param_1, &AsCharacter(param_1)->PathX[0]) + i);
+-        BYTE ny = *(unsigned char*)(FieldAddress(param_1, &AsCharacter(param_1)->PathY[0]) + i);
+-        int dx = (int)nx - (int)px;
+-        int dy = (int)ny - (int)py;
+-        // El dir encoding tiene que matchear el RoadPathTable del server
+-        // (Util.cpp:19): { (-1,-1), (0,-1), (1,-1), (1,0), (1,1), (0,1), (-1,1), (-1,0) }.
+-        BYTE dir = 0;
+-        if      (dx < 0 && dy < 0)  dir = 0;  // NW
+-        else if (dx == 0 && dy < 0) dir = 1;  // N
+-        else if (dx > 0 && dy < 0)  dir = 2;  // NE
+-        else if (dx > 0 && dy == 0) dir = 3;  // E
+-        else if (dx > 0 && dy > 0)  dir = 4;  // SE
+-        else if (dx == 0 && dy > 0) dir = 5;  // S
+-        else if (dx < 0 && dy > 0)  dir = 6;  // SW
+-        else if (dx < 0 && dy == 0) dir = 7;  // W
+-        pathDir[numDir++] = dir;
+-    }
+-
+-    // path[0] = (dir0 << 4) | (wpCount - 1) — HIGH nibble = direction,
+-    // LOW nibble = wpCount-1 (server: lpObj->Dir=path[0]>>4, PathCount=path[0]&0xF).
+-    pkt[5] = (BYTE)((pathDir[0] & 0xF) << 4) | (BYTE)((wpCount - 1) & 0xF);
  
+-    // path[1..] each byte packs 2 dirs (HIGH=dir[2k+1], LOW=dir[2k+2]).
+-    // quedan numDir-1 direcciones por empaquetar, arrancando en pathDir[1].
+-    for (int i = 1; i < numDir && i < 15; i++) {
+-        int byteIdx = 5 + ((i + 1) >> 1);
+-        if ((i & 1) == 1) {
+-            pkt[byteIdx] = (BYTE)((pathDir[i] & 0xF) << 4);  // high nibble
+-        } else {
+-            pkt[byteIdx] |= (BYTE)(pathDir[i] & 0xF);        // low nibble
+-        }
++    // PathNum includes the origin. Both peers have 15 slots, so the
++    // longest route is 14 steps, all of which fit in PMSG_MOVE_RECV.
++    static_assert(sizeof(character->PathX) == 15 && sizeof(character->PathY) == 15);
++    const int count = character->PathNum;
++    if (count == 0 || count > 15) return;
++    MouseUpdateTimeMax = count < 3 ? 0 : count == 3 ? 5 : count * 3 + 4;
++
++    const auto* x = character->PathX;
++    const auto* y = character->PathY;
++    const BYTE facing = MoveDirection(x[0] - character->TargetX, y[0] - character->TargetY);
++    BYTE packet[13] = {0xC1, BYTE(6 + count / 2), 0x10, x[0], y[0], BYTE(facing << 4 | (count - 1))};
++    for (int i = 1; i < count; ++i) {
++        const BYTE dir = MoveDirection(x[i] - x[i - 1], y[i] - y[i - 1]);
++        packet[5 + (i + 1) / 2] |= BYTE(dir << ((i & 1) ? 4 : 0));
+     }
+-
+-    // Total length = 5 (C1 LL 10 X Y) + ((wpCount >> 1) + 1) bytes for path.
+-    unsigned int payloadLen = 5 + ((wpCount >> 1) + 1);
+-    pkt[1] = (BYTE)payloadLen;
+-
+-    // El paquete de movimiento es un **C1 plano** (`C1 len 10 X Y path…`): NO usar
+-    // `gNetwork.Send`, que es el path C3 (pisa pkt[1] con el serial y lo
+-    // re-enmarca cifrado) y además aplica su propio chain-XOR.
+-    //
+-    // Path correcto para C1 (igual que Pkt_Send en Game_EnterWorldTick):
+-    // chain-XOR y `send()` directo — el hook de send() aplica el MuEmu byte-XOR
+-    // automáticamente a los C1 planos.
+-    for (unsigned int i = 3; i < payloadLen; i++) {
+-        pkt[i] ^= pkt[i - 1] ^ CNetwork::XorKey[i & 0x1f];
+-    }
+-
+-    gNetwork.SendRaw((const char*)pkt, (int)payloadLen);
+-    }
+-
+-    // IDA 00491C40, justo después del camino de envío por la red:
+-    // acá se activa la ruta generada localmente. Player_InputTick sólo la
+-    // avanza/interpola mientras este byte esté seteado.
+-    if (ErrorMessage != MESSAGE_SERVER_LOST)
+-        AsCharacter(param_1)->Movement = 1;
+-
 -    SendMove_CloseWindows97k();
++    gNetwork.SendC1(packet, packet[1]);
++    character->Movement = 1;
  }
  
  // ──────────────────────────────────────────────────────────────────────────
-@@ -791,7 +688,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
+@@ -791,7 +599,6 @@ void __cdecl Combat_SendMovePathPacket(CHARACTER* character, const OBJECT* objec
  static float g_RightButtonPressSeconds_Attack = 0.0f;
  static float g_RightButtonReleaseTime_Attack = 0.0f;
  
@@ -190,7 +311,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  // Correspondencia con el decompile de IDA (0049CBF0), para que los nombres
  // semanticos de abajo sigan siendo rastreables:
  //   entity        = c            (CHARACTER*, el heroe)
-@@ -817,7 +713,7 @@ static float g_RightButtonReleaseTime_Attack = 0.0f;
+@@ -817,7 +624,7 @@ static float g_RightButtonReleaseTime_Attack = 0.0f;
  enum Attack_Flow97k { AF_RETURN = 0, AF_LABEL_322 = 1 };
  
  static bool Attack_OutOfRange97k(const char* entity, int range);
@@ -199,7 +320,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  static Attack_Flow97k Attack_Label240_97k(char* entity, int iType);
  static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType);
  static void Attack_WarriorBranch97k(char* entity);
-@@ -839,32 +735,6 @@ static bool Attack_OutOfRange97k(const char* entity, int range)
+@@ -839,32 +646,6 @@ static bool Attack_OutOfRange97k(const char* entity, int range)
      return (dx * dx + dy * dy) > (maxDistance * maxDistance);
  }
  
@@ -232,7 +353,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  // Siembra que IDA repite en LABEL_240 (L1784-1789), case 16 (L7136-7141) y
  // LABEL_1158 (L7781-7787).  Ojo el orden: primero limpia, despues escribe.
  static void Attack_SeedSkillTarget97k()
-@@ -979,12 +849,7 @@ static Attack_Flow97k Attack_Label240_97k(char* entity, int iType)
+@@ -979,12 +760,7 @@ static Attack_Flow97k Attack_Label240_97k(char* entity, int iType)
          }
          if (CheckAttack() && iType == 51) {                  // IDA L1869: CheckAttack()
              if (*(WORD *)&AsCharacter(entity)->Object.Type == 390) {
@@ -246,7 +367,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
                      Combat_UseElfSkill((intptr_t)entity, (intptr_t)entity);
              }
              return AF_LABEL_322;                              // IDA L1881
-@@ -1008,7 +873,6 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
+@@ -1008,7 +784,6 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
      int piMana = 0, piSkillMana = 0;                          // IDA: piMana / piSkillMana
      GetSkillInformation(iType, 1, 0, &piMana, 0, &piSkillMana);   // IDA L1504
      if (piMana > (int)*(unsigned short*)(attr + 30)) {        // IDA L1505
@@ -254,7 +375,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          return AF_RETURN;                                     // IDA LABEL_142
      }
      if (piSkillMana > (int)*(unsigned short*)(attr + 36))     // IDA L1753
-@@ -1019,9 +883,6 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
+@@ -1019,9 +794,6 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
      // DESVIACION (Mu-Linux): 37..40 son las invocaciones del orbe +7..+10; el
      // original llega hasta 36.
      if (iType >= 30 && iType <= 40) {
@@ -264,7 +385,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          Attack_SendSkill19_97k(iType, (WORD)HeroKey);
          SetPlayerMagic(AsCharacter(entity));                 // IDA LABEL_1430
          return AF_RETURN;
-@@ -1030,13 +891,7 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
+@@ -1030,13 +802,7 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
      if (iType > 40) {                                         // IDA L2160 (36 en el original)
          // Solo 52 tiene rama propia; el resto cae en LABEL_240.
          if (iType == 52 && *(WORD *)&AsCharacter(entity)->Object.Type == 390) {     // IDA L2162
@@ -279,7 +400,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
                  const int range = Combat_GetSkillRange97k(52);   // IDA L2196
                  if (!Attack_OutOfRange97k(entity, range)) {   // IDA L2203
                      AsCharacter(entity)->Object.Angle[2] = CreateAngle(    // IDA L2207: CreateAngle
-@@ -1068,8 +923,9 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
+@@ -1068,8 +834,9 @@ static Attack_Flow97k Attack_ElfBranch97k(char* entity, int iType)
                          // `pLeft = *(short *)(CharacterMachine + 604)` (L67).
                          const BYTE queuedSkill = (BYTE)*(char *)&AsCharacter(entity)->Skill;   // IDA: c + 0x302
                          int skillIndex = 0;                   // IDA: v128 / v129
@@ -290,7 +411,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
                          CreateArrows((intptr_t)entity,
                                            (intptr_t)entity, 0,
                                            (WORD)skillIndex, 0, (WORD)queuedSkill);
-@@ -1105,7 +961,7 @@ static void Attack_WarriorBranch97k(char* entity)
+@@ -1105,7 +872,7 @@ static void Attack_WarriorBranch97k(char* entity)
      // IDA L2921-2929: mano izquierda vacia, o BACULO en cualquier mano, deja
      // pasar UNICAMENTE el skill 48.  El rango 560..591 son model ids = tipo+400,
      // o sea tipos 160..191 = seccion 5 del item.bmd = Staff (verificado
@@ -299,7 +420,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
      // Archangel).  Las LANZAS son 496..527 (tipos 96..127, seccion 3), que es
      // justo el rango que exige Impale en Item_Equip.
      const WORD leftWeapon  = *(WORD*)&((CHARACTER*)(uintptr_t)(Hero))->Weapon[0].Type;            // IDA: v220
-@@ -1125,11 +981,12 @@ static void Attack_WarriorBranch97k(char* entity)
+@@ -1125,11 +892,12 @@ static void Attack_WarriorBranch97k(char* entity)
          AsCharacter(entity)->Object.Angle[2] = CreateAngle(
              AsCharacter(entity)->Object.Position[0], AsCharacter(entity)->Object.Position[1],
              AsCharacter(entity)->TargetPosition[0], AsCharacter(entity)->TargetPosition[1]);
@@ -313,7 +434,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          SetAction(AsObject(entity), 61);
          *(char *)&AsCharacter(entity)->Movement = 0;
          return;
-@@ -1138,7 +995,7 @@ static void Attack_WarriorBranch97k(char* entity)
+@@ -1138,7 +906,7 @@ static void Attack_WarriorBranch97k(char* entity)
          AsCharacter(entity)->Object.Angle[2] = CreateAngle(
              AsCharacter(entity)->Object.Position[0], AsCharacter(entity)->Object.Position[1],
              AsCharacter(entity)->TargetPosition[0], AsCharacter(entity)->TargetPosition[1]);
@@ -322,7 +443,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          if (!hasAg) return;                                   // IDA L3762
          if (Attack_OutOfRange97k(entity, Combat_GetSkillRange97k(iType)))
          {
-@@ -1150,14 +1007,16 @@ static void Attack_WarriorBranch97k(char* entity)
+@@ -1150,14 +918,16 @@ static void Attack_WarriorBranch97k(char* entity)
          }
          CurrentSkill = (DWORD)iType;                          // IDA L3809
          Combat_SendDuration1E_97k(entity, iType, 0, 0, 0);
@@ -340,7 +461,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          SetAction(AsObject(entity), 63);             // IDA LABEL_811
          *(char *)&AsCharacter(entity)->Movement = 0;
          return;
-@@ -1167,7 +1026,7 @@ static void Attack_WarriorBranch97k(char* entity)
+@@ -1167,7 +937,7 @@ static void Attack_WarriorBranch97k(char* entity)
          AsCharacter(entity)->Object.Angle[2] = CreateAngle(
              AsCharacter(entity)->Object.Position[0], AsCharacter(entity)->Object.Position[1],
              AsCharacter(entity)->TargetPosition[0], AsCharacter(entity)->TargetPosition[1]);
@@ -349,7 +470,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          if (!hasAg) return;                                   // IDA L4908 / L5522
          const BYTE packedOffset = Attack_PackDestination97k(entity);  // IDA L4914 / L5533, payload field 7
          if (Attack_OutOfRange97k(entity, Combat_GetSkillRange97k(iType)))
-@@ -1329,8 +1188,7 @@ static void Attack_Label1585_97k(char* entity, int iType, bool hasTarget)
+@@ -1329,8 +1099,7 @@ static void Attack_Label1585_97k(char* entity, int iType, bool hasTarget)
          const BYTE fadeState = (BYTE)*(char *)&AsObject(entity)->Teleport;             // IDA: v947
          if (fadeState == 1 || fadeState == 2 || AsObject(entity)->Alpha < 0.69999999f)
              return;                                           // IDA L9285
@@ -359,7 +480,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          if ((terrainAttr & 0x20) == 0x20)
              terrainAttr -= 0x20;                              // IDA L9290-9292
          if (terrainAttr != 0)
-@@ -1406,7 +1264,7 @@ static void Attack_Label1585_97k(char* entity, int iType, bool hasTarget)
+@@ -1406,7 +1175,7 @@ static void Attack_Label1585_97k(char* entity, int iType, bool hasTarget)
              const int y = heroGY + ry - 1;
              TargetX = (DWORD)x;                            // IDA L9786: TargetX
              TargetY = (DWORD)y;                            // IDA L9787: TargetY
@@ -368,7 +489,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
              if ((terrainAttr & 0x20) == 0x20) terrainAttr -= 0x20;
              // IDA 49CBF0: el recall sólo usa una casilla sin atributos bloqueantes.
              if (terrainAttr != 0) continue;
-@@ -1447,7 +1305,6 @@ static void Attack_WizardBranch97k(char* entity)
+@@ -1447,7 +1216,6 @@ static void Attack_WizardBranch97k(char* entity)
      int piMana = 0, piSkillMana = 0;                          // IDA: v1035 / v1033
      GetSkillInformation(iType, 1, 0, &piMana, 0, &piSkillMana);   // IDA L5951
      if (piMana > (int)*(unsigned short*)(attr + 30)) {        // IDA L5952
@@ -376,7 +497,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          return;                                               // IDA LABEL_999
      }
      if (piSkillMana > (int)*(unsigned short*)(attr + 36))     // IDA L6212
-@@ -1513,9 +1370,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1513,9 +1281,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
          // 0049CBF0: la continuación automática sólo vale para el
          // Attacking==2 state.  Omitting that state turns any stale selected
          // entidad en un casteo perpetuo después de soltar el botón derecho.
@@ -386,7 +507,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
              && Attacking == 2                              // IDA: Attacking (0x00559C58)
              && SelectedCharacter != -1;                            // IDA: SelectedCharacter (0x00559C50)
          if (!autoAttackOK && !bSuccess) {
-@@ -1539,12 +1394,10 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1539,12 +1305,10 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
      //      if (c[765] || c[846] && (World < 11 || World > 16)) return;
      // +765 (0x2FD) = dead_flag real (lo setea ReceiveDie).
      // +846 (0x34E) = **SafeZone**, NO "mount-only": vale
@@ -400,7 +521,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
      }
  
      // 5) Resolve iType = equipped skill at slot Hero[+913] ────────────────────────────────────────────────────────────
-@@ -1569,7 +1422,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1569,7 +1333,7 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
      // Player_InputTick L942 (=1) y este Attack (=2/-1), y lo leen el gate de
      // auto-ataque de arriba y Player_InputTick L599.  En nuestro arbol esa
      // direccion es `Attacking`, que Mouse_Hover ya usa con esa semantica.
@@ -409,7 +530,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          const BYTE movementState = *(char *)&AsCharacter(entity)->Class & 7;       // IDA: v16 = c[EntityOffset(444)] & 7 (clase)
          if ((movementState != 2 || iType == 24 || iType == 25 || iType == 52)
              && (movementState != 1 || iType != 48)) {
-@@ -1623,12 +1476,12 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1623,12 +1387,12 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
                      const WORD helper = *(WORD *)&AsCharacter(entity)->Helper.Type; // IDA: v22
                      bool handAllowed = true;                    // IDA: v23
                      if (helper == 818 || helper == 819) {
@@ -424,7 +545,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
                          }
                      }
                      if (handAllowed) {
-@@ -1674,34 +1527,19 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
+@@ -1674,34 +1438,19 @@ void __cdecl Combat_DispatchHeroSkillAttack(void *entity_v /* IDA: c */)
      Attack_WizardBranch97k(entity);
  }
  
@@ -468,7 +589,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  static BYTE Combat_ResolveQueuedSkillId97k()
  {
      // Attack @ 0049CBF0 no usa acá el slot cacheado de MovementSkillTarget.
-@@ -1801,15 +1639,6 @@ static void Combat_SendDuration1E_97k(char* entity, int skillType,
+@@ -1801,15 +1550,6 @@ static void Combat_SendDuration1E_97k(char* entity, int skillType,
      gNetwork.Send(pkt, sizeof(pkt));
  }
  
@@ -484,7 +605,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  // ──────────────────────────────────────────────────────────────────────────
  // IDA: FUN_0048d640 @ 0x0048D640 — Action(intptr_t c, DWORD o)
  //
-@@ -1819,9 +1648,8 @@ static void Combat_SendPlainPacket97k(BYTE* pkt, int len)
+@@ -1819,9 +1559,8 @@ static void Combat_SendPlainPacket97k(BYTE* pkt, int len)
  // `*(c+749)` cuando el pathfind ha terminado o no hay distancia que recorrer.
  // Out queue values (1-based, decoded as `*(c+749) - 1`):
  //   1 — pickup ground item   (case 0)  — packet 0x22 (ground item request)
@@ -495,7 +616,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  //   5 — cast skill           (case 4)  — invokes UseSkillWarrior/UseSkillElf
  //
  // Anti-tamper skipped: hash table refcount ops alrededor de CharacterMachine
-@@ -1844,7 +1672,7 @@ static void Combat_SendPlainPacket97k(BYTE* pkt, int len)
+@@ -1844,7 +1583,7 @@ static void Combat_SendPlainPacket97k(BYTE* pkt, int len)
  //    desde DAT_07d78098 / DAT_07d7809c, llama UseSkillWarrior / UseSkillElf
  //    para los casos confirmados (47=warrior melee skill, 19-23/26-28/43/49/56=
  //    elf magic). Pathfind si fuera de rango.
@@ -504,7 +625,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  //    case 4 (the fifth 1-based queue action).
  //
  // Param semantics (per IDA):
-@@ -1938,7 +1766,7 @@ void __cdecl Combat_UseElfSkill(intptr_t c, intptr_t o) {
+@@ -1938,7 +1677,7 @@ void __cdecl Combat_UseElfSkill(intptr_t c, intptr_t o) {
          return;
      }
  
@@ -513,7 +634,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          DWORD elapsed = now - g_dwLatestMagicTick;
          if (elapsed > 0x80000000u)
              elapsed = (DWORD)(-(int)elapsed);
-@@ -2012,7 +1840,7 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2012,7 +1751,7 @@ void __cdecl Action(intptr_t c, intptr_t o)
  
          MouseUpdateTimeMax = 6;                                      // IDA: MouseUpdateTimeMax
          const WORD itemType = *(const WORD*)(groundItem + 4);  // IDA: Items[ItemKey][4]
@@ -522,7 +643,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
              // 0x48F5B7-0x48F61B: report the full inventory and restart the
              // item's short fall animation.  `Items` is a 0x204-byte record
              // (ITEM_t): +0x58/+0x5c/+0x60 is Object.Position and +0x120 is
-@@ -2040,22 +1868,8 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2040,22 +1779,8 @@ void __cdecl Action(intptr_t c, intptr_t o)
      }
  
      // ──────────────────────────────────────────────────────────────────────────
@@ -546,7 +667,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
          MouseUpdateTimeMax = 12;                       // IDA L814: MouseUpdateTimeMax
          SetPlayerStop(AsCharacter(c));                    // IDA L815: SetPlayerStop
          AsCharacter(c)->Movement = 0;          // IDA L816
-@@ -2065,38 +1879,11 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2065,38 +1790,11 @@ void __cdecl Action(intptr_t c, intptr_t o)
              return;                                          // IDA L818-820
          char* const npcEnt = (char*)(uintptr_t)CharactersClient + npcSlotIdx * CHARACTER_STRIDE;
  
@@ -590,7 +711,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  
          // IDA LABEL_297 (L952-1189): PMSG_NPC_TALK_RECV
          // (GameServer/NpcTalk.h:10) = [C1][05][30][index[2] big-endian].
-@@ -2144,7 +1931,6 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2144,7 +1842,6 @@ void __cdecl Action(intptr_t c, intptr_t o)
               leftHandType == 146) Range = 6.0f;                           // IDA L1201-1204
          if ((rightHandType >= 128 && rightHandType < 135) ||
               rightHandType == 145) Range = 6.0f;                          // IDA L1205-1208
@@ -598,7 +719,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
  
          // Saltea si la animación de recuperación está activa
          unsigned char animPrev = *(unsigned char*)&((OBJECT*)(uintptr_t)(o))->CurrentAction;
-@@ -2277,127 +2063,6 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2277,127 +1974,6 @@ void __cdecl Action(intptr_t c, intptr_t o)
          return;
      }
  
@@ -726,7 +847,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
      // ──────────────────────────────────────────────────────────────────────────
      // CASE 4 (action_id=5) — Cast skill
      //
-@@ -2475,7 +2140,7 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2475,7 +2051,7 @@ void __cdecl Action(intptr_t c, intptr_t o)
          case 19: case 20: case 21: case 22: case 23:
          case 43: case 49: case 56:
          case 47:
@@ -735,7 +856,7 @@ index 6786653171eb30b31a9f9e597ec0bea50ab8a83e..3fda214605c0d318dda1e2ea63780dab
                  return;
              }
              if ((float)skillRange * 1.2f * 100.0f < (float)sqrt((double)dist) || forceWalk) {
-@@ -2539,4 +2204,3 @@ void __cdecl Action(intptr_t c, intptr_t o)
+@@ -2539,4 +2115,3 @@ void __cdecl Action(intptr_t c, intptr_t o)
          return;
      }
  }
