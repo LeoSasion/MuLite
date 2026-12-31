@@ -1,5 +1,5 @@
 diff --git a/client/src/functions.h b/client/src/functions.h
-index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913a7adbaa7 100644
+index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..acea5ddec6eaf462973447387feb8e6f34688e20 100644
 --- a/client/src/functions.h
 +++ b/client/src/functions.h
 @@ -6,7 +6,7 @@
@@ -355,7 +355,15 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  // IDA: Action (0x0048D640)
  // Despachador real de acciones (pickup/equip/attack/skill/walk) basado en
  // `*(c+749)` queue. Implementación en Combat/Combat.cpp.
-@@ -458,34 +286,20 @@ void  Input_CycleChatSize(void);                    // F4 y boton 2 del popup de
+@@ -439,6 +267,7 @@ char  __cdecl Combat_CheckArrowRequirement(void);
+ void  __cdecl Action(intptr_t c, intptr_t o);
+ unsigned int __cdecl CheckAttack(void); // IDA: CheckAttack (0x00483160)
+ void  __cdecl Player_ProcessInput(void); // IDA: Player_InputTick
++void  Player_ResetCommands(CHARACTER& hero); // role entry and same-floor revival
+ // Mando / joystick táctil (Player_InputTick.cpp).  Objetivo elegido solo
+ // mientras se sostiene atacar o skill (-1 = ninguno), y si alguno está sostenido.
+ int   PadControls_Target(void);
+@@ -458,34 +287,20 @@ void  Input_CycleChatSize(void);                    // F4 y boton 2 del popup de
  void  __cdecl UI_UpdateFpsCounter(void);                                         // IDA: RenderDebugWindow
  void  __cdecl RenderHelpWindow(void);
  unsigned int __cdecl Item_CalculateMaxDurability(void* item, ITEM_ATTRIBUTE* attr, int level); // IDA: 0x004C45C0
@@ -390,7 +398,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl UpdateWindowsMouse(void); // IDA: UpdateWindowsMouse (0x004ECB00)
  // FUN_004f0100 — declared above as (int entity_id, char flag) NPC_SetFlag
  void  __cdecl FUN_004f5ce0(int, int, int, int);
-@@ -493,11 +307,7 @@ void  __cdecl FUN_004f6420(int, int, int, int);
+@@ -493,11 +308,7 @@ void  __cdecl FUN_004f6420(int, int, int, int);
  void  __cdecl Scene_MapTick(void);   // IDA: Scene_MapTick (0x004F64D0)
  int   __cdecl TERRAIN_INDEX(int grid_x, int grid_y); // IDA: TERRAIN_INDEX (0x004F6C30)
  int   __cdecl Terrain_GetTileIndex(unsigned int, unsigned int);            // IDA: Terrain_GetTileIndex (0x004F6C40)
@@ -402,7 +410,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  // RenderTerrainAlphaBitmap (0x004F8BB0) se declara mas arriba.
  void  __cdecl CreateFrustrum2D(float *cam_pos); // IDA: CreateFrustrum2D (0x004F8EB0)
  unsigned short __cdecl TestFrustrum2D(float x, float y, float z);    // Frustum_IsVisible
-@@ -505,7 +315,6 @@ unsigned short __cdecl TestFrustrum2D(float x, float y, float z);    // Frustum_
+@@ -505,7 +316,6 @@ unsigned short __cdecl TestFrustrum2D(float x, float y, float z);    // Frustum_
  // ── Camera ────────────────────────────────────────────────────────────────────
  // FUN_004F9590
  int   __cdecl Frustum_TestSphere(float *pos, float cull_dist);     // LOD/visibility cull
@@ -410,7 +418,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl RenderTerrain(char flag); // IDA: RenderTerrain (0x004F9AC0)
  int   __cdecl Terrain_QuadEqual(const float*, const float*, int, int);
  float __cdecl Vec3_Length(float *vec);  // Vec3_Length (physics variant — returns length, does NOT normalize)
-@@ -519,7 +328,6 @@ void  __cdecl EulerToQuat(const float*, float*, int, int);
+@@ -519,7 +329,6 @@ void  __cdecl EulerToQuat(const float*, float*, int, int);
  void  __cdecl QuatToMatrix(const float*, float*, int, int);
  void  __cdecl QuatSlerp(const float*, float*, float, float*);
  void  __cdecl Triangle_ComputeNormal(float *origin, float *A, float *B, float *out_normal); // Vec3_ComputePlaneNormal
@@ -418,7 +426,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl Entity_GetLightScale(uintptr_t entity, uintptr_t model);  // Entity_ProjectToScreen
  int   __cdecl Calc_RenderObject(OBJECT* entity, char param2, int param3);   // IDA: Calc_RenderObject (0x004FAA70)
  void  __cdecl Draw_RenderObject(void *, int, int, char); // Entity_SetupGL
-@@ -529,16 +337,11 @@ void Entity_PrepareRender(void *entity, int slot, int flag, char mode);  // IDA:
+@@ -529,16 +338,11 @@ void Entity_PrepareRender(void *entity, int slot, int flag, char mode);  // IDA:
  void  __cdecl Entity_SpawnEffects(intptr_t entity); // IDA: Entity_SpawnEffects (0x004FC070)
  void  __cdecl Terrain_Render(void);              // Terrain_Render
  void *__cdecl CreateObject(int type, float *world_pos, float *target_pos, float extra); // IDA: CreateObject (0x004FF5A0)
@@ -436,7 +444,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl MoveItems(void); // IDA: MoveItems (0x00503760)
  void  __cdecl Entity_SetGravity(intptr_t entity_class, void* model);        // Sprite_SetupAnimation
  void  __cdecl Entity_Render(void);                                   // Entity_Render (sprite loop)
-@@ -547,17 +350,10 @@ void  __cdecl Entity_RenderSlotWith(void *, void *, int, char, int);
+@@ -547,17 +351,10 @@ void  __cdecl Entity_RenderSlotWith(void *, void *, int, char, int);
  // Entity_DrawAt(entity_ptr, class, slot, angle_ptr, rot, state_flags, byte, a,b,c, d, mode)
  void  __cdecl RenderPartObject(intptr_t, int, const PART_t*, float *, float, unsigned int, unsigned char, char, unsigned char, char, int, unsigned int); // IDA: RenderPartObject (0x00505A10)
  void  __cdecl DivineSkirt_Apply(const OBJECT* entity, int modelType, const PART_t* part, void *model);   // desviacion: Physics/Cloth_MeshDivine.cpp
@@ -454,7 +462,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl OpenWorldModels(void);                                  // Map_InitLighting
  void  __cdecl ClearCharacters(int map_id);                            // Map_SetupEntities
  // ── Font / UI init ───────────────────────────────────────────────────────────────
-@@ -578,24 +374,13 @@ void  __cdecl Model_AssignItemTexturePrefixes(void); // IDA: OpenItemTextures
+@@ -578,24 +375,13 @@ void  __cdecl Model_AssignItemTexturePrefixes(void); // IDA: OpenItemTextures
  void  __cdecl Model_LoadSkillEffectAssets(void); // IDA: OpenSkills
  void  __cdecl UI_LoadInterfaceTextures(void); // IDA: OpenImages
  void  __cdecl Sound_LoadGameSamples(void); // IDA: OpenSounds
@@ -480,7 +488,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  int   __cdecl GL_CaptureScreenshot(void);          // Screenshot capture; returns counter/10000
  void  __cdecl GL_GetModelViewMatrix(unsigned int *);                         // Matrix_GetViewRotation
  void  __cdecl GL_SetPerspective(int fov, float aspect, int near_clip, float far_clip);  // GL_SetPerspective
-@@ -616,7 +401,6 @@ float10 __cdecl Screen_ToGLX(float);  // GL_sin or trig helper
+@@ -616,7 +402,6 @@ float10 __cdecl Screen_ToGLX(float);  // GL_sin or trig helper
  float10 __cdecl Screen_ToGLY(float);  // GL_cos or trig helper
  // FUN_005119B0
  void  __cdecl GL_BeginViewport(int x, int y, int w, int h);       // Viewport_Set
@@ -488,7 +496,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl GL_BeginSprite(void);
  void  __cdecl GL_EndOpenGL(void);                                  // EndOpengl
  void  __cdecl RenderSprite_0(int type, float *pos, float r, float g, // SkillEffect_Draw2D
-@@ -628,8 +412,6 @@ void  __cdecl GL_Begin2D(void);                                  // GL_SetupOrth
+@@ -628,8 +413,6 @@ void  __cdecl GL_Begin2D(void);                                  // GL_SetupOrth
  void  __cdecl GL_End2D(void);                                  // GL_End2D
  void  __cdecl GL_DrawRect(float, float, float, float);  // FillRect(x,y,w,h)
  void  __cdecl GL_DrawRotatedRect(int id, float x, float y, float w, float h, undefined4 color); // GL_DrawColoredRect
@@ -497,7 +505,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl GL_DrawTexture(int id, float x, float y, float w,     // Texture_Draw2D
                              float h, float u0, float v0,
                              float u1, float v1, char fx, char fy);
-@@ -644,20 +426,15 @@ double  __cdecl Math_Fmin(float a, float b); // min(a,b)
+@@ -644,20 +427,15 @@ double  __cdecl Math_Fmin(float a, float b); // min(a,b)
  double  __cdecl Math_Fmax(float a, float b); // max(a,b)
  int     __cdecl Collision_PointInPolygon(float a1, float a2, float a3, int a4, const float* a5, const float* a6, const float* a7, const float* a8, int a9, float a10); // PointInPolygon
  // FUN_00513570 @ 0x00513570
@@ -518,7 +526,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  int   __cdecl OpenJPG(const char *path, int id,               // Texture_Load (OZJ/JPEG)
                              int w, int h, int flags, char mipmap);
  int   __cdecl OpenTGA(const char *path, int id,               // Texture_LoadTGA (TGA/OZT)
-@@ -667,9 +444,7 @@ float10 __cdecl CIsin(void);  // GetTickCount-based time accumulator → float10
+@@ -667,9 +445,7 @@ float10 __cdecl CIsin(void);  // GetTickCount-based time accumulator → float10
  
  // ── MSVC CRT stubs (obfuscation / anti-tamper wrappers) ───────────────────────
  int   __cdecl crt_sprintf(char *buf, const char *fmt, ...); // IDA: crt_sprintf (0x005416BC)
@@ -528,7 +536,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  
  // operator_new — MSVC global new (routes through CRT malloc)
  // Ghidra decompiles show `operator_new(size)` as the standard C++ new.
-@@ -677,12 +452,7 @@ void  __cdecl __chkstk_probe(int frame_size); // IDA: __chkstk_probe (0x00541C10
+@@ -677,12 +453,7 @@ void  __cdecl __chkstk_probe(int frame_size); // IDA: __chkstk_probe (0x00541C10
  #include <new>
  inline void* operator_new(size_t n) { return ::operator new(n); }
  #endif
@@ -541,7 +549,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  // habia una SEGUNDA con firma generica de 4 ints, sin ningun call site: dos
  // declaraciones del mismo simbolo del binario con firmas distintas son dos
  // simbolos C++ distintos, que es como quedo muerto el puente de AccessModel.
-@@ -694,9 +464,6 @@ unsigned int __cdecl GL_PopMatrixAll(void);
+@@ -694,9 +465,6 @@ unsigned int __cdecl GL_PopMatrixAll(void);
  // These alias or wrap FUN_ addresses but are called by symbolic name.
  void  __cdecl Object_MoveUpdate(void);        // @ 0x0043e050 (movement tick)
  void  __cdecl Particle_Update(void);          // @ 0x0046c3e0 (particle system tick)
@@ -551,7 +559,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  float __cdecl Screen_ToGLx(float x);          // @ 0x00511950
  float __cdecl Screen_ToGLy(float y);          // @ 0x00511980
  
-@@ -704,7 +471,6 @@ float __cdecl Screen_ToGLy(float y);          // @ 0x00511980
+@@ -704,7 +472,6 @@ float __cdecl Screen_ToGLy(float y);          // @ 0x00511980
  int   __cdecl RenderTerrainTile(int, int, int, int, float, int, int); // IDA: RenderTerrainTile (0x004F8480)
  int   __cdecl Entity_SelectNearest(int type); // IDA: FUN_004afdc0; find hovered entity of given type
  int   __cdecl ItemOnGround_HoverTest(void);   // IDA: FUN_004afa40
@@ -559,7 +567,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl Party_MatchEntityNames(void); // IDA: FUN_004afb00
  char  __cdecl Party_HPBar_HoverCheck(void);        // SecondPassword_IsActive
  
-@@ -716,32 +482,19 @@ void  __cdecl CharMenu_AppendSkillDesc(int row, int value, int col_width); // dr
+@@ -716,32 +483,19 @@ void  __cdecl CharMenu_AppendSkillDesc(int row, int value, int col_width); // dr
  void  __cdecl CharMenu_BuildStatRequirements(int class_id);                  // prepare class data
  
  // ── Second password ───────────────────────────────────────────────────────────
@@ -593,7 +601,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl OpenTexture(int id, const char* prefix, int flags, char loop);   // Monster_LoadSound
  // ── GL_State sub-functions ────────────────────────────────────────────────────
  void  __cdecl GL_DisableCullFace(void);           // GL_SetTextureState
-@@ -775,37 +528,18 @@ void  __cdecl TEXCOORD(float*, float, int);  // sincos helper (dest, angle, scal
+@@ -775,37 +529,18 @@ void  __cdecl TEXCOORD(float*, float, int);  // sincos helper (dest, angle, scal
  void  __cdecl EulerToMatrix(float*, float*);      // EulerToMatrix(angles, out_mat)
  void  __cdecl Joint_BoneOffsetApply(BYTE*, int);
  
@@ -631,7 +639,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl Equipment_HitTestAll(void);             // SecondPassword_RenderGrid_Empty
  // Firma real per IDA sub_4D23B0 (Inventory grid render + click dispatcher).
  // See Item/Item_ClickHandler.cpp for the port.
-@@ -814,7 +548,6 @@ void  __cdecl InventoryGrid_Tick(char *origin_x, int origin_y, short *inv_base,
+@@ -814,7 +549,6 @@ void  __cdecl InventoryGrid_Tick(char *origin_x, int origin_y, short *inv_base,
  
  // ── Scene_MapTick helpers ─────────────────────────────────────────────────────
  void  __cdecl RenderItemInfo(void*, void*, void*, int);  // RenderItemInfo(sx, sy, ITEM*, bSell)
@@ -639,7 +647,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl RenderSkillTooltip(float a1, int a2, int a3);   // Skill_RenderTooltip @ 0x004C9730
  
  // ── Texture helpers ───────────────────────────────────────────────────────────
-@@ -825,8 +558,6 @@ void  __cdecl Window_FatalError(HWND hwnd, char shutdown);  // 0x004129F0
+@@ -825,8 +559,6 @@ void  __cdecl Window_FatalError(HWND hwnd, char shutdown);  // 0x004129F0
  // ── Misc/Util helpers ─────────────────────────────────────────────────────────
  void  __cdecl ItemAngle(OBJECT*); // IDA: ItemAngle (0x005030C0)
  void  __cdecl Entity_UpdateSparkleEffect(OBJECT*); // FUN_00503650 — updates periodic entity sparkle particles
@@ -648,7 +656,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __cdecl ChatListBox_ScrollByN(void*);   // IDA: 0x0040E330
  int   __cdecl Sound_UpdateChannel3D_Tick(int *, float);   // cloth: paso de simulación (0x408940)
  
-@@ -837,50 +568,19 @@ void  __cdecl Entity_GridUnlink(void *node, void* cell);  // Entity_GridUnlink 
+@@ -837,50 +569,19 @@ void  __cdecl Entity_GridUnlink(void *node, void* cell);  // Entity_GridUnlink 
  HRESULT __cdecl Sound_ReleaseBuffer(int buffer); // IDA: FUN_00404AD0; 5.2: ReleaseBuffer
  
  // ── File I/O CRT helpers ──────────────────────────────────────────────────────
@@ -700,7 +708,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  
  // ── Terrain tile pick helpers ─────────────────────────────────────────────────
  void  __cdecl RenderTerrainFace(float xf, float yf, int xi, int yi, float lodf); // RenderTerrainFace (0x004F7FB0)
-@@ -891,15 +591,11 @@ unsigned int __cdecl CollisionDetectLineToFace(float *Position, float *Target, i
+@@ -891,15 +592,11 @@ unsigned int __cdecl CollisionDetectLineToFace(float *Position, float *Target, i
  // Item/Item_LegacyHelpers.cpp.  No agregar #define que mapeen sus FUN_ a esos
  // nombres: un port de IDA que DEFINA esos FUN_ los convertiria en una
  // redefinicion de la funcion real.
@@ -716,7 +724,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  
  // ── BMD skin helpers ─────────────────────────────────────────────────────────
  void  __cdecl Vec3_Normalize(float *vec);    // Vec3_Normalize — normalises a 3-float vector in-place
-@@ -921,7 +617,6 @@ void  __cdecl AttackEffect(intptr_t entity); // IDA: AttackEffect (0x00445230)
+@@ -921,7 +618,6 @@ void  __cdecl AttackEffect(intptr_t entity); // IDA: AttackEffect (0x00445230)
  void  __cdecl Combat_UseWarriorSkill(intptr_t entity, intptr_t skillType);
  // IDA: UseSkillElf
  void  __cdecl Combat_UseElfSkill(intptr_t entity, intptr_t object);
@@ -724,7 +732,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  
  // ── Sound: PlayBuffer ─────────────────────────────────────────────────────────
  HRESULT __cdecl PlayBuffer(int Buffer, const OBJECT* Object, BOOL bLooped); // IDA: PlayBuffer (0x00404BC0)
-@@ -929,15 +624,6 @@ HRESULT __cdecl PlayBuffer(int Buffer, const OBJECT* Object, BOOL bLooped); // I
+@@ -929,15 +625,6 @@ HRESULT __cdecl PlayBuffer(int Buffer, const OBJECT* Object, BOOL bLooped); // I
  // ── Cipher / XOR aliases ──────────────────────────────────────────────────────
  
  // ── Token parser aliases ──────────────────────────────────────────────────────
@@ -740,7 +748,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  // ── Character helpers ─────────────────────────────────────────────────────────
  
  // ── Error reporting ───────────────────────────────────────────────────────────
-@@ -947,26 +633,18 @@ void  __cdecl CErrorReport__Write(intptr_t This, char *lpszFormat, ...); // 0x00
+@@ -947,26 +634,18 @@ void  __cdecl CErrorReport__Write(intptr_t This, char *lpszFormat, ...); // 0x00
  // CRT internals
  void  __cdecl crt_atexit(void *pFunc);                             // CRT atexit registration
  void  __cdecl Crt_Free(void *ptr);                               // CRT free wrapper
@@ -767,7 +775,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __fastcall FUN_0040dba0(void *This);                           // DSBuffer deinit
  void  __fastcall FUN_0040eae0(void *This);                           // DSBufferB deinit
  void  __fastcall FUN_0040f950(void *This);                           // StreamB deinit
-@@ -980,9 +658,6 @@ void  __cdecl AllStopSound(void);                                    // 0x00404c
+@@ -980,9 +659,6 @@ void  __cdecl AllStopSound(void);                                    // 0x00404c
  void  __cdecl FreeDirectSound(void);                                 // 0x00404b80
  void  __cdecl StopBuffer(int Buffer, int Object);                    // 0x00404bc0 (from PlayBuffer)
  
@@ -777,7 +785,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  // Party / UI
  void  __cdecl InitPartyList(void);                                   // 0x004e54f0
  void  __cdecl ClearNotice(void);                                     // 0x0047fac0
-@@ -995,7 +670,6 @@ void  __cdecl CenterMouseY(void);                                    // 0x005110
+@@ -995,7 +671,6 @@ void  __cdecl CenterMouseY(void);                                    // 0x005110
  // Terrain / objects
  void  __cdecl ReleaseMainData(void);                                 // 0x005110a0
  void  __cdecl EndOpengl(void);                                       // 0x00511bc0
@@ -785,7 +793,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  
  // Crypto
  WORD  __cdecl DecryptCheckSumKey(WORD wSource);                      // 0x00412d30
-@@ -1004,13 +678,6 @@ WORD  __cdecl DecryptCheckSumKey(WORD wSource);                      // 0x00412d
+@@ -1004,13 +679,6 @@ WORD  __cdecl DecryptCheckSumKey(WORD wSource);                      // 0x00412d
  int   __cdecl GetHandOfWeapon(intptr_t obj);                              // 0x00448900
  short __cdecl FUN_0047cfe0(short *param_1);                          // Item field accessor (+0x14)
  short __cdecl FUN_0047d000(short *param_1);                          // Item field accessor (+0x18)
@@ -799,7 +807,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  
  // Blur / trail
  void  __cdecl MoveBlurs(void);                                       // 0x0046c3b0
-@@ -1021,19 +688,6 @@ void  __cdecl MoveBlurs(void);                                       // 0x0046c3
+@@ -1021,19 +689,6 @@ void  __cdecl MoveBlurs(void);                                       // 0x0046c3
  
  // ── Batch 3 forward declarations ─────────────────────────────────────────────
  
@@ -819,7 +827,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  // SMD parser
  
  // Camera / math
-@@ -1043,10 +697,7 @@ void  __cdecl VectorIRotate(float in1[3], float in2[3][4], float out[3]); // 0x0
+@@ -1043,10 +698,7 @@ void  __cdecl VectorIRotate(float in1[3], float in2[3][4], float out[3]); // 0x0
  // BMD transform
  void  __fastcall BMD__TransformPosition(void *This, float (*BoneMatrix)[4], float *Pos, float *WorldPos, bool Translate); // 0x004409a0
  
@@ -830,7 +838,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  
  // Render helpers
  void  __cdecl EnableAlphaBlend(void);                                // 0x004f8830
-@@ -1060,20 +711,12 @@ void  __cdecl EnableAlphaTest(bool enable);                          // 0x004f88
+@@ -1060,20 +712,12 @@ void  __cdecl EnableAlphaTest(bool enable);                          // 0x004f88
  void  __cdecl crt_exit(int param);                               // CRT init
  void *__cdecl crt_tmpfile(void);                                    // CRT alloc
  void  __cdecl _strncpy(char *dst, char *src, int n);                 // strncpy wrapper
@@ -851,7 +859,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  UINT  __fastcall HashTable_GetIndex(void* ecx, void* edx, DWORD param_1); // IDA: FUN_004041e0
  HRESULT __cdecl InitDirectSound(HWND hDlg);                          // 0x004044A0 — DirectSound8 init (src/audio/Sound.cpp)
  HRESULT __cdecl CreateStaticBuffer(int Buffer, const char* strFileName, int MaxChannel, bool Enable); // 0x00404650
-@@ -1089,118 +732,52 @@ void  __stdcall CErrorReport_DumpCallStack(void);                    // IDA: FUN
+@@ -1089,118 +733,52 @@ void  __stdcall CErrorReport_DumpCallStack(void);                    // IDA: FUN
  // PacketCipher_Initialize (IDA: FUN_00406bd0) is declared above.
  UINT  __fastcall PacketCipher_HashKey83(int param_1);                // IDA: FUN_00406e90
  UINT  __fastcall PacketCipher_HashKeyConfigured(int param_1);        // IDA: FUN_00406ef0
@@ -972,7 +980,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  void  __stdcall MoveCharactersClient(void);                         // 0x00455010
  unsigned char __cdecl HashTable_ReadByte(DWORD ecx, unsigned char *param_1);   // hash read 1-byte (0x0045FAE0)
  void  __cdecl Effect_SpawnBombRing(float *param_1); // IDA: FUN_00466300
-@@ -1214,14 +791,10 @@ void  __cdecl FUN_0046b980(int param_1); // IDA: FUN_0046b980
+@@ -1214,14 +792,10 @@ void  __cdecl FUN_0046b980(int param_1); // IDA: FUN_0046b980
  void  __cdecl RenderWheelWeapon(intptr_t o); // IDA: RenderWheelWeapon (0x0046B7C0)
  void  __cdecl Effect_SkillImpactBurst(int p1, intptr_t p2, float *p3, float *p4);       // skill impact particles (0x0046C5A0)
  void  __cdecl CreateBlood(intptr_t o);                                 // 0x0046C680
@@ -987,7 +995,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  // FUN_0047f360 @ 0x0047F360 (IDA)
  void  __cdecl Font_RenderTextToBitmap(int p1, int p2, LPCSTR p3, int p4, int p5, int p6, int p7, int p8, LPCSTR p9);
  // FUN_0047f4c0 @ 0x0047F4C0 (IDA)
-@@ -1231,41 +804,21 @@ int   __cdecl Whisper_CanSendTo(int lvl, const char* name);                 // I
+@@ -1231,41 +805,21 @@ int   __cdecl Whisper_CanSendTo(int lvl, const char* name);                 // I
  void  __cdecl RegistWhisperID(int lvl, const char* text);              // IDA: RegistWhisperID (0x004801C0)
  void  __cdecl Chat_SetEntryText(CHAT* param_1, char *param_2, int param_3); // Texto de burbuja; inline en IDA CreateChat (0x00481BA0).
  void  __cdecl AssignChat(char *ID, char *Text, int Flag);          // 0x00482090
@@ -1030,7 +1038,7 @@ index 9ae2d462fa54878ac52f1336d4a381652a15c3cc..1203dac69b8b44824b769c5a774c1913
  // DisableAlphaBlend = GL_ResetState
  // CreateAngle (4 floats → float). Line 207 has wrong sig; cast in callers.
  // FarAngle está declarado arriba con su dirección IDA.
-@@ -1275,14 +828,11 @@ void  __cdecl RenderNumber2D_fn(float x, float y, int Num, float Width, float He
+@@ -1275,14 +829,11 @@ void  __cdecl RenderNumber2D_fn(float x, float y, int Num, float Width, float He
  void* __fastcall FUN_0040f730(void* param_1);                              // UI widget constructor (0x2C4 bytes)
  void  __fastcall FUN_00410a90(int* param_1);                               // Simple widget constructor (4 bytes)
  
