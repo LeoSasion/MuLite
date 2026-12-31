@@ -266,10 +266,10 @@ index 4a65dc4c1fd5c1be2e418ccbcb6ceb4d5283de19..5c5e64abbff77390b6865ec7041161cc
  
  extern CAutoWalk gAutoWalk;
 diff --git a/client/src/game/path/PathFinder.cpp b/client/src/game/path/PathFinder.cpp
-index 608fd2230968738a9051b3cf5871312555baff73..8b1f37339eacc27db679251c0d233eb8a5ba833d 100644
+index 608fd2230968738a9051b3cf5871312555baff73..fc49a64695159347ea503688a069a3971c3e1b81 100644
 --- a/client/src/game/path/PathFinder.cpp
 +++ b/client/src/game/path/PathFinder.cpp
-@@ -1,566 +1,369 @@
+@@ -1,566 +1,371 @@
 -#include <cstdint>
 -// PathFinder.cpp
 -// A* pathfinder and BST priority-queue helpers.
@@ -315,19 +315,12 @@ index 608fd2230968738a9051b3cf5871312555baff73..8b1f37339eacc27db679251c0d233eb8
 -// End condition:         (int)local_28 < 0x5615bc → local_28 < s_astar_dirs + 16
 -#define ASTAR_DIR_START  (s_astar_dirs + 1)
 -#define ASTAR_DIR_END    (s_astar_dirs + 16)
-+#include "game/terrain/TowerGrid.h"
-+#include "platform/Text.h"
- 
-+extern "C" void DbgLogPublic(const char* msg);
- 
+-
+-
 -// PATH::AddClearPos de ZzzPath.h.
 -// Amplía el rango sucio [DirtyMin..DirtyMax] para incluir param_1.
 -undefined4 __cdecl PATH_AddClearPos(PathContext *ctx, int param_1)
-+// Short paths keep world coordinates on the wire. Only the scratch indices
-+// are local to the tower. The wall threshold is numeric, not a bit mask.
-+static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
-+                    unsigned char* path, float fDistance)
- {
+-{
 -  if ((-1 < param_1) && (param_1 < ctx->Size)) {
 -    if (param_1 < ctx->DirtyMin) ctx->DirtyMin = param_1;
 -    if (param_1 > ctx->DirtyMax) ctx->DirtyMax = param_1;
@@ -335,10 +328,17 @@ index 608fd2230968738a9051b3cf5871312555baff73..8b1f37339eacc27db679251c0d233eb8
 -  }
 -  return param_1 & 0xffffff00;
 -}
--
--
++#include "game/terrain/TowerGrid.h"
++#include "platform/Text.h"
+ 
++extern "C" void DbgLogPublic(const char* msg);
+ 
 -static PathNode *NewPathNode(int data, int cost)
--{
++// Short paths keep world coordinates on the wire. Only the scratch indices
++// are local to the tower. The wall threshold is numeric, not a bit mask.
++static int PF_AStar(int sx, int sy, int tx, int ty, int iWall, bool bErrorCheck,
++                    unsigned char* path, float fDistance)
+ {
 -  auto *node = static_cast<PathNode *>(operator_new(sizeof(PathNode)));
 -  if (node != nullptr) {
 -    node->Parent = nullptr;
@@ -438,29 +438,31 @@ index 608fd2230968738a9051b3cf5871312555baff73..8b1f37339eacc27db679251c0d233eb8
 +    resetRow(sy);
 +    int heapSize = 0;
 +
++    // Move the hole, then write the new node once. On equal scores keep
++    // the original parent and prefer the left child to preserve the route.
 +    auto heapPush = [&](AstarNode n) {
 +        if (heapSize >= heapCapacity) return;
 +        int i = heapSize++;
-+        s_heap[i] = n;
 +        while (i > 0) {
-+            int p = (i - 1) / 2;
-+            if (s_heap[p].f <= s_heap[i].f) break;
-+            AstarNode t = s_heap[p]; s_heap[p] = s_heap[i]; s_heap[i] = t;
-+            i = p;
++            const int parent = (i - 1) / 2;
++            if (s_heap[parent].f <= n.f) break;
++            s_heap[i] = s_heap[parent];
++            i = parent;
 +        }
++        s_heap[i] = n;
 +    };
 +    auto heapPop = [&]() -> AstarNode {
-+        AstarNode top = s_heap[0];
-+        s_heap[0] = s_heap[--heapSize];
++        const auto top = s_heap[0];
++        const auto last = s_heap[--heapSize];
 +        int i = 0;
-+        while (true) {
-+            int l = i*2 + 1, r = i*2 + 2, sm = i;
-+            if (l < heapSize && s_heap[l].f < s_heap[sm].f) sm = l;
-+            if (r < heapSize && s_heap[r].f < s_heap[sm].f) sm = r;
-+            if (sm == i) break;
-+            AstarNode t = s_heap[sm]; s_heap[sm] = s_heap[i]; s_heap[i] = t;
-+            i = sm;
++        while (i * 2 + 1 < heapSize) {
++            int child = i * 2 + 1;
++            if (child + 1 < heapSize && s_heap[child + 1].f < s_heap[child].f) ++child;
++            if (last.f <= s_heap[child].f) break;
++            s_heap[i] = s_heap[child];
++            i = child;
 +        }
++        s_heap[i] = last;
 +        return top;
 +    };
 +    auto heuristic = [&](int x, int y) -> int {
@@ -732,6 +734,10 @@ index 608fd2230968738a9051b3cf5871312555baff73..8b1f37339eacc27db679251c0d233eb8
 -    for (uVar8 = uVar7 >> 2; uVar8 != 0; uVar8 = uVar8 - 1) {
 -      *puVar10 = 0;
 -      puVar10 = puVar10 + 1;
+-    }
+-    for (uVar7 = uVar7 & 3; uVar7 != 0; uVar7 = uVar7 - 1) {
+-      *(undefined1 *)puVar10 = 0;
+-      puVar10 = reinterpret_cast<undefined4 *>(reinterpret_cast<char *>(puVar10) + 1);
 +    // 0043EA20 without its hash-table obfuscation blocks.  Offsets are decimal
 +    // in the original: current=852, subframe=853, count=854, X=855, Y=870.
 +    byte current = AsCharacter(ent)->PathCurrent;
@@ -744,10 +750,6 @@ index 608fd2230968738a9051b3cf5871312555baff73..8b1f37339eacc27db679251c0d233eb8
 +        AsCharacter(ent)->PositionX = *(byte *)(ent + offsetof(CHARACTER, PathX) + next);
 +        AsCharacter(ent)->PositionY = *(byte *)(ent + offsetof(CHARACTER, PathY) + next);
      }
--    for (uVar7 = uVar7 & 3; uVar7 != 0; uVar7 = uVar7 - 1) {
--      *(undefined1 *)puVar10 = 0;
--      puVar10 = reinterpret_cast<undefined4 *>(reinterpret_cast<char *>(puVar10) + 1);
--    }
 -    ctx->DirtyMin = 1950000000;
 -    ctx->DirtyMax = -1;
 -  }
