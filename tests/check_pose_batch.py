@@ -35,7 +35,7 @@ def run(args, work):
     guards = Path(__file__).resolve().with_name("pose_batch_guards.cpp")
     units = tuple(guards if name == "game/entity/ObjectPose.cpp" else name for name in UNITS)
     for tree, binary in ((baseline, original), (args.game, current)):
-        build(tree, binary, False, source="pose_batch.cpp", units=units)
+        build(tree, binary, args.sanitize, source="pose_batch.cpp", units=units)
         with binary.with_suffix(".bin").open("wb") as trace:
             env = os.environ.copy()
             env.pop("MULITE_TEST_EPOCH_WRAP", None)
@@ -58,6 +58,7 @@ if __name__ == "__main__":
     parser.add_argument("game", type=Path, help="prepared candidate Mu-Linux tree")
     parser.add_argument("--release", type=Path, help="c3f370e release/ directory for shallow clones")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sanitize", action="store_true", help="check both batch traces with ASan and UBSan")
     mode.add_argument("--prepare-pairs", default=0, type=int,
                       help="alternate process CPU measurements for 17, 18, 100 and 400 actors")
     parser.add_argument("--interval-ms", type=int, default=1000, help="pause between timed processes")
