@@ -23,6 +23,8 @@ def run(args):
                         "-I", args.game.resolve()/"client/src", ROOT/"tests/runtime_soak.cpp",
                         "before.cpp", "after.cpp", "-o", "soak"], cwd=work, check=True)
         flags = ["fast"] if args.fast else []
+        if args.profile_cpu:
+            flags.append("cpu")
         subprocess.run(["./soak", str(args.seconds), *flags], cwd=work, check=True)
 
 
@@ -31,6 +33,7 @@ if __name__ == "__main__":
     ap.add_argument("game", type=Path, help="prepared candidate tree")
     ap.add_argument("--seconds", type=int, default=60, help="simulated seconds, default 60")
     ap.add_argument("--fast", action="store_true", help="replay without real-time pacing")
+    ap.add_argument("--profile-cpu", action="store_true", help="append process CPU and slow tick diagnostics")
     ap.add_argument("--reference", type=Path, help="c3f370e path.patch for shallow clones")
     args = ap.parse_args()
     if not 1 <= args.seconds <= 86400:
