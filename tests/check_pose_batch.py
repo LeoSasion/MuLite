@@ -2,6 +2,7 @@
 """Linux, 400 actors on the real pose worker team. CSV timings exclude pacing."""
 import argparse
 import filecmp
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -20,7 +21,12 @@ def run(args, work):
     for tree, binary in ((baseline, original), (args.game, current)):
         build(tree, binary, False, source="pose_batch.cpp", units=units)
         with binary.with_suffix(".bin").open("wb") as trace:
-            subprocess.run([binary, "0", str(args.hz), PLAYER], cwd=assets, stdout=trace, check=True)
+            env = os.environ.copy()
+            env.pop("MULITE_TEST_EPOCH_WRAP", None)
+            if binary == current:
+                env["MULITE_TEST_EPOCH_WRAP"] = "1"
+            subprocess.run([binary, "0", str(args.hz), PLAYER], cwd=assets, stdout=trace,
+                           env=env, check=True)
     a, b = original.with_suffix(".bin"), current.with_suffix(".bin")
     if not a.stat().st_size or not filecmp.cmp(a, b, shallow=False):
         raise SystemExit("Mismatch in 400-actor worker batch")

@@ -3,6 +3,7 @@
 #include "game/entity/ObjectPose.cpp"
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 
 // Reach the vertex budget with four actors well below the bone budget.
 // Keep the last slot available to exercise a job beyond the cutoff.
@@ -167,6 +168,21 @@ void CheckPoseBatchGuards(CHARACTER* actors, BMD& model) {
     PrepareContext(&o,&model);
     assert(batchCount==400 && reuse());
     ObjectPose_EndBatch();
+    // Only run this on the candidate. The pinned reference treats zero
+    // as both a valid epoch after wrap and the default for a new model.
+    if (std::getenv("MULITE_TEST_EPOCH_WRAP")) {
+        frozenModels.erase(&model);
+        auto& absent=frozenModels[AsModel(Models)+389];
+        absent.epoch=1;
+        batchEpoch=std::size_t(-1);
+        ObjectPose_BeginBatch();
+        assert(batchActive && batchCount==400);
+        assert(!frozenModels.at(&model).boneHeaders.empty());
+        assert(absent.epoch!=batchEpoch);
+        PrepareContext(&o,&model);
+        assert(reuse());
+        ObjectPose_EndBatch();
+    }
     CheckVertexBudget(actors,model);
     CheckEnrollment(actors,model);
     std::fprintf(stderr,"PASS vertex and bone budgets, object and model invalidation, action normalization, parent repair"
