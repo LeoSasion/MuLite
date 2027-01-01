@@ -1,3 +1,39 @@
+diff --git a/client/src/scenes/ObjectRegistry.h b/client/src/scenes/ObjectRegistry.h
+index 9f8e71c2a9fe6fea79d072c801a36aff6d86285e..55f3b970f21695bd19825db89466025b2f170b57 100644
+--- a/client/src/scenes/ObjectRegistry.h
++++ b/client/src/scenes/ObjectRegistry.h
+@@ -1,5 +1,4 @@
+ #pragma once
+-#include <unordered_set>
+ #include <unordered_map>
+ #include <cstdint>
+ #include <cstddef>
+@@ -31,11 +30,8 @@ inline bool HasBoneRange(const void* object, const void* buffer, std::size_t off
+     return found != Bones().end() && buffer && found->second.buffer == buffer &&
+            offset <= found->second.bytes && bytes <= found->second.bytes - offset;
+ }
+-inline std::unordered_set<const void*>& LiveNodes()
+-{
+-    static std::unordered_set<const void*> nodes;
+-    return nodes;
+-}
++// Presence and generation describe the same lifetime. Keep one entry
++// per live node, including when a recycled address gets a new generation.
+ inline std::unordered_map<const void*, std::uint64_t>& Generations()
+ {
+     static std::unordered_map<const void*, std::uint64_t> generations;
+@@ -59,9 +55,8 @@ inline void Register(const void* node)
+     // DESVIACION: identidad externa para las muestras, sin ampliar OBJECT.
+     static std::uint64_t nextGeneration = 0;
+     Generations()[node] = ++nextGeneration;
+-    LiveNodes().insert(node);
+     ++VersionRef();
+ }
+-inline void Unregister(const void* node) { LiveNodes().erase(node); Generations().erase(node); ++VersionRef(); }
+-inline bool Contains(const void* node) { return LiveNodes().find(node) != LiveNodes().end(); }
++inline void Unregister(const void* node) { Generations().erase(node); ++VersionRef(); }
++inline bool Contains(const void* node) { return Generations().find(node) != Generations().end(); }
+ }
 diff --git a/client/src/scenes/Scene.h b/client/src/scenes/Scene.h
 index 1b1fe01072bba1684ba1c87e7e8e7786c1ed0aba..28eb7a3298c4f323cef2f57fdc5d524c05a6b15b 100644
 --- a/client/src/scenes/Scene.h
