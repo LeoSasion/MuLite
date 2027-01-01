@@ -13,6 +13,9 @@ HERE = Path(__file__).resolve().parent
 # Full trace on ee211ef49cdabf63019330f84f31422fce15f092 (native and Wasm).
 EXPECTED = "144d36a3a63ccd6f363d0f2defbf8cdf739221aaecb5bd5c1d3e1505cdf29826"
 
+# Mixed casters, clipping and all upload bytes at 5eaac969 on Linux and Node.
+PAYLOAD = "ffe17a0b6bf062c63dcc41fa7baba85078b14e240475046b8fdc5974373b4485"
+
 
 def build(args, game, binary, resets=False):
     compiler = os.environ.get("EMXX", "em++") if args.wasm else os.environ.get("CXX", "c++")
@@ -33,6 +36,10 @@ def build(args, game, binary, resets=False):
     if digest != EXPECTED:
         raise RuntimeError(f"Unexpected command trace {digest} on {game}")
     print(trace.splitlines()[-1].decode(), f"({len(trace)} bytes, {game})")
+    stream = subprocess.check_output([*command, "payload"])
+    if hashlib.sha256(stream).hexdigest() != PAYLOAD:
+        raise RuntimeError(f"Unexpected upload bytes or draw order on {game}")
+    print(f"PASS mapped and direct payload trace ({len(stream)} bytes)")
     return command
 
 
@@ -69,10 +76,14 @@ if __name__ == "__main__":
     parser.add_argument("--pause", type=float, default=0, help="seconds to sleep between measurement pairs")
     parser.add_argument("--samples", type=Path,
                         help="new CSV file for paced frame-reset samples on Linux (c6776e81 or newer)")
+    parser.add_argument("--breakdown", choices=["mapped", "direct"],
+                        help="with --samples, split CPU phases and separate mock allocation traffic")
     parser.add_argument("--cycles", type=int, default=24, help="number of frames for --samples")
     parser.add_argument("--interval-ms", type=int, default=1000,
                         help="sleep between frames for --samples, excluding frame cost")
     args = parser.parse_args()
+    if args.breakdown and not args.samples:
+        parser.error("--breakdown requires --samples")
     if args.samples and (args.wasm or not sys.platform.startswith("linux")):
         parser.error("--samples requires a Linux native build with /proc/self/statm")
     if not 0 < args.cycles < 2**31 or not 0 <= args.interval_ms < 2**31:
@@ -84,7 +95,8 @@ if __name__ == "__main__":
         after = build(args, args.game, work/"current", bool(args.samples))
         if args.samples:
             with args.samples.open("xb") as output:
-                subprocess.run([*after, str(args.cycles), str(args.interval_ms)], stdout=output, check=True)
+                extra = [args.breakdown] if args.breakdown else []
+                subprocess.run([*after, str(args.cycles), str(args.interval_ms), *extra], stdout=output, check=True)
         if args.before:
             before = build(args, args.before, work/"before")
             print("Mock device, Wasm runtime time" if args.wasm else "Mock device, native process CPU")

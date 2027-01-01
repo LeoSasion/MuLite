@@ -12,7 +12,10 @@
 #endif
 
 namespace {
-bool trace = false, available = true, mapped = false;
+bool trace = false, available = true, mapped = false, payload = false;
+#ifdef SAMPLE_WEBGPU_RESETS
+size_t mockCalls=0, mockBytes=0, uploaded=0;
+#endif
 std::vector<unsigned char> staging;
 size_t calls = 0, requested = 0;
 unsigned nextId = 10, passes = 0, draws = 0;
@@ -107,7 +110,16 @@ WGPUTextureView wgpuTextureCreateView(WGPUTexture,const WGPUTextureViewDescripto
 WGPUBuffer wgpuDeviceCreateBuffer(WGPUDevice,const WGPUBufferDescriptor* d) {
     if (d->mappedAtCreation) {
         if (!mapped) return nullptr;
+        // A real device supplies its own mapped memory. Keep the surrogate
+        // backing vector visible in totals but report its cost separately.
+#ifdef SAMPLE_WEBGPU_RESETS
+        const size_t priorCalls=calls, priorBytes=requested;
+#endif
         staging.resize(d->size);
+#ifdef SAMPLE_WEBGPU_RESETS
+        mockCalls+=calls-priorCalls;
+        mockBytes+=requested-priorBytes;
+#endif
     }
     Event('B',d->size,d->usage);
     return Handle<WGPUBuffer>();
@@ -123,6 +135,19 @@ WGPUFuture wgpuBufferMapAsync(WGPUBuffer,WGPUMapMode,size_t,size_t,WGPUBufferMap
 void wgpuBufferUnmap(WGPUBuffer) {}
 void wgpuQueueWriteBuffer(WGPUQueue,WGPUBuffer b,uint64_t offset,const void* data,size_t n) {
     Event('U',b,offset,n);
+#ifdef SAMPLE_WEBGPU_RESETS
+    uploaded+=n;
+#endif
+    if (payload) {
+        // Emscripten's default terminal interprets NULs and non-UTF8 bytes.
+        constexpr char hex[]="0123456789abcdef";
+        const auto* raw=static_cast<const unsigned char*>(data);
+        for (size_t i=0;i<n;++i) {
+            std::putchar(hex[raw[i]>>4]);
+            std::putchar(hex[raw[i]&15]);
+            if (i%64==63 || i+1==n) std::putchar('\n');
+        }
+    }
     if (trace && b && b==WebGPU::g.drawBuffer) {
         assert(n%8==0);
         const auto* bytes=static_cast<const unsigned char*>(data);
@@ -177,7 +202,7 @@ void SubmitMesh() {
     draw.indices=mesh.indices.size();
     if (!WebGPU::DrawResidentMesh(in,mesh,draw)) std::abort();
 }
-void Frame(int count,int batch,bool shadow) {
+void Record(int count,int batch,bool shadow) {
     using namespace WebGPU;
     g.shadowFrame=g.shadowScene=shadow;
     g.shadowCasting=true;
@@ -189,14 +214,52 @@ void Frame(int count,int batch,bool shadow) {
         else if (i%3==0) Submit(Triangles,3);
         else Submit(Quads,4);
     }
-    EncodePasses();
+}
+void Frame(int count,int batch,bool shadow) {
+    Record(count,batch,shadow);
+    WebGPU::EncodePasses();
+}
+
+// Each write includes its contents in addition to the original command trace.
+// Exercise holes in both shadow and viewport traversal, and both upload paths.
+void Payload() {
+    using namespace WebGPU;
+    payload=trace=true;
+    BufferedDraw::Vertex vertices[4]{};
+    for (int i=0;i<4;++i) {
+        vertices[i].position[0]=float(i+1);
+        vertices[i].color[1]=0.25f*i;
+        vertices[i].uv[0]=float(-i);
+    }
+    for (bool useMapping:{false,true}) {
+        mapped=useMapping;
+        g.shadowFrame=g.shadowScene=g.shadowCasting=true;
+        SubmitMesh();
+        Submit(Lines,2); // not a caster
+        ++RenderState::revision;
+        GfxDevice::WGPU::Clear(Gfx::ClearDepthBuffer);
+        const int x=RenderState::Mutable().viewport[0];
+        RenderState::Mutable().viewport[0]=700;
+        Submit(Quads,4); // clipped in the color pass only
+        RenderState::Mutable().viewport[0]=x;
+        BufferedDraw::WGPU::Submit(Quads,vertices,4);
+        SubmitMesh();
+        const unsigned before=draws;
+        EncodePasses();
+        assert(draws==before+8);
+        Frame(512,23,true);
+        Frame(1,1,false);
+    }
 }
 #ifdef SAMPLE_WEBGPU_RESETS
-int SampleResets(int cycles,int delay) {
+int SampleResets(int cycles,int delay,bool breakdown,bool direct) {
     using namespace WebGPU;
-    mapped=true;
-    std::puts("step,submitted,available,shadow,draws,allocations,allocated_bytes,command_capacity,"
-              "capacity_bytes,rss_kib,cpu_us,wall_us,elapsed_s,process_cpu_s");
+    mapped=!direct;
+    std::printf("step,submitted,available,shadow,draws,allocations,allocated_bytes,command_capacity,"
+                "capacity_bytes,rss_kib,cpu_us,wall_us,elapsed_s,process_cpu_s");
+    if (breakdown) std::printf(",record_us,encode_us,renderer_calls,renderer_bytes,mock_calls,mock_bytes,"
+                               "uploaded_bytes,table_capacity_bytes");
+    std::putchar('\n');
     using Clock=std::chrono::steady_clock;
     const auto start=Clock::now();
     const long page=sysconf(_SC_PAGESIZE);
@@ -212,8 +275,12 @@ int SampleResets(int cycles,int delay) {
         const auto wall=Clock::now();
         const auto cpu=std::clock();
         calls=requested=draws=0;
-        Frame(n,193,shadow);
-        const double used=1e6*(std::clock()-cpu)/CLOCKS_PER_SEC;
+        mockCalls=mockBytes=uploaded=0;
+        Record(n,193,shadow);
+        const auto split=breakdown ? std::clock() : cpu;
+        EncodePasses();
+        const auto done=std::clock();
+        const double used=1e6*(done-cpu)/CLOCKS_PER_SEC;
         const auto micros=std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-wall).count();
         assert(g.passes.empty() && g.draws.empty() && g.vertices.empty() && g.skins.empty());
         assert((draws>0)==(available && n>0));
@@ -223,10 +290,18 @@ int SampleResets(int cycles,int delay) {
         if (!stat) return 2;
         const int fields=std::fscanf(stat,"%ld %ld",&total,&rss);
         if (std::fclose(stat) || fields!=2) return 2;
-        std::printf("%d,%d,%d,%d,%u,%zu,%zu,%zu,%zu,%ld,%.1f,%lld,%.3f,%.6f\n",i,n,available,shadow,draws,
+        std::printf("%d,%d,%d,%d,%u,%zu,%zu,%zu,%zu,%ld,%.1f,%lld,%.3f,%.6f",i,n,available,shadow,draws,
                     calls,requested,kept,kept*sizeof(Draw),rss*page/1024,used,(long long)micros,
                     std::chrono::duration<double>(Clock::now()-start).count(),double(std::clock())/CLOCKS_PER_SEC);
-        std::fflush(stdout);
+        if (breakdown) {
+            assert(!direct || (!mockCalls && !mockBytes));
+            std::printf(",%.1f,%.1f,%zu,%zu,%zu,%zu,%zu,%zu",
+                        1e6*(split-cpu)/CLOCKS_PER_SEC,1e6*(done-split)/CLOCKS_PER_SEC,
+                        calls-mockCalls,requested-mockBytes,mockCalls,mockBytes,uploaded,
+                        g.drawTable.capacity()*sizeof(uint32_t));
+        }
+        std::putchar('\n');
+        if (std::fflush(stdout)) return 2;
     }
     return 0;
 }
@@ -238,10 +313,10 @@ int main(int argc,char** argv) {
     GfxDevice::WGPU::Reset();
     RenderState::Mutable().caps[RenderState::CapIndex(Gfx::Cap::DepthTest)]=true;
 #ifdef SAMPLE_WEBGPU_RESETS
-    if (argc==3) return SampleResets(std::atoi(argv[1]),std::atoi(argv[2]));
-#else
-    (void)argv;
+    if (argc==3 || argc==4)
+        return SampleResets(std::atoi(argv[1]),std::atoi(argv[2]),argc==4,argc==4 && !std::strcmp(argv[3],"direct"));
 #endif
+    if (argc==2 && !std::strcmp(argv[1],"payload")) { Payload(); return 0; }
     if (argc>1) {
         mapped=true;
         for (int n:{32,512,4096}) {
