@@ -126,10 +126,10 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
  void RenderDerivedState_SaveObject(void *node);
 diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
-index 01a416b967413642bf3b28a2be212e531ffe57fb..8cf409f1302b52ddc8e533ca9b32fd11cf4b4937 100644
+index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fdf859c690 100644
 --- a/client/src/game/frame/RenderFxSnapshots.cpp
 +++ b/client/src/game/frame/RenderFxSnapshots.cpp
-@@ -1,74 +1,88 @@
+@@ -1,74 +1,91 @@
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
 -#include "game/core/RenderDerivedState.h"
@@ -228,7 +228,11 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..8cf409f1302b52ddc8e533ca9b32fd11
      id.live=source[0]!=0;
      if (!id.live) return id; // Nunca interpretar el payload de un slot libre.
 -    id.generation=pool.generations[index]; id.epoch=epoch;
-     memcpy(&id.type,source+pool.typeOffset,pool.typeBytes);
+-    memcpy(&id.type,source+pool.typeOffset,pool.typeBytes);
++    // Both layouts allow unaligned fields. Keep the unused bytes zero
++    // for 16-bit types while giving the compiler fixed-size loads.
++    if (pool.typeBytes==2) memcpy(&id.type,source+pool.typeOffset,2);
++    else memcpy(&id.type,source+pool.typeOffset,4);
      if (pool.subtypeOffset>=0) memcpy(&id.subtype,source+pool.subtypeOffset,4);
      if (pool.ownerOffset>=0) memcpy(&id.owner,source+pool.ownerOffset,4);
      return id;
@@ -239,7 +243,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..8cf409f1302b52ddc8e533ca9b32fd11
          a.type==b.type && a.subtype==b.subtype && a.owner==b.owner;
  }
  }
-@@ -78,24 +92,50 @@ void RenderFxSnapshots_BeginStep() {
+@@ -78,24 +95,50 @@ void RenderFxSnapshots_BeginStep() {
      const bool context=published && Context();
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
          Pool &pool=Pools()[domain];
@@ -301,7 +305,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..8cf409f1302b52ddc8e533ca9b32fd11
          }
      }
      published=context;
-@@ -107,16 +147,39 @@ void RenderFxSnapshots_New(const void *slot) {
+@@ -107,16 +150,39 @@ void RenderFxSnapshots_New(const void *slot) {
          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
              RenderDerivedState_Forget(slot);
@@ -343,7 +347,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..8cf409f1302b52ddc8e533ca9b32fd11
  bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
      const int count=RenderFxSnapshots_Count(domain);
      out={};
-@@ -125,21 +188,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+@@ -125,21 +191,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
      const Identity live=ReadIdentity(pool,index);
      if (!live.live) return false;
      out.bytes=pool.bytes;
