@@ -66,8 +66,10 @@ def run(work, args):
                     source / FRAME / 'RenderSnapshots.cpp', source / FRAME / 'RenderInterpolationMath.cpp',
                     *objects, '-Wl,--gc-sections', '-o', exe], check=True)
     mode = 'saturated' if args.saturated else 'bench' if args.bench else 'check'
+    if args.occupancy:
+        mode = 'occupancy'
     subprocess.run([exe, str(args.steps), str(args.seed), mode,
-                    str(args.hz), str(args.patterns)], check=True)
+                    str(args.hz), str(args.patterns or args.occupancy)], check=True)
 
 
 if __name__ == '__main__':
@@ -85,12 +87,14 @@ if __name__ == '__main__':
     ap.add_argument('--reverse-link', action='store_true', help='link current objects first to check code layout effects')
     mode.add_argument('--patterns', type=int, default=0, metavar='PAIRS',
                       help='report per-pair capture CPU times for 16 slot distributions')
+    mode.add_argument('--occupancy', type=int, default=0, metavar='PAIRS',
+                      help='time capture with slot replacements and synthetic solo/crowd distributions')
     mode.add_argument('--bench', action='store_true')
     mode.add_argument('--sanitize', action='store_true')
     args = ap.parse_args()
-    if args.saturated and (args.bench or args.patterns):
+    if args.saturated and (args.bench or args.patterns or args.occupancy):
         ap.error('run saturated stress separately from CPU benchmarks')
-    if args.patterns < 0:
+    if args.patterns < 0 or args.occupancy < 0:
         ap.error('expected nonnegative pairs')
     if args.steps < 1 or args.hz < 0:
         ap.error('expected steps > 0 and hz >= 0')

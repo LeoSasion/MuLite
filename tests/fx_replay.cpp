@@ -347,6 +347,78 @@ static void CapturePatterns(unsigned seed,int pairs)
     }
 }
 
+// Synthetic slot layouts. Entries are active count, fixed prefix and slots
+// replaced between captures. The solo and crowd cases round the means
+// from docs/optimization-data/fx-land.csv and do not recreate a specific game frame.
+// Leave a seed-dependent distribution beyond the guaranteed prefix.
+// Time both capture phases, excluding New calls and byte comparisons.
+struct Population { int live, prefix, created; };
+static void Occupancy(unsigned seed,int pairs)
+{
+    static constexpr Population profiles[][std::size(domains)]={
+        // Empty, sparse churn, solo, crowded, full, full with churn, particles.
+        {},
+        {{10,1,1},{20,1,1},{60,1,1},{1,1,1},{1,1,1},{1,1,1},{1,1,1}},
+        {{61,28,5},{108,11,8},{547,14,15},{5,5,0},{},{2,1,0},{}},
+        {{200,152,21},{712,251,241},{2650,481,182},{5,5,0},{10,10,0},{8,6,0},{}},
+        {{1000,1000,0},{2000,2000,0},{6000,6000,0},{5,5,0},{10,10,0},{100,100,0},{100,100,0}},
+        {{1000,1000,21},{2000,2000,241},{6000,6000,182},{5,5,0},{10,10,0},{100,100,0},{100,100,0}},
+        {{},{},{600,12,1},{},{},{},{}},
+    };
+    std::mt19937 rng(seed);
+    Tower::ready=true; LoadingWorld=0; EnableMainRender=1;
+    std::array<int,std::size(profiles)> order;
+    for (int i=0;i<int(order.size());++i) order[i]=i;
+    std::shuffle(order.begin(),order.end(),rng);
+    std::puts("pattern,active,pair,old_us,new_us");
+    for (int id:order) {
+        std::vector<void*> replace;
+        int active=0;
+        for (int k=0;k<int(std::size(domains));++k) {
+            auto& d=domains[k];
+            const auto p=profiles[id][k];
+            assert(p.prefix<=p.live && p.live<=d.count && p.created<=p.live);
+            std::vector<int> indices;
+            for (int i=0;i<d.count;++i) {
+                d.slot(i)[0]=0;
+                indices.push_back(i);
+            }
+            std::shuffle(indices.begin()+p.prefix,indices.end(),rng);
+            indices.resize(p.live);
+            std::shuffle(indices.begin(),indices.end(),rng);
+            for (int i:indices) d.slot(i)[0]=1;
+            for (int i=0;i<p.created;++i) replace.push_back(d.slot(indices[i]));
+            active+=p.live;
+        }
+        OldReset(); RenderFxSnapshots_Reset();
+        auto step=[&](bool old) {
+            const auto start=std::clock();
+            if (old) OldBeginStep(); else RenderFxSnapshots_BeginStep();
+            const auto mid=std::clock();
+            for (auto* slot:replace) {
+                if (old) OldNew(slot); else RenderFxSnapshots_New(slot);
+            }
+            const auto resume=std::clock();
+            if (old) OldEndStep(); else RenderFxSnapshots_EndStep();
+            return mid-start+(std::clock()-resume);
+        };
+        for (int i=0;i<3;++i) { step(true); step(false); }
+        Compare(seed%41);
+        const int repeats=active<100?30:active<1000?12:active<4000?5:3;
+        for (int pair=0;pair<pairs;++pair) {
+            double us[2]{};
+            for (int j:{0,1}) {
+                const bool old=(pair+j+seed)%2;
+                std::clock_t cpu=0;
+                for (int i=0;i<repeats;++i) cpu+=step(old);
+                us[old]=1e6*cpu/CLOCKS_PER_SEC/repeats;
+            }
+            std::printf("%d,%d,%d,%.3f,%.3f\n",id,active,pair,us[1],us[0]);
+        }
+        Compare(seed%41);
+    }
+}
+
 static void Benchmark(int stride,bool longTails=false)
 {
     int population=0;
@@ -385,7 +457,8 @@ int main(int argc,char** argv)
     Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]),
            !std::strcmp(argv[3],"saturated"));
     const int pairs=argc==6 ? std::atoi(argv[5]) : 0;
-    if (pairs>0) CapturePatterns(std::strtoul(argv[2],nullptr,10),pairs);
+    if (!std::strcmp(argv[3],"occupancy")) Occupancy(std::strtoul(argv[2],nullptr,10),pairs);
+    else if (pairs>0) CapturePatterns(std::strtoul(argv[2],nullptr,10),pairs);
     if (!std::strcmp(argv[3],"bench")) {
         for (int stride:{0,100,10,1}) Benchmark(stride);
         for (int stride:{100,10,1}) Benchmark(stride,true);
