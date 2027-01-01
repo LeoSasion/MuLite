@@ -10472,7 +10472,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..e81c8eeee67157dfe1044c20dd2f64cf
      Equipment_EndCharacter();
  }
 diff --git a/client/src/render/entity/EquipmentVisuals.cpp b/client/src/render/entity/EquipmentVisuals.cpp
-index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..a4bdf3fd4e8df9d6b3ca8ca8ddca0cf368b78c90 100644
+index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..8274c7ff8d7fea77cc6bba9de4f133f8df23ea45 100644
 --- a/client/src/render/entity/EquipmentVisuals.cpp
 +++ b/client/src/render/entity/EquipmentVisuals.cpp
 @@ -1,11 +1,13 @@
@@ -10639,7 +10639,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..a4bdf3fd4e8df9d6b3ca8ca8ddca0cf3
      mesh.lod = _DAT_005597c8;
      memcpy(mesh.context, (void *)(Models + model * BMD_STRIDE), sizeof(mesh.context));
      memcpy(mesh.bones, g_BoneScratch, sizeof(mesh.bones));
-@@ -140,24 +160,30 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+@@ -140,24 +160,23 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
  
  void Equipment_Draw(const CHARACTER* entity, int stage) {
      const int slot = Slot(entity);
@@ -10654,22 +10654,22 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..a4bdf3fd4e8df9d6b3ca8ca8ddca0cf3
 +        frame.current.key != AsCharacter(entity)->Key) return;
      // DESVIACION: el dibujo reproduce la última muestra SIM. No avanza PART,
      // no consume azar ni crea joints/partículas persistentes por pasada.
-+    // Most stages have no equipment. Only back up the shared animation
-+    // scratch space when this pass will actually replay a command.
+-    char savedBones[sizeof(g_BoneScratch)];
+-    memcpy(savedBones, g_BoneScratch, sizeof(savedBones));
+-    const float savedLod = _DAT_005597c8;
+-    char savedQuaternions[sizeof(DAT_05826e18)]; float savedRoot[12];
+-    memcpy(savedQuaternions,DAT_05826e18,sizeof(savedQuaternions)); memcpy(savedRoot,&DAT_06989c9c,sizeof(savedRoot));
+-    const EquipmentFrame &previous=previousFrames[slot];
+-    const bool continuous=RenderInterpolation_OwnerContinuous(entity) && previous.valid &&
+-        previous.entity==entity && previous.spawn==frame.spawn && previous.type==frame.type && previous.key==frame.key;
+-    const float alpha=RenderInterpolation_Alpha();
 +    auto first = std::find_if(frame.commands.begin(), frame.commands.end(),
 +        [stage](const Command& c) { return c.stage == stage; });
 +    if (first == frame.commands.end()) return;
-     char savedBones[sizeof(g_BoneScratch)];
-     memcpy(savedBones, g_BoneScratch, sizeof(savedBones));
-     const float savedLod = _DAT_005597c8;
-     char savedQuaternions[sizeof(DAT_05826e18)]; float savedRoot[12];
-     memcpy(savedQuaternions,DAT_05826e18,sizeof(savedQuaternions)); memcpy(savedRoot,&DAT_06989c9c,sizeof(savedRoot));
--    const EquipmentFrame &previous=previousFrames[slot];
 +    const PoseFrame &previous=frame.previous;
-     const bool continuous=RenderInterpolation_OwnerContinuous(entity) && previous.valid &&
--        previous.entity==entity && previous.spawn==frame.spawn && previous.type==frame.type && previous.key==frame.key;
-+        previous.entity==entity && previous.spawn==frame.current.spawn && previous.type==frame.current.type && previous.key==frame.current.key;
-     const float alpha=RenderInterpolation_Alpha();
++    bool saved=false, continuous=false;
++    char savedBones[sizeof(g_BoneScratch)], savedQuaternions[sizeof(DAT_05826e18)];
++    float savedRoot[12], savedLod=0, alpha=0;
      drawing = true;
 -    for (const Command &command : frame.commands) {
 +    for (auto it = first; it != frame.commands.end(); ++it) {
@@ -10677,9 +10677,23 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..a4bdf3fd4e8df9d6b3ca8ca8ddca0cf3
          if (command.stage != stage) continue;
          if (!command.mesh) {
              Sprite &sprite = frame.sprites[command.index];
-@@ -174,49 +200,50 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+@@ -173,50 +192,64 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+                 sprite.owner, sprite.rotation, sprite.mode);
              continue;
          }
++        // CreateSprite only queues a billboard. Save the animation state
++        // once, immediately before the first mesh in this pass.
++        if (!saved) {
++            memcpy(savedBones,g_BoneScratch,sizeof(savedBones));
++            memcpy(savedQuaternions,DAT_05826e18,sizeof(savedQuaternions));
++            memcpy(savedRoot,&DAT_06989c9c,sizeof(savedRoot));
++            savedLod=_DAT_005597c8;
++            continuous=RenderInterpolation_OwnerContinuous(entity) && previous.valid &&
++                previous.entity==entity && previous.spawn==frame.current.spawn &&
++                previous.type==frame.current.type && previous.key==frame.current.key;
++            alpha=RenderInterpolation_Alpha();
++            saved=true;
++        }
          const Mesh &mesh = frame.meshes[command.index];
 +        const MeshPose &pose = frame.current.poses[command.index];
          float drawAlpha=mesh.alpha;
@@ -10744,7 +10758,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..a4bdf3fd4e8df9d6b3ca8ca8ddca0cf3
              drawAlpha=owner.Alpha;
          }
          if (drawAlpha<=0.01f) continue;
-@@ -229,8 +256,9 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+@@ -229,10 +262,12 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
          float light[3]; memcpy(light, mesh.light, sizeof(light));
          MaterialVisualScope material(&mesh.material);
          ItemGlow::Scope glowScope(mesh.glow);
@@ -10755,7 +10769,10 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..a4bdf3fd4e8df9d6b3ca8ca8ddca0cf3
 +            pose.level, pose.option, 0, pose.flags);
      }
      drawing = false;
++    if (!saved) return;
      memcpy(g_BoneScratch, savedBones, sizeof(savedBones));
+     _DAT_005597c8 = savedLod;
+     memcpy(DAT_05826e18,savedQuaternions,sizeof(savedQuaternions)); memcpy(&DAT_06989c9c,savedRoot,sizeof(savedRoot));
 diff --git a/client/src/render/entity/LooseWingVisuals.cpp b/client/src/render/entity/LooseWingVisuals.cpp
 index 421c9f9468ba3e9e73d1add675247f1e8fb17821..b13e3e34dc6ffa2f923cb7f3565306ccde8c68ff 100644
 --- a/client/src/render/entity/LooseWingVisuals.cpp
