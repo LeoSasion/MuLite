@@ -61,7 +61,6 @@ float RequestTerrainHeight(float, float) { return 37.0f; }
 int Terrain_GetTileIndex(unsigned x, unsigned y) { return x | (y << 8); }
 void RenderSnapshots_NewCharacter(const void*) {}
 void DeleteCloth(CHARACTER*, OBJECT*, PART_t*) {}
-void operator_delete(void* p) { ::operator delete(p); }
 void ReleaseCharacterVisuals(CHARACTER*);
 CContentCatalog gContentCatalog;
 void CContentCatalog::ClearEntityParts(const void*) {}

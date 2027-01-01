@@ -46,7 +46,6 @@ static BMD models[391]{};
 std::uintptr_t Models = reinterpret_cast<std::uintptr_t>(models);
 void RenderSnapshots_NewCharacter(const void*) {}
 void DeleteCloth(CHARACTER*, OBJECT*, PART_t*) {}
-void operator_delete(void* p) { ::operator delete(p); }
 void ReleaseCharacterVisuals(CHARACTER*);
 void CContentCatalog::ClearEntityParts(const void*) {}
 namespace PaladinCast { void Reset(CHARACTER*) {} }

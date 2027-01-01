@@ -70,7 +70,6 @@ void RenderSnapshots_NewCharacter(const void*) {}
 void DeleteCloth(CHARACTER*, OBJECT*, PART_t*) {}
 void SetCharacterClass(CHARACTER*) {}
 void SetPlayerStop(CHARACTER*) {}
-void operator_delete(void* ptr) { ::operator delete(ptr); }
 extern "C" void DbgLogPublic(const char*) {}
 void ClearItems() {}
 void ClearCharacters(int) {}

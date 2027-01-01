@@ -2928,7 +2928,7 @@ index 803e601e06d7ff3057a58791c9f007b7d20f96d8..cf565537d65b7bfd55213b1452f65592
  #include <string>
  
 diff --git a/client/src/ui/chat/ChatListBox.cpp b/client/src/ui/chat/ChatListBox.cpp
-index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..c42ecc5a4c0999486d6d1efd6e048728d80e04fc 100644
+index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..a01f55eb3980a78151cc08ee5fe54e67ea185d9e 100644
 --- a/client/src/ui/chat/ChatListBox.cpp
 +++ b/client/src/ui/chat/ChatListBox.cpp
 @@ -75,7 +75,6 @@
@@ -3764,7 +3764,13 @@ index e4fb67f33fb52b93ac54a1d4831d37efbb05e0e3..c42ecc5a4c0999486d6d1efd6e048728
  // IDA: ChatListBox_DequeueFront (0x0040C580)
  // ChatListBox_DequeueFront @ 0x0040C580 (71 bytes) — dequeue front from linked list + copy 3 fields
  // IDA: ChatListBox_DequeueFront
-@@ -2384,16 +1750,6 @@ void __fastcall ChatListBox_DequeueFront(DWORD* self) {
+@@ -2379,21 +1745,11 @@ void __fastcall ChatListBox_DequeueFront(DWORD* self) {
+         memcpy(&self[4], ChatLBNode_Data(node), 3 * sizeof(DWORD));
+         node->prev->next = node->next;
+         node->next->prev = node->prev;
+-        operator_delete(node);
++        free(node); // ChatLBNode_InsertFront uses malloc.
+         --self[3];
      }
  }
  
