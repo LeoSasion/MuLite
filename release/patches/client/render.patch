@@ -10472,10 +10472,10 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..e81c8eeee67157dfe1044c20dd2f64cf
      Equipment_EndCharacter();
  }
 diff --git a/client/src/render/entity/EquipmentVisuals.cpp b/client/src/render/entity/EquipmentVisuals.cpp
-index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..bd026e17c55689176624327bc92271a4db428973 100644
+index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..c884db7b80cd5965853ac1d352ba359fec0ed36b 100644
 --- a/client/src/render/entity/EquipmentVisuals.cpp
 +++ b/client/src/render/entity/EquipmentVisuals.cpp
-@@ -1,10 +1,11 @@
+@@ -1,11 +1,13 @@
  #include "stdafx.h"
 -#include "render/MaterialVisuals.h"
 -#include "game/core/RenderInterpolation.h"
@@ -10491,9 +10491,11 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..bd026e17c55689176624327bc92271a4
 +#include "render/entity/EquipmentVisuals.h"
 +#include "game/terrain/Tower.h"
  #include "game/item/ItemGlow.h"
++#include <algorithm>
  #include <vector>
  
-@@ -27,6 +28,7 @@ struct Mesh {
+ namespace {
+@@ -27,6 +29,7 @@ struct Mesh {
      float light[3], alpha, lod;
      unsigned int level, flags;
      unsigned char option;
@@ -10501,7 +10503,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..bd026e17c55689176624327bc92271a4
      unsigned char glow;   // color del Glow Crystal vigente al grabar
      char translate;
  };
-@@ -60,8 +62,8 @@ EquipmentModelContext::~EquipmentModelContext() { memcpy(model, saved, sizeof(sa
+@@ -60,8 +63,8 @@ EquipmentModelContext::~EquipmentModelContext() { memcpy(model, saved, sizeof(sa
  
  void Equipment_BeginStep() {
      recording = nullptr;
@@ -10512,7 +10514,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..bd026e17c55689176624327bc92271a4
      for (int slot=0;slot<401;++slot) {
          std::swap(frames[slot],previousFrames[slot]);
          if (!sameScene) previousFrames[slot].valid=false;
-@@ -131,6 +133,7 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+@@ -131,6 +134,7 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
      // El color lo pone RenderLinkObject con un ItemGlow::Scope que ya terminó
      // cuando Equipment_Draw dibuja la malla: se guarda acá y se repone allá.
      mesh.glow = (unsigned char)ItemGlow::Current();
@@ -10520,7 +10522,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..bd026e17c55689176624327bc92271a4
      mesh.lod = _DAT_005597c8;
      memcpy(mesh.context, (void *)(Models + model * BMD_STRIDE), sizeof(mesh.context));
      memcpy(mesh.bones, g_BoneScratch, sizeof(mesh.bones));
-@@ -140,7 +143,7 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+@@ -140,13 +144,18 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
  
  void Equipment_Draw(const CHARACTER* entity, int stage) {
      const int slot = Slot(entity);
@@ -10529,7 +10531,28 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..bd026e17c55689176624327bc92271a4
      EquipmentFrame &frame = frames[slot];
      if (!frame.valid || frame.entity != entity || !AsObject(entity)->Live ||
          frame.spawn != AsObject(entity)->InitialSceneFrame || frame.type != AsObject(entity)->Type ||
-@@ -229,6 +232,7 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+         frame.key != AsCharacter(entity)->Key) return;
+     // DESVIACION: el dibujo reproduce la última muestra SIM. No avanza PART,
+     // no consume azar ni crea joints/partículas persistentes por pasada.
++    // Most stages have no equipment. Only back up the shared animation
++    // scratch space when this pass will actually replay a command.
++    auto first = std::find_if(frame.commands.begin(), frame.commands.end(),
++        [stage](const Command& c) { return c.stage == stage; });
++    if (first == frame.commands.end()) return;
+     char savedBones[sizeof(g_BoneScratch)];
+     memcpy(savedBones, g_BoneScratch, sizeof(savedBones));
+     const float savedLod = _DAT_005597c8;
+@@ -157,7 +166,8 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+         previous.entity==entity && previous.spawn==frame.spawn && previous.type==frame.type && previous.key==frame.key;
+     const float alpha=RenderInterpolation_Alpha();
+     drawing = true;
+-    for (const Command &command : frame.commands) {
++    for (auto it = first; it != frame.commands.end(); ++it) {
++        const Command& command = *it;
+         if (command.stage != stage) continue;
+         if (!command.mesh) {
+             Sprite &sprite = frame.sprites[command.index];
+@@ -229,6 +239,7 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
          float light[3]; memcpy(light, mesh.light, sizeof(light));
          MaterialVisualScope material(&mesh.material);
          ItemGlow::Scope glowScope(mesh.glow);

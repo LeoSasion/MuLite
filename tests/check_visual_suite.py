@@ -76,6 +76,7 @@ def run(args, work):
         return ["--out", args.out/name] if args.out else []
 
     test("check_rigid.py", "--reference", ref/"render.patch", *output("gear"))
+    test("check_equipment_replay.py", args.game, "--original", before)
     test("check_fx_frames.py", before, args.game, *output("effects"))
     test("check_ring.py", before, args.game)
     test("check_terrain_frame.py", before, args.game, *output("terrain"))
