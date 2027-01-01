@@ -17905,7 +17905,7 @@ index 15ed8ef43dbf0323feb305745af9b25fe1aa33f3..08ca73f5e78a09aa2dd66d330348661d
  #include <cstring>
  
 diff --git a/client/src/render/world/WorldEffects.cpp b/client/src/render/world/WorldEffects.cpp
-index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..9982cbf7f74a0968fd0e11130d9b563154f88b2e 100644
+index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..36130dc1525cfa9431ef7eafe9722a5d6bf7418f 100644
 --- a/client/src/render/world/WorldEffects.cpp
 +++ b/client/src/render/world/WorldEffects.cpp
 @@ -1,15 +1,15 @@
@@ -17931,20 +17931,44 @@ index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..9982cbf7f74a0968fd0e11130d9b5631
  #include <unordered_map>
  #include <vector>
  
-@@ -33,10 +33,10 @@ int scene = -1, world = -1;
+@@ -23,6 +23,7 @@ struct Sprite {
+ struct Frame {
+     std::uint64_t generation;
+     int type;
++    bool sampled=false;
+     std::vector<Sprite> sprites;
+ };
+ std::unordered_map<const void *, Frame> frames, previousFrames;
+@@ -33,10 +34,25 @@ int scene = -1, world = -1;
  void WorldEffects_BeginStep() {
      recording = nullptr;
      previousFrames.swap(frames);
 -    if (scene!=SceneFlag || world!=gMapManager.GetCurrentMap()) previousFrames.clear();
-+    if (scene!=SceneFlag || world!=Tower::CurrentId()) previousFrames.clear();
-     frames.clear();
+-    frames.clear();
++    if (scene!=SceneFlag || world!=Tower::CurrentId()) {
++        previousFrames.clear();
++        frames.clear();
++    } else {
++        // This table last served the step before the previous one. Reuse
++        // its nodes and sprite capacity for one turn, never its samples.
++        for (auto it=frames.begin();it!=frames.end();) {
++            auto &frame=it->second;
++            if (!frame.sampled) {
++                it=frames.erase(it);
++            } else {
++                frame.sampled=false;
++                frame.sprites.clear();
++                ++it;
++            }
++        }
++    }
      scene = SceneFlag;
 -    world = gMapManager.GetCurrentMap();
 +    world = Tower::CurrentId();
  }
  
  int WorldEffects_AddSprite(unsigned short type, float *position, float scale,
-@@ -54,10 +54,12 @@ int WorldEffects_AddSprite(unsigned short type, float *position, float scale,
+@@ -54,10 +70,12 @@ int WorldEffects_AddSprite(unsigned short type, float *position, float scale,
  
  void WorldEffects_Tick(intptr_t entity) {
      void *object = (void *)entity;
@@ -17954,14 +17978,14 @@ index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..9982cbf7f74a0968fd0e11130d9b5631
 -    frame.generation = SceneObjects::Generation(object);
 +    const auto generation=SceneObjects::Generation(object);
 +    if (!generation || !AsObject(entity)->Live) return;
-+    const auto entry=frames.try_emplace(object);
-+    if (!entry.second) return;
-+    Frame &frame=entry.first->second;
++    Frame &frame=frames[object];
++    if (frame.sampled) return;
++    frame.sampled=true;
 +    frame.generation=generation;
      frame.type = AsObject(entity)->Type;
      void *model = (void *)(Models + frame.type * BMD_STRIDE);
      EquipmentModelContext savedModel(model);
-@@ -70,8 +72,6 @@ void WorldEffects_Tick(intptr_t entity) {
+@@ -70,8 +88,6 @@ void WorldEffects_Tick(intptr_t entity) {
      memset(g_BoneScratch, 0, sizeof(g_BoneScratch));
      if (*(short *)((char *)model + 0x26) > 0)
          ObjectPose_PrepareBones(AsObject(entity), model, (float *)g_BoneScratch, 0);
@@ -17970,7 +17994,7 @@ index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..9982cbf7f74a0968fd0e11130d9b5631
      MaterialVisuals_TickObjectDraw(AsObject(entity));
      recording = &frame;
      Entity_SpawnEffects(entity);
-@@ -82,14 +82,12 @@ void WorldEffects_Draw(const OBJECT* entity) {
+@@ -82,16 +98,14 @@ void WorldEffects_Draw(const OBJECT* entity) {
      const void *object = entity;
      // Validar registro/generación antes de leer la dirección: puede haberse
      // liberado o reutilizado entre la publicación SIM y esta pasada.
@@ -17979,16 +18003,19 @@ index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..9982cbf7f74a0968fd0e11130d9b5631
 +    if (scene != SceneFlag || world != Tower::CurrentId()) return;
      const auto found = frames.find(object);
 -    if (found == frames.end() || found->second.generation != SceneObjects::Generation(object) ||
-+    if (found == frames.end() || found->second.sprites.empty() ||
++    if (found == frames.end() || !found->second.sampled || found->second.sprites.empty() ||
 +        found->second.generation != SceneObjects::Generation(object) ||
          !entity->Live || found->second.type != entity->Type) return;
      const Frame &frame=found->second;
 -    // Sin comandos no hay posiciones que mezclar ni sprites que reproducir.
 -    if (frame.sprites.empty()) return;
      const auto old=previousFrames.find(object);
-     const bool continuous=RenderInterpolation_OwnerContinuous(object) && old!=previousFrames.end() &&
+-    const bool continuous=RenderInterpolation_OwnerContinuous(object) && old!=previousFrames.end() &&
++    const bool continuous=RenderInterpolation_OwnerContinuous(object) && old!=previousFrames.end() && old->second.sampled &&
          old->second.generation==frame.generation && old->second.type==frame.type && old->second.sprites.size()==frame.sprites.size();
-@@ -102,11 +100,5 @@ void WorldEffects_Draw(const OBJECT* entity) {
+     for (size_t i=0;i<frame.sprites.size();++i) {
+         const Sprite &sprite=frame.sprites[i];
+@@ -102,11 +116,5 @@ void WorldEffects_Draw(const OBJECT* entity) {
                  for (int axis=0;axis<3;++axis) position[axis]=RenderBlend(previous.position[axis],sprite.position[axis],RenderInterpolation_Alpha());
          }
          CreateSprite(sprite.type,position,sprite.scale,(float *)sprite.light,sprite.owner,sprite.rotation,sprite.mode);
