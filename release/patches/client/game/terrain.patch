@@ -1225,10 +1225,10 @@ index 0000000000000000000000000000000000000000..473c5364f93ec25d03a479884e81edd4
 +const char* TowerName(int map);
 diff --git a/client/src/game/terrain/TowerFloor.h b/client/src/game/terrain/TowerFloor.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7ba828e91708d813613cfc241bfbc2180a9519eb
+index 0000000000000000000000000000000000000000..e5269963c62959c1e3a9caf30858cb4755718b8f
 --- /dev/null
 +++ b/client/src/game/terrain/TowerFloor.h
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,126 @@
 +#pragma once
 +
 +#include "game/terrain/LiteMaps.h"
@@ -1293,13 +1293,23 @@ index 0000000000000000000000000000000000000000..7ba828e91708d813613cfc241bfbc218
 +constexpr std::size_t CountOffset = 4 + sizeof(Tile) * TileCount;
 +constexpr std::size_t Start = CountOffset + 2;
 +
-+inline bool Parse(const Byte* bytes, std::size_t size, Data& data)
++// Both readers use the same validator. Read the packed tiles straight
++// into the new grid and publish it only after validating the last prop.
++namespace Detail {
++template<class Reader>
++inline bool Decode(Reader read, std::size_t size, Data& output)
 +{
-+    if (!bytes || size < Start || std::memcmp(bytes, "MLT1", 4)) return false;
-+    const int n = bytes[CountOffset] | (bytes[CountOffset+1] << 8);
-+    if (!n || n > 32767 || size != Start + 30u * n) return false;
++    constexpr std::size_t stride = 30;
++    if (size < Start + stride || size > Start + 32767 * stride ||
++        (size - Start) % stride) return false;
++    Byte magic[4], count[2];
++    if (!read(magic, sizeof(magic)) || std::memcmp(magic, "MLT1", 4)) return false;
++    Data data;
 +    data.tiles.resize(TileCount);
-+    std::memcpy(data.tiles.data(), bytes + 4, TileCount * sizeof(Tile));
++    if (!read(data.tiles.data(), sizeof(Tile) * TileCount) || !read(count, sizeof(count)))
++        return false;
++    const std::size_t n = count[0] | (count[1] << 8);
++    if (size != Start + stride * n) return false;
 +    for (int i = 0; i < TileCount; ++i) {
 +        const int x = Left + i % Width, y = Top + i / Width;
 +        const Tile& tile = data.tiles[i];
@@ -1309,22 +1319,40 @@ index 0000000000000000000000000000000000000000..7ba828e91708d813613cfc241bfbc218
 +                            wall != LiteMaps::Blocked)) return false;
 +    }
 +    data.objects.resize(n);
-+    for (int i = 0; i < n; ++i) {
-+        Object& o = data.objects[i];
-+        if (!DecodeObject(bytes + Start + i * 30, o) || !OnFloor(o)) return false;
++    constexpr std::size_t batch = 128;
++    Byte packed[batch][stride];
++    for (std::size_t first = 0; first < n; first += batch) {
++        const std::size_t rows = n - first < batch ? n - first : batch;
++        if (!read(packed, rows * stride)) return false;
++        for (std::size_t j = 0; j < rows; ++j) {
++            Object& o = data.objects[first + j];
++            if (!DecodeObject(packed[j], o) || !OnFloor(o)) return false;
++        }
 +    }
++    output.tiles.swap(data.tiles);
++    output.objects.swap(data.objects);
 +    return true;
++}
++} // namespace Detail
++
++inline bool Parse(const Byte* bytes, std::size_t size, Data& data)
++{
++    if (!bytes) return false;
++    return Detail::Decode([&](void* dst, std::size_t length) {
++        std::memcpy(dst, bytes, length);
++        bytes += length;
++        return true;
++    }, size, data);
 +}
 +
 +inline bool Read(std::FILE* fp, Data& data)
 +{
 +    if (!fp || std::fseek(fp, 0, SEEK_END)) return false;
 +    const long size = std::ftell(fp);
-+    if (size <= 0 || static_cast<std::size_t>(size) > Start + 32767u * 30u ||
-+        std::fseek(fp, 0, SEEK_SET)) return false;
-+    std::vector<Byte> bytes(static_cast<std::size_t>(size));
-+    return std::fread(bytes.data(), 1, bytes.size(), fp) == bytes.size() &&
-+           Parse(bytes.data(), bytes.size(), data);
++    if (size < 0 || std::fseek(fp, 0, SEEK_SET)) return false;
++    return Detail::Decode([fp](void* dst, std::size_t length) {
++        return std::fread(dst, 1, length, fp) == length;
++    }, static_cast<std::size_t>(size), data);
 +}
 +} // namespace TowerFloor
 diff --git a/client/src/game/terrain/TowerGrid.h b/client/src/game/terrain/TowerGrid.h
