@@ -176,6 +176,38 @@ void Check(int remainder,bool trace) {
     assert(!std::memcmp(items,Items,sizeof(Items)));
 }
 
+// Keep the part's identity stable. Only the owner can veto interpolation.
+// The pair crosses key 1 exactly halfway through the step.
+void CheckOwnerChanges() {
+    auto& actor=Actor(399);
+    auto& part=Piece(actor,0);
+    auto state=[&](bool before) {
+        State({1,11,0},before ? 0 : 1,before,false);
+        actor.Object.Teleport=3;
+        if (!before) part.AnimationFrame=1.25f;
+    };
+    for (int tick=0;tick<2;++tick) {
+        state(true);
+        RenderSnapshots_BeginStep();
+        state(false);
+        RenderSnapshots_EndStep();
+    }
+    RenderPosePair pair;
+    assert(RenderSnapshots_Part(399,0,RenderInterpolation_MaxDisplacement,pair) && pair.continuous);
+    for (int n:{19,20,21}) {
+        const auto pose=RenderSnapshots_Interpolate(pair,RenderSnapshots_Alpha(n));
+        assert(pose.priorAnimationFrame==(n<20 ? .25f : 1.f));
+        Check(n,true);
+    }
+    ++actor.Object.Type;
+    Check(20,true);
+    --actor.Object.Type;
+    for (int fade:{1,2}) {
+        actor.Object.Teleport=fade;
+        Check(20,true);
+    }
+}
+
 #ifdef ACTOR_SOAK
 // Cost of a whole checked replay step, including the independent oracle,
 // copies and exact state restoration. Exclude the idle interval.
@@ -261,5 +293,6 @@ int main(int argc,char** argv) {
         Check(n%41,true);
         Check(40-n%41,false);
     }
-    std::fprintf(stderr,"PASS 164 draws with 11 parts, late replacements, teleports and restored state\n");
+    CheckOwnerChanges();
+    std::fprintf(stderr,"PASS 170 draws with 11 parts, late replacements, teleports and restored state\n");
 }
