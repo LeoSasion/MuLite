@@ -124,23 +124,39 @@ static void CheckGrowth()
     }
 }
 
-static void Measure(int live, int burst, bool reuse)
+// Reuse during a draw is deliberately forced here. Normal particle reclamation
+// occurs on the simulation tick, before capture, and uses the fresh-slot path.
+enum class Placement { Fresh, Tail, Head, Middle, Spread };
+static void Measure(int live, int burst, Placement placement)
 {
     for (int i = 0; i < kParticlePoolSize; ++i) Particles[i].Live = i < live;
+    int slots[64]{};
+    for (int i = 0; i < burst; ++i) {
+        switch (placement) {
+            case Placement::Fresh: slots[i] = live + i; break;
+            case Placement::Tail: slots[i] = live - burst + i; break;
+            case Placement::Head: slots[i] = i; break;
+            case Placement::Middle: slots[i] = (live - burst)/2 + i; break;
+            case Placement::Spread: slots[i] = i * (live/burst); break;
+        }
+    }
     auto frame = [&] {
         RenderDerivedState_Begin();
-        if (reuse) for (int i = 0; i < burst; ++i) Particles[live-burst+i].Live = 0;
+        if (placement != Placement::Fresh)
+            for (int i = 0; i < burst; ++i) Particles[slots[i]].Live = 0;
         g_ParticleFreeHint = 0;
-        for (int i = 0; i < burst; ++i) Spawn((reuse ? live-burst : live)+i);
+        for (int i = 0; i < burst; ++i) Spawn(slots[i]);
         RenderDerivedState_End();
-        if (!reuse) for (int i = 0; i < burst; ++i) Particles[live+i].Live = 0;
+        if (placement == Placement::Fresh)
+            for (int i = 0; i < burst; ++i) Particles[slots[i]].Live = 0;
     };
     for (int i = 0; i < 20; ++i) frame();
     const int repeats = live > 1500 ? 150 : 500;
     const auto start = std::clock();
     for (int i = 0; i < repeats; ++i) frame();
     const double us = 1e6 * (std::clock()-start) / CLOCKS_PER_SEC / repeats;
-    std::printf("%d_%s_%d %.3f\n",live,reuse ? "reuse" : "new",burst,us);
+    const char* names[] = {"new", "tail", "head", "middle", "spread"};
+    std::printf("%d_%s_%d %.3f\n", live, names[static_cast<int>(placement)], burst, us);
 }
 
 int main(int argc, char**)
@@ -151,8 +167,9 @@ int main(int argc, char**)
     Models = reinterpret_cast<std::uintptr_t>(ResourceTables::ModelBase());
     if (argc > 1) {
         for (int n : {128,1024,4096}) {
-            for (int burst : {0,1,16,64}) Measure(n,burst,false);
-            Measure(n,16,true);
+            for (int burst : {0,1,16,64}) Measure(n, burst, Placement::Fresh);
+            for (auto position : {Placement::Tail, Placement::Head, Placement::Middle, Placement::Spread})
+                Measure(n, 16, position);
         }
     } else {
         CheckReuse();
