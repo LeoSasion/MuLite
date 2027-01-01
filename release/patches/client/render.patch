@@ -7641,10 +7641,10 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..c003561432d1413471c07f379fafebf0
              fVar15 = P_VELX(iVar9) * 0.95f;
              P_VELX(iVar9) = fVar15;
 diff --git a/client/src/render/effects/Particle_Render.cpp b/client/src/render/effects/Particle_Render.cpp
-index 9ee7e1475e6481ca658f3855589d493fc224c318..f665d051589c910edce5fd585508c9188f9dffef 100644
+index 9ee7e1475e6481ca658f3855589d493fc224c318..fb5faf1457b7170210b00af5a2856487eebd18b3 100644
 --- a/client/src/render/effects/Particle_Render.cpp
 +++ b/client/src/render/effects/Particle_Render.cpp
-@@ -92,7 +92,7 @@
+@@ -92,12 +92,19 @@
  
  #include "stdafx.h"
  #include <algorithm>
@@ -7653,6 +7653,64 @@ index 9ee7e1475e6481ca658f3855589d493fc224c318..f665d051589c910edce5fd585508c918
  
  
  namespace {
+ struct ParticleSample { bool valid = false; short type = 0; int variant = 0; float puff = 1.0f; };
+ ParticleSample samples[kEffectPoolSize];
++// A step can have several draws, or none. Only sampling can add a valid
++// entry or change its type. Pack the pool index as the tie-breaker so
++// sorting plain integers preserves slot order without a stable-sort buffer.
++static_assert(kEffectPoolSize <= 65536);
++std::uint32_t visible[kEffectPoolSize];
++int visibleCount = 0;
++bool needsSort = false;
+ }
+ void Particle_InvalidateRender(const void *entity) {
+     const uintptr_t offset = (uintptr_t)entity - (uintptr_t)Effects;
+@@ -107,12 +114,15 @@ void Particle_InvalidateRender(const void *entity) {
+ }
+ // DESVIACION: el pool se muestrea antes del pase de personajes, a 25 Hz.
+ void Particle_PrepareRender() {
++    needsSort = true;
++    visibleCount = 0;
+     for (int i = 0; i < kEffectPoolSize; ++i) {
+         char *slot = (char *)&Effects[i];
+         ParticleSample &sample = samples[i];
+         sample.valid = slot[0] && FieldAs(slot, AsObject(slot)->Visible);
+         if (!sample.valid) continue;
+         sample.type = *(short *)(slot + 2);
++        visible[visibleCount++] = (std::uint32_t(sample.type) << 16) | i;
+         sample.variant = *(int *)(slot + 4);
+         _rand(); // IDA consume esta muestra incluso para tipos sin draw propio.
+         if (sample.type == 1191) *(float *)(slot + 12) += 0.2f;
+@@ -149,9 +159,17 @@ void __cdecl Particle_RenderAll(void)
+     // profundidad), así que el orden no cambia la imagen: se dibuja agrupado
+     // por tipo, que es la textura, para que salga en menos lotes.  (Idea del
+     // port de Android 0.97k-mobile.)
+-    static int order[kEffectPoolSize];
++    if (needsSort) {
++        if (!std::is_sorted(visible, visible + visibleCount))
++            std::sort(visible, visible + visibleCount);
++        needsSort = false;
++    }
++    // Revalidate each draw, including new owners and temporary visibility
++    // changes. Retain unhandled types for their ordered blend-state calls.
++    static std::uint16_t order[kEffectPoolSize];
+     int orderCount = 0;
+-    for (int i = 0; i < kEffectPoolSize; ++i) {
++    for (int n = 0; n < visibleCount; ++n) {
++        const int i = visible[n] & 0xffffu;
+         char* slot = base + i * OBJECT_STRIDE;
+         if (slot[0] == 0) continue;          // inactive
+         if (FieldAs(slot, AsObject(slot)->Visible) == 0) continue;         // not visible
+@@ -159,9 +177,6 @@ void __cdecl Particle_RenderAll(void)
+         if (!sample.valid || sample.type != *(WORD*)(slot + 2) || sample.variant != *(int*)(slot + 4)) continue;
+         order[orderCount++] = i;
+     }
+-    std::stable_sort(order, order + orderCount, [base](int a, int b) {
+-        return *(WORD*)(base + a * OBJECT_STRIDE + 2) < *(WORD*)(base + b * OBJECT_STRIDE + 2);
+-    });
+     for (int k = 0; k < orderCount; ++k) {
+         const int i = order[k];
+         char* slot = base + i * OBJECT_STRIDE;
 diff --git a/client/src/render/effects/Particle_Spawn.cpp b/client/src/render/effects/Particle_Spawn.cpp
 index 37366a91d8c8f6d15e78b5ed76318004d33e6270..e5700949c2b8b0bba6e4f17dd30d92b950b4caa1 100644
 --- a/client/src/render/effects/Particle_Spawn.cpp
