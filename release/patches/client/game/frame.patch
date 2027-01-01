@@ -126,7 +126,7 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
  void RenderDerivedState_SaveObject(void *node);
 diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
-index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fdf859c690 100644
+index 01a416b967413642bf3b28a2be212e531ffe57fb..03deeedb081232869b8405f7192ecd100baff2e5 100644
 --- a/client/src/game/frame/RenderFxSnapshots.cpp
 +++ b/client/src/game/frame/RenderFxSnapshots.cpp
 @@ -1,74 +1,91 @@
@@ -243,7 +243,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
          a.type==b.type && a.subtype==b.subtype && a.owner==b.owner;
  }
  }
-@@ -78,24 +95,50 @@ void RenderFxSnapshots_BeginStep() {
+@@ -78,27 +95,64 @@ void RenderFxSnapshots_BeginStep() {
      const bool context=published && Context();
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
          Pool &pool=Pools()[domain];
@@ -272,7 +272,19 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
 +    scene=SceneFlag; world=Tower::CurrentId(); models=Models;
  }
  void RenderFxSnapshots_EndStep() {
-     const bool context=Context();
+-    const bool context=Context();
++    // An interrupted step cannot publish. Drop pending pairs before
++    // returning to live-slot reads, without copying unobservable data.
++    if (!Context()) {
++        published=false;
++        for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
++            Pool &pool=Pools()[domain];
++            pool.paired.clear();
++            pool.unpaired.clear();
++            std::fill(pool.previousSample.begin(),pool.previousSample.end(),NoSample);
++        }
++        return;
++    }
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
          Pool &pool=Pools()[domain];
 +        pool.paired.clear();
@@ -294,7 +306,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
 +            Identity id=ReadIdentity(pool,index);
 +            // Compare before overwriting the same identity used by BeginStep.
 +            auto& previous=pool.previousSample[index];
-+            if (previous!=NoSample && context && Same(last,id)) {
++            if (previous!=NoSample && Same(last,id)) {
 +                pool.paired.push_back(static_cast<std::uint16_t>(index));
 +            } else {
 +                previous=NoSample;
@@ -304,8 +316,12 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
 +            last=id;
          }
      }
-     published=context;
-@@ -107,16 +150,39 @@ void RenderFxSnapshots_New(const void *slot) {
+-    published=context;
++    published=true;
+ }
+ void RenderFxSnapshots_New(const void *slot) {
+     const std::uintptr_t address=(std::uintptr_t)slot;
+@@ -107,16 +161,39 @@ void RenderFxSnapshots_New(const void *slot) {
          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
              RenderDerivedState_Forget(slot);
@@ -347,7 +363,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
  bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
      const int count=RenderFxSnapshots_Count(domain);
      out={};
-@@ -125,21 +191,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+@@ -125,21 +202,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
      const Identity live=ReadIdentity(pool,index);
      if (!live.live) return false;
      out.bytes=pool.bytes;
