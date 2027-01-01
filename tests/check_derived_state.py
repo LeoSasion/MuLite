@@ -6,6 +6,7 @@ from pathlib import Path
 import statistics
 import subprocess
 import tempfile
+import time
 
 HERE = Path(__file__).resolve().parent
 UNITS = [
@@ -15,15 +16,37 @@ UNITS = [
 ]
 
 
-def build(tree, output, sanitize):
+def build(tree, output, sanitize, burst):
     src = tree.resolve() / "client/src"
     flags = (["-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
              if sanitize else ["-O3"])
+    if burst:
+        flags += ["-ffp-contract=off", "-no-pie"]
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", *flags,
                     "-fno-strict-aliasing", "-ffunction-sections", "-fdata-sections",
                     "-Wl,--gc-sections", "-I", src, HERE / "derived_state.cpp",
                     *(src / name for name in UNITS), "-o", output], check=True)
-    subprocess.run([output], check=True)
+    subprocess.run([output], check=True, stdout=subprocess.DEVNULL if burst else None)
+
+
+def sample_bursts(before, current, pairs, interval):
+    """Rotate all six orders. Run the reference twice to expose timing noise."""
+    print("seed,build,live,burst,reused,round,capture_ns,spawn_ns,probe_ns,restore_ns")
+    programs = {"before": before, "current": current, "control": before}
+    labels = ["control", "current", "before"]
+    first = True
+    for seed in range(1751, 1751 + pairs):
+        start = seed % 3
+        order = labels[start:] + labels[:start]
+        for name in (order[::-1] if seed % 2 else order):
+            if not first:
+                time.sleep(interval / 1000)
+            first = False
+            rows = subprocess.check_output([programs[name], "burst", str(seed)], text=True).splitlines()
+            if len(rows) != 3 * 6 * 4:
+                raise RuntimeError(f"Incomplete burst sample for {name}, seed {seed}")
+            for row in rows:
+                print(seed, name, row, sep=",")
 
 
 def main():
@@ -31,15 +54,25 @@ def main():
     parser.add_argument("game", type=Path, help="prepared game tree")
     parser.add_argument("--before", type=Path, help="optional earlier prepared game tree")
     parser.add_argument("--sanitize", action="store_true")
-    parser.add_argument("--bench", action="store_true", help="report median CPU us for capture, spawn and restore")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--bench", action="store_true", help="report median CPU us for capture, spawn and restore")
+    mode.add_argument("--burst-pairs", type=int, default=0,
+                      help="paired CPU samples of fresh and reused slots, with a self-control")
+    parser.add_argument("--interval-ms", type=int, default=1000, help="pause between burst processes")
     args = parser.parse_args()
+    if args.burst_pairs < 0 or args.interval_ms < 0:
+        parser.error("sample count and interval must be nonnegative")
+    if args.burst_pairs and (not args.before or args.sanitize):
+        parser.error("--burst-pairs requires --before and an unsanitized build")
     with tempfile.TemporaryDirectory() as temp:
         binaries = []
         for name, tree in [("before", args.before), ("current", args.game)]:
             if tree:
                 binary = Path(temp) / name
-                build(tree, binary, args.sanitize)
+                build(tree, binary, args.sanitize, args.burst_pairs)
                 binaries.append(binary)
+        if args.burst_pairs:
+            sample_bursts(*binaries, args.burst_pairs, args.interval_ms)
         if not args.bench:
             return
         samples = {}

@@ -197,13 +197,51 @@ static void Measure(int live, int burst, Placement placement)
     std::printf("%d_%s_%d %.3f\n", live, names[static_cast<int>(placement)], burst, us);
 }
 
-int main(int argc, char**)
+static long long NowNs() {
+    timespec t{};
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t)) std::abort();
+    return t.tv_sec*1000000000LL+t.tv_nsec;
+}
+
+// Fresh and replaced slots go through the actual particle allocator.
+// Time additional misses separately. They are not part of the spawn cost.
+static void SampleBurst(int live, int count, bool reuse, int round)
+{
+    for (int i=0;i<kParticlePoolSize;++i) Particles[i].Live=i<live;
+    const int start=reuse?live-count:live;
+    const auto before=NowNs();
+    RenderDerivedState_Begin();
+    if (reuse) for(int i=0;i<count;++i) Particles[start+i].Live=0;
+    g_ParticleFreeHint=0;
+    const auto born=NowNs();
+    for(int i=0;i<count;++i) Spawn(start+i);
+    const auto after=NowNs();
+    if (!reuse)
+        for (int i=0;i<512;++i) RenderDerivedState_Forget(Particles+live+64+i);
+    const auto restore=NowNs();
+    RenderDerivedState_End();
+    const auto done=NowNs();
+    for(int i=0;i<count;++i) assert(Particles[start+i].Live);
+    if (round>=0)
+        std::printf("%d,%d,%d,%d,%lld,%lld,%lld,%lld\n",live,count,int(reuse),round,
+                    born-before,after-born,restore-after,done-restore);
+}
+
+int main(int argc, char** argv)
 {
     Tower::ready = true;
     EnableMainRender = 1;
     CharactersClient = reinterpret_cast<std::uintptr_t>(characters);
     Models = reinterpret_cast<std::uintptr_t>(ResourceTables::ModelBase());
-    if (argc > 1) {
+    if (argc == 3 && !std::strcmp(argv[1],"burst")) {
+        const int offset=std::atoi(argv[2]);
+        for (int live:{128,1024,4096}) {
+            for(int r=-2;r<6;++r) for(int k=0;k<4;++k){
+                const int phase=(offset+r+k+4)%4;
+                SampleBurst(live,phase>=2?64:16,phase%2,r);
+            }
+        }
+    } else if (argc > 1) {
         for (int n : {128,1024,4096}) {
             for (int burst : {0,1,16,64}) Measure(n, burst, Placement::Fresh);
             for (auto position : {Placement::Tail, Placement::Head, Placement::Middle, Placement::Spread})
