@@ -206,6 +206,56 @@ static void CheckSameIdentityReuse()
     OldReset(); RenderFxSnapshots_Reset();
 }
 
+// A context can disappear after BeginStep and match again before Draw.
+// Never publish an interrupted step, including effects born inside it.
+static void CheckInterruptedSteps()
+{
+    auto begin=[] { OldBeginStep(); RenderFxSnapshots_BeginStep(); };
+    auto end=[] { OldEndStep(); RenderFxSnapshots_EndStep(); };
+    auto valid=[](bool paired,bool published) {
+        for (int k=0;k<int(std::size(domains));++k) {
+            const auto pool=RenderFxPool(k);
+            auto& d=domains[k];
+            assert(RenderFxSnapshots_Paired(pool).size()==(paired ? 2u : 0u));
+            for (int index:{0,d.count-1}) {
+                RenderFxView v;
+                assert(RenderFxSnapshots_Read(pool,index,v));
+                assert(v.continuous==paired && (v.current!=v.slot)==published);
+            }
+        }
+        Compare(19);
+    };
+    for (int mode=0;mode<5;++mode) {
+        Tower::ready=true; LoadingWorld=30; EnableMainRender=1; SceneFlag=5;
+        const auto models=Models;
+        OldReset(); RenderFxSnapshots_Reset();
+        for (auto& d:domains) d.slot(0)[0]=1;
+        begin(); end(); begin(); end();
+        begin();
+        for (auto& d:domains) {
+            auto* born=d.slot(d.count-1);
+            OldNew(born); RenderFxSnapshots_New(born);
+            born[0]=1;
+        }
+        switch (mode) {
+            case 0: LoadingWorld=31; break;
+            case 1: EnableMainRender=0; break;
+            case 2: SceneFlag=4; break;
+            case 3: Models^=1; break;
+            case 4: Tower::ready=false; break;
+        }
+        end();
+        Tower::ready=true; LoadingWorld=30; EnableMainRender=1; SceneFlag=5; Models=models;
+        valid(false,false);
+        begin(); end(); valid(false,true);
+        begin(); end(); valid(true,true);
+        for (auto& d:domains) d.slot(0)[0]=d.slot(d.count-1)[0]=0;
+    }
+    LoadingWorld=0;
+    OldReset(); RenderFxSnapshots_Reset();
+    std::puts("PASS 5 interrupted steps and two-step recovery across all pools");
+}
+
 #ifdef FX_SAMPLE_STEPS
 static void WriteSample(std::FILE* file,int step,double seconds,double process,double used,double elapsed)
 {
@@ -633,6 +683,7 @@ int main(int argc,char** argv)
 #endif
     CheckDenseTransitions();
     CheckSameIdentityReuse();
+    CheckInterruptedSteps();
     Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]),
            !std::strcmp(argv[3],"saturated"),argc>=7 ? std::atoi(argv[6]) : 0,samples);
     if (samples && std::fclose(samples)) return 2;
