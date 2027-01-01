@@ -18,6 +18,8 @@
 #include <unistd.h>
 #include <vector>
 
+void CheckPoseBatchGuards(CHARACTER* actors, BMD& model);
+
 int SceneFlag = 5;
 static std::array<CHARACTER, 400> actors;
 static std::array<PaladinCast::Pose, 400> casts;
@@ -113,6 +115,7 @@ int main(int argc, char** argv) {
     if (!team.Workers()) return 2;
     if (!seconds) {
         for (int k = 0; k < 32; ++k) frame(model, k, true);
+        CheckPoseBatchGuards(actors.data(), model);
     } else {
         using namespace std::chrono;
         std::vector<double> times;

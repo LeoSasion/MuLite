@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from check_pose import PLAYER, build, models, restore
+from check_pose import PLAYER, UNITS, build, models, restore
 
 
 def run(args, work):
@@ -15,8 +15,10 @@ def run(args, work):
     models(assets)
     baseline = restore(args.game, work, args.release)
     original, current = work/"original", work/"current"
+    guards = Path(__file__).resolve().with_name("pose_batch_guards.cpp")
+    units = tuple(guards if name == "game/entity/ObjectPose.cpp" else name for name in UNITS)
     for tree, binary in ((baseline, original), (args.game, current)):
-        build(tree, binary, False, source="pose_batch.cpp")
+        build(tree, binary, False, source="pose_batch.cpp", units=units)
         with binary.with_suffix(".bin").open("wb") as trace:
             subprocess.run([binary, "0", str(args.hz), PLAYER], cwd=assets, stdout=trace, check=True)
     a, b = original.with_suffix(".bin"), current.with_suffix(".bin")
