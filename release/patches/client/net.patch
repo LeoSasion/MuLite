@@ -7176,7 +7176,7 @@ index e700639d6b4cbfb13cd57b3175d913068feefecb..5c5ec0abd0051b2ef9c955a924af651c
 -    Party_Keepalive();
 -}
 diff --git a/client/src/net/Recv/Recv_Viewport.cpp b/client/src/net/Recv/Recv_Viewport.cpp
-index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..ee39d0e83694fd14567b19c73966e6126c53da68 100644
+index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..1b3d2518fba374be6de9562f0965d21e28ab6267 100644
 --- a/client/src/net/Recv/Recv_Viewport.cpp
 +++ b/client/src/net/Recv/Recv_Viewport.cpp
 @@ -3,59 +3,25 @@
@@ -7414,7 +7414,17 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..ee39d0e83694fd14567b19c73966e612
              AsCharacter(slot)->Skin = 0;
              AsCharacter(slot)->PK = dirpk & 0x0F;
              switch (charSet0 & 0x0F) {
-@@ -536,7 +517,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -517,6 +498,9 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+             AsCharacter(slot)->JumpTime = 0;
+             AsCharacter(slot)->TargetX = tx;
+             AsCharacter(slot)->TargetY = ty;
++            // MoveMonsterClient uses TargetAngle on arrival even if no 0x10
++            // follows this viewport entry. Never inherit the prior slot's facing.
++            AsCharacter(slot)->TargetAngle = dir;
+             AsCharacter(slot)->PathNum = 0;    // path_wp_count
+             AsCharacter(slot)->PositionX = x;
+             AsCharacter(slot)->PositionY = y;
+@@ -536,7 +520,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              // para que Mana Shield y el resto de los buffs persistentes
              // appear without waiting for another 0x07 transition.
              ApplyPersistentSkillEffect97k(slot, viewSkillState, 1);
@@ -7422,7 +7432,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..ee39d0e83694fd14567b19c73966e612
              NetLog("NET:    0x12 spawn player slot=%d id=%d name=%s pos=(%d,%d)",
                     spawnSlot, entityId, name, x, y);
          }
-@@ -547,173 +527,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -547,173 +530,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      Party_RefreshViewportLinks();
  }
  
@@ -7624,7 +7634,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..ee39d0e83694fd14567b19c73966e612
          }
      }
  }
-@@ -732,99 +577,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -732,99 +580,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      for (int i = 0; i < entries; ++i) {
          const int offset = 4 + i * 2;
          const int entityId = ((Msg[offset] << 8) | Msg[offset + 1]) & 0x7FFF;
@@ -7724,7 +7734,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..ee39d0e83694fd14567b19c73966e612
  // 0x25
  void NetRecv_25(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  {
-@@ -868,31 +626,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -868,31 +629,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          OBJECT* o = &gi->Object;
  
          *(WORD *)&gi->Item.Type = (WORD)itemType;   // sin el +400 del modelo
