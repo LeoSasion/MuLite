@@ -1,0 +1,139 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 15863bf909a1f920862affdd64de292fa7039fe7..9006f6069891e48c27fda9b73d497f809a3e6704 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1064,8 +1064,8 @@
+     },
+     "client/src/game/frame/RenderFxSnapshots.cpp": {
+       "after": [
+-        10041,
+-        "857c15667935e0ba340a4141bee216fdf859c690"
++        10075,
++        "c4f00191db0f0598629f05f74a8bc4f7fc592f68"
+       ],
+       "before": [
+         6700,
+@@ -7649,7 +7649,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "f0650d361431880d2c0467f784f8ab405194b85dd59015a934b2c4a563d77d9e",
+-    "patches/client/game/frame.patch": "b0a65a32fe53ab3a8dd58f89a90d460cda6b61583179a88f83492adddafb7471",
++    "patches/client/game/frame.patch": "56cf5a8032ae11f418e05cdce97f8d832cc192a63a2655861b794d59ed56ba34",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index b208973141cd2d9d461d98706b9fcd7d9bfe56f3..d376d10aded9674cec5027c82cc05d82d02417d0 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -126,7 +126,7 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
+  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
+  void RenderDerivedState_SaveObject(void *node);
+ diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
+-index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fdf859c690 100644
++index 01a416b967413642bf3b28a2be212e531ffe57fb..c4f00191db0f0598629f05f74a8bc4f7fc592f68 100644
+ --- a/client/src/game/frame/RenderFxSnapshots.cpp
+ +++ b/client/src/game/frame/RenderFxSnapshots.cpp
+ @@ -1,74 +1,91 @@
+@@ -162,13 +162,13 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
+ +    std::vector<Identity> after;
+ +    std::vector<std::uint16_t> previousSample;
+ +    std::vector<std::uint16_t> paired;
+-+    std::vector<std::uint16_t> unpaired;
+++    int publishedCount=0;
+      Pool(void *value, std::size_t stride, int size, int type, int width, int sub, int owner):
+          base((unsigned char *)value), bytes(stride), count(size), typeOffset(type),
+          typeBytes(width), subtypeOffset(sub), ownerOffset(owner),
+ -        previous(stride*size), current(stride*size), before(size), after(size),
+ -        generations(size), continuous(size,false) {}
+-+        after(size), previousSample(size,NoSample) { paired.reserve(size); unpaired.reserve(size); }
+++        after(size), previousSample(size,NoSample) { paired.reserve(size); }
+ +
+ +    // Flat slot identities preserve owner lookup and reuse checks. The
+ +    // large payloads (especially JOINT tails) only need storage for live slots.
+@@ -243,7 +243,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
+          a.type==b.type && a.subtype==b.subtype && a.owner==b.owner;
+  }
+  }
+-@@ -78,24 +95,50 @@ void RenderFxSnapshots_BeginStep() {
++@@ -78,25 +95,53 @@ void RenderFxSnapshots_BeginStep() {
+      const bool context=published && Context();
+      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+          Pool &pool=Pools()[domain];
+@@ -252,7 +252,6 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
+ -            pool.continuous[index]=context && Same(pool.after[index],id);
+ -            pool.before[index]=id;
+ -            if (id.live) memcpy(pool.previous.data()+index*pool.bytes,pool.base+index*pool.bytes,pool.bytes);
+--        }
+ +        // A captured start already matches the last published identity.
+ +        // Its sample index is enough to remember that match until EndStep.
+ +        std::fill(pool.previousSample.begin(),pool.previousSample.end(),NoSample);
+@@ -263,10 +262,14 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
+ +            if (last.live && Same(last,ReadIdentity(pool,index)))
+ +                pool.previousSample[index]=pool.Capture(pool.previous,index,used);
+ +        };
+-+        // A live slot without a predecessor can be paired on the
+-+        // next step. Keep these indices separate from the draw order.
+-+        for (int index : pool.paired) capture(index);
+-+        for (int index : pool.unpaired) capture(index);
+++        // When every published slot had a predecessor, the paired list
+++        // already covers the whole population. A creation after publication
+++        // can invalidate an entry but cannot add a valid predecessor.
+++        if (pool.publishedCount == int(pool.paired.size())) {
+++            for (int index : pool.paired) capture(index);
+++        } else {
+++            for (int index=0;index<pool.count;++index) capture(index);
++         }
+      }
+ -    scene=SceneFlag; world=gMapManager.GetCurrentMap(); models=Models;
+ +    scene=SceneFlag; world=Tower::CurrentId(); models=Models;
+@@ -276,7 +279,6 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
+      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+          Pool &pool=Pools()[domain];
+ +        pool.paired.clear();
+-+        pool.unpaired.clear();
+ +        int used=0;
+          for (int index=0;index<pool.count;++index) {
+ -            const Identity id=ReadIdentity(pool,index);
+@@ -294,18 +296,18 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
+ +            Identity id=ReadIdentity(pool,index);
+ +            // Compare before overwriting the same identity used by BeginStep.
+ +            auto& previous=pool.previousSample[index];
+-+            if (previous!=NoSample && context && Same(last,id)) {
+-+                pool.paired.push_back(static_cast<std::uint16_t>(index));
+-+            } else {
+-+                previous=NoSample;
+-+                pool.unpaired.push_back(static_cast<std::uint16_t>(index));
+++            if (previous!=NoSample) {
+++                if (context && Same(last,id)) pool.paired.push_back(static_cast<std::uint16_t>(index));
+++                else previous=NoSample;
+ +            }
+ +            id.sample=pool.Capture(pool.current,index,used);
+ +            last=id;
+          }
+++        pool.publishedCount=used;
+      }
+      published=context;
+-@@ -107,16 +150,39 @@ void RenderFxSnapshots_New(const void *slot) {
++ }
++@@ -107,16 +152,38 @@ void RenderFxSnapshots_New(const void *slot) {
+          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
+          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
+              RenderDerivedState_Forget(slot);
+@@ -330,7 +332,6 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
+ +        // pending pairs here instead of storing an epoch in each identity.
+ +        std::fill(pool.previousSample.begin(),pool.previousSample.end(),NoSample);
+ +        pool.paired.clear();
+-+        pool.unpaired.clear();
+ +        std::vector<unsigned char>().swap(pool.previous);
+ +        std::vector<unsigned char>().swap(pool.current);
+ +    }
+@@ -347,7 +348,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fd
+  bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+      const int count=RenderFxSnapshots_Count(domain);
+      out={};
+-@@ -125,21 +191,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
++@@ -125,21 +192,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+      const Identity live=ReadIdentity(pool,index);
+      if (!live.live) return false;
+      out.bytes=pool.bytes;

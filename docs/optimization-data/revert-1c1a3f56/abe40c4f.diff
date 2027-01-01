@@ -1,0 +1,98 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 15863bf909a1f920862affdd64de292fa7039fe7..b0fdd010f0ec01611b67568cbb21b0b16a0209b0 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -3286,8 +3286,8 @@
+     },
+     "client/src/render/world/WorldEffects.cpp": {
+       "after": [
+-        4964,
+-        "36130dc1525cfa9431ef7eafe9722a5d6bf7418f"
++        5074,
++        "b66a692aa28af5820dff3266f38889493b95025a"
+       ],
+       "before": [
+         5015,
+@@ -7660,7 +7660,7 @@
+     "patches/client/guard.patch": "a13a62da7acf230807836e81887aa810b31b85d21499ab47a7fcc4e614d0e756",
+     "patches/client/net.patch": "7f79ba8f1e4c05cca0dd3c9b5ab8f3dc51ef60a61183c2eeb9d90ee9361582bb",
+     "patches/client/platform.patch": "213b003df4feb343be4296a5a1dc55daef3996cfb7df2ddc1c672865c9a2ce05",
+-    "patches/client/render.patch": "8c6a35a3b209e613133506c085faf34b71a7e61748969dd6a94b89d4a4e3cc43",
++    "patches/client/render.patch": "a7661a6bec07e10c6ebdf1a0cc4debf6d7bafd81ec9e0657ee8f10635813efaf",
+     "patches/client/rhi.patch": "8cd140438b0786e991972c44c4cfff9b7c59a8f78d6b302f0b49bcd7e3f6dd64",
+     "patches/client/scenes.patch": "c7cdddca26d7fac7127fb1fd51cc25ff73c0502929888e5e1f50d29d71cf613e",
+     "patches/client/ui.patch": "f9e96a5b188615a8462fa10273e223e9c2b551b9e0d9c243de95fcae7514a9fa",
+diff --git a/release/patches/client/render.patch b/release/patches/client/render.patch
+index b440fc16d50df6655d8eebde96f6b72b3155a346..2696bf60821d0c5e4165e3fce0622275b06fac08 100644
+--- a/release/patches/client/render.patch
++++ b/release/patches/client/render.patch
+@@ -17905,7 +17905,7 @@ index 15ed8ef43dbf0323feb305745af9b25fe1aa33f3..08ca73f5e78a09aa2dd66d330348661d
+  #include <cstring>
+  
+ diff --git a/client/src/render/world/WorldEffects.cpp b/client/src/render/world/WorldEffects.cpp
+-index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..36130dc1525cfa9431ef7eafe9722a5d6bf7418f 100644
++index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..b66a692aa28af5820dff3266f38889493b95025a 100644
+ --- a/client/src/render/world/WorldEffects.cpp
+ +++ b/client/src/render/world/WorldEffects.cpp
+ @@ -1,15 +1,15 @@
+@@ -17968,20 +17968,18 @@ index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..36130dc1525cfa9431ef7eafe9722a5d
+  }
+  
+  int WorldEffects_AddSprite(unsigned short type, float *position, float scale,
+-@@ -54,10 +70,12 @@ int WorldEffects_AddSprite(unsigned short type, float *position, float scale,
+- 
++@@ -55,9 +71,11 @@ int WorldEffects_AddSprite(unsigned short type, float *position, float scale,
+  void WorldEffects_Tick(intptr_t entity) {
+      void *object = (void *)entity;
+--    if (!SceneObjects::Contains(object) || !AsObject(entity)->Live) return;
++     if (!SceneObjects::Contains(object) || !AsObject(entity)->Live) return;
+ -    if (frames.find(object) != frames.end()) return;
+ -    Frame &frame = frames[object];
+ -    frame.generation = SceneObjects::Generation(object);
+-+    const auto generation=SceneObjects::Generation(object);
+-+    if (!generation || !AsObject(entity)->Live) return;
+++    const auto sampled=frames.find(object);
+++    if (sampled!=frames.end() && sampled->second.sampled) return;
+ +    Frame &frame=frames[object];
+-+    if (frame.sampled) return;
+ +    frame.sampled=true;
+-+    frame.generation=generation;
+++    frame.generation=SceneObjects::Generation(object);
+      frame.type = AsObject(entity)->Type;
+      void *model = (void *)(Models + frame.type * BMD_STRIDE);
+      EquipmentModelContext savedModel(model);
+@@ -17994,28 +17992,28 @@ index 8c7d9717a93bb8a79a0772fbcc7f978a3d683629..36130dc1525cfa9431ef7eafe9722a5d
+      MaterialVisuals_TickObjectDraw(AsObject(entity));
+      recording = &frame;
+      Entity_SpawnEffects(entity);
+-@@ -82,16 +98,14 @@ void WorldEffects_Draw(const OBJECT* entity) {
++@@ -82,16 +98,16 @@ void WorldEffects_Draw(const OBJECT* entity) {
+      const void *object = entity;
+      // Validar registro/generación antes de leer la dirección: puede haberse
+      // liberado o reutilizado entre la publicación SIM y esta pasada.
+ -    if (scene != SceneFlag || world != gMapManager.GetCurrentMap() ||
+--        !SceneObjects::Contains(object)) return;
+-+    if (scene != SceneFlag || world != Tower::CurrentId()) return;
+++    if (scene != SceneFlag || world != Tower::CurrentId() ||
++         !SceneObjects::Contains(object)) return;
+      const auto found = frames.find(object);
+ -    if (found == frames.end() || found->second.generation != SceneObjects::Generation(object) ||
+-+    if (found == frames.end() || !found->second.sampled || found->second.sprites.empty() ||
+++    if (found == frames.end() || !found->second.sampled ||
+ +        found->second.generation != SceneObjects::Generation(object) ||
+          !entity->Live || found->second.type != entity->Type) return;
+      const Frame &frame=found->second;
+ -    // Sin comandos no hay posiciones que mezclar ni sprites que reproducir.
+--    if (frame.sprites.empty()) return;
++     if (frame.sprites.empty()) return;
+      const auto old=previousFrames.find(object);
+ -    const bool continuous=RenderInterpolation_OwnerContinuous(object) && old!=previousFrames.end() &&
+ +    const bool continuous=RenderInterpolation_OwnerContinuous(object) && old!=previousFrames.end() && old->second.sampled &&
+          old->second.generation==frame.generation && old->second.type==frame.type && old->second.sprites.size()==frame.sprites.size();
+      for (size_t i=0;i<frame.sprites.size();++i) {
+          const Sprite &sprite=frame.sprites[i];
+-@@ -102,11 +116,5 @@ void WorldEffects_Draw(const OBJECT* entity) {
++@@ -102,11 +118,5 @@ void WorldEffects_Draw(const OBJECT* entity) {
+                  for (int axis=0;axis<3;++axis) position[axis]=RenderBlend(previous.position[axis],sprite.position[axis],RenderInterpolation_Alpha());
+          }
+          CreateSprite(sprite.type,position,sprite.scale,(float *)sprite.light,sprite.owner,sprite.rotation,sprite.mode);
