@@ -654,7 +654,7 @@ index 6103d69caef1a8c5ec14ade60355a837cda364aa..c6206c893fdeeeb8c4f492e4b883b0c7
      X(int, MaxTextureSize, (), ()) \
      X(void, MaxViewportDims, (int out[2]), (out)) \
 diff --git a/client/src/rhi/WebGPU/Device.cpp b/client/src/rhi/WebGPU/Device.cpp
-index c1cd68d095f4b3cb9a513623ce0c98e7832316c8..a005afd08781ec6ef5958f1f7ab0ce111d11bf42 100644
+index c1cd68d095f4b3cb9a513623ce0c98e7832316c8..c77c655cf40cea7c67bc46afcfdc5afbf0bd164d 100644
 --- a/client/src/rhi/WebGPU/Device.cpp
 +++ b/client/src/rhi/WebGPU/Device.cpp
 @@ -1,5 +1,8 @@
@@ -688,7 +688,14 @@ index c1cd68d095f4b3cb9a513623ce0c98e7832316c8..a005afd08781ec6ef5958f1f7ab0ce11
      WGPUSurfaceTexture frame = WGPU_SURFACE_TEXTURE_INIT;
      wgpuSurfaceGetCurrentTexture(g.surface, &frame);
      switch (frame.status) {
-@@ -331,6 +342,18 @@ void Present() {
+@@ -325,12 +336,40 @@ bool BeginFrame() {
+     return g.frameView != nullptr;
+ }
+ 
+-void Present() {
++void Present(bool worldFrame) {
+     if (!g.frameView) return;
+ #ifndef __EMSCRIPTEN__
      // En el navegador no se presenta a mano: el cuadro se muestra cuando el
      // cliente le devuelve el control (emscripten_sleep en el bucle principal).
      wgpuSurfacePresent(g.surface);
@@ -696,17 +703,46 @@ index c1cd68d095f4b3cb9a513623ce0c98e7832316c8..a005afd08781ec6ef5958f1f7ab0ce11
 +    ++g.framesInFlight;
 +    WGPUQueueWorkDoneCallbackInfo done = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
 +    done.mode = WGPUCallbackMode_AllowSpontaneous;
-+    done.callback = [](WGPUQueueWorkDoneStatus status, WGPUStringView, void*, void*) {
++    // Startup belongs to the page, even across device recreation. Tag just
++    // this submission: the scene can change before the queue callback runs.
++    static bool worldSubmitted = false;
++    static bool painted = false;
++    if (worldFrame && !worldSubmitted) {
++        worldSubmitted = true;
++        done.userdata1 = &worldSubmitted;
++        EM_ASM({ if (Module['worldFrame']) Module['worldFrame'](false); });
++    }
++    done.callback = [](WGPUQueueWorkDoneStatus status, WGPUStringView, void* firstWorld, void*) {
 +        if (g.framesInFlight) --g.framesInFlight;
-+        if (status == WGPUQueueWorkDoneStatus_Success)
-+            EM_ASM({ Module['painted'] = true; });
-+        else
++        if (status != WGPUQueueWorkDoneStatus_Success) {
 +            EM_ASM({ Module['onAbort'](); });
++            return;
++        }
++        if (!painted || firstWorld) {
++            painted = true;
++            EM_ASM({
++                Module['painted'] = true;
++                if ($0 && Module['worldFrame']) Module['worldFrame'](true);
++            }, firstWorld != nullptr);
++        }
 +    };
 +    wgpuQueueOnSubmittedWorkDone(g.queue, done);
  #endif
      DropFrame();
      wgpuInstanceProcessEvents(g.instance);
+diff --git a/client/src/rhi/WebGPU/Device.h b/client/src/rhi/WebGPU/Device.h
+index 090f4867d75db1b6759b09c0e895164685d9d369..dc137b640fb8166a11794570ed58522d78e29988 100644
+--- a/client/src/rhi/WebGPU/Device.h
++++ b/client/src/rhi/WebGPU/Device.h
+@@ -30,7 +30,7 @@ bool Configure(unsigned width, unsigned height, bool vsync);
+ // Las pasadas de dibujo las graba y envía Renderer.cpp.
+ bool BeginFrame();
+ // Presenta la textura del cuadro (la toma BeginFrame).
+-void Present();
++void Present(bool worldFrame);
+ // Suelta la textura del cuadro sin presentarla: el próximo BeginFrame toma otra.
+ void DiscardFrame();
+ // Tamaño configurado de la superficie.
 diff --git a/client/src/rhi/WebGPU/MeshDraw.cpp b/client/src/rhi/WebGPU/MeshDraw.cpp
 index 43a539e4d491bbc02262f06aa566ff29215dcd0d..aa6322122e9d5a2e2027243273f40742715ca0ed 100644
 --- a/client/src/rhi/WebGPU/MeshDraw.cpp
@@ -739,7 +775,7 @@ index 43a539e4d491bbc02262f06aa566ff29215dcd0d..aa6322122e9d5a2e2027243273f40742
      // de la última esquina emitida.
      const auto& c=mesh.corners[mesh.indices.back()];
 diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
-index 4c9f64402d33290280b9734b921f36c0f22eed9d..4c82a9240bc3aaa94b9d90b4b08bd1e8a6096426 100644
+index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688ab7d7cc60 100644
 --- a/client/src/rhi/WebGPU/Renderer.cpp
 +++ b/client/src/rhi/WebGPU/Renderer.cpp
 @@ -10,10 +10,10 @@
@@ -2373,6 +2409,19 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..4c82a9240bc3aaa94b9d90b4b08bd1e8
              if (std::memcmp(lastViewport, draw.viewport, sizeof(lastViewport))) {
                  // Viewport de OpenGL (origen abajo) a WebGPU (origen arriba), dentro del cuadro.
                  const float x = float(std::max(0, draw.viewport[0]));
+@@ -3153,10 +1946,10 @@ void EncodePasses() {
+ }
+ 
+ // Envía el cuadro grabado y presenta. Lo llama CWindow::Present.
+-void SubmitFrame() {
++void SubmitFrame(bool worldFrame) {
+     if (!g.ready) return;
+     EncodePasses();
+-    if (FrameView()) Present();
++    if (FrameView()) Present(worldFrame);
+ }
+ 
+ // glReadPixels sobre el cuadro en curso: envía lo grabado, copia la región a
 @@ -3266,7 +2059,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      g.matrixRevision = ~0ull;   // los uniforms siguientes cambian el flag de receptor
      if (!begin) {
@@ -2524,10 +2573,10 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..4c82a9240bc3aaa94b9d90b4b08bd1e8
              return;
          }
 diff --git a/client/src/rhi/WebGPU/Renderer.h b/client/src/rhi/WebGPU/Renderer.h
-index bc5351a96bcef94edd1d75441de389ea7dd39571..8aaf5db37cd973b523d8c64d44ea53fdebd451a1 100644
+index bc5351a96bcef94edd1d75441de389ea7dd39571..551427f966dd65c639908fc5605a8f874ff6ea72 100644
 --- a/client/src/rhi/WebGPU/Renderer.h
 +++ b/client/src/rhi/WebGPU/Renderer.h
-@@ -1,6 +1,6 @@
+@@ -1,15 +1,15 @@
  #pragma once
 -#include "render/MeshTopology.h"
 -#include "render/Skinning.h"
@@ -2536,7 +2585,9 @@ index bc5351a96bcef94edd1d75441de389ea7dd39571..8aaf5db37cd973b523d8c64d44ea53fd
  
  namespace WebGPU {
  // Envía lo grabado en el cuadro (pasadas y lotes de BufferedDraw) y presenta.
-@@ -9,7 +9,7 @@ void SubmitFrame();
+-void SubmitFrame();
++void SubmitFrame(bool worldFrame);
+ // glReadPixels: lee el cuadro en curso (RGB, filas de abajo hacia arriba).
  void ReadPixels(int x, int y, int width, int height, void* out);
  // Graba una malla residente con la pose capturada; false si la pose no
  // corresponde (el caller dibuja por el camino de referencia).

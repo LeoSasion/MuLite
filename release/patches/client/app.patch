@@ -1086,7 +1086,7 @@ index ad413c34b69f21b403734f1c672ae09a8c966add..d9fb11027e9d5e1cf3e5c6824caaea13
  // IDA: sub_405240 (0x00405240); Ghidra: FUN_00405240
  int __cdecl Xor_ConvertStream(void *lpBuffer, int iSize, int iKey)
 diff --git a/client/src/app/core/Window.cpp b/client/src/app/core/Window.cpp
-index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..4d46210ad9e45f307877819fc5d274a7b52e2710 100644
+index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..415c061da946b703c81cfb91f46c56a5b07c57a7 100644
 --- a/client/src/app/core/Window.cpp
 +++ b/client/src/app/core/Window.cpp
 @@ -3,7 +3,7 @@
@@ -1160,14 +1160,34 @@ index 075e70122e025c8d86e9dc2f9a4a94fb8baf0d44..4d46210ad9e45f307877819fc5d274a7
      BufferedDraw::Release();
  #ifdef MU_RENDER_WEBGPU
      if (RenderBackend::IsWebGPU()) WebGPU::Release();
-@@ -259,7 +260,6 @@ void CWindow::ReleaseOpenGL()
+@@ -257,12 +258,11 @@ void CWindow::ReleaseOpenGL()
+     RestoreDisplay();
+ }
  
- void CWindow::Present()
+-void CWindow::Present()
++void CWindow::Present(bool worldFrame)
  {
 -    Texture_PumpHD();
      BufferedDraw::Suspend();
  #ifdef MU_RENDER_WEBGPU
-     if (RenderBackend::IsWebGPU()) { WebGPU::SubmitFrame(); return; }
+-    if (RenderBackend::IsWebGPU()) { WebGPU::SubmitFrame(); return; }
++    if (RenderBackend::IsWebGPU()) { WebGPU::SubmitFrame(worldFrame); return; }
+ #endif
+     Platform::GetGLContext().Present();
+ }
+diff --git a/client/src/app/core/Window.h b/client/src/app/core/Window.h
+index 65487c15e3fe4fc19e5c080597fd3e25d459c95c..88506f195515d592e616ccd5d41547b9f9b79d50 100644
+--- a/client/src/app/core/Window.h
++++ b/client/src/app/core/Window.h
+@@ -30,7 +30,7 @@ public:
+     void ReleaseOpenGL();
+ 
+     // Presenta el frame en el mismo punto que el SwapBuffers original.
+-    void Present();
++    void Present(bool worldFrame = false);
+ 
+     // DESVIACION: vsync del backend activo (OpenGL o WebGPU).
+     bool SetSwapInterval(bool vsync);
 diff --git a/client/src/app/debug/Benchmark.cpp b/client/src/app/debug/Benchmark.cpp
 index bde5ee0b3e37f9f1fdfc7a95e17d12f7e2df91ba..140b3be466bc051f95e72b0e35a70147621201a5 100644
 --- a/client/src/app/debug/Benchmark.cpp

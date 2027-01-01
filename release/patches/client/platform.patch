@@ -2075,10 +2075,10 @@ index b06650de38a26ac0d752d7d07cf0f1ae973903f6..4320b98e1e4212b2b1527b2961c1b5f1
      bool Read(char (&output)[36], const char*& error) override {
 diff --git a/client/src/platform/Web/browser.js b/client/src/platform/Web/browser.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..55cf0d957b274c65480b5fe4b441ed908334ad0a
+index 0000000000000000000000000000000000000000..3c6961610b2a64f52c19b73f9289f8bfb8a8d6e9
 --- /dev/null
 +++ b/client/src/platform/Web/browser.js
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,181 @@
 +'use strict';
 +var Module;
 +(() => {
@@ -2131,6 +2131,10 @@ index 0000000000000000000000000000000000000000..55cf0d957b274c65480b5fe4b441ed90
 +    setStatus(message) {
 +        if (failed || playing) return;
 +        statusLine.textContent = message.includes('Downloading') ? '正在加载游戏资源' : '正在进入失落之塔';
++    },
++    // Queue completion is independent of the loading screen and canvas visibility.
++    worldFrame(complete) {
++        if (!failed) performance.mark(complete ? 'mulite-world-complete' : 'mulite-world-submitted');
 +    },
 +    ready() {
 +        if (failed || playing) return;

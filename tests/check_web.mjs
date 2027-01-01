@@ -186,3 +186,26 @@ test('missing pack or malformed bundle digests fail before any static request', 
         assert.deepEqual(scripts, []);
     }
 });
+
+test('world queue markers are separate from the loading screen and suppressed after shutdown', async () => {
+    const {module, marks} = await start();
+    module.ready();
+    assert.deepEqual(marks.filter(name => name.startsWith('mulite-world-')), []);
+    module.worldFrame(false);
+    module.worldFrame(true);
+    assert.deepEqual(marks.slice(-3), ['mulite-ready', 'mulite-world-submitted', 'mulite-world-complete']);
+
+    for (const stop of ['closed', 'onAbort']) {
+        for (const playing of [false, true]) {
+            const {module, marks} = await start();
+            if (playing) module.ready();
+            module.worldFrame(false);
+            module[stop]();
+            const stopped = marks.slice();
+            module.worldFrame(true);
+            module.ready();
+            assert.deepEqual(marks, stopped);
+            assert.equal(marks.includes('mulite-start-failed'), !playing);
+        }
+    }
+});
