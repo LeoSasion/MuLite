@@ -1062,10 +1062,10 @@ index 7e7fe0d37ea439606314b9f9df36c8940c62f4dd..2fecb464e4bce2797d4b008ca1f78cf4
  }
  #undef Models
 diff --git a/client/src/scenes/Scene_OpenWorld.cpp b/client/src/scenes/Scene_OpenWorld.cpp
-index 86f5570572769ce4f0d1d46913dac516986b14c4..24ce1c70009e4399812de27d1a5d5034fe33a6a9 100644
+index 86f5570572769ce4f0d1d46913dac516986b14c4..2b7a3bef6b06f93710b23d9f23b52ced3f52e835 100644
 --- a/client/src/scenes/Scene_OpenWorld.cpp
 +++ b/client/src/scenes/Scene_OpenWorld.cpp
-@@ -1,119 +1,65 @@
+@@ -1,119 +1,75 @@
  // Scene_OpenWorld.cpp
  
  #include "stdafx.h"
@@ -1103,6 +1103,7 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..24ce1c70009e4399812de27d1a5d5034
 +// A failed read must not reset actors, change protocol state or signal entry.
 +bool PrepareWorldFloor(TowerFloor::Data& floor)
 +{
++    if (Platform::GetWindow().CloseRequested()) return false;
 +    auto* file = Platform::GetFileSystem().Open("Data/World5/Floor1.mlt", "rb");
 +    if (file) {
 +        const bool ok = TowerFloor::Read(file, floor);
@@ -1115,7 +1116,8 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..24ce1c70009e4399812de27d1a5d5034
 +    return false;
 +}
  
-+void __cdecl OpenWorld(TowerFloor::Data& floor) {
++bool __cdecl OpenWorld(TowerFloor::Data& floor) {
++    ActiveTerrain = 0;
      DeleteObjects();             // DeleteObjects
      DeleteNpcs();             // DeleteNpcs
 -    DeleteMonsters();             // DeleteMonsters
@@ -1134,10 +1136,9 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..24ce1c70009e4399812de27d1a5d5034
 -    memset(g_PointerPool, 0, sizeof(g_PointerPool)); // pointers: 100×0x70
 -    memset(reinterpret_cast<char*>(Fishs), 0, sizeof(Fishs));   // peces (10×0x1bc)
 -    memset(DAT_07e016f8, 0, sizeof(DAT_07e016f8));   // tooltip pool (26×0x254)
-+    for (auto& bubble : ChatBubbles) bubble = {};
- 
-     OpenWorldModels();             // OpenWorldModels
- 
+-
+-    OpenWorldModels();             // OpenWorldModels
+-
 -    int iVar2 = gMapManager.GetCurrentMap() + 1;
 -    if (IsBloodCastleMap(gMapManager.GetCurrentMap())) iVar2 = 12;
 -
@@ -1148,12 +1149,7 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..24ce1c70009e4399812de27d1a5d5034
 -    // extensión como el de texturas.
 -    crt_sprintf(local_40, "Data/%s/EncTerrain%d.map", world_name, iVar2);
 -    OpenTerrainMapping(local_40);     // OpenTerrainMapping
-+    const BYTE saved = DAT_0055a7c4;
-+    TowerGrid::Load(floor);
-+    for (auto& o : floor.objects) CreateObject(o.type, o.position, o.angle, o.scale);
-+    ActiveTerrain = 1;
-+    Terrain_SetupCulling();
- 
+-
 -    // `EncTerrain%d.att` mide 131076 bytes (formato encriptado custom) y
 -    // `OpenTerrainAttribute` solo acepta 65539 (formato vanilla 0.97k): se prueba
 -    // primero el `Terrain%d.att` sin encriptar (el formato que espera IDA) y si no
@@ -1162,9 +1158,25 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..24ce1c70009e4399812de27d1a5d5034
 -    if (OpenTerrainAttribute(local_40) == 0) {
 -        crt_sprintf(local_40, "Data/%s/EncTerrain%d.att", world_name, iVar2);
 -        OpenTerrainAttribute(local_40);     // OpenTerrainAttribute(FileName)
++    for (auto& bubble : ChatBubbles) bubble = {};
++
++    OpenWorldModels();
++    if (Platform::GetWindow().CloseRequested()) return false;
++
++    const BYTE saved = DAT_0055a7c4;
++    TowerGrid::Load(floor);
++    for (auto& o : floor.objects) CreateObject(o.type, o.position, o.angle, o.scale);
++    Terrain_SetupCulling();
++
 +    int id = 0;
 +    for (const char* texture : TowerFloor::Textures) {
-+        if (texture) OpenJPG(texture, 35 + id, 0x2600, 0x2901, 0, id == 0);
++        if (texture && !OpenJPG(texture, 35 + id, 0x2600, 0x2901, 0, id == 0)) {
++            // Missing textures leave zero-sized slots and invalid terrain UVs.
++            if (DAT_083a410c != '\0') DAT_0055a7c4 = saved;
++            Platform::GetWindow().ShowError(texture, "MuLite - Invalid terrain texture", true, true);
++            gWindow.RequestCloseApplication();
++            return false;
++        }
 +        ++id;
      }
  
@@ -1208,7 +1220,9 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..24ce1c70009e4399812de27d1a5d5034
 -
 -    if (DAT_083a410c != '\0') DAT_0055a7c4 = uVar1;
 +    if (DAT_083a410c != '\0') DAT_0055a7c4 = saved;
++    ActiveTerrain = 1;
 +    Tower::ready = true;
++    return true;
  }
  
 -// IDA: OpenFont (0x0050F690)

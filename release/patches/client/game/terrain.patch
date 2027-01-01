@@ -1423,10 +1423,10 @@ index 0000000000000000000000000000000000000000..a3093b5376b87e7d6809d42f29d1bb98
 +void Load(const TowerFloor::Data& source);
 +}
 diff --git a/client/src/game/terrain/TowerModels.cpp b/client/src/game/terrain/TowerModels.cpp
-index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..cfba58921d6fa7676ea0d7245363f56ff4d5743e 100644
+index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..fed0bca9052b2479b0d77fa1d76c3f27a773253e 100644
 --- a/client/src/game/terrain/TowerModels.cpp
 +++ b/client/src/game/terrain/TowerModels.cpp
-@@ -1,199 +1,11 @@
+@@ -1,199 +1,12 @@
 -// Terrain_LegacyLoad.cpp
 +// TowerModels.cpp
  
@@ -1438,6 +1438,7 @@ index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..cfba58921d6fa7676ea0d7245363f56f
 -void __cdecl    ClothNode_ScalarDtor(void *_this, char flags);
 +#include "game/terrain/TowerConfig.h"
 +#include "scenes/TowerProps.h"
++#include "platform/IWindow.h"
  #include "globals.h"
  #include "functions.h"
  
@@ -1629,7 +1630,7 @@ index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..cfba58921d6fa7676ea0d7245363f56f
  // ClearItems @ 0x00502B80 — ClearItems / Map_InitEntities
  // Limpia el flag "vivo" de cada slot del pool de GroundItem (DAT_07e12840,
  // 1000 slots × 0x204 bytes). Como IDA, arranca en `&Items[0][72]`: el flag vive
-@@ -204,20 +16,10 @@ void __cdecl ClearItems(void) {
+@@ -204,20 +17,10 @@ void __cdecl ClearItems(void) {
      }
  }
  
@@ -1638,8 +1639,7 @@ index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..cfba58921d6fa7676ea0d7245363f56f
 +// Only two NPC models can be allocated by NpcSpawnTable.
  void __cdecl DeleteNpcs(void) {
 -    for (int slot = 0x14f; slot < 0x17c; ++slot)
-+    for (int slot : {338, 346})
-         BMD__Release(AsModel(Models) + slot);
+-        BMD__Release(AsModel(Models) + slot);
 -    for (int i = 0x78; i < 0xaa; i++) Sound_ReleaseBuffer(i); // IDA: FUN_00404AD0
 -}
 -
@@ -1647,18 +1647,19 @@ index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..cfba58921d6fa7676ea0d7245363f56f
 -// Frees water model slots (0xc648..0xf604), then frees sound channels 0xaa..0x1a3.
 -void __cdecl DeleteMonsters(void) {
 -    for (int slot = 0x10e; slot < 0x14f; ++slot)
--        BMD__Release(AsModel(Models) + slot);
++    for (int slot : {338, 346})
+         BMD__Release(AsModel(Models) + slot);
 -    for (int i = 0xaa; i < 0x1a4; i++) Sound_ReleaseBuffer(i); // IDA: FUN_00404AD0
  }
  
  // OpenWorldModels @ 0x0050C4D0 — Map_LoadObjectModels
-@@ -226,149 +28,27 @@ void __cdecl OpenWorldModels(void) {
+@@ -226,149 +29,38 @@ void __cdecl OpenWorldModels(void) {
      char cVar2 = DAT_0055a7c4;
      if (DAT_083a410c != '\0') {
          DAT_0055a7c4 = '\0';
 -        gMapManager.SetCurrentMap(7);
--    }
--
+     }
+ 
 -    OpenJPG("Object8/drop01.jpg", 0x4d9, 0x2600, 0x2900, 0, '\x01');
 -
 -    if (DAT_0055a7c4 == '\0') {
@@ -1693,7 +1694,14 @@ index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..cfba58921d6fa7676ea0d7245363f56f
 -            DAT_0055a7c4 = '\x01';
 -            break;
 -        }
-     }
+-    }
++    // AccessModel pumps events. A close request can release the renderer
++    // inside that call. Always restore the texture mode on this path.
++    const auto cancelled = [cVar2] {
++        if (!Platform::GetWindow().CloseRequested()) return false;
++        if (DAT_083a410c != '\0') DAT_0055a7c4 = cVar2;
++        return true;
++    };
  
 -    // Cargas propias de cada mapa (IDA 0x50C4D0, segundo switch, el que corre en
 -    // cada entrada): [[map.N.load]] de Content/map/maps.toml, en su orden.
@@ -1713,10 +1721,7 @@ index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..cfba58921d6fa7676ea0d7245363f56f
 -            OpenJPG(load.path.c_str(), load.slot, 0x2601, load.repeat ? 0x2901 : 0x2900, 0, '\x01');
 -            break;
 -        }
-+    if (AsModel(Models + BMD_STRIDE * TowerBatModel)->NumBones <= 0) {
-+        AccessModel(TowerBatModel, "Data/Object5/", "Bat", 1);
-+        OpenTexture(TowerBatModel, "Object5/", 0x2600, '\x01');
-     }
+-    }
 -    if (map == MAP_ATLANS) {
 -        // Texturas de agua de Atlans (IDA L175-199). Carga wt00..wt31 en Bitmaps[65..96] y además
 -        // copia el nombre corto en Bitmaps[n].FileName (offset 0 del slot,
@@ -1729,16 +1734,20 @@ index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..cfba58921d6fa7676ea0d7245363f56f
 -                const char* fmtFull = (v4 >= 10) ? "Object8/wt%d.jpg" : "Object8/wt0%d.jpg";
 -                Platform::TextFormatTruncated(Buffer, sizeof(Buffer), Platform::TruncateText, fmtFull, v4);
 -                OpenJPG(Buffer, v4 + 65, 0x2601, 0x2901, 0, '\0');
- 
+-
 -                const char* fmtLeaf = (v4 >= 10) ? "wt%d.jpg" : "wt0%d.jpg";
 -                Platform::TextFormatTruncated(Buffer, sizeof(Buffer), Platform::TruncateText, fmtLeaf, v4);
 -                Platform::TextCopy(&g_BitmapsRaw[(v4 + 65) * TEXTURE_STRIDE], Buffer, 0x20);
 -            }
 -        }
--    }
++    if (AsModel(Models + BMD_STRIDE * TowerBatModel)->NumBones <= 0) {
++        AccessModel(TowerBatModel, "Data/Object5/", "Bat", 1);
++        if (cancelled()) return;
++        OpenTexture(TowerBatModel, "Object5/", 0x2600, '\x01');
+     }
 -    // El sonido del evento de Blood Castle (PlayBuffer(110) del estado 0 del 0x9B).
 -    SoundTable_LoadMap(map);
--
+ 
 -    // Object model loading for all maps (SetMaxTextures(0x2ee) then per-map loading)
 +    const auto& info = TowerSettings();
      SetMaxTextures(0x2ee);
@@ -1799,12 +1808,13 @@ index 526cc9a8d20d92311f4f2675912e836a2d70ca5a..cfba58921d6fa7676ea0d7245363f56f
 -            *(unsigned char *)(Models + BMD_STRIDE * 73 + 0x88 + BMD_FIELD_SHIFT) = 0;
 -            *(unsigned char *)(Models + BMD_STRIDE * 75 + 0x88 + BMD_FIELD_SHIFT) = 0;
 -            *(unsigned char *)(Models + BMD_STRIDE * 79 + 0x88 + BMD_FIELD_SHIFT) = 0;
--        }
 +    // Only load the registered first-floor object slots.
 +    for (const auto& object : info.objects) {
 +        if (object.first < 0 || object.first >= 160) continue;
-+        if (AsModel(Models + BMD_STRIDE * object.first)->NumBones <= 0)
++        if (AsModel(Models + BMD_STRIDE * object.first)->NumBones <= 0) {
 +            AccessModel(object.first, "Data/Object5/", object.second.c_str(), -1);
++            if (cancelled()) return;
+         }
      }
 +    for (const auto& object : info.objects)
 +        if (object.first >= 0 && object.first < 160)

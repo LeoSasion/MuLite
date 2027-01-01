@@ -4367,7 +4367,7 @@ index 4ce9f533de669949b7cdbe859369fb2b1203d86d..c46e1036fa83fbc59f8f2b8267a696c4
 -    ReceiveGGAuth97k(Msg, Size, bEncrypted);
 -}
 diff --git a/client/src/net/Recv/Recv_Character.cpp b/client/src/net/Recv/Recv_Character.cpp
-index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa1a966f49 100644
+index 0ac0b863c505f93a2f863316ec24d10ba454aac4..4bd5955887c206cfba94c4013806174bcb479d27 100644
 --- a/client/src/net/Recv/Recv_Character.cpp
 +++ b/client/src/net/Recv/Recv_Character.cpp
 @@ -3,32 +3,28 @@
@@ -4780,16 +4780,18 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
          // Reset hero pointer too — el siguiente CreateCharacterPointer setea uno nuevo.
          Hero = nullptr;
      }
-@@ -520,7 +275,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -520,8 +275,9 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      // evita el backpressure) pero suspende el dispatch: los paquetes quedan en la
      // cola y se procesan al terminar la carga.
      ++g_WorldLoading;
 -    OpenWorld();              // OpenWorld(World) — BMD load (~2s)
-+    OpenWorld(floor);
++    const bool installed = OpenWorld(floor);
      --g_WorldLoading;
++    if (!installed) return false;
      gFrameLimiter.DiscardElapsed();
  
-@@ -534,17 +289,8 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+     // Pump messages POST-load para drenar lo que llegó durante el bloqueo.
+@@ -534,17 +290,8 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      float Rotation = ((float)direction - 1.0f) * 45.0f;
      CreateCharacterPointer(heroPtr, 390, PosX, PosY, Rotation);
  
@@ -4809,7 +4811,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      // Init de anim_state post-wipe: el wipe deja 0x105=0 y anim 0 puede no ser
      // "idle" para algunos models. anim_state=1 es el idle1 standard.
      AsCharacter(heroPtr)->Object.CurrentAction = 1;             // anim_state = idle
-@@ -555,6 +301,8 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -555,6 +302,8 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      AsCharacter(heroPtr)->Key = g_HeroKey;
      BYTE* charAttr = (BYTE*)CharacterAttribute;
      AsCharacter(heroPtr)->Class = charAttr[11];
@@ -4818,7 +4820,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
  
      // El ReceiveJoinMapServer de IDA NO espeja el cuerpo/equipo desde
      // las entidades del char-select. Asocia al Hero, copia clase/flags, y después reconstruye
-@@ -564,20 +312,11 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -564,20 +313,11 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      AsCharacter(heroPtr)->Object.Light[1] = 0.3f;
      AsCharacter(heroPtr)->Object.Light[2] = 0.3f;
      AsCharacter(heroPtr)->Skin = 0;
@@ -4841,7 +4843,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      HeroEquipWatchdog(AsCharacter(heroPtr));
      // IDA copia los 10 bytes de nombre de CharacterAttribute; desde 0.97.40 el
      // nombre completo viene de EntityName::Selected().
-@@ -597,7 +336,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -597,7 +337,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      // (9) entity+459 = 0 (status flag) + teleport-in effect 1265.
      FieldAs(heroPtr, AsCharacter(heroPtr)->ID[10]) = 0;
      // CreateEffect(1265, Hero.Position, Hero.Angle, Hero+232, 0, Hero, -1, 0, 0)
@@ -4850,7 +4852,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      // Wire-up TODO: nuestro Effect_Spawn aún no está parameterizado igual; la
      // entrada al mundo funciona sin el efecto visual.
  
-@@ -620,15 +359,9 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -620,15 +360,9 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
      // RegenOk (=2 normalmente seteado por F3/12) a 0 (OBJECT_PLAYING) sin
      // necesidad del F3/12 desde cliente.
  
@@ -4867,7 +4869,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
  }
  
  // ---------------------------------------------------------------------------
-@@ -654,10 +387,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -654,10 +388,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
  //    +12     WORD  BP
  //    +14,15  padding (Experience DWORD se alinea a 4)
  //    +16     DWORD Experience
@@ -4879,7 +4881,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
  // Los offsets +8/+10/+12/+16/+20 coinciden exactamente con los que lee IDA
  // (`*((_WORD *)ReceiveBuffer + 4/5/6)`, `*((_DWORD *)ReceiveBuffer + 4/5)`).
  //
-@@ -666,8 +396,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
+@@ -666,8 +397,7 @@ void Recv_JoinMapServer(const BYTE* Msg, int bEncrypted)
  // ---------------------------------------------------------------------------
  void Recv_Revival(const BYTE* Msg, int Size)
  {
@@ -4889,7 +4891,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
          NetLog("NET:    F3/04 Revival paquete corto (Size=%d) - descartado", Size);
          return;
      }
-@@ -677,12 +406,12 @@ void Recv_Revival(const BYTE* Msg, int Size)
+@@ -677,12 +407,12 @@ void Recv_Revival(const BYTE* Msg, int Size)
      const BYTE map       = Msg[6];
      const BYTE direction = Msg[7];
  
@@ -4903,7 +4905,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      Teleport = 0;                                  // Teleport = 0
      if (Hero) *(BYTE*)Hero = 0;        // *(BYTE *)Hero = 0
  
-@@ -693,15 +422,9 @@ void Recv_Revival(const BYTE* Msg, int Size)
+@@ -693,15 +423,9 @@ void Recv_Revival(const BYTE* Msg, int Size)
          *(WORD*)(CA + 30) = *(const WORD*)(Msg + 10);  // Mana  → MP actual
          *(WORD*)(CA + 36) = *(const WORD*)(Msg + 12);  // BP
          *(DWORD*)(CA + 16) = *(const DWORD*)(Msg + 16);// Experience
@@ -4922,7 +4924,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      }
  
      if (!CharactersClient) return;
-@@ -710,20 +433,17 @@ void Recv_Revival(const BYTE* Msg, int Size)
+@@ -710,20 +434,17 @@ void Recv_Revival(const BYTE* Msg, int Size)
      for (int i = 0; i < 400; ++i)
          *((BYTE*)(uintptr_t)CharactersClient + i * CHARACTER_STRIDE) = 0;
  
@@ -4948,7 +4950,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
  
      AsCharacter(heroPtr)->Key = g_HeroKey;
  
-@@ -731,9 +451,9 @@ void Recv_Revival(const BYTE* Msg, int Size)
+@@ -731,9 +452,9 @@ void Recv_Revival(const BYTE* Msg, int Size)
      AsCharacter(heroPtr)->Skin = 0;
      if (CharacterAttribute)
          AsCharacter(heroPtr)->Class = *((const BYTE*)CharacterAttribute + 11);
@@ -4960,7 +4962,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      AsCharacter(heroPtr)->SafeZone = 1;                                  // SafeZone (ver +0x34E)
  
      Hero = (char*)heroPtr;                     // re-bind del puntero Hero
-@@ -746,202 +466,27 @@ void Recv_Revival(const BYTE* Msg, int Size)
+@@ -746,202 +467,27 @@ void Recv_Revival(const BYTE* Msg, int Size)
                   (float*)(heroPtr + 232), nullptr, (float*)heroPtr,
                   (float*)-1, nullptr, 0);              // CreateEffect(1265)
  
@@ -5168,7 +5170,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
          case 0x06: {
              // ── F3/06 PMSG_LEVEL_UP_POINT_SEND ───────────────────
              // El struct real del server (Protocol.h:467, GAMESERVER_EXTRA=1 en
-@@ -974,7 +519,8 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -974,7 +520,8 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              // Protocolo 8: result 0xFE = sólo el recálculo (equipo, buffs,
              // comandos): lo que antes eran F3:E0 / F3:E1.
              if (result == 0xFE) {
@@ -5178,7 +5180,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
                  break;
              }
              if (result == 0) {
-@@ -1027,33 +573,8 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1027,33 +574,8 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              CalculateAll(static_cast<BYTE*>(CharacterMachine), 0, 0);
              // Protocolo 8: el bloque de stats en +44 (los valores del server
              // mandan sobre el recálculo local, como antes con el F3:E1).
@@ -5214,7 +5216,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
              break;
          }
  
-@@ -1094,28 +615,6 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1094,28 +616,6 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              break;
          }
  
@@ -5243,7 +5245,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
          case 0x14: {
              // PMSG_ITEM_MODIFY_SEND (ItemManager.h:169) - el server
              // reescribe una celda del inventario.
-@@ -1125,101 +624,21 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1125,101 +625,21 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              pPickedItemKey = 0;            // suelta el item agarrado
              InsertInventoryItem(OffsetInventoryItems, 8, 8, Msg[4],
                           (BYTE*)Msg + 5, 0);
@@ -5359,7 +5361,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
              break;
          }
  
-@@ -1227,7 +646,7 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1227,7 +647,7 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              // F3/10: server snapshot of full inventory + equipment.
              // Portado del sub_404830 de la 0.52 en src/game/item/Item_Inventory.cpp.
              NetLog("NET:  → F3/10 Inventory snapshot");
@@ -5368,7 +5370,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
              break;
          }
          case 0x11: {
-@@ -1263,30 +682,30 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1263,30 +683,30 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
                  if (Size < 8) break;
                  BYTE slot = Msg[5];
                  BYTE skill = Msg[6];
@@ -5404,7 +5406,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
  
              int written = 0;
              for (int n = 0; n < count; ++n) {
-@@ -1295,30 +714,22 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1295,30 +715,22 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
                  BYTE slot   = Msg[off];
                  BYTE skill  = Msg[off + 1];
                  // BYTE level  = Msg[off + 2];  // packed level — TODO: store separately
@@ -5438,7 +5440,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
          // DESVIACION (0.97.20): catálogo de contenido del server.
          case 0xE7: gContentCatalog.ReceiveItems((const BYTE*)Msg, Size); break;
          case 0xE8: gContentCatalog.ReceiveMonsters((const BYTE*)Msg, Size); break;
-@@ -1330,131 +741,22 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1330,131 +742,22 @@ void NetRecv_F3(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          case 0xF0: gContentCatalog.ReceiveTexts((const BYTE*)Msg, Size); break;
          // DESVIACION (Fase 5): gates del server en lugar de Gate.bmd.
          case 0xF3: gContentCatalog.ReceiveGates((const BYTE*)Msg, Size); break;
@@ -5573,7 +5575,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      }
  }
  
-@@ -1544,6 +846,8 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1544,6 +847,8 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  
      const BYTE gate = Msg[3], map = Msg[4], gridX = Msg[5];
      const BYTE gridY = Msg[6], direction = Msg[7];
@@ -5582,7 +5584,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      NetLog("NET: 0x1C Teleport gate=%u map=%u xy=(%u,%u) dir=%u",
             (unsigned)gate, (unsigned)map, (unsigned)gridX,
             (unsigned)gridY, (unsigned)direction);
-@@ -1563,79 +867,21 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1563,79 +868,21 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      // preserva el offset vertical original antes de terminar el
      // teleport animation.
      float worldZ = RequestTerrainHeight(worldX, worldY);
@@ -5669,7 +5671,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
          {
              BYTE ackPkt[4] = { 0xC1, 0x04, 0xF3, 0x12 };
              gNetwork.Send(ackPkt, 4);
-@@ -1658,27 +904,11 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1658,27 +905,11 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          MouseUpdateTime = 0;                 // MouseUpdateTime
          MouseUpdateTimeMax = 6;                 // MouseUpdateTimeMax
          InventoryOpened = 0;
@@ -5697,7 +5699,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      } else {
          // El server usa gate=0 para el teleport de skill. IDA
          // completa ese efecto visual y limpia Teleport acá.
-@@ -1691,6 +921,31 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1691,6 +922,31 @@ void NetRecv_1C(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      SetPlayerStop(AsCharacter(hero));
  }
  
@@ -5729,7 +5731,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
  // 0x26
  void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  {
-@@ -1707,26 +962,21 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1707,26 +963,21 @@ void NetRecv_26(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      if (CharacterAttribute == 0) return;
      BYTE* charAttr = (BYTE*)(uintptr_t)CharacterAttribute;
      if (sub == 0xFD) {
@@ -5765,7 +5767,7 @@ index 0ac0b863c505f93a2f863316ec24d10ba454aac4..db85679e181dc6a7d7cfecce72fb12fa
      }
  }
  
-@@ -1745,107 +995,34 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -1745,107 +996,34 @@ void NetRecv_27(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      if (sub == 0xFE) {
          *(WORD*)(charAttr + 34) = (WORD)((Msg[4] << 8) | Msg[5]);
          *(WORD*)(charAttr + 38) = (WORD)((Msg[6] << 8) | Msg[7]);
