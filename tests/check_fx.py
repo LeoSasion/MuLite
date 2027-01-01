@@ -15,7 +15,7 @@ FRAME = Path('client/src/game/frame')
 UNITS = ('RenderFxSnapshots.cpp', 'RenderFxSnapshots.h', 'RenderInterpolation.cpp')
 
 
-def run(work, args):
+def restore(work, args):
     source = args.game.resolve()
     baseline = (args.reference.read_bytes() if args.reference else
                 subprocess.check_output(['git', 'show', ORIGINAL + ':' + PATCH], cwd=ROOT))
@@ -30,20 +30,29 @@ def run(work, args):
     for flags, patch in [(['-R'], (ROOT / PATCH).read_bytes()), ([], baseline)]:
         subprocess.run(['git', 'apply', *flags, *includes, '-'], cwd=work, input=patch, check=True)
 
+    return work
+
+
+def run(work, args):
+    source = args.game.resolve()
+    before = args.before.resolve() if args.before else restore(work, args)
     # Keep the actual internal ApplyFx implementation and the shipping blend math.
     # Compile the reference under separate symbols to share the live slot addresses.
     cxx = os.environ.get('CXX', 'c++')
     flags = ['-std=c++17', '-ffunction-sections', '-fdata-sections', '-ffp-contract=off']
     flags += (['-O1', '-fsanitize=address,undefined', '-fno-sanitize-recover=all']
               if args.sanitize else ['-O3'])
+    if args.before:
+        flags.append('-DFX_COMPARE_PAIRS')
     objects = []
-    for tree, prefix in [(work, 'Old'), (source, '')]:
+    revisions = [(before, 'Old'), (source, '')]
+    for tree, prefix in reversed(revisions) if args.reverse_link else revisions:
         wrap = work / (prefix + 'Blend.cpp')
         wrap.write_text('#include "game/frame/RenderInterpolation.cpp"\n'
                         f'void {prefix}DrawFx(float t) {{ fraction=t; ApplyFx(); }}\n')
         rename = ['-DRenderFxSnapshots_' + x + '=Old' + x
                   for x in ('BeginStep', 'EndStep', 'New', 'Reset', 'Owner', 'Read',
-                            'Count', 'SaveRenderState')] if prefix else []
+                            'Count', 'SaveRenderState', 'Paired')] if prefix else []
         if prefix:
             rename += ['-DRenderInterpolation_' + x + '=Old' + x
                        for x in ('Alpha', 'OwnerContinuous', 'OwnerOffset', 'Begin', 'End')]
@@ -57,20 +66,27 @@ def run(work, args):
                     source / FRAME / 'RenderSnapshots.cpp', source / FRAME / 'RenderInterpolationMath.cpp',
                     *objects, '-Wl,--gc-sections', '-o', exe], check=True)
     subprocess.run([exe, str(args.steps), str(args.seed), 'bench' if args.bench else 'check',
-                    str(args.hz)], check=True)
+                    str(args.hz), str(args.patterns)], check=True)
 
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--game', type=Path, default=ROOT / 'Mu-Linux', help='prepared MuLite checkout')
-    ap.add_argument('--reference', type=Path, help='V8.9.0 frame.patch for shallow clones')
+    reference = ap.add_mutually_exclusive_group()
+    reference.add_argument('--before', type=Path, help='prepared comparison tree with the paired-slot API')
+    reference.add_argument('--reference', type=Path, help='V8.9.0 frame.patch for shallow clones')
     ap.add_argument('--steps', type=int, default=500)
     ap.add_argument('--seed', type=int, default=890)
     ap.add_argument('--hz', type=int, default=0, help='pace long replays, e.g. 25 ticks/s')
     mode = ap.add_mutually_exclusive_group()
+    ap.add_argument('--reverse-link', action='store_true', help='link current objects first to check code layout effects')
+    mode.add_argument('--patterns', type=int, default=0, metavar='PAIRS',
+                      help='report per-pair capture CPU times for 16 slot distributions')
     mode.add_argument('--bench', action='store_true')
     mode.add_argument('--sanitize', action='store_true')
     args = ap.parse_args()
+    if args.patterns < 0:
+        ap.error('expected nonnegative pairs')
     if args.steps < 1 or args.hz < 0:
         ap.error('expected steps > 0 and hz >= 0')
     with tempfile.TemporaryDirectory() as tmp:

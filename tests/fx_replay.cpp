@@ -23,6 +23,9 @@ void RenderDerivedState_Cancel() {}
 void RenderDerivedState_Forget(const void*) {}
 void RenderDerivedState_SaveFx(void*,std::size_t,bool) {}
 
+#ifdef FX_COMPARE_PAIRS
+const std::vector<std::uint16_t>& OldPaired(RenderFxPool);
+#endif
 void OldBeginStep();
 void OldEndStep();
 void OldReset();
@@ -54,6 +57,9 @@ static void Compare(int step)
     for (auto& d: domains) {
         const auto id=RenderFxPool(domain++);
         assert(RenderFxSnapshots_Count(id)==d.count);
+#ifdef FX_COMPARE_PAIRS
+        assert(OldPaired(id)==RenderFxSnapshots_Paired(id));
+#endif
         for (int i=0;i<d.count;++i) {
             RenderFxView a,b;
             const bool live=OldRead(id,i,a);
@@ -207,6 +213,115 @@ static void Replay(int steps,unsigned seed,int hz)
     }
 }
 
+// Exercise transitions at five positions (including the first and last)
+// before capture, mid-step and after publication. Also invalidate context.
+static void CheckDenseTransitions()
+{
+    Tower::ready=true; LoadingWorld=0; EnableMainRender=1;
+    auto change=[](int pos,int mode) {
+        for (auto& d:domains) {
+            const int ids[]={0,1,2,d.count/2,d.count-1};
+            auto* p=d.slot(ids[pos]);
+            if (mode==0) p[0]=0;
+            else if (mode==1) p[4]^=1;
+            else {
+                if (mode==3) p[0]=0;
+                OldNew(p); RenderFxSnapshots_New(p);
+                p[0]=1;
+            }
+        }
+    };
+    OldReset(); RenderFxSnapshots_Reset();
+    for (int n=0;n<100;++n) {
+        for (auto& d:domains) for (int i=0;i<d.count;++i) {
+            auto* p=d.slot(i);
+            p[0]=1;
+            p[4]=static_cast<unsigned char>(i+1);
+            p[d.bytes-1]=static_cast<unsigned char>(i*17);
+        }
+        if (n%5==1) change((n/5)%5,n/25);
+        OldBeginStep(); RenderFxSnapshots_BeginStep();
+        if (n%5==2) change((n/5)%5,n/25);
+        if (n==13 || n==81) { OldReset(); RenderFxSnapshots_Reset(); }
+        if (n==38 || n==55) Models^=1;
+        for (auto& d:domains) d.slot(d.count/2)[d.bytes-1]^=0x42;
+        OldEndStep(); RenderFxSnapshots_EndStep();
+        if (n%5==3) change((n/5)%5,n/25);
+        Compare(n);
+    }
+    for (auto& d:domains) std::memset(d.base,0,d.input.size());
+    OldReset(); RenderFxSnapshots_Reset();
+    std::puts("PASS 100 saturated transitions and restored draw bytes");
+}
+
+enum class Pattern {
+    Empty, Few, Sparse, Third, Stride3, Half, Stride2, Busy, Full, TinyPrefix,
+    Hole, Random, Churn, NewSparse, NewDense, HotSingle, Count
+};
+
+static bool Active(Pattern pattern,Domain& d,int i,std::mt19937& random)
+{
+    switch (pattern) {
+    case Pattern::Few: case Pattern::Churn: return i%100==0;
+    case Pattern::Sparse: case Pattern::NewSparse: return i%10==0;
+    case Pattern::Third: return i<d.count/3;
+    case Pattern::Stride3: return i%3==0;
+    case Pattern::Half: return i<d.count/2;
+    case Pattern::Stride2: return i%2==0;
+    case Pattern::Busy: return i<d.count*9/10;
+    case Pattern::Full: case Pattern::NewDense: return true;
+    case Pattern::TinyPrefix: return i<2 || i%10==0;
+    case Pattern::Hole: return i!=d.count/2;
+    case Pattern::Random: return random()%4==0;
+    case Pattern::HotSingle: return d.base==domains[2].base && i%10==0;
+    default: return false;
+    }
+}
+
+// Alternate before/after order. Time both captures together, excluding
+// interpolation, initial high-water allocations and the reference checks.
+static void CapturePatterns(unsigned seed,int pairs)
+{
+    Tower::ready=true; LoadingWorld=0; EnableMainRender=1;
+    std::array<Pattern,int(Pattern::Count)> order;
+    for (int i=0;i<int(order.size());++i) order[i]=Pattern(i);
+    std::mt19937 shuffle(seed);
+    std::shuffle(order.begin(),order.end(),shuffle);
+    std::puts("pattern,active,pair,old_us,new_us");
+    for (Pattern pattern:order) {
+        int population=0;
+        std::mt19937 random(seed);
+        for (auto& d:domains) for (int i=0;i<d.count;++i)
+            population+=(d.slot(i)[0]=Active(pattern,d,i,random));
+        for (int i=0;i<kJointPoolSize;++i) Joints[i].NumTails=i%25;
+        OldReset(); RenderFxSnapshots_Reset();
+        auto step=[pattern](bool old) {
+            if (pattern>=Pattern::Churn) {
+                for (auto& d:domains) {
+                    if (pattern==Pattern::HotSingle && &d!=&domains[2]) continue;
+                    if (old) OldNew(d.slot(0)); else RenderFxSnapshots_New(d.slot(0));
+                }
+            }
+            if (old) { OldBeginStep(); OldEndStep(); }
+            else { RenderFxSnapshots_BeginStep(); RenderFxSnapshots_EndStep(); }
+        };
+        for (int i=0;i<3;++i) { step(true); step(false); }
+        Compare(seed%41);
+        const int repeats=population<100 ? 65 : population<1300 ? 18 : 6;
+        for (int pair=-1;pair<pairs;++pair) {
+            double us[2]{};
+            for (int j:{0,1}) {
+                const bool old=(pair+1+j+seed)%2;
+                const auto start=std::clock();
+                for (int i=0;i<repeats;++i) step(old);
+                us[old]=1e6*(std::clock()-start)/CLOCKS_PER_SEC/repeats;
+            }
+            if (pair>=0) std::printf("%d,%d,%d,%.3f,%.3f\n",int(pattern),population,pair,us[1],us[0]);
+        }
+        Compare(seed%41);
+    }
+}
+
 static void Benchmark(int stride,bool longTails=false)
 {
     int population=0;
@@ -239,9 +354,12 @@ static void Benchmark(int stride,bool longTails=false)
 }
 int main(int argc,char** argv)
 {
-    assert(argc==5);
+    assert(argc==5 || argc==6);
+    CheckDenseTransitions();
     CheckSameIdentityReuse();
     Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]));
+    const int pairs=argc==6 ? std::atoi(argv[5]) : 0;
+    if (pairs>0) CapturePatterns(std::strtoul(argv[2],nullptr,10),pairs);
     if (!std::strcmp(argv[3],"bench")) {
         for (int stride:{0,100,10,1}) Benchmark(stride);
         for (int stride:{100,10,1}) Benchmark(stride,true);
