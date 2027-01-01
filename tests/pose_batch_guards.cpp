@@ -112,6 +112,28 @@ static void CheckVertexBudget(CHARACTER* actors, BMD& model) {
     for (float v:positions) assert(v==-19.f);
     ObjectPose_EndBatch();
     assert(!restore());
+
+    // A reused model pointer can reference different bones next batch.
+    // The last actor must see the new set, with no stale bits left over.
+    short next=first+1;
+    while (next<model.NumBones && bones[next].Dummy) ++next;
+    assert(next<model.NumBones);
+    for (int i=0;i<count;++i) {
+        std::memcpy(vertices.data()+16*i,&next,sizeof(next));
+        std::memcpy(normals.data()+20*i,&next,sizeof(next));
+    }
+    ObjectPose_BeginBatch();
+    PrepareContext(&o,&model);
+    assert(batchActive && batchCount==5 && ReuseBones(&o,&model,matrices.data(),1));
+    matrices[first*12]+=.5f;
+    assert(restore());
+    vertices[2]^=1;
+    assert(!restore());
+    vertices[2]^=1;
+    assert(restore());
+    matrices[next*12]+=.5f;
+    assert(!restore());
+    ObjectPose_EndBatch();
     model=saved;
 }
 
