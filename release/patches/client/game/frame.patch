@@ -158,10 +158,10 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
  void RenderDerivedState_SaveObject(void *node);
 diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
-index 01a416b967413642bf3b28a2be212e531ffe57fb..7c9013ddb17b59e6f4857db39862d38b60465dd9 100644
+index 01a416b967413642bf3b28a2be212e531ffe57fb..79e92da97c101d941ef26a96f23bc5404483ea83 100644
 --- a/client/src/game/frame/RenderFxSnapshots.cpp
 +++ b/client/src/game/frame/RenderFxSnapshots.cpp
-@@ -1,76 +1,111 @@
+@@ -1,76 +1,114 @@
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
 -#include "game/core/RenderDerivedState.h"
@@ -249,10 +249,13 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7c9013ddb17b59e6f4857db39862d38b
 -        CharSelectSceneInitialized && CurrentProtocolState>50 :
 -        SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
 +    return SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
++}
++bool SameScene() {
++    return scene==SceneFlag && world==Tower::CurrentId() && models==Models;
  }
  bool Context() {
 -    return Ready() && scene==SceneFlag && world==gMapManager.GetCurrentMap() && models==Models;
-+    return Ready() && scene==SceneFlag && world==Tower::CurrentId() && models==Models;
++    return Ready() && SameScene();
  }
  Identity ReadIdentity(const Pool& pool, int index) {
      Identity id;
@@ -295,7 +298,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7c9013ddb17b59e6f4857db39862d38b
  }
  
  // DESVIACION: capturas externas en CADA paso; ninguna escribe estado del juego.
-@@ -78,27 +113,65 @@ void RenderFxSnapshots_BeginStep() {
+@@ -78,27 +116,65 @@ void RenderFxSnapshots_BeginStep() {
      const bool context=published && Context();
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
          Pool &pool=Pools()[domain];
@@ -374,7 +377,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7c9013ddb17b59e6f4857db39862d38b
  }
  void RenderFxSnapshots_New(const void *slot) {
      const std::uintptr_t address=(std::uintptr_t)slot;
-@@ -107,16 +180,39 @@ void RenderFxSnapshots_New(const void *slot) {
+@@ -107,39 +183,71 @@ void RenderFxSnapshots_New(const void *slot) {
          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
              RenderDerivedState_Forget(slot);
@@ -414,24 +417,35 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..7c9013ddb17b59e6f4857db39862d38b
 +    return Pools()[static_cast<int>(domain)].paired;
 +}
  bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
-     const int count=RenderFxSnapshots_Count(domain);
-     out={};
-@@ -125,21 +221,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+-    const int count=RenderFxSnapshots_Count(domain);
+-    out={};
+-    if (index<0 || index>=count || !Ready()) return false;
++    if ((int)domain<0 || (int)domain>=(int)RenderFxPool::Count || index<0 || !Ready()) {
++        out={};
++        return false;
++    }
+     const Pool &pool=Pools()[(int)domain];
++    if (index>=pool.count) { out={}; return false; }
      const Identity live=ReadIdentity(pool,index);
-     if (!live.live) return false;
-     out.bytes=pool.bytes;
+-    if (!live.live) return false;
+-    out.bytes=pool.bytes;
 -    out.previous=out.current=pool.base+index*pool.bytes;
-+    out.slot=pool.base+index*pool.bytes;
-+    out.previous=out.current=out.slot;
-     if (!published || !Context() || !Same(pool.after[index],live)) return true;
+-    if (!published || !Context() || !Same(pool.after[index],live)) return true;
 -    out.current=pool.current.data()+index*pool.bytes;
 -    out.continuous=pool.continuous[index];
-+    out.current=pool.current.data()+pool.after[index].sample*pool.bytes;
++    if (!live.live) { out={}; return false; }
++    auto *slot=pool.base+index*pool.bytes;
++    const auto& last=pool.after[index];
++    if (!published || !SameScene() || !Same(last,live)) {
++        out={slot,slot,slot,pool.bytes,false};
++        return true;
++    }
++    const auto *current=pool.current.data()+last.sample*pool.bytes;
 +    const auto previous=pool.previousSample[index];
-+    out.continuous=previous!=NoSample;
      // Un alta sólo tiene muestra actual; no exponer bytes viejos como previo.
 -    out.previous=out.continuous ? pool.previous.data()+index*pool.bytes : out.current;
-+    out.previous=out.continuous ? pool.previous.data()+previous*pool.bytes : out.current;
++    const auto *prior=previous!=NoSample ? pool.previous.data()+previous*pool.bytes : current;
++    out={slot,prior,current,pool.bytes,previous!=NoSample};
      return true;
  }
  
