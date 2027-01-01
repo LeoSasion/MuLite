@@ -76,6 +76,8 @@ def run(args, work):
         return ["--out", args.out/name] if args.out else []
 
     test("check_rigid.py", "--reference", ref/"render.patch", *output("gear"))
+    if args.textures:
+        test("check_ui_codecs.py", args.game, "--original", before, "--gl")
     test("check_equipment_replay.py", args.game, "--original", before)
     test("check_fx_frames.py", before, args.game, *output("effects"))
     test("check_ring.py", before, args.game)
@@ -96,6 +98,7 @@ if __name__ == "__main__":
     parser.add_argument("--release", type=Path, help="c3f370e release/ directory for shallow clones")
     parser.add_argument("--out", type=Path, help="new directory for PPM frames and binary traces")
     parser.add_argument("--floor", type=Path, help="also replay a staged Floor1.mlt and height variants")
+    parser.add_argument("--textures", action="store_true", help="also verify staged UI and OZT textures with Mesa")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         run(options, Path(tmp))

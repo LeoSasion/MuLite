@@ -1349,7 +1349,7 @@ index db7f3428796bb12fb6f8a0caba3a07c8edd27ed1..eb0319c10419ffad877a18f221fc80c4
  char* TextureBase();
  void ResetModels();
 diff --git a/client/src/render/Texture/ImageCodec.cpp b/client/src/render/Texture/ImageCodec.cpp
-index 40ee7173c6c99993e6e6134c46670d2c145b74e7..214b265c81394c26adc0b868014946f11962bf46 100644
+index 40ee7173c6c99993e6e6134c46670d2c145b74e7..0929e2fcf04ae4f8a8428dc71b75755c6acd2cc1 100644
 --- a/client/src/render/Texture/ImageCodec.cpp
 +++ b/client/src/render/Texture/ImageCodec.cpp
 @@ -6,7 +6,6 @@
@@ -1360,7 +1360,55 @@ index 40ee7173c6c99993e6e6134c46670d2c145b74e7..214b265c81394c26adc0b868014946f1
  #define STB_IMAGE_IMPLEMENTATION
  #include "../../../lib/stb/stb_image.h"
  #define STB_IMAGE_WRITE_IMPLEMENTATION
-@@ -76,33 +75,6 @@ bool DecodeBuffer(unsigned char* data, size_t length, Format format, int maxSize
+@@ -38,6 +37,29 @@ bool Decode(FILE* file, int prefix, Format format, int maxSize, Image& out)
+     return DecodeBuffer(bytes.get(), length, format, maxSize, out);
+ }
+ 
++// The published OZT files are raw, bottom-up BGRA. Convert and reverse
++// rows together. Keep stb for alternate descriptors, origins and trailers.
++static bool DecodeStockTga(const unsigned char* rows, int width, int height, Image& out)
++{
++    const size_t stride = static_cast<size_t>(width) * 4;
++    auto* pixels = static_cast<unsigned char*>(STBI_MALLOC(stride * height));
++    if (!pixels) return false;
++    for (int y = 0; y < height; ++y) {
++        const auto* src = rows + (height - 1 - y) * stride;
++        auto* dst = pixels + y * stride;
++        for (int x = 0; x < width; ++x) {
++            dst[4*x] = src[4*x+2];
++            dst[4*x+1] = src[4*x+1];
++            dst[4*x+2] = src[4*x];
++            dst[4*x+3] = src[4*x+3];
++        }
++    }
++    stbi_image_free(out.pixels);
++    out.pixels = pixels;
++    out.width = width; out.height = height; out.channels = 4;
++    return true;
++}
++
+ bool DecodeBuffer(unsigned char* data, size_t length, Format format, int maxSize, Image& out)
+ {
+     if (!data || maxSize <= 0) return false;
+@@ -55,8 +77,15 @@ bool DecodeBuffer(unsigned char* data, size_t length, Format format, int maxSize
+             return false;
+         const int width = data[12] | (data[13] << 8);
+         const int height = data[14] | (data[15] << 8);
+-        if (!PaddedExtent(width, maxSize) || !PaddedExtent(height, maxSize) ||
+-            static_cast<size_t>(width) * height > (length - 18) / 4) return false;
++        const int w = PaddedExtent(width, maxSize), h = PaddedExtent(height, maxSize);
++        const size_t count = static_cast<size_t>(width) * height;
++        if (!w || !h || count > (length - 18) / 4) return false;
++        static constexpr unsigned char origin[9]{};
++        static constexpr char trailer[] = "\0\0\0\0\0\0\0\0TRUEVISION-XFILE.";
++        if (w <= INT_MAX / 4 / h && data[17] == 8 && length == 18 + 4 * count + sizeof(trailer) &&
++            !std::memcmp(data + 3, origin, sizeof(origin)) &&
++            !std::memcmp(data + 18 + 4 * count, trailer, sizeof(trailer)))
++            return DecodeStockTga(data + 18, width, height, out);
+         // The legacy loader always reversed storage rows, ignoring origin bits.
+         // Normalize the local header only; assets on disk are never modified.
+         data[17] &= ~0x30;
+@@ -76,33 +105,6 @@ bool DecodeBuffer(unsigned char* data, size_t length, Format format, int maxSize
      return true;
  }
  
