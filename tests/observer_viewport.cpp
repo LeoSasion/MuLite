@@ -53,8 +53,18 @@ void Party_RefreshViewportLinks() {}
 CHealthBar gHealthBar;
 void CHealthBar::Remove(WORD) {}
 float* CreateEffect(int, float*, float*, float*, float*, float*, float*, float*, byte) { return nullptr; }
-void CContentCatalog::SetEntityPart(const void*,int,int) { std::abort(); }
-const Proto::CATALOG_PET* CContentCatalog::GetPet(int) const { std::abort(); }
+static std::array<int, 9> parts;
+static bool checkingGear;
+static int helper;
+void CContentCatalog::SetEntityPart(const void* target, int part, int item) {
+    assert(checkingGear && target == actors && parts.at(part) == -1);
+    parts.at(part) = item;
+}
+const Proto::CATALOG_PET* CContentCatalog::GetPet(int id) const {
+    assert(checkingGear && helper == -1);
+    helper = id;
+    return nullptr;
+}
 int CContentCatalog::GetWingItem(int) const { std::abort(); }
 int CContentCatalog::GetItemModel(int) const { std::abort(); }
 namespace TextEngine {
@@ -352,8 +362,32 @@ static void correctionControls()
     assert(hero.JumpTime == 1 && hero.PositionX == x && hero.PositionY == y);
 }
 
+void ApplyCustomEquipment(BYTE*, const BYTE*);
+
+static void checkGearAlignment()
+{
+    checkingGear = true;
+    constexpr WORD ids[9] = {512, 0xffff, 511, 513, 0, 1307, 0xfffe, 714, 902};
+    for (int offset : {0, 1}) {
+        alignas(WORD) BYTE packet[19]{};
+        auto* data = packet + offset;
+        for (int i = 0; i < 9; ++i) {
+            data[2*i] = BYTE(ids[i]);
+            data[2*i+1] = BYTE(ids[i] >> 8);
+        }
+        parts.fill(-1);
+        helper = -1;
+        ApplyCustomEquipment(reinterpret_cast<BYTE*>(actors), data);
+        const std::array<int, 9> expected{-1, 513, -1, 1307, 0xfffe, 512, -1, 714, 902};
+        assert(parts == expected && helper == 902);
+    }
+    checkingGear = false;
+    std::puts("PASS aligned and odd-offset equipment, all nine slot mappings and helper lookup");
+}
+
 int main(int argc, char** argv)
 {
+    checkGearAlignment();
     assert(argc == 2);
     Tower::ready = true;
     TowerFloor::Data map;

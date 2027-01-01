@@ -7198,7 +7198,7 @@ index e700639d6b4cbfb13cd57b3175d913068feefecb..5c5ec0abd0051b2ef9c955a924af651c
 -    Party_Keepalive();
 -}
 diff --git a/client/src/net/Recv/Recv_Viewport.cpp b/client/src/net/Recv/Recv_Viewport.cpp
-index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d852114f726 100644
+index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..bfbc160b9dfcb9d41a1052db281c21ec2c22f4aa 100644
 --- a/client/src/net/Recv/Recv_Viewport.cpp
 +++ b/client/src/net/Recv/Recv_Viewport.cpp
 @@ -3,59 +3,25 @@
@@ -7267,7 +7267,27 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
  // cubre el estado inicial, no los cambios.
  //
  // PMSG_ITEM_CHANGE_SEND (ItemManager.h:108, `header.set` -> C1 con PBMSG_HEAD de
-@@ -127,8 +93,6 @@ void Recv_ChangePlayer(const BYTE* Msg, int Size)
+@@ -102,12 +68,17 @@ int Net_LevelConvert(BYTE Level)
+ void ApplyCustomEquipment(BYTE* c, const BYTE* items)
+ {
+     static const int kPart[9] = { 5, 6, 0, 1, 2, 3, 4, 7, 8 };
++    // The equipment extension can start at an odd packet offset.
++    const auto itemAt = [items](int slot) -> WORD {
++        const auto* bytes = items + slot * 2;
++        return WORD(bytes[0] | (bytes[1] << 8));
++    };
+     for (int slot = 0; slot < 9; ++slot) {
+-        const WORD item = *(const WORD*)(items + slot * 2);
++        const WORD item = itemAt(slot);
+         if (item != 0xFFFF && item >= ITEM_MAX_VANILLA) gContentCatalog.SetEntityPart(c, kPart[slot], item);
+     }
+     // CustomPet: el CharSet lo trajo como "sin helper"; acá se crea su bug.
+-    const WORD helper = *(const WORD*)(items + 8 * 2);
++    const WORD helper = itemAt(8);
+     if (helper != 0xFFFF && helper >= ITEM_MAX_VANILLA && gContentCatalog.GetPet(helper)) {
+         *(WORD*)&AsCharacter(c)->Helper.Type = (WORD)ItemModel(helper);
+         DeleteBug((intptr_t)c);
+@@ -127,8 +98,6 @@ void Recv_ChangePlayer(const BYTE* Msg, int Size)
          return;
      }
      BYTE* c = (BYTE*)(uintptr_t)CharactersClient + (size_t)idx * CHARACTER_STRIDE;
@@ -7276,7 +7296,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
  
      const bool  empty  = (Msg[5] == 0xFF);
      const int   type   = ConvertItemType((BYTE*)Msg + 5);   // 0x0047B110
-@@ -214,6 +178,39 @@ void Recv_ChangePlayer(const BYTE* Msg, int Size)
+@@ -214,6 +183,39 @@ void Recv_ChangePlayer(const BYTE* Msg, int Size)
      SetCharacterScale(AsCharacter(c));   // SetCharacterScale
  }
  
@@ -7316,7 +7336,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
  // 0x10
  void NetRecv_10(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  {
-@@ -237,6 +234,8 @@ void NetRecv_10(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -237,6 +239,8 @@ void NetRecv_10(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          }
      }
      if (h && AsCharacter(h)->Dead == 0) {
@@ -7325,7 +7345,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
          // ReceiveMoveCharacter @ 00427B90: speed is always updated.
          AsCharacter(h)->TargetAngle = (BYTE)(Msg[7] >> 4);
  
-@@ -249,6 +248,8 @@ void NetRecv_10(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -249,6 +253,8 @@ void NetRecv_10(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
                  AsCharacter(h)->PositionY = gy;
              }
          } else {
@@ -7334,7 +7354,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
              // ReceiveMoveCharacter 00427B90: remote entities store
              // el destino del server en +774/+775, calcula la
              // ruta desde las coordenadas de grilla cacheadas (+904/+908), y después
-@@ -298,6 +299,8 @@ void NetRecv_11(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -298,6 +304,8 @@ void NetRecv_11(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          }
      }
      if (h) {
@@ -7343,7 +7363,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
          // ReceiveMovePosition 00427F40 sólo refresca el estado de
          // grilla y encola la actualización de posición. Las coordenadas
          // de mundo las avanza el tick normal de la entidad.
-@@ -313,12 +316,19 @@ void NetRecv_11(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -313,12 +321,19 @@ void NetRecv_11(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          // quedaban, pisaba la grilla corregida y el camino siguiente volvía a
          // salir lejos de la posición del server, rechazo tras rechazo.  Se
          // corta el camino y el deslizamiento (JumpTime) lo lleva al lugar.
@@ -7369,7 +7389,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
          }
      }
  }
-@@ -361,7 +371,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -361,7 +376,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      // ViewSkillState, name[40], tx, ty, DirAndPkLevel, padding = 62 bytes.
      // Protocolo 3 (Fase 5, A5): + PhysiSpeed, MagicSpeed (WORD) = 66 bytes.
      // Protocolo 7 (Fase 5, C2): + ExtItem[9] (WORD) = 84 bytes.
@@ -7378,7 +7398,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
      const int NAME = (int)NetText::CharacterNameSize;
      int entryStart = 4 + hdrOff;
      const int entryStride = 46 + NAME;
-@@ -372,6 +382,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -372,6 +387,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      BYTE* basePtr = (BYTE*)(uintptr_t)CharactersClient;
      for (int i = 0; i < count && (entryStart + (i + 1) * entryStride) <= Size; ++i) {
          const BYTE* e = Msg + entryStart + i*entryStride;
@@ -7386,7 +7406,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
          // Layout decompilado del binario MuEmu
          // server (CViewport::GCViewportPlayerSend, asm a1590).
          // Stride 62 bytes (0.97.40):
-@@ -387,7 +398,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -387,7 +403,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          BYTE dirpk = e[0x14 + NAME];
          BYTE dir = (dirpk >> 4) & 0x0F;
          const WORD viewSkillState = (WORD)(e[0x10] | (e[0x11] << 8));
@@ -7394,7 +7414,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
          // Un refresco de viewport por gate de mapa de MuEmu puede devolver
          // como eco al personaje local. El original mantiene al Hero como único objeto
          // para HeroKey; pasarlo por CreateCharacter crea
-@@ -399,43 +409,20 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -399,43 +414,20 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          BYTE* heroEnt = (BYTE*)(uintptr_t)Hero;
          const WORD heroKeyReal = heroEnt ? AsCharacter(heroEnt)->Key : g_HeroKey;
          if (entityId == g_HeroKey || entityId == heroKeyReal) {
@@ -7445,7 +7465,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
                  // Combat_PacketDispatch (IDA 00429690) no excluye
                  // la fila del jugador local: CreateCharacterPointer
                  // reinicia Character+120, ChangeCharacterExt aplica
-@@ -463,7 +450,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -463,7 +455,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
                     (unsigned)entityId);
              continue;
          }
@@ -7454,7 +7474,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
          // slot por Key sin excluir a nadie —IDA `Combat_PacketDispatch` L86 llama
          // `CreateCharacter(key, 390, x, y, 0.0)` para TODAS las entradas— y si no
          // lo encuentra reusa uno inactivo llamando antes a `DeleteCloth`.  No
-@@ -487,6 +474,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -487,6 +479,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              // has no faithful class/equipment visual setup.
              const BYTE charSet0 = e[4];
              AsCharacter(slot)->Class = (BYTE)(((charSet0 >> 4) | (charSet0 & 0x10)) >> 1);
@@ -7462,7 +7482,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
              AsCharacter(slot)->Skin = 0;
              AsCharacter(slot)->PK = dirpk & 0x0F;
              switch (charSet0 & 0x0F) {
-@@ -517,6 +505,9 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -517,6 +510,9 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              AsCharacter(slot)->JumpTime = 0;
              AsCharacter(slot)->TargetX = tx;
              AsCharacter(slot)->TargetY = ty;
@@ -7472,7 +7492,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
              AsCharacter(slot)->PathNum = 0;    // path_wp_count
              AsCharacter(slot)->PositionX = x;
              AsCharacter(slot)->PositionY = y;
-@@ -536,7 +527,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -536,7 +532,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
              // para que Mana Shield y el resto de los buffs persistentes
              // appear without waiting for another 0x07 transition.
              ApplyPersistentSkillEffect97k(slot, viewSkillState, 1);
@@ -7480,7 +7500,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
              NetLog("NET:    0x12 spawn player slot=%d id=%d name=%s pos=(%d,%d)",
                     spawnSlot, entityId, name, x, y);
          }
-@@ -547,173 +537,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -547,173 +542,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      Party_RefreshViewportLinks();
  }
  
@@ -7682,7 +7702,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
          }
      }
  }
-@@ -732,99 +587,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -732,99 +592,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
      for (int i = 0; i < entries; ++i) {
          const int offset = 4 + i * 2;
          const int entityId = ((Msg[offset] << 8) | Msg[offset + 1]) & 0x7FFF;
@@ -7782,7 +7802,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
  // 0x25
  void NetRecv_25(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
  {
-@@ -868,31 +636,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+@@ -868,31 +641,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
          OBJECT* o = &gi->Object;
  
          *(WORD *)&gi->Item.Type = (WORD)itemType;   // sin el +400 del modelo
