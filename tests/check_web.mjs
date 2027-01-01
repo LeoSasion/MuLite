@@ -16,7 +16,7 @@ const digest = Buffer.from(await webcrypto.subtle.digest('SHA-256', bytes)).toSt
 const key = '/main.data';
 const url = key + '?v=' + digest;
 
-async function start(cache, {body = bytes, marks = [], renew = 'ok', fallback,
+async function start(cache, {body = bytes, packStatus = 200, marks = [], renew = 'ok', fallback,
                              assets = {'main.data': digest}, links = [], requests = [], scripts = []} = {}) {
     const status = {};
     let done;
@@ -45,7 +45,7 @@ async function start(cache, {body = bytes, marks = [], renew = 'ok', fallback,
             if (path === '/renew') return new Response(await renew);
             assert.equal(path, url);
             assert.equal(options.cache, cache ? 'no-store' : 'default');
-            return new Response(body);
+            return new Response(body, {status: packStatus});
         },
     };
     bootstrap.runInNewContext(context);
@@ -112,6 +112,27 @@ test('a bad download reaches neither storage nor the game', async () => {
     assert.equal(writes, 0);
     assert.deepEqual(result.scripts, []);
     assert.match(result.status.textContent, /校验失败/);
+});
+
+test('a truncated, partial or unavailable new pack leaves the previous snapshot intact', async () => {
+    const old = Uint8Array.of(35, 94, 21, 56);
+    const oldDigest = Buffer.from(await webcrypto.subtle.digest('SHA-256', old)).toString('hex');
+    for (const packStatus of [200, 206, 416, 503]) {
+        let saved = new Response(old, {headers: {'X-Mu-Pack': oldDigest}});
+        const cache = {
+            async match() { return saved.clone(); },
+            async put(path, next) { saved = next; }
+        };
+        const attempt = await start(cache, {body: bytes.subarray(0, 2), packStatus});
+        assert.deepEqual(attempt.scripts, []);
+        assert.equal(attempt.marks.at(-1), 'mulite-start-failed');
+        assert.equal(saved.headers.get('X-Mu-Pack'), oldDigest);
+        assert.deepEqual(new Uint8Array(await saved.clone().arrayBuffer()), old);
+        const retry = await start(cache);
+        assert.deepEqual(retry.scripts, ['/main.js']);
+        assert.equal(saved.headers.get('X-Mu-Pack'), digest);
+        assert.deepEqual(new Uint8Array(await saved.arrayBuffer()), bytes);
+    }
 });
 
 test('a delayed cache hit precedes handoff and game readiness stays separate', async () => {
