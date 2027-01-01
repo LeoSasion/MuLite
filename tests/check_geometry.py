@@ -9,7 +9,8 @@ import tempfile
 
 from check_pose import UNITS, build, models, restore
 
-SOURCES = (*UNITS, "render/entity/Entity_AnimationLegacy.cpp", "render/model/Skinning.cpp")
+SOURCES = (*UNITS, "game/math/Math_LegacyTransforms.cpp",
+           "render/entity/Entity_AnimationLegacy.cpp", "render/model/Skinning.cpp")
 
 
 def compare(args, work):
@@ -20,7 +21,8 @@ def compare(args, work):
     for tree, binary in ((baseline, before), (args.game, after)):
         build(tree, binary, args.sanitize, "geometry.cpp", SOURCES)
         with binary.with_suffix(".bin").open("wb") as trace:
-            subprocess.run([binary, *names], cwd=assets, stdout=trace, check=True)
+            options = ["--check-reserved"] if binary == after else []
+            subprocess.run([binary, *options, *names], cwd=assets, stdout=trace, check=True)
     a, b = before.with_suffix(".bin"), after.with_suffix(".bin")
     if not a.stat().st_size or not filecmp.cmp(a, b, shallow=False):
         raise SystemExit("Mismatch in bounds, vertex, normal or light buffers")

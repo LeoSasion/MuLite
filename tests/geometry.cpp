@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cstring>
 #include <ctime>
 #include <string>
 #include <vector>
@@ -25,9 +26,28 @@ static void transform(BMD& m, int flags) {
     Skeleton_Transform(&m, bones, minimum, maximum, bounds, (flags >> 4) & 1);
 }
 
-static void record(BMD& m, int flags) {
+// Compare the same attachment at each bone in local and translated modes.
+static void sockets(BMD& m, int flags, float* out) {
+    float offset[3] = {-4.f, 11.f, 0.f};
+    for (int i = 0; i < m.NumBones; ++i) {
+        float matrix[3][4];
+        std::memcpy(matrix, bones + 12*i, sizeof matrix);
+        BMD__TransformPosition(&m, matrix, offset, out + 3*i, (flags & 16) != 0);
+    }
+}
+
+static void record(BMD& m, int flags, bool checkReserved) {
     ++draws;
+    assert(m.NumBones >= 0 && m.NumBones <= 512);
+    // Only guard the candidate. The pinned client writes to this reserved tail.
+    const unsigned char guard = 0xa5 ^ flags;
+    if (checkReserved) std::memset(m._unkB4, guard, sizeof m._unkB4);
+    float before[512*3], after[512*3];
+    sockets(m, flags, before);
     transform(m, flags);
+    if (checkReserved) for (auto b : m._unkB4) assert(b == guard);
+    sockets(m, flags, after);
+    assert(!memcmp(before, after, m.NumBones * 3 * sizeof(float)));
     writeData(bounds, sizeof(bounds));
     if (m.NumBones) {
         const auto& palette = Skinning::Pose::Palette();
@@ -78,7 +98,9 @@ static void benchmark(std::vector<BMD>& models) {
 
 int main(int argc, char** argv) {
     const bool bench = argc > 1 && std::string(argv[1]) == "--bench";
-    std::vector<BMD> models(argc-1-bench);
+    const bool checkReserved = argc > 1 && std::string(argv[1]) == "--check-reserved";
+    const int first = (bench || checkReserved) ? 2 : 1;
+    std::vector<BMD> models(argc-first);
     assert(models.size() == 318);
     for (int i = 0; i < 512; ++i) {
         float angle[3] = {float(i%22), float(i*7%90), float(i*57%360)};
@@ -87,9 +109,11 @@ int main(int argc, char** argv) {
         bones[i*12+7] = -.081f * i;
         bones[i*12+11] = 7.75f * i;
     }
+    float initialBones[512*12];
+    std::memcpy(initialBones, bones, sizeof bones);
     for (std::size_t i = 0; i < models.size(); ++i) {
         auto& m = models[i];
-        BMD__Open(&m, "", argv[i+1+bench], 0);
+        BMD__Open(&m, "", argv[i+first], 0);
         assert(m.Meshs && m.Actions);
         m.BodyScale = .5f + .04f * (i%43);
         m.BodyOrigin[0] = 20515.75f;
@@ -98,7 +122,10 @@ int main(int argc, char** argv) {
         m.ShadowAngle[0] = (i*17)%360;
         m.ShadowAngle[1] = (i*37)%360;
         m.ShadowAngle[2] = (i*49)%360;
-        if (!bench) for (int flags = 0; flags < 32; ++flags) record(m, flags);
+        if (!bench) for (int flags = 0; flags < 32; ++flags) {
+            record(m, flags, checkReserved);
+            assert(!memcmp(initialBones, bones, sizeof bones));
+        }
     }
     if (bench) benchmark(models);
     else std::fprintf(stderr, "%d poses, %d vertices, %d normals\n",draws,positions,normals);

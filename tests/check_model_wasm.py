@@ -13,7 +13,7 @@ from check_geometry import SOURCES
 TRACES = {"pose": 30418357, "geometry": 32050432, "light_matches": 261192}
 
 
-def replay(tree, folder, assets, names):
+def replay(tree, folder, assets, names, *, check_reserved=False):
     src = tree.resolve() / "client/src"
     folder.mkdir()
     cxx = [os.environ.get("EMXX", "em++"), "-std=c++17", "-O3", "-UNDEBUG",
@@ -28,7 +28,8 @@ def replay(tree, folder, assets, names):
                         "-sINITIAL_MEMORY=268435456", "-sSTACK_SIZE=2097152",
                         HERE/(unit + ".cpp"), *objects, "-o", js], cwd=folder, check=True)
         with js.with_suffix(".bin").open("wb") as trace:
-            subprocess.run([os.environ.get("NODE", "node"), js, *names], cwd=assets,
+            options = ["--check-reserved"] if check_reserved and unit == "geometry" else []
+            subprocess.run([os.environ.get("NODE", "node"), js, *options, *names], cwd=assets,
                            stdout=trace, check=True)
 
 
@@ -37,7 +38,7 @@ def run(game, baseline, work):
     names = models(assets)
     old, new = work/"original", work/"current"
     replay(baseline, old, assets, names)
-    replay(game, new, assets, names)
+    replay(game, new, assets, names, check_reserved=True)
     for unit, size in TRACES.items():
         wasm = unit + ".wasm"
         if filecmp.cmp(old/wasm, new/wasm, shallow=False):
