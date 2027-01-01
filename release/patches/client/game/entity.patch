@@ -3829,7 +3829,7 @@ index 0000000000000000000000000000000000000000..3090f12648ff6249c38db523764bdd6f
 +}
 +}
 diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
-index 29a113dab332e0f661a852263e44cdaed24f8ff1..c089bad2beac9cbfa203983e60d4b1b2e1a291eb 100644
+index 29a113dab332e0f661a852263e44cdaed24f8ff1..8de1df026f43470eff0e527e0247d9d3d9f218b8 100644
 --- a/client/src/game/entity/ObjectPose.cpp
 +++ b/client/src/game/entity/ObjectPose.cpp
 @@ -1,6 +1,8 @@
@@ -4148,7 +4148,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..c089bad2beac9cbfa203983e60d4b1b2
              }
          }
      }
-@@ -258,13 +243,18 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -258,17 +243,22 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
  void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int priorFrame,
      unsigned char priorAction, unsigned int* angles, float* head, char special, char translate)
  {
@@ -4170,6 +4170,11 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..c089bad2beac9cbfa203983e60d4b1b2
      std::vector<std::vector<unsigned char>> vertices,normals;
      std::array<bool,200> usedBones{};
      std::size_t epoch=0;
+-    bool geometry=false;
++    bool geometry=false, safe=false, writesParent=false;
+ };
+ struct PreparedMesh {
+     const unsigned char* vertices=nullptr;
 @@ -277,9 +267,28 @@ struct PreparedMesh {
      const std::vector<unsigned char>* rawNormals=nullptr;
      std::vector<float> positions,rotatedNormals,light;
@@ -4235,7 +4240,39 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..c089bad2beac9cbfa203983e60d4b1b2
          }
      }
      if(visible<4 || (vertexWork<16384 && boneWork<1024)) return;
-@@ -387,14 +397,16 @@ void ObjectPose_BeginBatch() {
+@@ -372,29 +382,40 @@ void ObjectPose_BeginBatch() {
+         if(count<=0 || count>200 || model->NumActions<=0 ||
+            (uintptr_t)model->Bones<0x10000u || (uintptr_t)model->Actions<0x10000u) continue;
+         const auto* rawBones=reinterpret_cast<const ModelAnimationBone*>(model->Bones);
+-        bool safe=true; p.writesParent=false;
+-        for(int i=0;i<count;++i) {
+-            if(rawBones[i].Dummy) continue;
+-            const int parent=rawBones[i].Parent;
+-            // Un padre no calculado depende del destino anterior: dejarlo en serie.
+-            if(parent< -1 || parent>=i || (parent>=0 && rawBones[parent].Dummy)) safe=false;
+-            if(parent== -1) p.writesParent=true;
+-        }
+-        if(!safe) continue;
+         auto& frozen=frozenModels[model];
+         const bool fresh=frozen.epoch!=batchEpoch;
+-        frozen.epoch=batchEpoch; p.frozen=&frozen;
++        if(fresh) {
++            // The topology is shared only within this batch. Cache failures
++            // too, but retry even the same pointer on the next batch.
++            frozen.epoch=batchEpoch;
++            frozen.safe=true;
++            frozen.writesParent=false;
++            for(int i=0;i<count;++i) {
++                if(rawBones[i].Dummy) continue;
++                const int parent=rawBones[i].Parent;
++                if(parent< -1 || parent>=i || (parent>=0 && rawBones[parent].Dummy)) {
++                    frozen.safe=false;
++                    break;
++                }
++                if(parent== -1) frozen.writesParent=true;
++            }
++        }
++        if(!frozen.safe) continue;
          if(fresh) {
              const auto* boneBytes=reinterpret_cast<const unsigned char*>(rawBones);
              frozen.boneHeaders.assign(boneBytes,boneBytes+count*sizeof(ModelAnimationBone));
@@ -4243,6 +4280,8 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..c089bad2beac9cbfa203983e60d4b1b2
 -            frozen.actionHeaders.assign(headers,headers+model->NumActions*sizeof(ModelAnimationAction));
 +            frozen.actionHeaders.assign(model->Actions, model->Actions + model->NumActions);
          }
++        p.frozen=&frozen;
++        p.writesParent=frozen.writesParent;
          memcpy(p.model.data(),model,p.model.size());
 -        memcpy(p.object.data(),o,p.object.size());
 +        p.input.Capture(*o);
@@ -4257,7 +4296,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..c089bad2beac9cbfa203983e60d4b1b2
          p.originalModel=model; p.boneCount=count; p.valid=true;
          // Congelar fuentes: tela u otra pasada puede modificarlas antes del draw.
          // La validación de consumo detecta ese caso y usa la ruta original.
-@@ -412,7 +424,7 @@ void ObjectPose_BeginBatch() {
+@@ -412,7 +433,7 @@ void ObjectPose_BeginBatch() {
              auto& mesh=p.meshes[m];
              mesh.vertices=source->Vertices;
              mesh.normals=static_cast<const unsigned char*>(source->Normals);
@@ -4266,7 +4305,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..c089bad2beac9cbfa203983e60d4b1b2
                 (uintptr_t)mesh.vertices<0x10000 || (uintptr_t)mesh.normals<0x10000) { p.geometry=false;break; }
              if(fresh) {
                  frozen.vertices[m].assign(mesh.vertices,mesh.vertices+vc*16);
-@@ -433,7 +445,7 @@ void ObjectPose_BeginBatch() {
+@@ -433,7 +454,7 @@ void ObjectPose_BeginBatch() {
                  mesh.rotatedNormals.data(),mesh.light.data(),(std::size_t)vc,(std::size_t)nc});
          }
          if(fresh) { frozen.geometry=p.geometry;frozen.usedBones=p.usedBones; }
@@ -4275,7 +4314,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..c089bad2beac9cbfa203983e60d4b1b2
          p.coefficients={0.8f,0.4f,0.2f};
          jobs.push_back(&p);
          actualBones+=p.boneCount;
-@@ -454,21 +466,21 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+@@ -454,21 +475,21 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
      const auto base=(uintptr_t)CharactersClient, address=(uintptr_t)entity;
      if(address<base || address-base>=400*sizeof(CHARACTER) || (address-base)%sizeof(CHARACTER)) return false;
      auto& p=prepared[(address-base)/sizeof(CHARACTER)];
@@ -4306,7 +4345,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..c089bad2beac9cbfa203983e60d4b1b2
      // Replay de los stores, no de los bytes intactos: los scratch omitidos
      // por huesos dummy deben conservar lo que dejó la entidad anterior.
      BMD* output=AsModel(model);
-@@ -510,9 +522,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+@@ -510,9 +531,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
      }
      for(std::size_t m=0;m<p.meshes.size();++m) {
          const auto& mesh=p.meshes[m];
