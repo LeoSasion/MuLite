@@ -350,10 +350,10 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..3fee2b067d353959556442bbe21a5666
  void PostEffects(const float*) {}
  }
 diff --git a/client/src/rhi/GL/ShadowMap.h b/client/src/rhi/GL/ShadowMap.h
-index 02dfab2f31a14b754ae233a42f6eeccbf5bbee6d..d52da8670b6f271e676d4fd1ffcab3328346b2ee 100644
+index 02dfab2f31a14b754ae233a42f6eeccbf5bbee6d..0df9d24a0b8a0187b9db66175caa55c9d3f87704 100644
 --- a/client/src/rhi/GL/ShadowMap.h
 +++ b/client/src/rhi/GL/ShadowMap.h
-@@ -1,6 +1,8 @@
+@@ -1,17 +1,24 @@
  #pragma once
  #include "render/BufferedDraw.h"
  #include <cstddef>
@@ -362,7 +362,16 @@ index 02dfab2f31a14b754ae233a42f6eeccbf5bbee6d..d52da8670b6f271e676d4fd1ffcab332
  // DESVIACION: sombras proyectadas en OpenGL (opción). GL dibuja en el momento,
  // así que durante la escena se guarda la geometría que proyecta (en el mundo)
  // y al cerrarla se arma el mapa de sombras y se oscurece la imagen con un pase
-@@ -11,7 +13,7 @@ struct CasterVertex { float position[3], uv[2]; };
+ // de pantalla completa que reconstruye cada píxel desde la profundidad.
+ namespace ShadowMapGL {
+-struct CasterVertex { float position[3], uv[2]; };
++struct CasterVertex {
++    float position[3], uv[2];
++    // Each slot is fully transformed or copied from a completed corner.
++    // Avoid a redundant zero fill when growing the capture vector.
++    CasterVertex() noexcept {}
++};
+ // Escena abierta, con casting activo, y el estado actual proyecta sombra
  // (depth test y escritura de profundidad, sin mezcla aditiva).
  bool Capturing();
  // Triángulos en el espacio del modelView actual; se pasan al mundo al guardar.
