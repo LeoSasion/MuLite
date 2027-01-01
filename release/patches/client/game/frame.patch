@@ -36,7 +36,7 @@ index 2895d631092d831aa43840769b6dacfc86877bb0..ecb1235f8fa174926d5ba6a077912d87
      }
  };
 diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
-index d638e21a581c40b3010b5c80c36428be8b8b4af9..13a5da7b737152f2449c29a0f6b73de2784b32b5 100644
+index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da3dbc878c 100644
 --- a/client/src/game/frame/RenderDerivedState.cpp
 +++ b/client/src/game/frame/RenderDerivedState.cpp
 @@ -1,13 +1,13 @@
@@ -66,6 +66,15 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..13a5da7b737152f2449c29a0f6b73de2
  };
  std::vector<Block> blocks;
  // Todas las copias del cuadro van seguidas en un solo buffer. Con un vector
+@@ -26,7 +26,7 @@ std::vector<Block> blocks;
+ std::vector<unsigned char> arena;
+ std::size_t arenaUsed=0;
+ FramePointerSet savedObjects;
+-std::size_t used=0;
++std::size_t used=0, lastMatch=0;
+ bool active=false;
+ int scene=-1, world=-1;
+ intptr_t models=0;
 @@ -40,7 +40,7 @@ void Save(void *address, std::size_t size, const void *owner=nullptr,
      block.address=address; block.owner=owner;
      block.registered=registered; block.bones=bones; block.valid=true;
@@ -75,13 +84,15 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..13a5da7b737152f2449c29a0f6b73de2
      if (arena.size()<arenaUsed+size) arena.resize((std::max)(arena.size()*2,arenaUsed+size));
      memcpy(arena.data()+arenaUsed,address,size);
      arenaUsed+=size;
-@@ -60,11 +60,9 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
+@@ -59,12 +59,10 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
+ // al siguiente input o tick. Las altas invalidan su copia previa; no se
  // suprimen llamadas a creadores. Los sprites conservan su Capture/ReplayStep.
  void RenderDerivedState_Begin() {
-     active=false; used=0; arenaUsed=0; savedObjects.Reset();
+-    active=false; used=0; arenaUsed=0; savedObjects.Reset();
 -    const bool ready=SceneFlag==2 ? InitLogIn!=0 :
 -        SceneFlag==4 ? CharSelectSceneInitialized && CurrentProtocolState>50 :
 -        SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
++    active=false; used=0; lastMatch=0; arenaUsed=0; savedObjects.Reset();
 +    const bool ready=SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
      if (!ready) return;
 -    active=true; scene=SceneFlag; world=gMapManager.GetCurrentMap(); models=Models;
@@ -99,7 +110,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..13a5da7b737152f2449c29a0f6b73de2
      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
      RenderFxSnapshots_SaveRenderState();
-@@ -99,26 +94,39 @@ void RenderDerivedState_Begin() {
+@@ -99,26 +94,53 @@ void RenderDerivedState_Begin() {
  void RenderDerivedState_SaveObject(void *node) {
      if (active && node) SaveObject(node,sizeof(OBJECT),true);
  }
@@ -116,11 +127,26 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..13a5da7b737152f2449c29a0f6b73de2
  void RenderDerivedState_Cancel() { active=false; }
  void RenderDerivedState_Forget(const void *owner) {
      if (!active) return;
-+    // Fresh slots have no saved state. A reused owner may also have a
-+    // bone block. Preserve both the full invalidation and the frame's
-+    // deduplication entry. Ownerless globals still use the null key.
-+    if (owner && !savedObjects.Contains(owner)) return;
-     for (std::size_t i=0; i<used; ++i) if (blocks[i].owner==owner) blocks[i].valid=false;
+-    for (std::size_t i=0; i<used; ++i) if (blocks[i].owner==owner) blocks[i].valid=false;
++    if (!owner) {
++        for (std::size_t i=0; i<used; ++i)
++            if (!blocks[i].owner) blocks[i].valid=false;
++        return;
++    }
++    if (!savedObjects.Contains(owner)) return;
++    // SaveObject appends a deduplicated owner and its optional bones
++    // consecutively. Forget never removes the deduplication entry.
++    // Replacements often follow pool order. Continue from the previous
++    // match, wrapping once for an earlier slot. Indices survive growth.
++    std::size_t i=lastMatch;
++    while (i<used && blocks[i].owner!=owner) ++i;
++    if (i==used) {
++        i=0;
++        while (i<lastMatch && blocks[i].owner!=owner) ++i;
++        if (i==lastMatch) return;
++    }
++    lastMatch=i;
++    do { blocks[i++].valid=false; } while (i<used && blocks[i].owner==owner);
  }
  void RenderDerivedState_End() {
      if (!active) return;
