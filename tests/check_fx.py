@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,14 +63,19 @@ def run(work, args):
                             '-c', unit, '-o', obj], check=True)
             objects.append(obj)
     exe = work / 'fx'
+    if args.samples:
+        flags.append('-DFX_SAMPLE_STEPS')
     subprocess.run([cxx, *flags, '-I', source / 'client/src', ROOT / 'tests/fx_replay.cpp',
                     source / FRAME / 'RenderSnapshots.cpp', source / FRAME / 'RenderInterpolationMath.cpp',
                     *objects, '-Wl,--gc-sections', '-o', exe], check=True)
     mode = 'saturated' if args.saturated else 'bench' if args.bench else 'check'
     if args.occupancy or args.access:
         mode = 'access' if args.access else 'occupancy'
-    subprocess.run([exe, str(args.steps), str(args.seed), mode,
-                    str(args.hz), str(args.patterns or args.occupancy or args.access)], check=True)
+    cmd = [exe, str(args.steps), str(args.seed), mode, str(args.hz),
+           str(args.patterns or args.occupancy or args.access), str(args.interval_ms)]
+    if args.samples:
+        cmd.append(args.samples)
+    subprocess.run(cmd, check=True)
 
 
 if __name__ == '__main__':
@@ -80,7 +86,11 @@ if __name__ == '__main__':
     reference.add_argument('--reference', type=Path, help='V8.9.0 frame.patch for shallow clones')
     ap.add_argument('--steps', type=int, default=500)
     ap.add_argument('--seed', type=int, default=890)
-    ap.add_argument('--hz', type=int, default=0, help='pace long replays, e.g. 25 ticks/s')
+    pace = ap.add_mutually_exclusive_group()
+    pace.add_argument('--hz', type=int, default=0, help='pace long replays, e.g. 25 ticks/s')
+    pace.add_argument('--interval-ms', type=int, default=0,
+                      help='sleep between completed replay steps without catching up after delays')
+    ap.add_argument('--samples', type=Path, help='new per-step CPU, wall and RSS CSV for Linux replays')
     ap.add_argument('--saturated', action='store_true',
                     help='keep all seven pools live and report the cost of the entire comparison')
     mode = ap.add_mutually_exclusive_group()
@@ -100,7 +110,13 @@ if __name__ == '__main__':
         ap.error('--access needs a compatible paired-slot tree via --before')
     if min(args.patterns, args.occupancy, args.access) < 0:
         ap.error('expected nonnegative pairs')
-    if args.steps < 1 or args.hz < 0:
-        ap.error('expected steps > 0 and hz >= 0')
+    if not (0 < args.steps < 2**31 and 0 <= args.hz < 2**31 and 0 <= args.interval_ms < 2**31):
+        ap.error('expected positive steps and nonnegative pacing in signed int range')
+    if args.samples and not sys.platform.startswith('linux'):
+        ap.error('--samples requires Linux /proc/self/statm')
+    if args.samples and args.samples.exists():
+        ap.error('--samples needs a new output file')
+    if (args.samples or args.interval_ms) and (args.patterns or args.occupancy or args.access or args.bench):
+        ap.error('run paced or sampled replays separately from CPU benchmarks')
     with tempfile.TemporaryDirectory() as tmp:
         run(Path(tmp).resolve(), args)

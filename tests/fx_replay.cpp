@@ -7,10 +7,14 @@
 #include <cassert>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <random>
 #include <thread>
 #include <vector>
+#ifdef FX_SAMPLE_STEPS
+#include <unistd.h>
+#endif
 
 int SceneFlag=5;
 DWORD EnableMainRender=1, LoadingWorld=0;
@@ -162,7 +166,21 @@ static void CheckSameIdentityReuse()
     OldReset(); RenderFxSnapshots_Reset();
 }
 
-static void Replay(int steps,unsigned seed,int hz,bool saturated)
+#ifdef FX_SAMPLE_STEPS
+static void WriteSample(std::FILE* file,int step,double seconds,double process,double used,double elapsed)
+{
+    static const long page=sysconf(_SC_PAGESIZE);
+    long total=0,rss=0;
+    auto* stat=std::fopen("/proc/self/statm","r");
+    if (!stat || page<=0) std::exit(2);
+    const int fields=std::fscanf(stat,"%ld %ld",&total,&rss);
+    if (std::fclose(stat) || fields!=2) std::exit(2);
+    if (std::fprintf(file,"%d,%.6f,%.6f,%.1f,%.1f,%ld\n",step,seconds,process,
+                     used,elapsed,rss*page/1024)<0 || std::fflush(file)) std::exit(2);
+}
+#endif
+
+static void Replay(int steps,unsigned seed,int hz,bool saturated,int intervalMs,std::FILE* samples)
 {
     std::mt19937 random(seed);
     using Clock=std::chrono::steady_clock;
@@ -173,8 +191,8 @@ static void Replay(int steps,unsigned seed,int hz,bool saturated)
     }
     const auto start=Clock::now();
     for (int n=0;n<steps;++n) {
-        const auto tick=saturated ? Clock::now() : start;
-        const auto clocks=saturated ? std::clock() : 0;
+        const auto tick=(saturated || samples) ? Clock::now() : start;
+        const auto clocks=(saturated || samples) ? std::clock() : 0;
         // Alternate empty, busy and saturated pools. Include holes and the last slot.
         if (n%100==0) for (auto& d:domains)
             for (int i=0;i<d.count;++i)
@@ -226,25 +244,38 @@ static void Replay(int steps,unsigned seed,int hz,bool saturated)
         if (n%17==7) { OldNew(Effects); RenderFxSnapshots_New(Effects); }
         if (!saturated && n%97==63) { OldReset(); RenderFxSnapshots_Reset(); }
         Compare(n);
-        if (saturated) {
+        if (saturated || samples) {
             // Includes the reference, both draws, byte checks and restores.
             // Keep pacing sleeps, reporting and window sorting outside the sample.
-            cpu.push_back(1e6*(std::clock()-clocks)/CLOCKS_PER_SEC);
-            wall.push_back(std::chrono::duration<double,std::micro>(Clock::now()-tick).count());
-            if (wall.size()==1500 || n+1==steps) {
-                auto report=[n](const char* label,std::vector<double>& data) {
-                    std::sort(data.begin(),data.end());
-                    auto percentile=[&](int p) { return data[(data.size()*p+99)/100-1]; };
-                    auto slow=std::count_if(data.begin(),data.end(),[](double us) { return us>50000; });
-                    std::printf("SATURATED,%d,%s,%zu,%.1f,%.1f,%.1f,%.1f,%zu\n",
-                                n+1,label,data.size(),percentile(50),percentile(95),percentile(99),
-                                data.back(),std::size_t(slow));
-                    data.clear();
-                };
-                report("cpu_us",cpu); report("wall_us",wall);
+            const auto endCpu=std::clock();
+            const auto end=Clock::now();
+            const double used=1e6*(endCpu-clocks)/CLOCKS_PER_SEC;
+            const double elapsed=std::chrono::duration<double,std::micro>(end-tick).count();
+#ifdef FX_SAMPLE_STEPS
+            WriteSample(samples,n+1,std::chrono::duration<double>(end-start).count(),
+                        double(endCpu)/CLOCKS_PER_SEC,used,elapsed);
+#endif
+            if (saturated) {
+                cpu.push_back(used);
+                wall.push_back(elapsed);
             }
         }
+        if (saturated && (wall.size()==1500 || n+1==steps)) {
+            auto report=[n](const char* label,std::vector<double>& data) {
+                std::sort(data.begin(),data.end());
+                auto percentile=[&](int p) { return data[(data.size()*p+99)/100-1]; };
+                auto slow=std::count_if(data.begin(),data.end(),[](double us) { return us>50000; });
+                std::printf("SATURATED,%d,%s,%zu,%.1f,%.1f,%.1f,%.1f,%zu\n",
+                            n+1,label,data.size(),percentile(50),percentile(95),percentile(99),
+                            data.back(),std::size_t(slow));
+                data.clear();
+            };
+            report("cpu_us",cpu); report("wall_us",wall);
+        }
         if (hz) std::this_thread::sleep_until(start+std::chrono::microseconds(1000000LL*(n+1)/hz));
+        // Shared machines can opt into a full rest after each completed step.
+        // Never accumulate overdue ticks, even if the process was suspended.
+        if (intervalMs && n+1<steps) std::this_thread::sleep_for(std::chrono::milliseconds(intervalMs));
         if ((n+1)%1500==0 || n+1==steps) {
             std::printf("PASS %d steps, 7 pools, snapshots and interpolated bytes, seed=%u, %.2fs\n",
                         n+1,seed,std::chrono::duration<double>(Clock::now()-start).count());
@@ -529,12 +560,21 @@ static void Benchmark(int stride,bool longTails=false)
 }
 int main(int argc,char** argv)
 {
-    assert(argc==5 || argc==6);
+    std::FILE* samples=nullptr;
+#ifdef FX_SAMPLE_STEPS
+    assert(argc==8);
+    samples=std::fopen(argv[7],"wx");
+    if (!samples) { std::perror(argv[7]); return 2; }
+    if (std::fputs("step,elapsed_s,process_cpu_s,cpu_us,wall_us,rss_kib\n",samples)<0) return 2;
+#else
+    assert(argc>=5 && argc<=7);
+#endif
     CheckDenseTransitions();
     CheckSameIdentityReuse();
     Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]),
-           !std::strcmp(argv[3],"saturated"));
-    const int pairs=argc==6 ? std::atoi(argv[5]) : 0;
+           !std::strcmp(argv[3],"saturated"),argc>=7 ? std::atoi(argv[6]) : 0,samples);
+    if (samples && std::fclose(samples)) return 2;
+    const int pairs=argc>=6 ? std::atoi(argv[5]) : 0;
     const bool access=!std::strcmp(argv[3],"access");
     if (access || !std::strcmp(argv[3],"occupancy"))
         Occupancy(std::strtoul(argv[2],nullptr,10),pairs,access);
