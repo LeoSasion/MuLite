@@ -348,10 +348,10 @@ index 838cfcfd13b65f8aa857927cdf5a492bc094264b..0422f628959e212854e865fa38a1c01a
 +// Entity_RenderSlotWith — implemented in src/render/entity/Entity_Render.cpp
 +// RenderPartObject — implemented in src/render/entity/Entity_Render.cpp
 diff --git a/client/src/scenes/Scene_LegacyHelpers.cpp b/client/src/scenes/Scene_LegacyHelpers.cpp
-index 0a94056997c0991dab1e49cabdddec684bc9349d..3f978c4d560c663371bcef94a5670912ffea97af 100644
+index 0a94056997c0991dab1e49cabdddec684bc9349d..4c787373feda23e5f721611fcb3c00e7de11b83c 100644
 --- a/client/src/scenes/Scene_LegacyHelpers.cpp
 +++ b/client/src/scenes/Scene_LegacyHelpers.cpp
-@@ -6,38 +6,6 @@
+@@ -6,69 +6,24 @@
  #include "globals.h"
  #include "functions.h"
  
@@ -390,6 +390,52 @@ index 0a94056997c0991dab1e49cabdddec684bc9349d..3f978c4d560c663371bcef94a5670912
  // ── Scene entity grid helpers ─────────────────────────────────────────────────
  // Entity_GridUnlink @ 0x004FFCC0 — Entity_GridUnlink(node, cell_ptr)
  // Unlinks node from its doubly-linked list in the 16x16 scene grid.
+-void __cdecl Entity_GridUnlink(void *param_1_v, void* cell) {
+-    OBJECT* param_1 = AsObject(param_1_v);
+-    SceneObjectCell* param_2 = static_cast<SceneObjectCell*>(cell);
+-    if (!param_1) return;
+-    SceneObjects::Unregister(param_1);
+-    OBJECT* iVar1 = param_1->SceneNext;
+-    OBJECT* iVar2 = param_1->ScenePrevious;
+-    if (iVar1 != 0) {
+-        if (iVar2 != 0) {
+-            iVar2->SceneNext = iVar1;
+-            iVar1->ScenePrevious = param_1->ScenePrevious;
+-            operator_delete(param_1);
+-            return;
+-        }
+-        iVar1->ScenePrevious = nullptr;
+-        param_2->Head = iVar1;
+-        operator_delete(param_1);
+-        return;
+-    }
+-    if (iVar2 != 0) {
+-        iVar2->SceneNext = nullptr;
+-        param_2->Tail = iVar2;
+-        operator_delete(param_1);
+-        return;
+-    }
+-    param_2->Head = nullptr;
+-    param_2->Tail = nullptr;
+-    operator_delete(param_1);
++void __cdecl Entity_GridUnlink(void* node, void* cell) {
++    if (!node) return;
++    auto* object = AsObject(node);
++    auto* bucket = static_cast<SceneObjectCell*>(cell);
++    SceneObjects::Unregister(object);
++    auto* previous = object->ScenePrevious;
++    auto* next = object->SceneNext;
++    if (previous) previous->SceneNext = next;
++    else bucket->Head = next;
++    if (next) next->ScenePrevious = previous;
++    else bucket->Tail = previous;
++
++    // CreateObject allocates raw storage through ::operator new. The
++    // legacy operator_delete wrapper calls free and is for CRT storage.
++    ::operator delete(node);
+ }
+ 
+ // Sound_ReleaseBuffer @ 0x00404AD0 (IDA: FUN_00404AD0; 5.2: ReleaseBuffer).
 diff --git a/client/src/scenes/Scene_MapTick.cpp b/client/src/scenes/Scene_MapTick.cpp
 index 2ec5184690e972d1fd075de8fc95b06c69d3e9c1..e27d4c1dac5bd68cc7d9cb1e0caea95029e95075 100644
 --- a/client/src/scenes/Scene_MapTick.cpp
