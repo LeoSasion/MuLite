@@ -15,26 +15,33 @@ SHARED = ["render/entity/Entity_Render_3D.cpp", "render/entity/EquipmentVisuals.
 
 def build(args, work):
     src = args.game.resolve()/"client/src"
-    cxx = [os.environ.get("CXX", "c++"), "-std=c++17", "-ffp-contract=off", "-fno-strict-aliasing",
+    compiler = os.environ.get("EMXX", "em++") if args.wasm else os.environ.get("CXX", "c++")
+    cxx = [compiler, "-std=c++17", "-UNDEBUG", "-ffp-contract=off", "-fno-strict-aliasing",
            "-ffunction-sections", "-fdata-sections", "-I", src]
     cxx += (["-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
             if args.sanitize else ["-O2"])
+    link = ["-Wl,--gc-sections"]
+    if args.wasm:
+        cxx += ["-msimd128", "-msse2", "-fsigned-char", "-DMU_RENDER_WEBGPU"]
+        link += ["-sNODERAWFS=1", "-sENVIRONMENT=node", "-sEXIT_RUNTIME=1", "-sALLOW_MEMORY_GROWTH=1"]
     # Use identical emitters, RNG, model context, registry and math on both sides.
     shared = []
     for source in [HERE/"world_effects.cpp", *(src/name for name in SHARED)]:
         obj = work/(source.stem+".o")
         subprocess.run([*cxx, "-c", source, "-o", obj], check=True)
         shared.append(obj)
-    binaries = [work/"before", work/"after"]
+    suffix = ".js" if args.wasm else ""
+    binaries = [work/(label+suffix) for label in ("before", "after")]
     for tree, binary in zip([args.before, args.game], binaries):
-        subprocess.run([*cxx, tree.resolve()/UNIT, *shared, "-Wl,--gc-sections", "-o", binary], check=True)
+        subprocess.run([*cxx, tree.resolve()/UNIT, *shared, *link, "-o", binary], check=True)
     return binaries
 
 
 def run(args, work):
     floor = args.game.resolve()/"client/bin/Client/Content/map/04-LostTower/terrain/Floor1.mlt"
     binaries = build(args, work)
-    a, b = [subprocess.check_output([exe, floor]) for exe in binaries]
+    runner = [os.environ.get("NODE", "node")] if args.wasm else []
+    a, b = [subprocess.check_output([*runner, exe, floor]) for exe in binaries]
     if not a or a != b:
         raise RuntimeError("Sprite, owner, work count or RNG mismatch")
     print(f"PASS 921 LT1 props and 54 steps, {len(a)} identical trace bytes")
@@ -68,6 +75,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--pairs", type=int, default=0, help="alternate order of warmed CPU comparisons")
     mode.add_argument("--sanitize", action="store_true")
+    mode.add_argument("--wasm", action="store_true", help="compare both Emscripten builds under Node")
     args = parser.parse_args()
     if args.pairs < 0 or args.pause < 0:
         parser.error("nonnegative pairs and pause required")
