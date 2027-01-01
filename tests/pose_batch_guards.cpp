@@ -4,6 +4,45 @@
 #include <cassert>
 #include <cstdio>
 
+// Reach the vertex budget with four actors well below the bone budget.
+// Keep the last slot available to exercise a job beyond the cutoff.
+static void CheckVertexBudget(CHARACTER* actors, BMD& model) {
+    const auto saved=model;
+    constexpr int count=1024;
+    static std::array<unsigned char,16*count> vertices{};
+    static std::array<unsigned char,20*count> normals{};
+    auto* bones=reinterpret_cast<ModelAnimationBone*>(model.Bones);
+    short first=0;
+    while (first<model.NumBones && bones[first].Dummy) ++first;
+    assert(first<model.NumBones);
+    for (int i=0;i<count;++i) {
+        std::memcpy(vertices.data()+16*i,&first,sizeof(first));
+        std::memcpy(normals.data()+20*i,&first,sizeof(first));
+    }
+    ClothModelMesh meshes[2]{};
+    for (auto& mesh:meshes) {
+        mesh.Vertices=vertices.data();
+        mesh.Normals=normals.data();
+        mesh.VertexCount=mesh.NormalCount=count;
+    }
+    model.NumMeshs=2;
+    model.Meshs=reinterpret_cast<unsigned char*>(meshes);
+    for (int i=0;i<400;++i) actors[i].Object.Visible=i<4;
+    --meshes[1].NormalCount;
+    ObjectPose_BeginBatch();
+    assert(!batchActive && !batchCount);
+    ObjectPose_EndBatch();
+    ++meshes[1].NormalCount;
+    ObjectPose_BeginBatch();
+    assert(batchActive && batchCount==4 && prepared[3].geometry);
+    ObjectPose_EndBatch();
+    actors[399].Object.Visible=1;
+    ObjectPose_BeginBatch();
+    assert(batchActive && batchCount==5 && prepared[399].geometry);
+    ObjectPose_EndBatch();
+    model=saved;
+}
+
 // Isolate the bone-work threshold from the independent vertex budget.
 // Run last because these synthetic actors are no longer used afterwards.
 static void CheckEnrollment(CHARACTER* actors, BMD& model) {
@@ -88,6 +127,7 @@ void CheckPoseBatchGuards(CHARACTER* actors, BMD& model) {
     changed(&actor.Appearance);
     auto* bones=reinterpret_cast<ModelAnimationBone*>(model.Bones);
     changed(&bones[0].Dummy);
+    changed(&bones[0].Parent);
     changed(&model.Actions[0].LockPositions);
     auto* originalBones=model.Bones;
     model.Bones=nullptr;
@@ -127,7 +167,8 @@ void CheckPoseBatchGuards(CHARACTER* actors, BMD& model) {
     PrepareContext(&o,&model);
     assert(batchCount==400 && reuse());
     ObjectPose_EndBatch();
+    CheckVertexBudget(actors,model);
     CheckEnrollment(actors,model);
-    std::fprintf(stderr,"PASS enrollment, object and model invalidation, action normalization, parent repair"
+    std::fprintf(stderr,"PASS vertex and bone budgets, object and model invalidation, action normalization, parent repair"
                          " (%zu bytes per prepared slot)\n",sizeof(PreparedBones));
 }
