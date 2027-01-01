@@ -10,6 +10,7 @@
 #include "game/terrain/TowerGrid.h"
 #include "net/Recv/NetRecv.h"
 #include "net/PacketInbox.h"
+#include <cmath>
 #include <cstdlib>
 #include <array>
 #include <cassert>
@@ -76,6 +77,44 @@ OBJECT Butterfles[10]{};
 DWORD MoveSceneFrame;
 int Terrain_GetTileIndex(unsigned x, unsigned y) { return x | (y << 8); }
 
+// MoveCharacter's unrelated animation, combat, platform and effects hooks.
+#include "platform/ITimer.h"
+#include "platform/IInput.h"
+#include "app/config/UserSettings.h"
+void Alpha(OBJECT*) {}
+extern "C" bool CharacterAnimation(intptr_t, intptr_t) { return true; }
+namespace PaladinCast { void Tick(CHARACTER*) {} }
+namespace Platform {
+ITimer& GetTimer() { std::abort(); }
+IInput& GetInput() { std::abort(); }
+}
+CUserSettings gUserSettings;
+int SelectedCharacter=-1;
+DWORD CurrentSkill;
+void* CharacterAttribute;
+int g_iLimitAttackTime;
+alignas(16) char g_BoneScratch[200 * 0x30];
+alignas(16) char g_RenderPool_07c608a8[100 * 0x2f0];
+uintptr_t g_TrailOwner[100];
+JOINT Joints[kJointPoolSize];
+void AttackEffect(intptr_t) { std::abort(); }
+bool AttackStage(intptr_t,intptr_t) { std::abort(); }
+void BMD_Animation(void*,float*,float,unsigned,unsigned char,unsigned*,float*,char,char) { std::abort(); }
+int CalculateAttackSpeed(BYTE*) { std::abort(); }
+void CreateArrows(intptr_t,intptr_t,intptr_t,WORD,WORD,WORD) { std::abort(); }
+void CreateBlood(intptr_t) { std::abort(); }
+extern "C" void DeleteJoint(int,intptr_t,int) { std::abort(); }
+void Effect_SkillImpactBurst(int,intptr_t,float*,float*) { std::abort(); }
+void Effect_SpawnBombRing(float*) { std::abort(); }
+int FindHotKey(int) { std::abort(); }
+void* Joint_Create(int,float*,float*,float*,unsigned,intptr_t,float,short,unsigned char) { std::abort(); }
+float10 Math_Fabs(float a) { return std::fabs(a); }
+int Particle_Spawn(int,float*,float*,float*,int,float,intptr_t) { std::abort(); }
+void RenderFxSnapshots_New(const void*) { std::abort(); }
+int Stats_CalcBase(BYTE*) { std::abort(); }
+const ITEM* Stats_CalcMagicDmgRange(BYTE*) { std::abort(); }
+void AngleMatrix(float*,float(*)[4]) { std::abort(); }
+
 using Frame = PacketInbox::Bytes;
 using Trace = std::vector<std::array<float, 2>>;
 static CHARACTER& actor = actors[1];
@@ -134,6 +173,7 @@ static void spawn(int hand, int steps, int dir, int id = key)
 static void tick()
 {
     MoveMonsterClient(&actor, &actor.Object);
+    MoveCharacter(reinterpret_cast<intptr_t>(&actor));
 }
 
 static Trace finish(int steps, int dir)
@@ -206,6 +246,113 @@ static Trace detour(int hand, int steps, int refresh, int hint)
     return trace;
 }
 
+// Deliver a real 0x11 and exercise the client in MoveCharacterClient order.
+// Merely checking the grid immediately after delivery misses stale movement
+// on the next frame, and a stale slide after the next destination arrives.
+static void correction(int cx, int cy, int id = key)
+{
+    dispatch({0xc1, 7, 0x11, BYTE(id >> 8), BYTE(id), BYTE(cx), BYTE(cy)});
+}
+
+static void running(int hand)
+{
+    spawn(hand, 14, 3);
+    for (int i = 0; i < 45; ++i) tick();
+    assert(actor.Movement && actor.Run == 40 && actor.PathCurrent && actor.PathSubstep);
+}
+
+static void slide(int cx, int cy, int count)
+{
+    auto& pos = actor.Object.Position;
+    for (int t = 0; t < count; ++t) {
+        const float px = pos[0], py = pos[1];
+        const bool active = actor.JumpTime;
+        tick();
+        const float factor = active ? 0.2f : 0.f;
+        assert(!actor.Movement && actor.PositionX == cx && actor.PositionY == cy);
+        assert(std::abs(pos[0] - (px + (100 * cx + 50 - px) * factor)) < 0.01f);
+        assert(std::abs(pos[1] - (py + (100 * cy + 50 - py) * factor)) < 0.01f);
+    }
+}
+
+static Trace redirect(int hand, int delay, int hint, bool blocked)
+{
+    running(hand);
+    const int cx = x + 4, cy = y + !blocked;
+    correction(cx, cy);
+    assert(actor.JumpTime == 1 && !actor.Movement && !actor.Run);
+    assert(!actor.PathNum && !actor.PathCurrent && !actor.PathSubstep);
+    if (blocked) {
+        // A local occupancy mismatch can delay the new route. The slide
+        // must keep converging on 0x11, never through a blocker to 0x10.
+        for (int i = -1; i <= 1; ++i)
+            for (int j = -1; j <= 1; ++j)
+                if (i || j) TowerGrid::Occupy(cx + i, cy + j);
+    } else {
+        slide(cx, cy, delay);
+    }
+    move(x + 14, y, 3, hint);
+    assert(actor.TargetX == x + 14 && actor.TargetY == y);
+    if (blocked) {
+        assert(!actor.Movement);
+        slide(cx, cy, delay);
+        TowerGrid::ClearOccupants();
+        tick();
+    }
+    assert(actor.Movement && !actor.PathCurrent && !actor.PathSubstep);
+    assert(actor.PathX[0] == cx && actor.PathY[0] == cy);
+    const float px = actor.Object.Position[0], py = actor.Object.Position[1];
+    auto trace = finish(14, 3);
+    assert(!trace.empty() && std::hypot(trace[0][0] - px, trace[0][1] - py) <= 15.1f);
+    leave();
+    return trace;
+}
+
+static void correctionControls()
+{
+    running(1);
+    const auto active = actor;
+    for (int mode : {0, 1, 2, 3}) {
+        if (mode == 0) actor.Dead = 1;
+        if (mode == 1) actor.Appear = 1;
+        if (mode == 2) actor.Object.Type = 322;
+        if (mode == 3) actor.Object.Kind = 2;
+        correction(x + 4, y);
+        assert(actor.Movement && actor.PathCurrent == active.PathCurrent);
+        assert(actor.JumpTime == 1 && actor.PositionX == x + 4);
+        actor = active;
+    }
+    // A pending cast need not have a walking animation. A correction must
+    // discard its path without forcing idle or clearing the queued action.
+    actor.Object.CurrentAction = 62;
+    actor.SkillStage = 1;
+    actor.StormTime = 5;
+    correction(x + 4, y);
+    assert(!actor.Movement && !actor.Run && actor.SkillStage == 1 && actor.Object.CurrentAction == 62);
+    actor.SkillStage = 0;
+    slide(x + 4, y, 2);
+    assert(actor.StormTime == 3 && actor.JumpTime == 3);
+    correction(x + 5, y + 1);
+    assert(actor.StormTime == 3 && actor.JumpTime == 1);
+    slide(x + 5, y + 1, 2);
+    correction(x + 6, y + 1);
+    move(x + 6, y + 1, 7, 0);
+    assert(!actor.Movement && actor.TargetAngle == 7 && actor.JumpTime == 1);
+    slide(x + 6, y + 1, 16);
+    assert(!actor.JumpTime && !actor.StormTime);
+    slide(x + 6, y + 1, 100);
+    leave();
+
+    auto& hero = actors[0];
+    hero.Object.Type = 390;
+    hero.Movement = hero.PathNum = hero.PathCurrent = hero.PathSubstep = 1;
+    correction(0, 0, g_HeroKey);
+    assert(hero.Movement && !hero.JumpTime);
+    correction(x, y, g_HeroKey);
+    assert(!hero.Movement && !hero.PathNum && !hero.PathCurrent && !hero.PathSubstep);
+    assert(hero.JumpTime == 1 && hero.PositionX == x && hero.PositionY == y);
+}
+
 int main(int argc, char** argv)
 {
     assert(argc == 2);
@@ -229,6 +376,14 @@ int main(int argc, char** argv)
             assert(detour(hand, steps, 40, 0) != uninterrupted);
         }
     }
+    correctionControls();
+    for (int hand : {0, 1})
+        for (int delay : {0, 1, 3, 15, 16, 40})
+            for (bool blocked : {false, true}) {
+                const auto legacy = redirect(hand, delay, 0, blocked);
+                assert(redirect(hand, delay, 14, blocked) == legacy);
+            }
+    std::puts("PASS 48 correction/redirect runs, repeated corrections, attack and actor controls");
     ReleaseCharacterVisuals(&actor);
     assert(SceneObjects::Bones().empty());
     std::puts("PASS 48 viewport refresh/reentry cases, 60 temporary-detour runs, both weapons, Run 39/40");
