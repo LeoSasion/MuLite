@@ -1087,7 +1087,7 @@ index ff0c1e26f90fdbe1dc9a62be8ca76e9c24de3d73..d8fe11aac279574bd8a1a4701dc00d1f
      void Shutdown() override {
          if (!initialized) return;
 diff --git a/client/src/platform/SDL3/SDLFileSystem.cpp b/client/src/platform/SDL3/SDLFileSystem.cpp
-index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..6b5ee47ae0f733e5fd6101281831a4bf212d82c5 100644
+index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..e0166237b8356dd8810e0ea10ab9076a37b4b38f 100644
 --- a/client/src/platform/SDL3/SDLFileSystem.cpp
 +++ b/client/src/platform/SDL3/SDLFileSystem.cpp
 @@ -1,6 +1,5 @@
@@ -1097,7 +1097,36 @@ index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..6b5ee47ae0f733e5fd6101281831a4bf
  #include <SDL3/SDL.h>
  #include <algorithm>
  #include <cstring>
-@@ -95,7 +94,6 @@ std::vector<IniLine> ReadIni(const char* path) {
+@@ -9,6 +8,7 @@
+ #include <mutex>
+ #include <string>
+ #include <unordered_map>
++#include <utility>
+ #include <vector>
+ #include "platform/StdFile.h"
+ #ifdef _WIN32
+@@ -43,6 +43,20 @@ fs::path ResolveUnlocked(const char* input, bool newLeaf) {
+     if (error) return {};
+     fs::path resolved = path.root_path();
+     auto relative = path.relative_path();
++#ifdef __EMSCRIPTEN__
++    // MEMFS crosses into JS for every component. Keep normal leaf lookup
++    // on an exact parent. Once a root-level miss builds the Content index,
++    // avoid adding another probe to repeated misses and mixed-case paths.
++    if (!newLeaf && relative.native().compare(0, 8, "Content/") == 0 &&
++        path.has_filename() && !directories.count("/Content")) {
++        auto parent = path.parent_path();
++        if (fs::is_directory(parent, error)) {
++            resolved = std::move(parent);
++            relative = path.filename();
++        }
++        error.clear();
++    }
++#endif
+     for (auto it = relative.begin(); it != relative.end(); ++it) {
+         const std::string component = it->string();
+         auto exact = resolved / *it;
+@@ -95,7 +109,6 @@ std::vector<IniLine> ReadIni(const char* path) {
      std::vector<IniLine> lines;
      const auto resolved = Resolve(path);
      if (resolved.empty()) return lines;
@@ -1105,7 +1134,7 @@ index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..6b5ee47ae0f733e5fd6101281831a4bf
      std::ifstream stream(resolved);
      std::string line, section;
      while (std::getline(stream, line)) {
-@@ -127,15 +125,12 @@ public:
+@@ -127,15 +140,12 @@ public:
              for (const auto& candidate : ContentLayers::Candidates(path)) {
                  const auto resolved = Resolve(candidate.path.c_str());
                  if (!resolved.empty()) {
@@ -1121,7 +1150,7 @@ index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..6b5ee47ae0f733e5fd6101281831a4bf
          return Platform::OpenFile(resolved.string().c_str(), mode);
      }
      bool EnsureDirectory(const char* path) override {
-@@ -161,9 +156,6 @@ public:
+@@ -161,9 +171,6 @@ public:
              if (candidate.layer <= maxLayer && !Resolve(candidate.path.c_str()).empty()) return candidate.layer;
          return -1;
      }
