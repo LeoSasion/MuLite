@@ -480,7 +480,7 @@ index f700f5b729b2f490db556f4fc19161367cc3ada6..ceecdf0afe8b6fa0c519ccaf9dee3a58
  int RenderFxSnapshots_Count(RenderFxPool pool);
  bool RenderFxSnapshots_Owner(const void *owner, RenderFxView& out);
 diff --git a/client/src/game/frame/RenderInterpolation.cpp b/client/src/game/frame/RenderInterpolation.cpp
-index e9b31e0d66415e753e1b1f3c471250ab002c97b2..ab5a5d99f53b458c076dcea165729a7e3b1a0ae3 100644
+index e9b31e0d66415e753e1b1f3c471250ab002c97b2..8d0e8c777e2118c5c97397df3ae3f3068fc05957 100644
 --- a/client/src/game/frame/RenderInterpolation.cpp
 +++ b/client/src/game/frame/RenderInterpolation.cpp
 @@ -1,10 +1,10 @@
@@ -524,7 +524,23 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..ab5a5d99f53b458c076dcea165729a7e
      return pose;
  }
  bool Near(const float *a, const float *b) {
-@@ -51,27 +56,35 @@ bool Near(const RenderFxView &view, int offset) {
+@@ -39,39 +44,51 @@ bool Near(const float *a, const float *b) {
+     return square<=RenderInterpolation_MaxDisplacement*RenderInterpolation_MaxDisplacement;
+ }
+ template<class T> T Load(const unsigned char *p, int offset) { T v; memcpy(&v,p+offset,sizeof(v)); return v; }
+-void BlendField(unsigned char *out, const RenderFxView &view, int offset, bool angle=false) {
++void BlendAngleField(unsigned char *out, const RenderFxView &view, int offset) {
+     const float a=Load<float>(view.previous,offset),b=Load<float>(view.current,offset);
+-    const float value=angle ? RenderBlendAngle(a,b,fraction) : RenderBlend(a,b,fraction);
++    const float value=RenderBlendAngle(a,b,fraction);
+     memcpy(out+offset,&value,sizeof(value));
+ }
+-void BlendVector(unsigned char *out, const RenderFxView &view, int offset, bool angle=false) {
+-    for (int i=0;i<3;++i) BlendField(out,view,offset+i*4,angle);
++void BlendAngles(unsigned char *out, const RenderFxView &view, int offset) {
++    for (int i=0;i<3;++i) BlendAngleField(out,view,offset+i*4);
+ }
+ bool Near(const RenderFxView &view, int offset) {
      float a[3],b[3]; memcpy(a,view.previous+offset,12); memcpy(b,view.current+offset,12);
      return Near(a,b);
  }
@@ -543,6 +559,10 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..ab5a5d99f53b458c076dcea165729a7e
 +    memcpy(b,current,sizeof(b));
 +    for (int i=0;i<N;++i) b[i]=a[i]+(b[i]-a[i])*t;
 +    memcpy(out,b,sizeof(b));
++}
++template<int N>
++void BlendFields(unsigned char *out, const RenderFxView &view, int offset) {
++    BlendRow<N>(out+offset,view.previous+offset,view.current+offset);
 +}
  void ApplyFx() {
 -    struct Source { void *base; int stride; };
@@ -575,8 +595,16 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..ab5a5d99f53b458c076dcea165729a7e
                      Near(pair.previous.position,pair.current.position);
                  ApplyObject(*(OBJECT *)out,pair);
              } else if (pool==RenderFxPool::Joints) {
-@@ -85,31 +98,26 @@ void ApplyFx() {
-                 BlendVector(out,view,0x34); BlendField(out,view,0x0c);
+@@ -81,53 +98,61 @@ void ApplyFx() {
+                 const int previousCount=Load<int>(view.previous,countOffset),count=Load<int>(view.current,countOffset);
+                 if (previousCount<0 || count<0 || previousCount>=MAX_JOINT_TAILS || count>=MAX_JOINT_TAILS ||
+                     Load<int>(view.previous,maxOffset)!=Load<int>(view.current,maxOffset)) continue;
+-                BlendVector(out,view,0x10); BlendVector(out,view,0x28,true); BlendVector(out,view,targetOffset);
+-                BlendVector(out,view,0x34); BlendField(out,view,0x0c);
++                BlendFields<4>(out,view,0x0c); // Scale + Position
++                BlendAngles(out,view,0x28);
++                BlendFields<3>(out,view,targetOffset);
++                BlendFields<3>(out,view,0x34);
                  // La cola nueva nace colapsada en el último extremo previo;
                  // NumTails/MaxTails y lifetime conservan siempre su valor SIM.
 -                for (int row=0;row<=count;++row) for (int component=0;component<12;++component) {
@@ -601,22 +629,27 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..ab5a5d99f53b458c076dcea165729a7e
 +                    const int offset=start+row*12,oldOffset=start+(std::min)(row,oldCount-1)*12;
 +                    BlendRow<3>(out+offset,view.previous+oldOffset,view.current+offset);
                  }
-                 BlendVector(out,view,20);
-             } else {
+-                BlendVector(out,view,20);
+-            } else {
++                BlendFields<3>(out,view,20);
++            } else if (pool==RenderFxPool::Particles) {
                  if (!Near(view,0x10)) continue;
-                 BlendVector(out,view,0x10);
+-                BlendVector(out,view,0x10);
 -                if (pool==RenderFxPool::Particles || pool==RenderFxPool::Leaves) {
-+                if (pool==RenderFxPool::Particles) {
-                     BlendField(out,view,0x0c); BlendVector(out,view,0x1c,true); BlendVector(out,view,0x28);
+-                    BlendField(out,view,0x0c); BlendVector(out,view,0x1c,true); BlendVector(out,view,0x28);
 -                    if (pool==RenderFxPool::Particles) { BlendField(out,view,0x40,true); BlendField(out,view,0x48); }
 -                } else if (pool==RenderFxPool::Flares) {
 -                    BlendField(out,view,0x0c); BlendField(out,view,0x24,true);
 -                    BlendVector(out,view,0x28); BlendField(out,view,0x34);
-+                    BlendField(out,view,0x40,true); BlendField(out,view,0x48);
-                 }
+-                }
++                BlendFields<4>(out,view,0x0c); // Scale + Position
++                BlendAngles(out,view,0x1c);
++                BlendFields<3>(out,view,0x28);
++                BlendAngleField(out,view,0x40);
++                BlendFields<1>(out,view,0x48);
              }
          }
-@@ -117,17 +125,28 @@ void ApplyFx() {
+     }
  }
  }
  float RenderInterpolation_Alpha() { return active ? fraction : 1.0f; }
@@ -649,7 +682,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..ab5a5d99f53b458c076dcea165729a7e
  }
  void RenderInterpolation_Begin(int remainder) {
      active=true; fraction=RenderSnapshots_Alpha(remainder);
-@@ -144,20 +163,18 @@ void RenderInterpolation_Begin(int remainder) {
+@@ -144,20 +169,18 @@ void RenderInterpolation_Begin(int remainder) {
      }
      for (int slot=0;slot<401;++slot) {
          auto *c=slot==400 ? (CHARACTER *)CharacterView : CharactersClient ? (CHARACTER *)CharactersClient+slot : nullptr;
@@ -676,7 +709,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..ab5a5d99f53b458c076dcea165729a7e
      }
      // DESVIACION: sólo los objetos que se movieron; en los quietos la pose
      // interpolada es la que ya tienen. Guardarlos antes de escribir.
-@@ -172,23 +189,8 @@ void RenderInterpolation_Begin(int remainder) {
+@@ -172,23 +195,8 @@ void RenderInterpolation_Begin(int remainder) {
  void RenderInterpolation_End() { active=false; fraction=1; }
  
  bool RenderInterpolation_OwnerOffset(const void *owner, float *offset) {
