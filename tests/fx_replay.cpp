@@ -513,6 +513,59 @@ static void CheckDenseTransitions()
     std::puts("PASS 100 saturated transitions and restored draw bytes");
 }
 
+// Start each history layer empty. Test both sides of a growth boundary,
+// including a replacement exactly where the next allocation would begin.
+static void CheckHistoryBoundaries()
+{
+    int cases=0;
+    for (int k=0;k<int(std::size(domains));++k) {
+        auto& d=domains[k];
+        const int threshold=int((64*1024+d.bytes-1)/d.bytes);
+        if (threshold>d.count) continue;
+        auto trial=[&](int slots,int keep,int change) {
+            assert(1<slots && slots<=d.count && keep<=slots);
+            auto slot=[&](int n) { return d.slot(n*(d.count-1)/(slots-1)); };
+            OldReset(); RenderFxSnapshots_Reset();
+            OldBeginStep(); RenderFxSnapshots_BeginStep();
+            for (int n=0;n<slots;++n) {
+                auto* p=slot(n);
+                p[0]=1;
+                const auto marker=std::uint32_t(n+1);
+                std::memcpy(p+d.bytes-sizeof(marker),&marker,sizeof(marker));
+            }
+            OldEndStep(); RenderFxSnapshots_EndStep();
+            for (int n=keep;n<slots;++n) slot(n)[0]=0;
+            if (change) {
+                auto* p=slot(keep-1);
+                if (change==1) p[4]^=1;
+                else { OldNew(p); RenderFxSnapshots_New(p); }
+            }
+            OldBeginStep(); RenderFxSnapshots_BeginStep();
+            for (int n=0;n<keep;++n) slot(n)[d.bytes-1]^=0x02;
+            OldEndStep(); RenderFxSnapshots_EndStep();
+            const auto& pairs=RenderFxSnapshots_Paired(RenderFxPool(k));
+            assert(pairs.size()==std::size_t(keep-(change!=0)));
+            Compare(++cases);
+            std::memset(d.base,0,d.input.size());
+        };
+        for (int n:{threshold-1,threshold,threshold+1}) if (n<=d.count) trial(n,n,0);
+        int power=1;
+        while (power<threshold) power*=2;
+        for (int n:{power-1,power,power+1,power+2}) if (n<=d.count) trial(n,n,0);
+        for (int slots:{power+2,d.count}) {
+            if (slots>d.count) continue;
+            int half=1;
+            while (half*2<slots) half*=2;
+            trial(slots,half,0);
+            trial(slots,half+1,0);
+            trial(slots,half+1,1);
+            trial(slots,half+1,2);
+        }
+    }
+    OldReset(); RenderFxSnapshots_Reset();
+    std::printf("PASS %d cold history transitions across pool and growth limits\n",cases);
+}
+
 enum class Pattern {
     Empty, Few, Sparse, Third, Stride3, Half, Stride2, Busy, Full, TinyPrefix,
     Hole, Random, Churn, NewSparse, NewDense, HotSingle, Count
@@ -771,6 +824,7 @@ int main(int argc,char** argv)
     assert(argc>=5 && argc<=7);
 #endif
     CheckDenseTransitions();
+    CheckHistoryBoundaries();
     CheckSameIdentityReuse();
     CheckInterruptedSteps();
     Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]),
