@@ -21,6 +21,8 @@ def build(tree, binary, args):
     flags = ["-O3"]
     if args.sanitize:
         flags = ["-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+    if args.soak:
+        flags.append("-DACTOR_SOAK")
     if args.wasm:
         cxx = os.environ.get("EMXX", "em++")
         flags = ["-O2", "-msimd128", "-msse2", "-sNODERAWFS=1", "-sENVIRONMENT=node",
@@ -68,10 +70,14 @@ def main():
     mode.add_argument("--pairs", type=int, default=0, help="paired native process CPU timings")
     mode.add_argument("--sanitize", action="store_true")
     mode.add_argument("--wasm", action="store_true", help="compare wasm32 SIMD in Node")
-    ap.add_argument("--interval-ms", type=int, default=500, help="pause between timed processes")
+    mode.add_argument("--soak", type=int, default=0, help="paced Linux candidate replay steps after comparison")
+    ap.add_argument("--samples", type=Path, help="new CSV path for --soak")
+    ap.add_argument("--interval-ms", type=int, default=500, help="pause between timed processes or checked steps")
     args = ap.parse_args()
     if not 0 <= args.pairs <= 10000 or args.interval_ms < 0:
         ap.error("expected 0..10000 pairs and nonnegative pacing")
+    if bool(args.samples) != bool(args.soak) or not 0 <= args.soak <= 1000000:
+        ap.error("use --soak 1..1000000 with --samples")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
         baseline = args.before or restore(args.game, work, args.release)
@@ -82,6 +88,9 @@ def main():
         if not expected.stat().st_size or not filecmp.cmp(expected, actual, shallow=False):
             raise SystemExit("Different character, equipment or item trace")
         print(f"PASS {expected.stat().st_size} matched trace bytes")
+        if args.soak:
+            with args.samples.open("x") as output:
+                subprocess.run([after, str(args.soak), str(args.interval_ms)], stdout=output, check=True)
         if args.pairs:
             bench(before, after, args.pairs, args.interval_ms)
 

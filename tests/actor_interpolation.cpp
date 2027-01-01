@@ -11,6 +11,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#ifdef ACTOR_SOAK
+#include <chrono>
+#include <thread>
+#include <unistd.h>
+#endif
 
 int SceneFlag=5;
 extern "C" { BYTE OffsetInventoryItems[64 * 0x44]{}; }
@@ -171,6 +176,38 @@ void Check(int remainder,bool trace) {
     assert(!std::memcmp(items,Items,sizeof(Items)));
 }
 
+#ifdef ACTOR_SOAK
+// Cost of a whole checked replay step, including the independent oracle,
+// copies and exact state restoration. Exclude the idle interval.
+void Soak(int count,int interval) {
+    using Clock=std::chrono::steady_clock;
+    const auto start=Clock::now();
+    const auto process=std::clock();
+    const auto page=sysconf(_SC_PAGESIZE);
+    assert(page>0);
+    std::puts("step,profile,elapsed_s,cpu_s,tick_us,wall_us,rss_kib");
+    for (int tick=0;tick<count;++tick) {
+        const int id=(tick/41)%6;
+        const auto begin=Clock::now();
+        const auto clock=std::clock();
+        Step(profiles[id],tick,true);
+        Check(tick%41,false);
+        Check(40-tick%41,false);
+        const auto end=std::clock();
+        const auto now=Clock::now();
+        long total=0,rss=0;
+        auto* stat=std::fopen("/proc/self/statm","r");
+        if (!stat || std::fscanf(stat,"%ld %ld",&total,&rss)!=2 || std::fclose(stat)) std::abort();
+        std::printf("%d,%d,%.6f,%.6f,%.1f,%.1f,%ld\n",tick,id,
+                    std::chrono::duration<double>(now-start).count(),double(end-process)/CLOCKS_PER_SEC,
+                    1.e6*(end-clock)/CLOCKS_PER_SEC,1.e6*std::chrono::duration<double>(now-begin).count(),
+                    page*rss/1024);
+        if (std::fflush(stdout)) std::abort();
+        if (tick+1<count) std::this_thread::sleep_for(std::chrono::milliseconds(interval));
+    }
+}
+#endif
+
 void ProfileStep(int id,int seed) {
     const Profile p=profiles[id];
     const int repeats=id==5 ? 4 : id==4 ? 12 : 28;
@@ -207,6 +244,12 @@ int main(int argc,char** argv) {
     EnableMainRender=1;
     LoadingWorld=0;
     CharactersClient=reinterpret_cast<std::uintptr_t>(people);
+#ifdef ACTOR_SOAK
+    if (argc==3) {
+        Soak(std::atoi(argv[1]),std::atoi(argv[2]));
+        return 0;
+    }
+#endif
     if (argc==2) {
         const int seed=std::atoi(argv[1]);
         assert(seed>=0 && seed<10000);
