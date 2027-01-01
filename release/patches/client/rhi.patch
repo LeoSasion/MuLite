@@ -905,7 +905,7 @@ index 43a539e4d491bbc02262f06aa566ff29215dcd0d..aa6322122e9d5a2e2027243273f40742
      // de la última esquina emitida.
      const auto& c=mesh.corners[mesh.indices.back()];
 diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
-index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688ab7d7cc60 100644
+index 4c9f64402d33290280b9734b921f36c0f22eed9d..bd2563c346ff2ceea79ef35c177f7b56237c2a04 100644
 --- a/client/src/rhi/WebGPU/Renderer.cpp
 +++ b/client/src/rhi/WebGPU/Renderer.cpp
 @@ -10,10 +10,10 @@
@@ -1007,7 +1007,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      // Malla residente: sus propios buffers (nulos en el dibujo inmediato).
      WGPUBuffer vertexBuffer, indexBuffer;
      uint32_t indexCount;
-@@ -430,16 +405,11 @@ struct Pass {
+@@ -430,18 +405,13 @@ struct Pass {
      // Posproceso sobre postViewport antes de la pasada: FXAA y nitidez (> 0).
      bool antialias = false;
      float sharpen = 0.0f;
@@ -1025,9 +1025,22 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      bool atmosphere = false;   // niebla por profundidad antes de los dibujos de la pasada
 -    bool water = false;        // mar (prueba) antes de los dibujos de la pasada
      float color[4]{};
-     std::vector<Draw> draws;
+-    std::vector<Draw> draws;
++    size_t drawCount = 0;
  };
-@@ -499,7 +469,6 @@ struct State {
+ 
+ struct State {
+@@ -474,6 +444,9 @@ struct State {
+     std::vector<Vertex> vertices;
+     std::vector<uint8_t> uniforms;
+     std::vector<Pass> passes;
++    // Only the current pass accepts new draws, so pass counts partition
++    // one command stream. Keep its capacity across frame resets.
++    std::vector<Draw> draws;
+     std::vector<uint8_t> skins;
+     std::vector<float> palette;
+     uint64_t paletteRevision = ~0ull;
+@@ -499,7 +472,6 @@ struct State {
      WGPUTexture postTexture = nullptr;
      WGPUTextureView postView = nullptr;
      WGPUBuffer postUniform = nullptr;
@@ -1035,7 +1048,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      // Bloom: dos texturas a un cuarto de la resolución.
      WGPUShaderModule bloomModule = nullptr;
      WGPUPipelineLayout bloomPipelineLayout = nullptr;
-@@ -518,7 +487,6 @@ struct State {
+@@ -518,7 +490,6 @@ struct State {
      unsigned errors = 0;
      // Sombras proyectadas: escena en grabación y recursos.
      bool shadowScene = false, shadowFrame = false, shadowCasting = true;
@@ -1043,7 +1056,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      float shadowStrength = 0.5f;
      ShadowUniform shadow{};
      WGPUTexture shadowMap = nullptr;
-@@ -536,70 +504,16 @@ struct State {
+@@ -536,70 +507,16 @@ struct State {
          float color[4];
          float params[4];     // modo, densidad, distancia inicial
          float viewport[4];   // x, y (desde arriba), ancho, alto en píxeles
@@ -1116,7 +1129,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  } g;
  
  uint32_t Samples() { return Gfx::Multisample() > 1 ? 4u : 1u; }   // WebGPU garantiza 1 y 4
-@@ -730,7 +644,7 @@ std::vector<uint8_t> ToRGBA(int width, int height, Gfx::Format format, const voi
+@@ -730,7 +647,7 @@ std::vector<uint8_t> ToRGBA(int width, int height, Gfx::Format format, const voi
      return out;
  }
  
@@ -1125,7 +1138,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      WGPUTexelCopyTextureInfo dst = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
      dst.texture = texture;
      dst.mipLevel = level;
-@@ -739,16 +653,19 @@ void Write(WGPUTexture texture, int x, int y, int width, int height, const std::
+@@ -739,16 +656,19 @@ void Write(WGPUTexture texture, int x, int y, int width, int height, const std::
      layout.bytesPerRow = uint32_t(width) * 4;
      layout.rowsPerImage = uint32_t(height);
      const WGPUExtent3D size{uint32_t(width), uint32_t(height), 1};
@@ -1148,7 +1161,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
          for (int y = 0; y < h; ++y)
              for (int x = 0; x < w; ++x)
                  for (int c = 0; c < 4; ++c) {
-@@ -758,9 +675,24 @@ void WriteMipmaps(WGPUTexture texture, int width, int height, std::vector<uint8_
+@@ -758,11 +678,26 @@ void WriteMipmaps(WGPUTexture texture, int width, int height, std::vector<uint8_
                                      rgba[(size_t(y1) * width + x0) * 4 + c] + rgba[(size_t(y1) * width + x1) * 4 + c];
                      next[(size_t(y) * w + x) * 4 + c] = uint8_t((sum + 2) / 4);
                  }
@@ -1156,9 +1169,9 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
 -        rgba.swap(next); width = w; height = h;
 +        Write(texture, 0, 0, w, h, next.data(), level);
 +        rgba = next.data(); width = w; height = h;
-+    }
-+}
-+
+     }
+ }
+ 
 +void Upload(WGPUTexture texture, int x, int y, int width, int height, Gfx::Format format,
 +            const void* pixels, bool mipmaps) {
 +    // Queue writes consume their source synchronously. Forward tightly packed
@@ -1169,13 +1182,15 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
 +    if (!pixels || format != Gfx::Format::RGBA || (size_t(width) * 4) % alignment) {
 +        converted = ToRGBA(width, height, format, pixels);
 +        rgba = converted.data();
-     }
++    }
 +    Write(texture, x, y, width, height, rgba);
 +    if (mipmaps) WriteMipmaps(texture, width, height, rgba);
- }
- 
++}
++
  // La textura ligada (RenderState) para escribirla. Si ya la usa el cuadro en
-@@ -770,8 +702,13 @@ TextureSlot* Writable(bool keep) {
+ // grabación, pasa a una textura nueva; keep copia el contenido anterior.
+ TextureSlot* Writable(bool keep) {
+@@ -770,8 +705,13 @@ TextureSlot* Writable(bool keep) {
      if (it == g.textures.end()) return nullptr;
      TextureSlot& slot = it->second;
      if (slot.texture && slot.usedFrame == g.frame) {
@@ -1190,7 +1205,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
              WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(GetDevice(), nullptr);
              WGPUTexelCopyTextureInfo from = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT, to = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
              from.texture = slot.texture; to.texture = fresh;
-@@ -972,11 +909,6 @@ bool Caster(const PipelineKey& key) {
+@@ -972,11 +912,6 @@ bool Caster(const PipelineKey& key) {
             !(key.blend && Gfx::Factor(key.dst) == Gfx::Factor::One) &&
             (topology == WGPUPrimitiveTopology_TriangleList || topology == WGPUPrimitiveTopology_TriangleStrip);
  }
@@ -1202,7 +1217,27 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  // La textura ligada si el texturizado está activo; la blanca si no.
  TextureSlot& BoundSlot() {
      const auto& s = RenderState::Get();
-@@ -1166,7 +1098,8 @@ bool CreateObjects() {
+@@ -1014,6 +949,10 @@ Pass& CurrentPass() {
+     if (g.passes.empty()) g.passes.emplace_back();
+     return g.passes.back();
+ }
++void AppendDraw(Pass& pass, const Draw& draw) {
++    g.draws.push_back(draw);
++    ++pass.drawCount;
++}
+ 
+ void EnsureDepth(unsigned width, unsigned height) {
+     if (g.depth && g.depthWidth == width && g.depthHeight == height) return;
+@@ -1064,7 +1003,7 @@ void ReleaseRetired() {
+ }
+ 
+ void ResetFrame() {
+-    g.vertices.clear(); g.uniforms.clear(); g.passes.clear();
++    g.vertices.clear(); g.uniforms.clear(); g.passes.clear(); g.draws.clear();
+     g.skins.clear(); g.palette.clear(); g.paletteRevision = ~0ull;
+     g.matrixRevision = g.materialRevision = ~0ull;
+     g.shadowFrame = false;
+@@ -1166,7 +1105,8 @@ bool CreateObjects() {
      g.white.texture = NewTexture(1, 1);
      g.white.view = wgpuTextureCreateView(g.white.texture, nullptr);
      g.white.width = g.white.height = 1;
@@ -1212,7 +1247,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      return g.module && g.uniformLayout && g.textureLayout && g.pipelineLayout && g.white.view &&
             g.shadowGroup && g.casterGroup && g.casterPipelineLayout;
  }
-@@ -1180,30 +1113,10 @@ void ReleaseObjects() {
+@@ -1180,30 +1120,10 @@ void ReleaseObjects() {
      for (auto& [key, pipeline] : g.casterPipelines) wgpuRenderPipelineRelease(pipeline);
      if (g.atmosphereMultiply) wgpuRenderPipelineRelease(g.atmosphereMultiply);
      if (g.atmosphereAdd) wgpuRenderPipelineRelease(g.atmosphereAdd);
@@ -1243,7 +1278,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      if (g.shadowGroup) wgpuBindGroupRelease(g.shadowGroup);
      if (g.casterGroup) wgpuBindGroupRelease(g.casterGroup);
      if (g.shadowBuffer) wgpuBufferRelease(g.shadowBuffer);
-@@ -1268,7 +1181,7 @@ void RetireMesh(GpuMesh& mesh, bool vertices) {
+@@ -1268,7 +1188,7 @@ void RetireMesh(GpuMesh& mesh, bool vertices) {
  
  // Graba una malla residente con la pose capturada. false si la pose no
  // corresponde al dibujo: el caller dibuja por el camino de referencia.
@@ -1252,7 +1287,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      if (!g.ready) return false;
      const Skinning::Pose::Mesh* pose = Skinning::Pose::Find(d.model, d.key, d.world, d.positionCount);
      if (!pose) return false;
-@@ -1277,7 +1190,7 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+@@ -1277,7 +1197,7 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
      if (d.lit && !Skinning::Pose::LightMatches(*pose, d.colors, d.normalCount, d.bodyLight)) return false;
      BufferedDraw::Flush();
  
@@ -1261,7 +1296,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      if (!mesh.indices || mesh.revision != topology.revision) {
          RetireMesh(mesh, false); RetireMesh(mesh, true);
          mesh.indices = UploadBuffer(topology.indices.data(), topology.indices.size() * sizeof(unsigned), WGPUBufferUsage_Index);
-@@ -1285,7 +1198,8 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+@@ -1285,7 +1205,8 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
      }
      if (!mesh.vertices || mesh.residentRevision != topology.residentRevision) {
          RetireMesh(mesh, true);
@@ -1271,7 +1306,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
          mesh.residentRevision = topology.residentRevision;
      }
      mesh.usedFrame = g.frame;
-@@ -1318,13 +1232,11 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
+@@ -1318,17 +1239,15 @@ bool DrawResidentMesh(const void* key, MeshTopology::Mesh& topology, const Skinn
      const PipelineKey residentKey = StateKey(uint8_t(WGPUPrimitiveTopology_TriangleList | (Resident << 4)));
      draw.pipeline = Pipeline(residentKey);
      draw.caster = Caster(residentKey) && !d.shadow;   // la sombra plana no proyecta
@@ -1285,7 +1320,12 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      draw.vertexBuffer = mesh.vertices;
      draw.indexBuffer = mesh.indices;
      draw.indexCount = uint32_t(d.indices);
-@@ -1341,9 +1253,7 @@ void ReleaseMeshes() {
+-    CurrentPass().draws.push_back(draw);
++    AppendDraw(CurrentPass(), draw);
+     return true;
+ }
+ 
+@@ -1341,9 +1260,7 @@ void ReleaseMeshes() {
  
  namespace {
  const char* const PostShader = R"WGSL(
@@ -1296,7 +1336,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  @group(0) @binding(0) var src: texture_2d<f32>;
  @group(0) @binding(1) var<uniform> post: Post;
  @group(0) @binding(2) var smp: sampler;
-@@ -1371,27 +1281,6 @@ fn at(p: vec2i) -> vec3f {
+@@ -1371,27 +1288,6 @@ fn at(p: vec2i) -> vec3f {
  }
  fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.299, 0.587, 0.114)); }
  fn sampleAt(uv: vec2f) -> vec3f { return textureSampleLevel(src, smp, uv, 0.0).rgb; }
@@ -1324,7 +1364,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  // FXAA (versión de consola de Timothy Lottes).
  @fragment fn fs_fxaa(@builtin(position) position: vec4f) -> @location(0) vec4f {
      let texel = 1.0 / vec2f(textureDimensions(src, 0));
-@@ -1469,10 +1358,8 @@ bool EnsurePost(unsigned width, unsigned height) {
+@@ -1469,10 +1365,8 @@ bool EnsurePost(unsigned width, unsigned height) {
      if (!g.postPipeline || g.postFormat != format) {
          if (g.postPipeline) wgpuRenderPipelineRelease(g.postPipeline);
          if (g.fxaaPipeline) wgpuRenderPipelineRelease(g.fxaaPipeline);
@@ -1335,7 +1375,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
          g.postFormat = format;
          if (g.postGroup) { wgpuBindGroupRelease(g.postGroup); g.postGroup = nullptr; }
          if (g.postView) { wgpuTextureViewRelease(g.postView); g.postView = nullptr; }
-@@ -1499,7 +1386,7 @@ bool EnsurePost(unsigned width, unsigned height) {
+@@ -1499,7 +1393,7 @@ bool EnsurePost(unsigned width, unsigned height) {
          d.layout = g.postLayout; d.entryCount = 3; d.entries = entries;
          g.postGroup = wgpuDeviceCreateBindGroup(GetDevice(), &d);
      }
@@ -1344,7 +1384,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  }
  
  // ── Bloom ───────────────────────────────────────────────────────────────────
-@@ -1630,10 +1517,6 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
+@@ -1630,10 +1524,6 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
      const float* fx = pass.fx;
      const float uniform[PostUniformSize / 4] = {
          pass.sharpen, 0, 0, 0,
@@ -1355,7 +1395,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      };
      wgpuQueueWriteBuffer(GetQueue(), g.postUniform, 0, uniform, sizeof(uniform));
      auto copyFrame = [&]() {
-@@ -1660,10 +1543,9 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
+@@ -1660,10 +1550,9 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
          wgpuRenderPassEncoderEnd(p);
          wgpuRenderPassEncoderRelease(p);
      };
@@ -1367,7 +1407,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
          wgpuQueueWriteBuffer(GetQueue(), g.bloomUniform, 0, bloom, sizeof(bloom));
          const float qw = float(g.bloomWidth), qh = float(g.bloomHeight);
          fullscreen(g.bloomExtract, g.bloomGroup[2], g.bloomView[0], 0, 0, qw, qh);
-@@ -1697,8 +1579,7 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
+@@ -1697,8 +1586,7 @@ void EncodePost(WGPUCommandEncoder encoder, const Pass& pass, unsigned width, un
  // niebla en dos pasadas (multiplicar por la transmitancia y sumar el color),
  // sin copiar la imagen.
  const char* const AtmosphereShader = R"WGSL(
@@ -1377,7 +1417,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  @group(0) @binding(0) var depth: DEPTH_TYPE;
  @group(0) @binding(1) var<uniform> a: Atmosphere;
  @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-@@ -1709,8 +1590,7 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
+@@ -1709,8 +1597,7 @@ struct Atmosphere { inverseViewProj: mat4x4f, camera: vec4f, color: vec4f, param
  fn transmittance(position: vec4f) -> vec3f {
      let d = textureLoad(depth, vec2i(position.xy), 0);
      if (d >= 1.0) {
@@ -1387,7 +1427,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      }
      let ndc = vec2f((position.x - a.viewport.x) / a.viewport.z * 2.0 - 1.0,
                      1.0 - (position.y - a.viewport.y) / a.viewport.w * 2.0);
-@@ -1723,10 +1603,6 @@ fn transmittance(position: vec4f) -> vec3f {
+@@ -1723,10 +1610,6 @@ fn transmittance(position: vec4f) -> vec3f {
      // juegan pegados al borde no tiene que verse.
      let border = min(min(world.x, world.y), min(25600.0 - world.x, 25600.0 - world.y));
      let edge = 1.0 - (1.0 - smoothstep(0.0, 300.0, border)) * smoothstep(0.0, 1000.0, distance);
@@ -1398,7 +1438,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      let x = distance * a.params.y;
      return vec3f(exp(-x * x)) * edge;
  }
-@@ -1736,45 +1612,6 @@ fn transmittance(position: vec4f) -> vec3f {
+@@ -1736,45 +1619,6 @@ fn transmittance(position: vec4f) -> vec3f {
  @fragment fn fs_add(@builtin(position) position: vec4f) -> @location(0) vec4f {
      return vec4f(a.color.rgb * (vec3f(1.0) - transmittance(position)), 0.0);
  }
@@ -1444,7 +1484,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  )WGSL";
  bool EnsureAtmosphere() {
      const WGPUTextureFormat format = SurfaceFormat();
-@@ -1782,11 +1619,10 @@ bool EnsureAtmosphere() {
+@@ -1782,11 +1626,10 @@ bool EnsureAtmosphere() {
      if (g.atmosphereMultiply && g.atmosphereFormat == format && g.atmosphereSamples == samples) return true;
      if (g.atmosphereMultiply) wgpuRenderPipelineRelease(g.atmosphereMultiply);
      if (g.atmosphereAdd) wgpuRenderPipelineRelease(g.atmosphereAdd);
@@ -1457,7 +1497,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      std::string code = AtmosphereShader;
      const char* type = samples > 1 ? "texture_depth_multisampled_2d" : "texture_depth_2d";
      code.replace(code.find("DEPTH_TYPE"), 10, type);
-@@ -1836,9 +1672,8 @@ bool EnsureAtmosphere() {
+@@ -1836,9 +1679,8 @@ bool EnsureAtmosphere() {
      };
      g.atmosphereMultiply = pipeline("fs_multiply", WGPUBlendFactor_Zero, WGPUBlendFactor_Src);
      g.atmosphereAdd = pipeline("fs_add", WGPUBlendFactor_One, WGPUBlendFactor_One);
@@ -1468,7 +1508,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  }
  void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned height) {
      if (!g.depthView || !EnsureAtmosphere()) return;
-@@ -1869,10 +1704,6 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
+@@ -1869,10 +1711,6 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
      WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
      wgpuRenderPassEncoderSetViewport(pass, x, y, w, h, 0, 1);
      wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
@@ -1479,7 +1519,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      if (g.atmosphere.params[0] > 0.5f) {
          wgpuRenderPassEncoderSetPipeline(pass, g.atmosphereMultiply);
          wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-@@ -1884,1030 +1715,6 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
+@@ -1884,1030 +1722,6 @@ void EncodeAtmosphere(WGPUCommandEncoder encoder, unsigned width, unsigned heigh
      g.retiredGroups.push_back(group);
  }
  
@@ -2510,20 +2550,93 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  // Pase de sombras: los dibujos marcados como proyectores, vistos desde la luz.
  void EncodeShadows(WGPUCommandEncoder encoder) {
      WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
-@@ -3071,7 +1878,6 @@ void EncodePasses() {
+@@ -2924,25 +1738,23 @@ void EncodeShadows(WGPUCommandEncoder encoder) {
+     WGPURenderPipeline lastPipeline = nullptr;
+     WGPUBindGroup lastTexture = nullptr;
+     WGPUBuffer lastVertices = nullptr, lastIndices = nullptr;
+-    for (const auto& recorded : g.passes) {
+-        for (const auto& draw : recorded.draws) {
+-            if (!draw.caster) continue;
+-            const uint8_t topology = draw.vertexBuffer ? uint8_t(WGPUPrimitiveTopology_TriangleList | (Resident << 4))
+-                                   : uint8_t(draw.quads ? WGPUPrimitiveTopology_TriangleList : draw.topology);
+-            const WGPURenderPipeline pipeline = CasterPipeline(topology);
+-            if (pipeline != lastPipeline) { wgpuRenderPassEncoderSetPipeline(pass, pipeline); lastPipeline = pipeline; }
+-            const WGPUBuffer vertices = draw.vertexBuffer ? draw.vertexBuffer : g.vertexBuffer;
+-            if (vertices != lastVertices) { wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertices, 0, WGPU_WHOLE_SIZE); lastVertices = vertices; }
+-            const WGPUBuffer indices = draw.vertexBuffer ? draw.indexBuffer : draw.quads ? g.indexBuffer : nullptr;
+-            if (indices && indices != lastIndices) {
+-                wgpuRenderPassEncoderSetIndexBuffer(pass, indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+-                lastIndices = indices;
+-            }
+-            if (draw.textureGroup != lastTexture) { wgpuRenderPassEncoderSetBindGroup(pass, 1, draw.textureGroup, 0, nullptr); lastTexture = draw.textureGroup; }
+-            if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(pass, draw.indexCount, 1, 0, 0, draw.id);
+-            else if (draw.quads) wgpuRenderPassEncoderDrawIndexed(pass, draw.vertexCount / 4 * 6, 1, 0, int32_t(draw.firstVertex), draw.id);
+-            else wgpuRenderPassEncoderDraw(pass, draw.vertexCount, 1, draw.firstVertex, draw.id);
++    for (const auto& draw : g.draws) {
++        if (!draw.caster) continue;
++        const uint8_t topology = draw.vertexBuffer ? uint8_t(WGPUPrimitiveTopology_TriangleList | (Resident << 4))
++                               : uint8_t(draw.quads ? WGPUPrimitiveTopology_TriangleList : draw.topology);
++        const WGPURenderPipeline pipeline = CasterPipeline(topology);
++        if (pipeline != lastPipeline) { wgpuRenderPassEncoderSetPipeline(pass, pipeline); lastPipeline = pipeline; }
++        const WGPUBuffer vertices = draw.vertexBuffer ? draw.vertexBuffer : g.vertexBuffer;
++        if (vertices != lastVertices) { wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertices, 0, WGPU_WHOLE_SIZE); lastVertices = vertices; }
++        const WGPUBuffer indices = draw.vertexBuffer ? draw.indexBuffer : draw.quads ? g.indexBuffer : nullptr;
++        if (indices && indices != lastIndices) {
++            wgpuRenderPassEncoderSetIndexBuffer(pass, indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
++            lastIndices = indices;
+         }
++        if (draw.textureGroup != lastTexture) { wgpuRenderPassEncoderSetBindGroup(pass, 1, draw.textureGroup, 0, nullptr); lastTexture = draw.textureGroup; }
++        if (draw.vertexBuffer) wgpuRenderPassEncoderDrawIndexed(pass, draw.indexCount, 1, 0, 0, draw.id);
++        else if (draw.quads) wgpuRenderPassEncoderDrawIndexed(pass, draw.vertexCount / 4 * 6, 1, 0, int32_t(draw.firstVertex), draw.id);
++        else wgpuRenderPassEncoderDraw(pass, draw.vertexCount, 1, draw.firstVertex, draw.id);
+     }
+     wgpuRenderPassEncoderEnd(pass);
+     wgpuRenderPassEncoderRelease(pass);
+@@ -3020,12 +1832,11 @@ void EncodePasses() {
+         Reserve(g.skinBuffer, g.skinCapacity, g.skins.size(), WGPUBufferUsage_Storage);
+         // Tabla de dibujos: el índice de cada dibujo va en firstInstance.
+         g.drawTable.clear();
+-        for (auto& pass : g.passes)
+-            for (auto& draw : pass.draws) {
+-                draw.id = uint32_t(g.drawTable.size() / 2);
+-                g.drawTable.push_back(draw.uniformOffset / uint32_t(UniformStride));
+-                g.drawTable.push_back(draw.skinOffset / uint32_t(UniformStride));
+-            }
++        for (auto& draw : g.draws) {
++            draw.id = uint32_t(g.drawTable.size() / 2);
++            g.drawTable.push_back(draw.uniformOffset / uint32_t(UniformStride));
++            g.drawTable.push_back(draw.skinOffset / uint32_t(UniformStride));
++        }
+         if (g.drawTable.empty()) g.drawTable.assign(2, 0);
+         Reserve(g.drawBuffer, g.drawCapacity, g.drawTable.size() * sizeof(uint32_t), WGPUBufferUsage_Storage);
+         Reserve(g.paletteBuffer, g.paletteCapacity, g.palette.size() * sizeof(float), WGPUBufferUsage_Storage);
+@@ -3046,8 +1857,7 @@ void EncodePasses() {
+         }
+     }
+     uint64_t quads = 0;
+-    for (const auto& pass : g.passes)
+-        for (const auto& draw : pass.draws) if (draw.quads) quads = std::max<uint64_t>(quads, draw.vertexCount / 4);
++    for (const auto& draw : g.draws) if (draw.quads) quads = std::max<uint64_t>(quads, draw.vertexCount / 4);
+     if (quads) ReserveQuadIndices(quads);
+ 
+     // Sombras: el uniform va siempre (el grupo 2 está en todos los pipelines);
+@@ -3069,9 +1879,9 @@ void EncodePasses() {
+     }
+     if (staging) { staging->mapped = nullptr; wgpuBufferUnmap(staging->buffer); }
      if (g.shadowFrame && g.uniformGroup) EncodeShadows(encoder);
++    size_t cursor = 0;
      for (const auto& pass : g.passes) {
          if (pass.atmosphere) EncodeAtmosphere(encoder, width, height);
 -        if (pass.water) EncodeWater(encoder, width, height);
          if (pass.Post()) EncodePost(encoder, pass, width, height);
          WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
          ColorTarget(color);
-@@ -3095,20 +1901,7 @@ void EncodePasses() {
+@@ -3095,20 +1905,8 @@ void EncodePasses() {
          WGPUBindGroup lastTexture = nullptr;
          WGPUBuffer lastVertices = nullptr, lastIndices = nullptr;
          int lastViewport[4]{-1, -1, -1, -1};
 -        int lastClip[4]{};
-         for (const auto& draw : pass.draws) {
+-        for (const auto& draw : pass.draws) {
 -            if (std::memcmp(lastClip, draw.clip, sizeof(lastClip))) {
 -                // Como el viewport: de origen abajo a origen arriba, dentro del cuadro.
 -                int x = 0, y = 0, w = int(width), h = int(height);
@@ -2536,10 +2649,12 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
 -                wgpuRenderPassEncoderSetScissorRect(encoderPass, uint32_t(x), uint32_t(y), uint32_t(w), uint32_t(h));
 -                std::memcpy(lastClip, draw.clip, sizeof(lastClip));
 -            }
++        for (size_t i = 0; i < pass.drawCount; ++i) {
++            const auto& draw = g.draws[cursor++];
              if (std::memcmp(lastViewport, draw.viewport, sizeof(lastViewport))) {
                  // Viewport de OpenGL (origen abajo) a WebGPU (origen arriba), dentro del cuadro.
                  const float x = float(std::max(0, draw.viewport[0]));
-@@ -3153,10 +1946,10 @@ void EncodePasses() {
+@@ -3153,10 +1951,10 @@ void EncodePasses() {
  }
  
  // Envía el cuadro grabado y presenta. Lo llama CWindow::Present.
@@ -2552,7 +2667,16 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  }
  
  // glReadPixels sobre el cuadro en curso: envía lo grabado, copia la región a
-@@ -3266,7 +2059,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3247,7 +2045,7 @@ void ClearColor(float r, float g_, float b, float a) {
+ void Clear(unsigned clearMask) {
+     if (!g.ready) return;
+     // Un Clear antes de dibujar se suma a la pasada; si no, abre otra.
+-    if (g.passes.empty() || !g.passes.back().draws.empty() || g.passes.back().Post()) g.passes.emplace_back();
++    if (g.passes.empty() || g.passes.back().drawCount != 0 || g.passes.back().Post()) g.passes.emplace_back();
+     auto& pass = g.passes.back();
+     if (clearMask & ClearColorBuffer) {
+         pass.clearColor = true;
+@@ -3266,7 +2064,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      g.matrixRevision = ~0ull;   // los uniforms siguientes cambian el flag de receptor
      if (!begin) {
          // Niebla y cielo: una pasada nueva que se aplica antes de lo que siga.
@@ -2561,7 +2685,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
              g.passes.emplace_back();
              g.passes.back().atmosphere = true;
          }
-@@ -3276,10 +2069,8 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+@@ -3276,10 +2074,8 @@ void ShadowScene(bool begin, const float* focus, float strength) {
      g.shadowScene = focus != nullptr;
      g.shadowCasting = true;
      g.atmosphere.params[0] = 0.0f;
@@ -2572,7 +2696,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      if (!g.shadowScene) return;
      if (!ShadowLight::Invert(RenderState::Top(Gfx::Matrix::ModelView), g.shadow.inverseView)) { g.shadowScene = false; return; }
      // Para la niebla: inversa de proyección x vista, cámara y viewport.
-@@ -3302,82 +2093,24 @@ void Atmosphere(int mode, const float* color, float density, float start) {
+@@ -3302,82 +2098,24 @@ void Atmosphere(int mode, const float* color, float density, float start) {
      g.atmosphere.params[2] = start;
      if (color) std::memcpy(g.atmosphere.color, color, 3 * sizeof(float));
  }
@@ -2659,7 +2783,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  // El posproceso abre una pasada: al codificarla se aplica antes de sus dibujos.
  void PostProcess(bool antialias, float sharpen) {
      if (!g.ready) return;
-@@ -3423,9 +2156,7 @@ void TexImage2D(int, int width, int height, Format format, const void* pixels) {
+@@ -3423,9 +2161,7 @@ void TexImage2D(int, int width, int height, Format format, const void* pixels) {
          slot->view = wgpuTextureCreateView(slot->texture, nullptr);
          slot->width = width; slot->height = height;
      }
@@ -2670,7 +2794,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  }
  void TexSubImage2D(int x, int y, int width, int height, Format format, const void* pixels) {
      if (!g.ready || width <= 0 || height <= 0) return;
-@@ -3433,7 +2164,7 @@ void TexSubImage2D(int x, int y, int width, int height, Format format, const voi
+@@ -3433,7 +2169,7 @@ void TexSubImage2D(int x, int y, int width, int height, Format format, const voi
      if (!slot || !slot->texture || x < 0 || y < 0 || x + width > slot->width || y + height > slot->height) return;
      // Sólo el nivel 0: las texturas que se actualizan por partes (texto,
      // marcas) usan filtro nítido, que no muestrea los mipmaps.
@@ -2679,7 +2803,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
  }
  void TexParameter(TexParam parameter, TexValue value) {
      auto it = g.textures.find(RenderState::Get().texture);
-@@ -3485,10 +2216,8 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
+@@ -3485,30 +2221,26 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
      draw.firstVertex = uint32_t(g.vertices.size());
      draw.quads = quads;
      draw.caster = ::WebGPU::Caster(key);
@@ -2690,8 +2814,15 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
      g.vertices.insert(g.vertices.end(), vertices, vertices + count);
      if (mode == ::WebGPU::LineLoop) g.vertices.push_back(vertices[0]);   // cerrar el lazo
      draw.vertexCount = uint32_t(g.vertices.size()) - draw.firstVertex;
-@@ -3500,10 +2229,8 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
-         auto& last = draws.back();
+     // Un lote igual al anterior y pegado a él se suma a ese dibujo (no en
+     // strips: unirlos conectaría primitivas que no lo están).
+-    auto& draws = ::WebGPU::CurrentPass().draws;
++    auto& pass = ::WebGPU::CurrentPass();
+     const bool list = key.topology != WGPUPrimitiveTopology_LineStrip && key.topology != WGPUPrimitiveTopology_TriangleStrip;
+-    if (list && !draws.empty()) {
+-        auto& last = draws.back();
++    if (list && pass.drawCount) {
++        auto& last = g.draws.back();
          if (!last.vertexBuffer && last.pipeline == draw.pipeline && last.textureGroup == draw.textureGroup &&
              last.uniformOffset == draw.uniformOffset && last.quads == draw.quads && last.caster == draw.caster &&
 -            last.overWater == draw.overWater &&
@@ -2702,6 +2833,12 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..1d01e774c40a2ac68920b168a1e5688a
              last.vertexCount += draw.vertexCount;
              return;
          }
+     }
+-    draws.push_back(draw);
++    ::WebGPU::AppendDraw(pass, draw);
+ }
+ void Suspend() {}
+ // Mallas residentes y skinning de GL: en WebGPU llegan en una etapa siguiente.
 diff --git a/client/src/rhi/WebGPU/Renderer.h b/client/src/rhi/WebGPU/Renderer.h
 index bc5351a96bcef94edd1d75441de389ea7dd39571..551427f966dd65c639908fc5605a8f874ff6ea72 100644
 --- a/client/src/rhi/WebGPU/Renderer.h
