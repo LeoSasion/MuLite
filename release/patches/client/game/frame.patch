@@ -36,7 +36,7 @@ index 2895d631092d831aa43840769b6dacfc86877bb0..ecb1235f8fa174926d5ba6a077912d87
      }
  };
 diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
-index d638e21a581c40b3010b5c80c36428be8b8b4af9..246a11838e706b84078cf74fd248da5200184a21 100644
+index d638e21a581c40b3010b5c80c36428be8b8b4af9..13a5da7b737152f2449c29a0f6b73de2784b32b5 100644
 --- a/client/src/game/frame/RenderDerivedState.cpp
 +++ b/client/src/game/frame/RenderDerivedState.cpp
 @@ -1,13 +1,13 @@
@@ -57,6 +57,24 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..246a11838e706b84078cf74fd248da52
  
  namespace {
  struct Block {
+@@ -15,7 +15,7 @@ struct Block {
+     const void *owner;
+     std::uint64_t generation;
+     bool registered, bones, valid=true;
+-    std::size_t offset, size;
++    std::size_t size;
+ };
+ std::vector<Block> blocks;
+ // Todas las copias del cuadro van seguidas en un solo buffer. Con un vector
+@@ -40,7 +40,7 @@ void Save(void *address, std::size_t size, const void *owner=nullptr,
+     block.address=address; block.owner=owner;
+     block.registered=registered; block.bones=bones; block.valid=true;
+     block.generation=registered ? SceneObjects::Generation(owner) : 0;
+-    block.offset=arenaUsed; block.size=size;
++    block.size=size;
+     if (arena.size()<arenaUsed+size) arena.resize((std::max)(arena.size()*2,arenaUsed+size));
+     memcpy(arena.data()+arenaUsed,address,size);
+     arenaUsed+=size;
 @@ -60,11 +60,9 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
  // suprimen llamadas a creadores. Los sprites conservan su Capture/ReplayStep.
  void RenderDerivedState_Begin() {
@@ -81,7 +99,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..246a11838e706b84078cf74fd248da52
      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
      RenderFxSnapshots_SaveRenderState();
-@@ -99,19 +94,27 @@ void RenderDerivedState_Begin() {
+@@ -99,26 +94,39 @@ void RenderDerivedState_Begin() {
  void RenderDerivedState_SaveObject(void *node) {
      if (active && node) SaveObject(node,sizeof(OBJECT),true);
  }
@@ -109,9 +127,23 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..246a11838e706b84078cf74fd248da52
      active=false;
 -    if (scene!=SceneFlag || world!=gMapManager.GetCurrentMap() || models!=Models) return;
 +    if (scene!=SceneFlag || world!=Tower::CurrentId() || models!=Models) return;
++    std::size_t offset=0;
      for (std::size_t i=0; i<used; ++i) {
-         Block &block=blocks[i];
+-        Block &block=blocks[i];
++        const Block &block=blocks[i];
++        // Save appends without gaps. Even a discarded copy occupies its
++        // original bytes, so advance before every possible early exit.
++        const auto start=offset;
++        offset+=block.size;
          if (!block.valid) continue;
+         // Validar antes de leer o escribir una dirección que pudo liberarse.
+         if (block.registered && (!SceneObjects::Contains(block.owner) ||
+             SceneObjects::Generation(block.owner)!=block.generation)) continue;
+         if (block.bones && !SceneObjects::HasBoneRange(block.owner,block.address,0,block.size)) continue;
+-        memcpy(block.address,arena.data()+block.offset,block.size);
++        memcpy(block.address,arena.data()+start,block.size);
+     }
+ }
 diff --git a/client/src/game/frame/RenderDerivedState.h b/client/src/game/frame/RenderDerivedState.h
 index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e83396152526 100644
 --- a/client/src/game/frame/RenderDerivedState.h
