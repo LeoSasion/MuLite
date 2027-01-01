@@ -24,6 +24,8 @@ WGPUBuffer watching=nullptr;
 int released=0;
 bool denyRange=false, delayRemap=false;
 std::vector<WGPUBufferMapCallbackInfo> callbacks;
+std::vector<uint32_t> expectedRows;
+unsigned tableCopies=0, tableWrites=0;
 void FinishMap(size_t i,WGPUMapAsyncStatus status,bool deny=false) {
     assert(i<callbacks.size());
     const auto info=callbacks[i];
@@ -161,6 +163,13 @@ WGPUFuture wgpuBufferMapAsync(WGPUBuffer,WGPUMapMode,size_t,size_t,WGPUBufferMap
 void wgpuBufferUnmap(WGPUBuffer) {}
 void wgpuQueueWriteBuffer(WGPUQueue,WGPUBuffer b,uint64_t offset,const void* data,size_t n) {
     Event('U',b,offset,n);
+#ifdef TEST_STAGING_FAILURES
+    if (b && b==WebGPU::g.drawBuffer && !expectedRows.empty()) {
+        assert(!offset && n==expectedRows.size()*sizeof(uint32_t));
+        assert(!std::memcmp(data,expectedRows.data(),n));
+        ++tableWrites;
+    }
+#endif
 #ifdef SAMPLE_WEBGPU_RESETS
     uploaded+=n;
 #endif
@@ -187,6 +196,9 @@ void wgpuQueueWriteBuffer(WGPUQueue,WGPUBuffer b,uint64_t offset,const void* dat
 void wgpuCommandEncoderCopyBufferToBuffer(WGPUCommandEncoder,WGPUBuffer,uint64_t at,WGPUBuffer dest,uint64_t offset,uint64_t n) {
     assert(at+n<=staging.size());
     Event('M',at);
+#ifdef TEST_STAGING_FAILURES
+    if (dest && dest==WebGPU::g.drawBuffer) ++tableCopies;
+#endif
     wgpuQueueWriteBuffer(nullptr,dest,offset,staging.data()+at,n);
 }
 void wgpuCommandEncoderCopyTextureToTexture(WGPUCommandEncoder,const WGPUTexelCopyTextureInfo*,const WGPUTexelCopyTextureInfo*,const WGPUExtent3D*) { Event('C'); }
@@ -314,13 +326,34 @@ void StagingLifecycle() {
     assert(released==1 && g.staging.size()==1 && g.staging[0]->buffer==survivor);
     Frame(32,12,true);
     assert(g.staging.size()==1 && g.staging[0]->buffer==survivor && callbacks.size()==1);
+    // Keep the small mapping in flight. Reject the next buffer, grow
+    // the fallback table and then check that its tail is never uploaded.
+    auto checkTable=[](int n,bool expectMapping) {
+        Record(n,193,true);
+        for (const auto& draw : g.draws) {
+            expectedRows.push_back(uint32_t(draw.uniformOffset/UniformStride));
+            expectedRows.push_back(uint32_t(draw.skinOffset/UniformStride));
+        }
+        tableCopies=tableWrites=0;
+        EncodePasses();
+        assert(tableWrites==1 && tableCopies==unsigned(expectMapping));
+        expectedRows.clear();
+        assert(g.staging.size()==1 && callbacks.size()==1);
+    };
+    mapped=false;
+    checkTable(8192,false);
+    checkTable(1,false);
+    FinishMap(0,WGPUMapAsyncStatus_Success);
+    mapped=true;
+    checkTable(51,true);
+    assert(g.staging[0]->buffer==survivor);
     watching=survivor;
     released=0;
     ReleaseObjects();
     assert(g.staging.empty() && released==1);
     FinishMap(0,WGPUMapAsyncStatus_Aborted);
     assert(callbacks.empty() && released==1);
-    std::puts("PASS initial range failure, 64 null remaps, reordering, reuse and shutdown");
+    std::puts("PASS initial range failure, 64 null remaps, reordering, fallback table growth, reuse and shutdown");
 }
 #endif
 #ifdef SAMPLE_WEBGPU_RESETS
