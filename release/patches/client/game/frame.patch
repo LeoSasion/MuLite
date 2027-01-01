@@ -448,7 +448,7 @@ index f700f5b729b2f490db556f4fc19161367cc3ada6..ceecdf0afe8b6fa0c519ccaf9dee3a58
  int RenderFxSnapshots_Count(RenderFxPool pool);
  bool RenderFxSnapshots_Owner(const void *owner, RenderFxView& out);
 diff --git a/client/src/game/frame/RenderInterpolation.cpp b/client/src/game/frame/RenderInterpolation.cpp
-index e9b31e0d66415e753e1b1f3c471250ab002c97b2..455e6cd393a7fa5add543d03b206ce26517206d6 100644
+index e9b31e0d66415e753e1b1f3c471250ab002c97b2..b5263bce581fae31595bcf371473208f61fa93c5 100644
 --- a/client/src/game/frame/RenderInterpolation.cpp
 +++ b/client/src/game/frame/RenderInterpolation.cpp
 @@ -1,10 +1,10 @@
@@ -592,7 +592,31 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..455e6cd393a7fa5add543d03b206ce26
  }
  void RenderInterpolation_Begin(int remainder) {
      active=true; fraction=RenderSnapshots_Alpha(remainder);
-@@ -172,23 +186,8 @@ void RenderInterpolation_Begin(int remainder) {
+@@ -144,8 +158,9 @@ void RenderInterpolation_Begin(int remainder) {
+     }
+     for (int slot=0;slot<401;++slot) {
+         auto *c=slot==400 ? (CHARACTER *)CharacterView : CharactersClient ? (CHARACTER *)CharactersClient+slot : nullptr;
++        if (!c || !c->Object.Live) continue;
+         RenderPosePair pair;
+-        if (!c || !RenderSnapshots_Character(slot,RenderInterpolation_MaxDisplacement,pair)) continue;
++        if (!RenderSnapshots_Character(slot,RenderInterpolation_MaxDisplacement,pair)) continue;
+         ApplyObject(c->Object,pair);
+         for (int part=0;part<11;++part) {
+             if (!RenderSnapshots_Part(slot,part,RenderInterpolation_MaxDisplacement,pair)) continue;
+@@ -155,9 +170,11 @@ void RenderInterpolation_Begin(int remainder) {
+         }
+     }
+     for (int slot=0;slot<1000;++slot) {
++        auto *item=AsObject(Items+slot*GROUND_ITEM_STRIDE+72);
++        if (!item->Live) continue;
+         RenderPosePair pair;
+         if (RenderSnapshots_Item(slot,RenderInterpolation_MaxDisplacement,pair))
+-            ApplyObject(*(OBJECT *)((unsigned char *)Items+slot*GROUND_ITEM_STRIDE+72),pair);
++            ApplyObject(*item,pair);
+     }
+     // DESVIACION: sólo los objetos que se movieron; en los quietos la pose
+     // interpolada es la que ya tienen. Guardarlos antes de escribir.
+@@ -172,23 +189,8 @@ void RenderInterpolation_Begin(int remainder) {
  void RenderInterpolation_End() { active=false; fraction=1; }
  
  bool RenderInterpolation_OwnerOffset(const void *owner, float *offset) {
