@@ -117,6 +117,21 @@ static void CheckSameIdentityReuse()
     for (auto& d:domains) d.slot(0)[0]=d.slot(d.count-1)[0]=1;
     OldReset(); RenderFxSnapshots_Reset();
     step(); step(); check(true);
+    // A change confined to the top byte of either type layout must
+    // sever continuity, even when both lower bytes of a 32-bit type match.
+    for (int n=0;n<int(RenderFxPool::Count);++n) {
+        const auto pool=RenderFxPool(n);
+        const bool wide=pool==RenderFxPool::Joints || pool==RenderFxPool::Particles ||
+                        pool==RenderFxPool::Trails;
+        auto* slot=domains[n].slot(0);
+        const int byte=wide?7:3;
+        slot[byte]^=0x80;
+        RenderFxView a,b;
+        assert(OldRead(pool,0,a) && RenderFxSnapshots_Read(pool,0,b));
+        assert(!a.continuous && !b.continuous && a.current==slot && b.current==slot);
+        slot[byte]^=0x80;
+    }
+    check(true);
     // Introduce an unpaired middle slot while the endpoints stay live.
     // A sparse list from the last publication cannot account for the new
     // slot yet. On the following step all three must be paired in order.
@@ -347,13 +362,48 @@ static void CapturePatterns(unsigned seed,int pairs)
     }
 }
 
+#ifdef FX_COMPARE_PAIRS
+// Use the same timed loop for both implementations. Fetch the function
+// pointers before the clock starts so the two sides have one call site.
+struct Access {
+    decltype(&OldPaired) paired;
+    decltype(&OldRead) read;
+    decltype(&OldDrawFx) apply;
+};
+static double AccessCost(bool old,bool interpolate,int repeats,size_t expected)
+{
+    static const volatile Access methods[]={
+        {RenderFxSnapshots_Paired,RenderFxSnapshots_Read,DrawFx},
+        {OldPaired,OldRead,OldDrawFx}
+    };
+    auto paired=methods[old].paired;
+    auto read=methods[old].read;
+    auto apply=methods[old].apply;
+    const auto start=std::clock();
+    for (int i=0;i<repeats;++i) {
+        if (interpolate) {
+            apply(.5f);
+        } else {
+            size_t hits=0;
+            for (int n=0;n<int(std::size(domains));++n) {
+                const auto pool=RenderFxPool(n);
+                RenderFxView view;
+                for (int index:paired(pool)) hits+=read(pool,index,view);
+            }
+            assert(hits==expected);
+        }
+    }
+    return 1.e6*(std::clock()-start)/CLOCKS_PER_SEC/repeats;
+}
+#endif
+
 // Synthetic slot layouts. Entries are active count, fixed prefix and slots
 // replaced between captures. The solo and crowd cases round the means
 // from docs/optimization-data/fx-land.csv and do not recreate a specific game frame.
 // Leave a seed-dependent distribution beyond the guaranteed prefix.
 // Time both capture phases, excluding New calls and byte comparisons.
 struct Population { int live, prefix, created; };
-static void Occupancy(unsigned seed,int pairs)
+static void Occupancy(unsigned seed,int pairs,bool access)
 {
     static constexpr Population profiles[][std::size(domains)]={
         // Empty, sparse churn, solo, crowded, full, full with churn, particles.
@@ -390,6 +440,13 @@ static void Occupancy(unsigned seed,int pairs)
             for (int i=0;i<p.created;++i) replace.push_back(d.slot(indices[i]));
             active+=p.live;
         }
+        if (access) {
+            for (auto& d:domains) for (int i=0;i<d.count;++i) {
+                if (!d.slot(i)[0]) continue;
+                for (int j=2;j<=7;++j) d.slot(i)[j]=static_cast<unsigned char>(rng());
+            }
+            for (auto& joint:Joints) joint.NumTails=12;
+        }
         OldReset(); RenderFxSnapshots_Reset();
         auto step=[&](bool old) {
             const auto start=std::clock();
@@ -404,6 +461,27 @@ static void Occupancy(unsigned seed,int pairs)
         };
         for (int i=0;i<3;++i) { step(true); step(false); }
         Compare(seed%41);
+#ifdef FX_COMPARE_PAIRS
+        if (access) {
+            if (active==0) continue;
+            // Patterns 1..6 measure validated lookups. 11..16 run ApplyFx
+            // on the same static payloads (including NumTails=12).
+            for (int task=0;task<2;++task) {
+                int repeats=(30000/active+1);
+                if (task) repeats=(3800/active+1);
+                for (int pair=0;pair<pairs;++pair) {
+                    double us[2]{};
+                    for (int j:{0,1}) {
+                        const bool old=(pair+j+seed)%2;
+                        us[old]=AccessCost(old,task!=0,repeats,active-replace.size());
+                    }
+                    std::printf("%d,%d,%d,%.4f,%.4f\n",10*task+id,active,pair,us[1],us[0]);
+                }
+            }
+            Compare(seed%41);
+            continue;
+        }
+#endif
         const int repeats=active<100?30:active<1000?12:active<4000?5:3;
         for (int pair=0;pair<pairs;++pair) {
             double us[2]{};
@@ -457,7 +535,9 @@ int main(int argc,char** argv)
     Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]),
            !std::strcmp(argv[3],"saturated"));
     const int pairs=argc==6 ? std::atoi(argv[5]) : 0;
-    if (!std::strcmp(argv[3],"occupancy")) Occupancy(std::strtoul(argv[2],nullptr,10),pairs);
+    const bool access=!std::strcmp(argv[3],"access");
+    if (access || !std::strcmp(argv[3],"occupancy"))
+        Occupancy(std::strtoul(argv[2],nullptr,10),pairs,access);
     else if (pairs>0) CapturePatterns(std::strtoul(argv[2],nullptr,10),pairs);
     if (!std::strcmp(argv[3],"bench")) {
         for (int stride:{0,100,10,1}) Benchmark(stride);
