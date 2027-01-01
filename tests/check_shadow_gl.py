@@ -15,9 +15,10 @@ from check_visual_suite import restore
 HERE = Path(__file__).resolve().parent
 
 
-def build(game, binary):
+def build(game, binary, linear=False):
     src = game.resolve() / "client/src"
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-ffp-contract=off",
+                    *(["-DLINEAR_SHADOW_REFERENCE"] if linear else []),
                     "-I", src, HERE/"shadow_gl.cpp", src/"platform/GLFunctions.cpp",
                     src/"render/model/MeshTopology.cpp", src/"rhi/GL/MeshDraw.cpp",
                     src/"render/RenderState.cpp", src/"render/world/ShadowLight.cpp",
@@ -80,7 +81,7 @@ def run(args, work):
     original = args.original or restore(args.game, work, args.release)
     before, after = work/"original", work/"current"
     for tree, binary in ((original, before), (args.game, after)):
-        build(tree, binary)
+        build(tree, binary, linear=(binary == before))
         subprocess.run([binary, binary.with_suffix(".bin")], check=True,
                        env={**os.environ, "LIBGL_ALWAYS_SOFTWARE": "1",
                             "MESA_SHADER_CACHE_DISABLE": "true", "LP_NUM_THREADS": "2"})

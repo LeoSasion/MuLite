@@ -58,9 +58,9 @@ struct ShadowFixture {
         mesh.offset=offset;
         mesh.alpha=attributes.color[3]=alpha;
         mesh.uv=mode==2 ? uv.data() : nullptr;
-        const auto before=casters.size();
+        const auto before=submitted();
         assert(MeshDraw::GL::Draw(mesh));
-        assert(casters.size()==before+(mode!=4 && alpha>=.99f ? 3*count : 0));
+        assert(submitted()==before+(mode!=4 && alpha>=.99f ? 3*count : 0));
     }
 };
 static void benchMeshes() {
@@ -73,12 +73,11 @@ static void benchMeshes() {
     while (std::scanf("%d%d",&count,&mode)==2) {
         assert(count>0 && count<=ShadowFixture::capacity && (mode==1 || mode==2));
         const int loops=15000/count;
-        casters.clear();batches.clear();
+        clearCasters();
         fixture.draw(count,mode,true);
         const auto start=std::chrono::steady_clock::now();
         for (int i=0;i<loops;++i) {
-            casters.clear();
-            batches.clear();
+            clearCasters();
             fixture.draw(count,mode,i%2);
         }
         const auto ns=std::chrono::duration<double,std::nano>(std::chrono::steady_clock::now()-start).count()/loops;
