@@ -10472,7 +10472,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..e81c8eeee67157dfe1044c20dd2f64cf
      Equipment_EndCharacter();
  }
 diff --git a/client/src/render/entity/EquipmentVisuals.cpp b/client/src/render/entity/EquipmentVisuals.cpp
-index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..2b77ba92d4e466d637154d847ca0011e8dde5f62 100644
+index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..a4bdf3fd4e8df9d6b3ca8ca8ddca0cf368b78c90 100644
 --- a/client/src/render/entity/EquipmentVisuals.cpp
 +++ b/client/src/render/entity/EquipmentVisuals.cpp
 @@ -1,11 +1,13 @@
@@ -10495,7 +10495,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..2b77ba92d4e466d637154d847ca0011e
  #include <vector>
  
  namespace {
-@@ -15,31 +17,42 @@ struct Sprite {
+@@ -15,31 +17,46 @@ struct Sprite {
      intptr_t owner;
      int mode, stage;
  };
@@ -10518,6 +10518,10 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..2b77ba92d4e466d637154d847ca0011e
 +    unsigned char option, action;
 +};
 +struct Mesh {
++    // Capture overwrites the full bone, model and object arrays. Do not
++    // value-initialize those buffers on every emplace_back. The optional
++    // transform fields below still need their per-capture defaults.
++    Mesh() {}
 +    MaterialVisualSample material;
 +    float relative[12]{}, offset[3]{}, extraOrigin[3]{};
 +    bool relativeValid=false;
@@ -10551,7 +10555,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..2b77ba92d4e466d637154d847ca0011e
  EquipmentFrame *recording = nullptr;
  int currentStage = 0, scene = -1, world = -1;
  bool drawing = false;
-@@ -60,29 +73,29 @@ EquipmentModelContext::~EquipmentModelContext() { memcpy(model, saved, sizeof(sa
+@@ -60,29 +77,29 @@ EquipmentModelContext::~EquipmentModelContext() { memcpy(model, saved, sizeof(sa
  
  void Equipment_BeginStep() {
      recording = nullptr;
@@ -10594,7 +10598,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..2b77ba92d4e466d637154d847ca0011e
  }
  void Equipment_EndCharacter() { recording = nullptr; }
  void Equipment_SetStage(int stage) { currentStage = stage; }
-@@ -110,27 +123,30 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+@@ -110,27 +127,30 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
      recording->commands.push_back({true, (unsigned int)recording->meshes.size(), currentStage});
      recording->meshes.emplace_back();
      Mesh &mesh = recording->meshes.back();
@@ -10635,7 +10639,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..2b77ba92d4e466d637154d847ca0011e
      mesh.lod = _DAT_005597c8;
      memcpy(mesh.context, (void *)(Models + model * BMD_STRIDE), sizeof(mesh.context));
      memcpy(mesh.bones, g_BoneScratch, sizeof(mesh.bones));
-@@ -140,24 +156,30 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+@@ -140,24 +160,30 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
  
  void Equipment_Draw(const CHARACTER* entity, int stage) {
      const int slot = Slot(entity);
@@ -10673,7 +10677,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..2b77ba92d4e466d637154d847ca0011e
          if (command.stage != stage) continue;
          if (!command.mesh) {
              Sprite &sprite = frame.sprites[command.index];
-@@ -174,49 +196,50 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+@@ -174,49 +200,50 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
              continue;
          }
          const Mesh &mesh = frame.meshes[command.index];
@@ -10740,7 +10744,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..2b77ba92d4e466d637154d847ca0011e
              drawAlpha=owner.Alpha;
          }
          if (drawAlpha<=0.01f) continue;
-@@ -229,8 +252,9 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+@@ -229,8 +256,9 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
          float light[3]; memcpy(light, mesh.light, sizeof(light));
          MaterialVisualScope material(&mesh.material);
          ItemGlow::Scope glowScope(mesh.glow);
