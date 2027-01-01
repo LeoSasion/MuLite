@@ -272,6 +272,44 @@ void ProfileStep(int id,int seed) {
 }
 }
 
+#ifdef ACTOR_COMPARE_APPLY
+void BeforeSnapshots_BeginStep();
+void BeforeSnapshots_EndStep();
+void BeforeInterpolation_Begin(int);
+void BeforeInterpolation_End();
+// Both implementations publish against the same input and draw over the
+// same live slots. The common guard restores them after each measurement.
+static void CompareApply(int seed) {
+    Tower::ready=true;
+    for(int t=0;t<6;++t) {
+        const int id=(seed+t)%6;
+        const int count=id==5 ? 6 : id==4 ? 12 : 24;
+        const Profile p=profiles[id];
+        std::clock_t draw[2]{};
+        for (int k=-3;k<count;++k) {
+            int tick=seed+3+k;
+            State(p,tick*2,true,false);
+            BeforeSnapshots_BeginStep(); RenderSnapshots_BeginStep();
+            State(p,tick*2+1,false,false);
+            BeforeSnapshots_EndStep(); RenderSnapshots_EndStep();
+            const int rem=1+(tick*7)%39;
+            for (int j:{0,1}) {
+                const bool fresh=(seed+k+t+j)&1;
+                RenderDerivedState_Begin();
+                const auto start=std::clock();
+                if(fresh) RenderInterpolation_Begin(rem); else BeforeInterpolation_Begin(rem);
+                const auto cost=std::clock()-start;
+                if(fresh) RenderInterpolation_End(); else BeforeInterpolation_End();
+                RenderDerivedState_End();
+                if (k>=0) draw[fresh]+=cost;
+            }
+        }
+        auto us=1.e6/CLOCKS_PER_SEC/count;
+        std::printf("%d,%.4f,%.4f\n",id,draw[0]*us,draw[1]*us);
+    }
+}
+#endif
+
 int main(int argc,char** argv) {
     EnableMainRender=1;
     LoadingWorld=0;
@@ -285,7 +323,11 @@ int main(int argc,char** argv) {
     if (argc==2) {
         const int seed=std::atoi(argv[1]);
         assert(seed>=0 && seed<10000);
+#ifdef ACTOR_COMPARE_APPLY
+        CompareApply(seed);
+#else
         for (int i=0;i<6;++i) ProfileStep((i+seed)%6,seed);
+#endif
         return 0;
     }
     for (int n=0;n<82;++n) {
