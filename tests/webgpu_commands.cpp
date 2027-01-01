@@ -17,6 +17,22 @@ bool trace = false, available = true, mapped = false, payload = false;
 size_t mockCalls=0, mockBytes=0, uploaded=0;
 #endif
 std::vector<unsigned char> staging;
+#ifdef TEST_STAGING_FAILURES
+// Only the explicit lifecycle test delays callbacks. Its frames all use
+// the same staging size and never access two mapped ranges concurrently.
+WGPUBuffer watching=nullptr;
+int released=0;
+bool denyRange=false, delayRemap=false;
+std::vector<WGPUBufferMapCallbackInfo> callbacks;
+void FinishMap(size_t i,WGPUMapAsyncStatus status,bool deny=false) {
+    assert(i<callbacks.size());
+    const auto info=callbacks[i];
+    callbacks.erase(callbacks.begin()+i);
+    denyRange=deny;
+    info.callback(status,{},info.userdata1,info.userdata2);
+    denyRange=false;
+}
+#endif
 size_t calls = 0, requested = 0;
 unsigned nextId = 10, passes = 0, draws = 0;
 template<class T> T Handle() { return reinterpret_cast<T>(uintptr_t(++nextId)); }
@@ -98,7 +114,11 @@ RELEASE(PipelineLayout)
 RELEASE(RenderPipeline)
 RELEASE(Texture)
 RELEASE(TextureView)
+#ifdef TEST_STAGING_FAILURES
+void wgpuBufferRelease(WGPUBuffer b) { if (b==watching) ++released; }
+#else
 RELEASE(Buffer)
+#endif
 RELEASE(CommandBuffer)
 RELEASE(CommandEncoder)
 RELEASE(RenderPassEncoder)
@@ -125,10 +145,16 @@ WGPUBuffer wgpuDeviceCreateBuffer(WGPUDevice,const WGPUBufferDescriptor* d) {
     return Handle<WGPUBuffer>();
 }
 void* wgpuBufferGetMappedRange(WGPUBuffer,size_t offset,size_t size) {
+#ifdef TEST_STAGING_FAILURES
+    if (denyRange) return nullptr;
+#endif
     assert(offset+size<=staging.size());
     return staging.data()+offset;
 }
 WGPUFuture wgpuBufferMapAsync(WGPUBuffer,WGPUMapMode,size_t,size_t,WGPUBufferMapCallbackInfo info) {
+#ifdef TEST_STAGING_FAILURES
+    if (delayRemap) { callbacks.push_back(info); return {}; }
+#endif
     info.callback(WGPUMapAsyncStatus_Success,{},info.userdata1,info.userdata2);
     return {};
 }
@@ -251,6 +277,44 @@ void Payload() {
         Frame(1,1,false);
     }
 }
+#ifdef TEST_STAGING_FAILURES
+void StagingLifecycle() {
+    using namespace WebGPU;
+    mapped=delayRemap=true;
+    denyRange=true;
+    Frame(32,12,true);
+    assert(g.staging.empty() && callbacks.empty() && draws==56);
+    denyRange=false;
+    for (int i=0;i<64;++i) {
+        Frame(32,12,true);
+        assert(callbacks.size()==1 && g.staging.size()==1);
+        watching=g.staging[0]->buffer;
+        released=0;
+        // A completed callback owns no future opportunity to reclaim this
+        // record, even when success is followed by a null mapped range.
+        FinishMap(0,WGPUMapAsyncStatus_Success,true);
+        assert(g.staging.empty() && released==1);
+    }
+    Frame(32,12,true);
+    Frame(32,12,true);
+    assert(g.staging.size()==2 && callbacks.size()==2);
+    watching=g.staging[0]->buffer;
+    released=0;
+    const auto survivor=g.staging[1]->buffer;
+    FinishMap(1,WGPUMapAsyncStatus_Success);
+    FinishMap(0,WGPUMapAsyncStatus_Error);
+    assert(released==1 && g.staging.size()==1 && g.staging[0]->buffer==survivor);
+    Frame(32,12,true);
+    assert(g.staging.size()==1 && g.staging[0]->buffer==survivor && callbacks.size()==1);
+    watching=survivor;
+    released=0;
+    ReleaseObjects();
+    assert(g.staging.empty() && released==1);
+    FinishMap(0,WGPUMapAsyncStatus_Aborted);
+    assert(callbacks.empty() && released==1);
+    std::puts("PASS initial range failure, 64 null remaps, reordering, reuse and shutdown");
+}
+#endif
 #ifdef SAMPLE_WEBGPU_RESETS
 int SampleResets(int cycles,int delay,bool breakdown,bool direct) {
     using namespace WebGPU;
@@ -315,6 +379,9 @@ int main(int argc,char** argv) {
 #ifdef SAMPLE_WEBGPU_RESETS
     if (argc==3 || argc==4)
         return SampleResets(std::atoi(argv[1]),std::atoi(argv[2]),argc==4,argc==4 && !std::strcmp(argv[3],"direct"));
+#endif
+#ifdef TEST_STAGING_FAILURES
+    if (argc==2 && !std::strcmp(argv[1],"staging")) { StagingLifecycle(); return 0; }
 #endif
     if (argc==2 && !std::strcmp(argv[1],"payload")) { Payload(); return 0; }
     if (argc>1) {

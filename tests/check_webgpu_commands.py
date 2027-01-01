@@ -21,6 +21,8 @@ def build(args, game, binary, resets=False):
     compiler = os.environ.get("EMXX", "em++") if args.wasm else os.environ.get("CXX", "c++")
     flags = ["-std=c++17", "-O2", "-ffp-contract=off", "-I", args.include,
              "-I", game.resolve() / "client/src"]
+    if args.staging:
+        flags += ["-DTEST_STAGING_FAILURES"]
     if resets:
         flags += ["-DSAMPLE_WEBGPU_RESETS"]
     if args.wasm:
@@ -76,6 +78,8 @@ if __name__ == "__main__":
     parser.add_argument("--pause", type=float, default=0, help="seconds to sleep between measurement pairs")
     parser.add_argument("--samples", type=Path,
                         help="new CSV file for paced frame-reset samples on Linux (c6776e81 or newer)")
+    parser.add_argument("--staging", action="store_true",
+                        help="check failure, reordering and teardown of mapped upload buffers on the candidate")
     parser.add_argument("--breakdown", choices=["mapped", "direct"],
                         help="with --samples, split CPU phases and separate mock allocation traffic")
     parser.add_argument("--cycles", type=int, default=24, help="number of frames for --samples")
@@ -93,6 +97,8 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
         after = build(args, args.game, work/"current", bool(args.samples))
+        if args.staging:
+            subprocess.run([*after, "staging"], check=True)
         if args.samples:
             with args.samples.open("xb") as output:
                 extra = [args.breakdown] if args.breakdown else []
