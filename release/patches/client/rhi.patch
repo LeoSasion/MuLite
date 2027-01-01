@@ -25,7 +25,7 @@ index 8cfaf4b2eaeaa402a5e9c179695ed8e8111220e5..21b29171190b3f7cd3011167299c6112
      case Cap::Dither: return GL_DITHER;
      case Cap::PolygonSmooth: return GL_POLYGON_SMOOTH;
 diff --git a/client/src/rhi/GL/MeshDraw.cpp b/client/src/rhi/GL/MeshDraw.cpp
-index bfb8c87713a36af21c28943e4ca2b4eba44cce27..56e8aeb8dd55bafeb9d3af5755f2eb69badf0064 100644
+index bfb8c87713a36af21c28943e4ca2b4eba44cce27..aa03c3aca0686f9c2364a38e08139dd66d808fcd 100644
 --- a/client/src/rhi/GL/MeshDraw.cpp
 +++ b/client/src/rhi/GL/MeshDraw.cpp
 @@ -16,10 +16,10 @@
@@ -68,7 +68,25 @@ index bfb8c87713a36af21c28943e4ca2b4eba44cce27..56e8aeb8dd55bafeb9d3af5755f2eb69
      Skinning::ResidentLayout(m.residentBuffer);
      glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,m.elements);
      glBindVertexArray(array);glBindBuffer(GL_ARRAY_BUFFER,buffer);
-@@ -192,7 +195,15 @@ bool Draw(const Input& input) {
+@@ -148,16 +151,7 @@ bool Draw(const Input& input) {
+     // DESVIACION: sombras proyectadas (opción). La malla con sus posiciones
+     // del mundo ya calculadas en CPU; lo semitransparente no proyecta.
+     if(!chrome && color[3]>=0.99f && ShadowMapGL::Capturing()) {
+-        static std::vector<ShadowMapGL::CasterVertex> triangles;
+-        triangles.resize(mesh.indices.size());
+-        const bool offset=texture && input.offset;
+-        for(std::size_t i=0;i<mesh.indices.size();++i) {
+-            const auto& c=mesh.corners[mesh.indices[i]];auto& t=triangles[i];
+-            std::memcpy(t.position,input.positions+c.position*3,sizeof(t.position));
+-            t.uv[0]=texture?input.uv[c.uv*2]+(offset?input.u:0.f):0.f;
+-            t.uv[1]=texture?input.uv[c.uv*2+1]+(offset?input.v:0.f):0.f;
+-        }
+-        ShadowMapGL::Capture(triangles.data(),triangles.size());
++        ShadowMapGL::CaptureMesh(mesh,input);
+     }
+     if(residentEnabled && !chrome && Resident(gl,*found,input)) {
+         const bool offset=texture && input.offset;
+@@ -192,7 +186,15 @@ bool Draw(const Input& input) {
      }
      // DESVIACION: skinning rígido BMD por hueso en el shader, con respaldo
      // para datos CPU deformados o una pose que no corresponde al dibujo.
@@ -86,10 +104,14 @@ index bfb8c87713a36af21c28943e4ca2b4eba44cce27..56e8aeb8dd55bafeb9d3af5755f2eb69
          const auto& last=vertices[mesh.indices.back()];SetCurrent(last.color,last.uv);return true;
      }
 diff --git a/client/src/rhi/GL/ShadowMap.cpp b/client/src/rhi/GL/ShadowMap.cpp
-index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..d4c91422cf6991e3747d97403de5aa3ab5cbc59e 100644
+index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..3fee2b067d353959556442bbe21a5666635039df 100644
 --- a/client/src/rhi/GL/ShadowMap.cpp
 +++ b/client/src/rhi/GL/ShadowMap.cpp
-@@ -5,7 +5,7 @@
+@@ -2,10 +2,11 @@
+ #include "platform/GL/glad.h"
+ #include "platform/GLFunctions.h"
+ #include "rhi/GL/ShadowMap.h"
++#include "render/model/MeshTopology.h"
  #include "rhi/GfxDevice.h"
  #include "render/BufferedDraw.h"
  #include "render/RenderState.h"
@@ -98,7 +120,7 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..d4c91422cf6991e3747d97403de5aa3a
  #include <cstdio>
  #include <cstring>
  #include <vector>
-@@ -17,7 +17,7 @@ namespace {
+@@ -17,7 +18,7 @@ namespace {
  struct Batch { GLuint texture; bool textured; std::size_t first, count; };
  bool scene = false, casting = true, failed = false;
  float strength = 0.5f;
@@ -107,7 +129,7 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..d4c91422cf6991e3747d97403de5aa3a
  int fogMode = 0;
  float fogColor[3]{}, fogDensity = 0.0f, fogStart = 0.0f;
  float inverseView[16], inverseViewProj[16], light[16];
-@@ -93,8 +93,8 @@ void main() {
+@@ -93,8 +94,8 @@ void main() {
          vec4 w = uInverseViewProj * vec4(ndc, d * 2.0 - 1.0, 1.0);
          vec3 world = w.xyz / w.w;
          float distance = max(length(world - uCamera) - uParams.z, 0.0);
@@ -118,7 +140,7 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..d4c91422cf6991e3747d97403de5aa3a
          // El borde del mapa (256 tiles de 100) se cierra con niebla.
          float border = min(min(world.x, world.y), min(25600.0 - world.x, 25600.0 - world.y));
          // Sólo las últimas 3 casillas y lejos del personaje.
-@@ -340,8 +340,7 @@ bool Capturing() {
+@@ -340,8 +341,7 @@ bool Capturing() {
      const bool additive = s.caps[RenderState::CapIndex(Gfx::Cap::Blend)] && s.blendDestination == Gfx::Factor::One;
      return s.caps[RenderState::CapIndex(Gfx::Cap::DepthTest)] && s.depthWrite && !additive;
  }
@@ -128,7 +150,7 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..d4c91422cf6991e3747d97403de5aa3a
      if (matrixRevision != RenderState::MatrixRevision()) {
          ShadowLight::Multiply(inverseView, RenderState::Top(Gfx::Matrix::ModelView), toWorld);
          matrixRevision = RenderState::MatrixRevision();
-@@ -351,37 +350,67 @@ void Capture(const CasterVertex* triangles, std::size_t count) {
+@@ -351,37 +351,79 @@ void Capture(const CasterVertex* triangles, std::size_t count) {
      const GLuint texture = textured ? GLuint(s.texture) : 0u;
      const std::size_t first = casters.size();
      casters.resize(first + count);
@@ -154,14 +176,26 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..d4c91422cf6991e3747d97403de5aa3a
 +    v.position[2] = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
 +    v.uv[0] = u;
 +    v.uv[1] = t;
-+}
-+
-+void Capture(const CasterVertex* triangles, std::size_t count) {
-+    if (!count) return;
-+    CasterVertex* out = AppendCasters(count);
-+    for (std::size_t i = 0; i < count; ++i)
-+        TransformCaster(out[i], triangles[i].position, triangles[i].uv[0], triangles[i].uv[1]);
  }
++
++// MeshDraw has checked the source ranges. Expand the validated indices
++// straight into the same ordered caster stream used by immediate geometry.
++void CaptureMesh(const MeshTopology::Mesh& mesh, const MeshDraw::Input& input) {
++    if (mesh.indices.empty()) return;
++    CasterVertex* out = AppendCasters(mesh.indices.size());
++    if (input.mode == 2) {
++        const float u = input.offset ? input.u : 0.f;
++        const float v = input.offset ? input.v : 0.f;
++        for (unsigned index : mesh.indices) {
++            const auto& corner = mesh.corners[index];
++            const float* uv = input.uv + corner.uv * 2;
++            TransformCaster(*out++, input.positions + corner.position * 3, uv[0] + u, uv[1] + v);
++        }
++    } else {
++        for (unsigned index : mesh.indices)
++            TransformCaster(*out++, input.positions + mesh.corners[index].position * 3, 0.f, 0.f);
++    }
++}
 +
  void CaptureImmediate(unsigned mode, const BufferedDraw::Vertex* vertices, std::size_t count) {
 -    // Triángulos, strips, abanicos y quads (numeración de OpenGL 1.1).
@@ -218,7 +252,7 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..d4c91422cf6991e3747d97403de5aa3a
  }
  }
  
-@@ -415,12 +444,7 @@ void Atmosphere(int mode, const float* color, float density, float start) {
+@@ -415,12 +457,7 @@ void Atmosphere(int mode, const float* color, float density, float start) {
      fogMode = mode; fogDensity = density; fogStart = start;
      if (color) std::memcpy(fogColor, color, sizeof(fogColor));
  }
@@ -231,6 +265,28 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..d4c91422cf6991e3747d97403de5aa3a
  void Lighting(const float*) {}
 -void Sky(const float*) {}
  void PostEffects(const float*) {}
+ }
+diff --git a/client/src/rhi/GL/ShadowMap.h b/client/src/rhi/GL/ShadowMap.h
+index 02dfab2f31a14b754ae233a42f6eeccbf5bbee6d..d52da8670b6f271e676d4fd1ffcab3328346b2ee 100644
+--- a/client/src/rhi/GL/ShadowMap.h
++++ b/client/src/rhi/GL/ShadowMap.h
+@@ -1,6 +1,8 @@
+ #pragma once
+ #include "render/BufferedDraw.h"
+ #include <cstddef>
++namespace MeshTopology { struct Mesh; }
++namespace MeshDraw { struct Input; }
+ // DESVIACION: sombras proyectadas en OpenGL (opción). GL dibuja en el momento,
+ // así que durante la escena se guarda la geometría que proyecta (en el mundo)
+ // y al cerrarla se arma el mapa de sombras y se oscurece la imagen con un pase
+@@ -11,7 +13,7 @@ struct CasterVertex { float position[3], uv[2]; };
+ // (depth test y escritura de profundidad, sin mezcla aditiva).
+ bool Capturing();
+ // Triángulos en el espacio del modelView actual; se pasan al mundo al guardar.
+-void Capture(const CasterVertex* triangles, std::size_t count);
++void CaptureMesh(const MeshTopology::Mesh& mesh, const MeshDraw::Input& input);
+ // Envío de BufferedDraw con la numeración de primitivas de OpenGL 1.1.
+ void CaptureImmediate(unsigned mode, const BufferedDraw::Vertex* vertices, std::size_t count);
  }
 diff --git a/client/src/rhi/GL/Skinning.cpp b/client/src/rhi/GL/Skinning.cpp
 index b84c3ec3ce5527ae26cc3e777a49910ea39c474c..740f93b7b0436aca7cef343663d27adde6b49675 100644

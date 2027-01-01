@@ -34,6 +34,8 @@ static void prepare()
     GfxDevice::GL::ShadowScene(true,focus,.7f);
     assert(Capturing());
 }
+#include "shadow_mesh.h"
+
 static void record(std::FILE* out)
 {
     auto write=[&](const auto& item) { assert(std::fwrite(&item,sizeof(item),1,out)==1); };
@@ -63,8 +65,10 @@ int main(int argc,char** argv)
 {
     assert(argc==2);
     if (std::strcmp(argv[1],"--bench")==0) { prepare(); bench(); return 0; }
+    if (std::strcmp(argv[1],"--mesh-bench")==0) { benchMeshes(); return 0; }
     Context ctx(24);
     prepare();
+    ShadowFixture fixture;
     std::FILE* out=std::fopen(argv[1],"wb");
     assert(out);
     auto& s=RenderState::Mutable();
@@ -85,8 +89,10 @@ int main(int argc,char** argv)
             if (variant==3) assert(before==casters.size());
             alpha=saved;
             if (variant==5) {
-                const CasterVertex triangle[]{{{1,2,3},{4,5}},{{2,3,4},{1,2}},{{3,4,5},{6,7}}};
-                Capture(triangle,3);
+                fixture.draw(1+count,1,false);
+                fixture.draw(1+count,2,count%2);
+                fixture.draw(1+count,2,true,.989f);
+                fixture.draw(1+count,4,false);
             }
         }
         record(out);
@@ -116,6 +122,7 @@ int main(int argc,char** argv)
             textured=(mode+view)%2;
             RenderState::Rotate(7.f+view*5,0,0,1);
             CaptureImmediate(mode,input.data()+mode*90,37+view);
+            fixture.draw(25+mode,textured ? 2 : 1,view%2,.99f);
         }
         record(out);
         GfxDevice::GL::ShadowScene(false,nullptr,0);
@@ -131,6 +138,7 @@ int main(int argc,char** argv)
         assert(std::fwrite(depth.data(),sizeof(float),depth.size(),out)==depth.size());
         assert(std::fwrite(rgba.data(),1,rgba.size(),out)==rgba.size());
     }
+    MeshDraw::GL::Release();
     assert(!std::fclose(out));
     std::printf("%zu caster vertices, 4 shadow maps and RGBA composites\n",total);
 }
