@@ -224,7 +224,7 @@ static void Replay(int steps,unsigned seed,int hz,bool saturated,int intervalMs,
         // tails. The old and new draws must still agree at both endpoints.
         auto& joint=Joints[0];
         joint.Live=1;
-        joint.NumTails=(n*7)%MAX_JOINT_TAILS;
+        joint.NumTails=(n*7LL)%MAX_JOINT_TAILS;
         for (int row=0;row<=joint.NumTails;++row)
             for (int corner=0;corner<4;++corner)
                 for (int axis=0;axis<3;++axis)
