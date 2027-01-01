@@ -10472,7 +10472,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..e81c8eeee67157dfe1044c20dd2f64cf
      Equipment_EndCharacter();
  }
 diff --git a/client/src/render/entity/EquipmentVisuals.cpp b/client/src/render/entity/EquipmentVisuals.cpp
-index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..c884db7b80cd5965853ac1d352ba359fec0ed36b 100644
+index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..2b77ba92d4e466d637154d847ca0011e8dde5f62 100644
 --- a/client/src/render/entity/EquipmentVisuals.cpp
 +++ b/client/src/render/entity/EquipmentVisuals.cpp
 @@ -1,11 +1,13 @@
@@ -10495,26 +10495,139 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..c884db7b80cd5965853ac1d352ba359f
  #include <vector>
  
  namespace {
-@@ -27,6 +29,7 @@ struct Mesh {
+@@ -15,31 +17,42 @@ struct Sprite {
+     intptr_t owner;
+     int mode, stage;
+ };
+-struct Mesh {
+-    MaterialVisualSample material;
++// Only these fields are consulted by the following step's interpolation.
++// Keep a single copy of the full bones, object and material for replay.
++struct MeshPose {
+     int model;
+-    intptr_t part=0;
+-    int stage=0;
++    intptr_t part;
++    int stage;
+     PART_t partState{};
+-    float root[12]{}, relative[12]{}, offset[3]{}, extraOrigin[3]{};
+-    bool linked=false, relativeValid=false;
++    float root[12];
++    bool linked;
++    unsigned int level, flags;
++    unsigned char option, action;
++};
++struct Mesh {
++    MaterialVisualSample material;
++    float relative[12]{}, offset[3]{}, extraOrigin[3]{};
++    bool relativeValid=false;
+     char context[sizeof(BMD)], object[OBJECT_STRIDE], bones[sizeof(g_BoneScratch)];
      float light[3], alpha, lod;
-     unsigned int level, flags;
-     unsigned char option;
-+    int ammoTint = -1;
-     unsigned char glow;   // color del Glow Crystal vigente al grabar
+-    unsigned int level, flags;
+-    unsigned char option;
+-    unsigned char glow;   // color del Glow Crystal vigente al grabar
++    int ammoTint;
++    unsigned char glow;
      char translate;
  };
-@@ -60,8 +63,8 @@ EquipmentModelContext::~EquipmentModelContext() { memcpy(model, saved, sizeof(sa
+ struct Command { bool mesh; unsigned int index; int stage; };
++struct PoseFrame {
++    std::vector<MeshPose> poses;
++    const CHARACTER* entity = nullptr;
++    int spawn = 0, type = 0, key = 0;
++    bool valid = false;
++};
+ struct EquipmentFrame {
++    PoseFrame current, previous;
+     std::vector<Mesh> meshes;
+     std::vector<Sprite> sprites;
+     std::vector<Command> commands;
+-    const CHARACTER* entity = nullptr;
+-    int spawn = 0, type = 0, key = 0;
+-    bool valid = false;
+ };
+-EquipmentFrame frames[401], previousFrames[401];
++EquipmentFrame frames[401];
+ EquipmentFrame *recording = nullptr;
+ int currentStage = 0, scene = -1, world = -1;
+ bool drawing = false;
+@@ -60,29 +73,29 @@ EquipmentModelContext::~EquipmentModelContext() { memcpy(model, saved, sizeof(sa
  
  void Equipment_BeginStep() {
      recording = nullptr;
 -    const bool sameScene=scene==SceneFlag && world==gMapManager.GetCurrentMap();
 -    scene = SceneFlag; world = gMapManager.GetCurrentMap();
+-    for (int slot=0;slot<401;++slot) {
+-        std::swap(frames[slot],previousFrames[slot]);
+-        if (!sameScene) previousFrames[slot].valid=false;
+-        EquipmentFrame &frame=frames[slot];
+-        frame.valid = false;
 +    const bool sameScene=scene==SceneFlag && world==Tower::CurrentId();
 +    scene = SceneFlag; world = Tower::CurrentId();
-     for (int slot=0;slot<401;++slot) {
-         std::swap(frames[slot],previousFrames[slot]);
-         if (!sameScene) previousFrames[slot].valid=false;
-@@ -131,6 +134,7 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
++    for (auto& frame : frames) {
++        std::swap(frame.current,frame.previous);
++        if (!sameScene) frame.previous.valid=false;
++        frame.current.valid=false;
++        frame.current.poses.clear();
+         frame.meshes.clear(); frame.sprites.clear(); frame.commands.clear();
+     }
+ }
+ void Equipment_Invalidate(const void *entity) {
+     const int slot = Slot(entity);
+-    if (slot >= 0) frames[slot].valid = previousFrames[slot].valid = false;
++    if (slot >= 0) frames[slot].current.valid = frames[slot].previous.valid = false;
+ }
+ void Equipment_BeginCharacter(const CHARACTER* entity) {
+     const int slot = Slot(entity);
+     recording = slot >= 0 ? &frames[slot] : nullptr;
+     if (!recording) return;
+-    recording->entity = entity;
+-    recording->spawn = AsObject(entity)->InitialSceneFrame;
+-    recording->type = AsObject(entity)->Type;
+-    recording->key = AsCharacter(entity)->Key;
+-    recording->valid = true;
++    recording->current.entity = entity;
++    recording->current.spawn = AsObject(entity)->InitialSceneFrame;
++    recording->current.type = AsObject(entity)->Type;
++    recording->current.key = AsCharacter(entity)->Key;
++    recording->current.valid = true;
+ }
+ void Equipment_EndCharacter() { recording = nullptr; }
+ void Equipment_SetStage(int stage) { currentStage = stage; }
+@@ -110,27 +123,30 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+     recording->commands.push_back({true, (unsigned int)recording->meshes.size(), currentStage});
+     recording->meshes.emplace_back();
+     Mesh &mesh = recording->meshes.back();
++    MeshPose &pose = recording->current.poses.emplace_back();
+     MaterialVisuals_Prepare(mesh.material,model,false,alpha>0.01f && !*((const BYTE *)object+140));
+-    mesh.model = model; mesh.alpha = alpha; mesh.level = level;
+-    mesh.part=(intptr_t)part; mesh.stage=currentStage;
+-    if (part) memcpy(&mesh.partState,(void *)part,sizeof(mesh.partState));
+-    mesh.linked=linked!=0;
++    pose.model = model; mesh.alpha = alpha; pose.level = level;
++    pose.part=(intptr_t)part; pose.stage=currentStage;
++    if (part) memcpy(&pose.partState,(void *)part,sizeof(pose.partState));
++    pose.linked=linked!=0;
+     if (offset) memcpy(mesh.offset,offset,sizeof(mesh.offset));
+-    memcpy(mesh.root,&DAT_06989c9c,sizeof(mesh.root));
+-    const OBJECT &owner=*AsObject(recording->entity);
+-    const float *ownerBone=owner.BoneMatrices ? (const float *)owner.BoneMatrices+mesh.partState.LinkBone*12 : nullptr;
++    memcpy(pose.root,&DAT_06989c9c,sizeof(pose.root));
++    const OBJECT &owner=*AsObject(recording->current.entity);
++    const float *ownerBone=owner.BoneMatrices ? (const float *)owner.BoneMatrices+pose.partState.LinkBone*12 : nullptr;
+     float inverse[12], rotated[3]{};
+     if (owner.BoneMatrices) {
+         mesh.relativeValid=RenderInverseMatrix(ownerBone,inverse);
+-        if (mesh.relativeValid) R_ConcatTransforms(inverse,mesh.root,mesh.relative);
+-        if (!mesh.linked) BMD__RotationPosition((void *)(Models+owner.Type* BMD_STRIDE),(float *)ownerBone,mesh.offset,rotated);
++        if (mesh.relativeValid) R_ConcatTransforms(inverse,pose.root,mesh.relative);
++        if (!pose.linked) BMD__RotationPosition((void *)(Models+owner.Type* BMD_STRIDE),(float *)ownerBone,mesh.offset,rotated);
+     }
+     const BMD &context=*AsModel(Models+model* BMD_STRIDE);
++    pose.action=context.CurrentAction;
+     for (int axis=0;axis<3;++axis) mesh.extraOrigin[axis]=context.BodyOrigin[axis]-owner.Position[axis]-rotated[axis];
+-    mesh.option = option; mesh.flags = flags; mesh.translate = translate;
++    pose.option = option; pose.flags = flags; mesh.translate = translate;
      // El color lo pone RenderLinkObject con un ItemGlow::Scope que ya terminó
      // cuando Equipment_Draw dibuja la malla: se guarda acá y se repone allá.
      mesh.glow = (unsigned char)ItemGlow::Current();
@@ -10522,16 +10635,19 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..c884db7b80cd5965853ac1d352ba359f
      mesh.lod = _DAT_005597c8;
      memcpy(mesh.context, (void *)(Models + model * BMD_STRIDE), sizeof(mesh.context));
      memcpy(mesh.bones, g_BoneScratch, sizeof(mesh.bones));
-@@ -140,13 +144,18 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+@@ -140,24 +156,30 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
  
  void Equipment_Draw(const CHARACTER* entity, int stage) {
      const int slot = Slot(entity);
 -    if (slot < 0 || scene != SceneFlag || world != gMapManager.GetCurrentMap()) return;
 +    if (slot < 0 || scene != SceneFlag || world != Tower::CurrentId()) return;
      EquipmentFrame &frame = frames[slot];
-     if (!frame.valid || frame.entity != entity || !AsObject(entity)->Live ||
-         frame.spawn != AsObject(entity)->InitialSceneFrame || frame.type != AsObject(entity)->Type ||
-         frame.key != AsCharacter(entity)->Key) return;
+-    if (!frame.valid || frame.entity != entity || !AsObject(entity)->Live ||
+-        frame.spawn != AsObject(entity)->InitialSceneFrame || frame.type != AsObject(entity)->Type ||
+-        frame.key != AsCharacter(entity)->Key) return;
++    if (!frame.current.valid || frame.current.entity != entity || !AsObject(entity)->Live ||
++        frame.current.spawn != AsObject(entity)->InitialSceneFrame || frame.current.type != AsObject(entity)->Type ||
++        frame.current.key != AsCharacter(entity)->Key) return;
      // DESVIACION: el dibujo reproduce la última muestra SIM. No avanza PART,
      // no consume azar ni crea joints/partículas persistentes por pasada.
 +    // Most stages have no equipment. Only back up the shared animation
@@ -10542,8 +10658,13 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..c884db7b80cd5965853ac1d352ba359f
      char savedBones[sizeof(g_BoneScratch)];
      memcpy(savedBones, g_BoneScratch, sizeof(savedBones));
      const float savedLod = _DAT_005597c8;
-@@ -157,7 +166,8 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
-         previous.entity==entity && previous.spawn==frame.spawn && previous.type==frame.type && previous.key==frame.key;
+     char savedQuaternions[sizeof(DAT_05826e18)]; float savedRoot[12];
+     memcpy(savedQuaternions,DAT_05826e18,sizeof(savedQuaternions)); memcpy(savedRoot,&DAT_06989c9c,sizeof(savedRoot));
+-    const EquipmentFrame &previous=previousFrames[slot];
++    const PoseFrame &previous=frame.previous;
+     const bool continuous=RenderInterpolation_OwnerContinuous(entity) && previous.valid &&
+-        previous.entity==entity && previous.spawn==frame.spawn && previous.type==frame.type && previous.key==frame.key;
++        previous.entity==entity && previous.spawn==frame.current.spawn && previous.type==frame.current.type && previous.key==frame.current.key;
      const float alpha=RenderInterpolation_Alpha();
      drawing = true;
 -    for (const Command &command : frame.commands) {
@@ -10552,14 +10673,85 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..c884db7b80cd5965853ac1d352ba359f
          if (command.stage != stage) continue;
          if (!command.mesh) {
              Sprite &sprite = frame.sprites[command.index];
-@@ -229,6 +239,7 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+@@ -174,49 +196,50 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+             continue;
+         }
+         const Mesh &mesh = frame.meshes[command.index];
++        const MeshPose &pose = frame.current.poses[command.index];
+         float drawAlpha=mesh.alpha;
+-        void *model = (void *)(Models + mesh.model * BMD_STRIDE);
++        void *model = (void *)(Models + pose.model * BMD_STRIDE);
+         EquipmentModelContext savedModel(model);
+         memcpy(model, mesh.context, sizeof(mesh.context));
+         memcpy(g_BoneScratch, mesh.bones, sizeof(mesh.bones));
+         if (RenderInterpolation_Alpha()<1 && continuous && AsObject(entity)->BoneMatrices) {
+-            const Mesh *old=command.index<previous.meshes.size() ? &previous.meshes[command.index] : nullptr;
+-            const bool same=old && old->part==mesh.part && old->model==mesh.model && old->stage==mesh.stage &&
+-                old->level==mesh.level && old->option==mesh.option && old->flags==mesh.flags && old->linked==mesh.linked &&
+-                old->partState.Type==mesh.partState.Type && old->partState.LinkBone==mesh.partState.LinkBone;
++            const MeshPose *old=command.index<previous.poses.size() ? &previous.poses[command.index] : nullptr;
++            const bool same=old && old->part==pose.part && old->model==pose.model && old->stage==pose.stage &&
++                old->level==pose.level && old->option==pose.option && old->flags==pose.flags && old->linked==pose.linked &&
++                old->partState.Type==pose.partState.Type && old->partState.LinkBone==pose.partState.LinkBone;
+             const OBJECT &owner=*AsObject(entity);
+-            float *ownerBone=(float *)owner.BoneMatrices+mesh.partState.LinkBone*12;
+-            float root[12]; memcpy(root,mesh.root,sizeof(root));
+-            if (mesh.linked && mesh.relativeValid) {
++            float *ownerBone=(float *)owner.BoneMatrices+pose.partState.LinkBone*12;
++            float root[12]; memcpy(root,pose.root,sizeof(root));
++            if (pose.linked && mesh.relativeValid) {
+                 // Anclar a los huesos visuales del cuerpo; no repetir RenderLinkObject,
+                 // ItemObjectAttribute, PlayAnimation ni sus emisiones.
+                 R_ConcatTransforms(ownerBone,(float *)mesh.relative,root);
+-            } else if (same) RenderBlendMatrix(old->root,mesh.root,alpha,root);
++            } else if (same) RenderBlendMatrix(old->root,pose.root,alpha,root);
+             memcpy(&DAT_06989c9c,root,sizeof(root));
+             BMD &context=*AsModel(model);
+             context.BodyScale=owner.Scale;
+             float rotated[3]{};
+-            if (!mesh.linked) {
++            if (!pose.linked) {
+                 void *ownerModel=(void *)(Models+owner.Type* BMD_STRIDE);
+                 EquipmentModelContext savedOwner(ownerModel);
+                 AsModel(ownerModel)->BodyScale=owner.Scale;
+                 BMD__RotationPosition(ownerModel,ownerBone,(float *)mesh.offset,rotated);
+             }
+             for (int axis=0;axis<3;++axis) context.BodyOrigin[axis]=owner.Position[axis]+rotated[axis]+mesh.extraOrigin[axis];
+-            float frame=mesh.partState.AnimationFrame,prior=mesh.partState.PriorAnimationFrame;
+-            if (same && old->partState.CurrentAction==mesh.partState.CurrentAction && old->partState.PriorAction==mesh.partState.PriorAction &&
+-                ((const BMD *)old->context)->CurrentAction==context.CurrentAction &&
++            float frame=pose.partState.AnimationFrame,prior=pose.partState.PriorAnimationFrame;
++            if (same && old->partState.CurrentAction==pose.partState.CurrentAction && old->partState.PriorAction==pose.partState.PriorAction &&
++                old->action==context.CurrentAction &&
+                 frame>=old->partState.AnimationFrame && prior>=old->partState.PriorAnimationFrame) {
+                 RenderPosePair pair{}; pair.continuous=true;
+                 pair.previous.animationFrame=old->partState.AnimationFrame;
+                 pair.previous.priorAnimationFrame=old->partState.PriorAnimationFrame;
+                 pair.current.animationFrame=frame; pair.current.priorAnimationFrame=prior;
+-                const RenderPose pose=RenderSnapshots_Interpolate(pair,alpha);
+-                frame=pose.animationFrame; prior=pose.priorAnimationFrame;
++                const RenderPose sample=RenderSnapshots_Interpolate(pair,alpha);
++                frame=sample.animationFrame; prior=sample.priorAnimationFrame;
+             }
+             unsigned int priorBits; memcpy(&priorBits,&prior,sizeof(priorBits));
+             float zero[3]{};
+-            BMD_Animation(model,reinterpret_cast<float*>(g_BoneScratch),frame,priorBits,mesh.partState.PriorAction,(unsigned int *)zero,zero,1,1);
++            BMD_Animation(model,reinterpret_cast<float*>(g_BoneScratch),frame,priorBits,pose.partState.PriorAction,(unsigned int *)zero,zero,1,1);
+             drawAlpha=owner.Alpha;
+         }
+         if (drawAlpha<=0.01f) continue;
+@@ -229,8 +252,9 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
          float light[3]; memcpy(light, mesh.light, sizeof(light));
          MaterialVisualScope material(&mesh.material);
          ItemGlow::Scope glowScope(mesh.glow);
+-        RenderPartObjectEffect((intptr_t)object, mesh.model, light, drawAlpha,
+-            mesh.level, mesh.option, 0, mesh.flags);
 +        const ArenaSupplies::WeaponTint tint(mesh.ammoTint);
-         RenderPartObjectEffect((intptr_t)object, mesh.model, light, drawAlpha,
-             mesh.level, mesh.option, 0, mesh.flags);
++        RenderPartObjectEffect((intptr_t)object, pose.model, light, drawAlpha,
++            pose.level, pose.option, 0, pose.flags);
      }
+     drawing = false;
+     memcpy(g_BoneScratch, savedBones, sizeof(savedBones));
 diff --git a/client/src/render/entity/LooseWingVisuals.cpp b/client/src/render/entity/LooseWingVisuals.cpp
 index 421c9f9468ba3e9e73d1add675247f1e8fb17821..b13e3e34dc6ffa2f923cb7f3565306ccde8c68ff 100644
 --- a/client/src/render/entity/LooseWingVisuals.cpp
