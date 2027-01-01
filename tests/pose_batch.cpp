@@ -13,6 +13,7 @@
 #include <array>
 #include <cassert>
 #include <chrono>
+#include <ctime>
 #include <fstream>
 #include <thread>
 #include <unistd.h>
@@ -99,8 +100,27 @@ static void frame(BMD& model, int tick, bool trace) {
     }
 }
 
+// This measures aggregate process CPU for the estimate, freeze, worker
+// animation and join. Input preparation and serial consumption are excluded.
+static void profilePreparation(BMD& model, int seed) {
+    for (int live : {17, 18, 100, 400}) {
+        const int repeats = live == 17 ? 512 : 32;
+        std::clock_t ticks = 0;
+        for (int i = -4; i < repeats; ++i) {
+            update(model, 1000 + 53*seed + i);
+            for (int j = live; j < 400; ++j) actors[j].Object.Live = 0;
+            const auto start = std::clock();
+            ObjectPose_BeginBatch();
+            ObjectPose_EndBatch();
+            const auto stop = std::clock();
+            if (i >= 0) ticks += stop - start;
+        }
+        std::printf("%d,%.4f\n", live, 1e6*ticks/(repeats*double(CLOCKS_PER_SEC)));
+    }
+}
+
 int main(int argc, char** argv) {
-    assert(argc == 4);
+    assert(argc == 4 || argc == 5);
     const int seconds = std::atoi(argv[1]), hz = std::atoi(argv[2]);
     assert(seconds >= 0 && seconds <= 7200 && hz >= 1 && hz <= 60);
     CharactersClient = reinterpret_cast<std::uintptr_t>(actors.data());
@@ -113,7 +133,11 @@ int main(int argc, char** argv) {
     auto& team = TransformWorkers::SharedTeam();
     std::fprintf(stderr, "%u workers, %d bones, %d actions, %d Hz\n", team.Workers(), model.NumBones, model.NumActions, hz);
     if (!team.Workers()) return 2;
-    if (!seconds) {
+    if (argc == 5) {
+        const int seed = std::atoi(argv[4]);
+        assert(!seconds && seed >= 0 && seed < 1000);
+        profilePreparation(model, seed);
+    } else if (!seconds) {
         for (int k = 0; k < 32; ++k) frame(model, k, true);
         CheckPoseBatchGuards(actors.data(), model);
     } else {
