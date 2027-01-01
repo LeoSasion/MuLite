@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <cstring>
 
 int SceneFlag = 5;
 namespace RenderProfile {
@@ -124,6 +125,29 @@ static void CheckGrowth()
     }
 }
 
+// Deferred captures need not have equal sizes. Retiring any subset,
+// including the first entry, must not shift the copies that follow.
+static void CheckBlockOrder()
+{
+    static BYTE payload[257][257];
+    for (int pass=0;pass<4;++pass) {
+        RenderDerivedState_Begin();
+        for (int i=0;i<257;++i) {
+            const int size=1+(i*37+pass)%257;
+            std::memset(payload[i],0x51,sizeof(payload[i]));
+            RenderDerivedState_SaveFx(payload[i],size,false);
+            std::memset(payload[i],0x26,sizeof(payload[i]));
+            if ((i+pass)%3==0) RenderDerivedState_Forget(payload[i]);
+            RenderDerivedState_SaveFx(payload[i],sizeof(payload[i]),false);
+        }
+        RenderDerivedState_End();
+        for (int i=0;i<257;++i) for (int j=0;j<257;++j) {
+            const bool saved=(i+pass)%3!=0 && j<1+(i*37+pass)%257;
+            assert(payload[i][j]==(saved ? 0x51 : 0x26));
+        }
+    }
+}
+
 // Reuse during a draw is deliberately forced here. Normal particle reclamation
 // occurs on the simulation tick, before capture, and uses the fresh-slot path.
 enum class Placement { Fresh, Tail, Head, Middle, Spread };
@@ -174,7 +198,8 @@ int main(int argc, char**)
     } else {
         CheckReuse();
         CheckGrowth();
-        std::puts("PASS fresh and reused slots, generations, bones, duplicates, growth, globals and reload");
+        CheckBlockOrder();
+        std::puts("PASS fresh and reused slots, generations, bones, duplicates, growth, variable blocks, globals and reload");
     }
     return 0;
 }
