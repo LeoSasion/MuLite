@@ -111,6 +111,24 @@ static void CheckSameIdentityReuse()
     for (auto& d:domains) d.slot(0)[0]=d.slot(d.count-1)[0]=1;
     OldReset(); RenderFxSnapshots_Reset();
     step(); step(); check(true);
+    // Introduce an unpaired middle slot while the endpoints stay live.
+    // A sparse list from the last publication cannot account for the new
+    // slot yet. On the following step all three must be paired in order.
+    for (auto& d:domains) d.slot(d.count/2)[0]=1;
+    step(); check(true);
+    auto pairs=[](bool middle) {
+        for (int n=0;n<int(RenderFxPool::Count);++n) {
+            const auto& d=domains[n];
+            const auto& list=RenderFxSnapshots_Paired(RenderFxPool(n));
+            assert(list.size()==(middle ? 3u:2u));
+            assert(list.front()==0 && list.back()==d.count-1);
+            if (middle) assert(list[1]==d.count/2);
+        }
+    };
+    pairs(false);
+    step(); check(true); pairs(true);
+    for (auto& d:domains) d.slot(d.count/2)[0]=0;
+    step(); check(true); pairs(false);
     replace(); check(false); // published pair is still a draw candidate
     step(); check(false);    // replacement before BeginStep
     step(); check(true);

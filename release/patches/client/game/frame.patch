@@ -126,10 +126,10 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
  void RenderDerivedState_SaveObject(void *node);
 diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
-index 01a416b967413642bf3b28a2be212e531ffe57fb..75e5b9b6a0a3bd31ab0d58b1808278c2ef506ed9 100644
+index 01a416b967413642bf3b28a2be212e531ffe57fb..bab63ee3939df64af3a4d205fa764fe591599399 100644
 --- a/client/src/game/frame/RenderFxSnapshots.cpp
 +++ b/client/src/game/frame/RenderFxSnapshots.cpp
-@@ -1,74 +1,87 @@
+@@ -1,74 +1,88 @@
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
 -#include "game/core/RenderDerivedState.h"
@@ -162,6 +162,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..75e5b9b6a0a3bd31ab0d58b1808278c2
 +    std::vector<Identity> after;
 +    std::vector<std::uint16_t> previousSample;
 +    std::vector<std::uint16_t> paired;
++    int publishedCount=0;
      Pool(void *value, std::size_t stride, int size, int type, int width, int sub, int owner):
          base((unsigned char *)value), bytes(stride), count(size), typeOffset(type),
          typeBytes(width), subtypeOffset(sub), ownerOffset(owner),
@@ -238,23 +239,32 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..75e5b9b6a0a3bd31ab0d58b1808278c2
          a.type==b.type && a.subtype==b.subtype && a.owner==b.owner;
  }
  }
-@@ -78,24 +91,43 @@ void RenderFxSnapshots_BeginStep() {
+@@ -78,25 +92,53 @@ void RenderFxSnapshots_BeginStep() {
      const bool context=published && Context();
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
          Pool &pool=Pools()[domain];
+-        for (int index=0;index<pool.count;++index) {
+-            const Identity id=ReadIdentity(pool,index);
+-            pool.continuous[index]=context && Same(pool.after[index],id);
+-            pool.before[index]=id;
+-            if (id.live) memcpy(pool.previous.data()+index*pool.bytes,pool.base+index*pool.bytes,pool.bytes);
 +        // A captured start already matches the last published identity.
 +        // Its sample index is enough to remember that match until EndStep.
 +        std::fill(pool.previousSample.begin(),pool.previousSample.end(),NoSample);
 +        if (!context) continue;
 +        int used=0;
-         for (int index=0;index<pool.count;++index) {
--            const Identity id=ReadIdentity(pool,index);
--            pool.continuous[index]=context && Same(pool.after[index],id);
--            pool.before[index]=id;
--            if (id.live) memcpy(pool.previous.data()+index*pool.bytes,pool.base+index*pool.bytes,pool.bytes);
++        auto capture = [&](int index) {
 +            const auto& last=pool.after[index];
 +            if (last.live && Same(last,ReadIdentity(pool,index)))
 +                pool.previousSample[index]=pool.Capture(pool.previous,index,used);
++        };
++        // When every published slot had a predecessor, the paired list
++        // already covers the whole population. A creation after publication
++        // can invalidate an entry but cannot add a valid predecessor.
++        if (pool.publishedCount == int(pool.paired.size())) {
++            for (int index : pool.paired) capture(index);
++        } else {
++            for (int index=0;index<pool.count;++index) capture(index);
          }
      }
 -    scene=SceneFlag; world=gMapManager.GetCurrentMap(); models=Models;
@@ -289,9 +299,11 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..75e5b9b6a0a3bd31ab0d58b1808278c2
 +            id.sample=pool.Capture(pool.current,index,used);
 +            last=id;
          }
++        pool.publishedCount=used;
      }
      published=context;
-@@ -107,16 +139,38 @@ void RenderFxSnapshots_New(const void *slot) {
+ }
+@@ -107,16 +149,38 @@ void RenderFxSnapshots_New(const void *slot) {
          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
              RenderDerivedState_Forget(slot);
@@ -332,7 +344,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..75e5b9b6a0a3bd31ab0d58b1808278c2
  bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
      const int count=RenderFxSnapshots_Count(domain);
      out={};
-@@ -125,21 +179,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+@@ -125,21 +189,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
      const Identity live=ReadIdentity(pool,index);
      if (!live.live) return false;
      out.bytes=pool.bytes;
