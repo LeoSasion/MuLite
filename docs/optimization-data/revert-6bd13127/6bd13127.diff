@@ -1,0 +1,100 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 7ed8f00b60af3a81e7661b03af299ec4f91fcc43..28199fa00aba413e604e693540a0f93083a0c933 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1064,8 +1064,8 @@
+     },
+     "client/src/game/frame/RenderFxSnapshots.cpp": {
+       "after": [
+-        10478,
+-        "03deeedb081232869b8405f7192ecd100baff2e5"
++        10041,
++        "857c15667935e0ba340a4141bee216fdf859c690"
+       ],
+       "before": [
+         6700,
+@@ -7649,7 +7649,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "f0650d361431880d2c0467f784f8ab405194b85dd59015a934b2c4a563d77d9e",
+-    "patches/client/game/frame.patch": "16d42f2c825915f19b73d08ecc3ffb0ea8605d534262484f6533ad7d5b53a98e",
++    "patches/client/game/frame.patch": "b0a65a32fe53ab3a8dd58f89a90d460cda6b61583179a88f83492adddafb7471",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index 71ca144de8c84695a3d3e7ac1b36c5ecd2575187..b208973141cd2d9d461d98706b9fcd7d9bfe56f3 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -126,7 +126,7 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
+  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
+  void RenderDerivedState_SaveObject(void *node);
+ diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
+-index 01a416b967413642bf3b28a2be212e531ffe57fb..03deeedb081232869b8405f7192ecd100baff2e5 100644
++index 01a416b967413642bf3b28a2be212e531ffe57fb..857c15667935e0ba340a4141bee216fdf859c690 100644
+ --- a/client/src/game/frame/RenderFxSnapshots.cpp
+ +++ b/client/src/game/frame/RenderFxSnapshots.cpp
+ @@ -1,74 +1,91 @@
+@@ -243,7 +243,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..03deeedb081232869b8405f7192ecd10
+          a.type==b.type && a.subtype==b.subtype && a.owner==b.owner;
+  }
+  }
+-@@ -78,27 +95,64 @@ void RenderFxSnapshots_BeginStep() {
++@@ -78,24 +95,50 @@ void RenderFxSnapshots_BeginStep() {
+      const bool context=published && Context();
+      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+          Pool &pool=Pools()[domain];
+@@ -272,19 +272,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..03deeedb081232869b8405f7192ecd10
+ +    scene=SceneFlag; world=Tower::CurrentId(); models=Models;
+  }
+  void RenderFxSnapshots_EndStep() {
+--    const bool context=Context();
+-+    // An interrupted step cannot publish. Drop pending pairs before
+-+    // returning to live-slot reads, without copying unobservable data.
+-+    if (!Context()) {
+-+        published=false;
+-+        for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+-+            Pool &pool=Pools()[domain];
+-+            pool.paired.clear();
+-+            pool.unpaired.clear();
+-+            std::fill(pool.previousSample.begin(),pool.previousSample.end(),NoSample);
+-+        }
+-+        return;
+-+    }
++     const bool context=Context();
+      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+          Pool &pool=Pools()[domain];
+ +        pool.paired.clear();
+@@ -306,7 +294,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..03deeedb081232869b8405f7192ecd10
+ +            Identity id=ReadIdentity(pool,index);
+ +            // Compare before overwriting the same identity used by BeginStep.
+ +            auto& previous=pool.previousSample[index];
+-+            if (previous!=NoSample && Same(last,id)) {
+++            if (previous!=NoSample && context && Same(last,id)) {
+ +                pool.paired.push_back(static_cast<std::uint16_t>(index));
+ +            } else {
+ +                previous=NoSample;
+@@ -316,12 +304,8 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..03deeedb081232869b8405f7192ecd10
+ +            last=id;
+          }
+      }
+--    published=context;
+-+    published=true;
+- }
+- void RenderFxSnapshots_New(const void *slot) {
+-     const std::uintptr_t address=(std::uintptr_t)slot;
+-@@ -107,16 +161,39 @@ void RenderFxSnapshots_New(const void *slot) {
++     published=context;
++@@ -107,16 +150,39 @@ void RenderFxSnapshots_New(const void *slot) {
+          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
+          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
+              RenderDerivedState_Forget(slot);
+@@ -363,7 +347,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..03deeedb081232869b8405f7192ecd10
+  bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+      const int count=RenderFxSnapshots_Count(domain);
+      out={};
+-@@ -125,21 +202,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
++@@ -125,21 +191,26 @@ bool RenderFxSnapshots_Read(RenderFxPool domain, int index, RenderFxView& out) {
+      const Identity live=ReadIdentity(pool,index);
+      if (!live.live) return false;
+      out.bytes=pool.bytes;

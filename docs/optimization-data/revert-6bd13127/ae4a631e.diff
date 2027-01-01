@@ -1,0 +1,182 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 7ed8f00b60af3a81e7661b03af299ec4f91fcc43..2bcfacd2e1eeb508482a2e0243048e9a8ee21135 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -3437,8 +3437,8 @@
+     },
+     "client/src/rhi/WebGPU/Renderer.cpp": {
+       "after": [
+-        118146,
+-        "2d81599a4c6accc62ba7b7ca3493a119d91223c2"
++        118059,
++        "6dc8739172b0c4e070b99e533d36824c6df1d5e6"
+       ],
+       "before": [
+         188029,
+@@ -7661,7 +7661,7 @@
+     "patches/client/net.patch": "7f79ba8f1e4c05cca0dd3c9b5ab8f3dc51ef60a61183c2eeb9d90ee9361582bb",
+     "patches/client/platform.patch": "213b003df4feb343be4296a5a1dc55daef3996cfb7df2ddc1c672865c9a2ce05",
+     "patches/client/render.patch": "8c6a35a3b209e613133506c085faf34b71a7e61748969dd6a94b89d4a4e3cc43",
+-    "patches/client/rhi.patch": "6b2fa39f078563208f14ab5067b2d3855e1801c837109293d361e8a92b8bae95",
++    "patches/client/rhi.patch": "212845d1a89a764a7d231369c72267671263e3ab83fac7ab19485ab443a9b3bc",
+     "patches/client/scenes.patch": "c7cdddca26d7fac7127fb1fd51cc25ff73c0502929888e5e1f50d29d71cf613e",
+     "patches/client/ui.patch": "f9e96a5b188615a8462fa10273e223e9c2b551b9e0d9c243de95fcae7514a9fa",
+     "patches/server/build.patch": "f69d5d8123c535e91a3482ce5ff52a3042f3cda4e7598e11ffb244288693fa20",
+diff --git a/release/patches/client/rhi.patch b/release/patches/client/rhi.patch
+index adccd6156e3a00724eb1491092c142051b98e178..76c4de58e19386fd92c1e06ecef930e93477539c 100644
+--- a/release/patches/client/rhi.patch
++++ b/release/patches/client/rhi.patch
+@@ -905,7 +905,7 @@ index 43a539e4d491bbc02262f06aa566ff29215dcd0d..aa6322122e9d5a2e2027243273f40742
+      // de la última esquina emitida.
+      const auto& c=mesh.corners[mesh.indices.back()];
+ diff --git a/client/src/rhi/WebGPU/Renderer.cpp b/client/src/rhi/WebGPU/Renderer.cpp
+-index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119d91223c2 100644
++index 4c9f64402d33290280b9734b921f36c0f22eed9d..6dc8739172b0c4e070b99e533d36824c6df1d5e6 100644
+ --- a/client/src/rhi/WebGPU/Renderer.cpp
+ +++ b/client/src/rhi/WebGPU/Renderer.cpp
+ @@ -10,10 +10,10 @@
+@@ -2633,26 +2633,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+  }
+  // Tras el envío se vuelve a mapear: el callback llega en wgpuInstanceProcessEvents
+  // (lo llama Present) cuando la GPU ya terminó la copia.
+-@@ -2986,18 +1804,31 @@ void RemapStaging(Staging& staging) {
+-     callback.callback = [](WGPUMapAsyncStatus status, WGPUStringView, void* user, void*) {
+-         auto* staging = static_cast<Staging*>(user);
+-         if (staging->orphan) { delete staging; return; }
+--        if (status != WGPUMapAsyncStatus_Success) {
+--            // No se pudo mapear: se descarta y la próxima subida crea otro.
+--            for (auto it = g.staging.begin(); it != g.staging.end(); ++it)
+--                if (it->get() == staging) { wgpuBufferRelease(staging->buffer); g.staging.erase(it); break; }
+--            return;
+-+        if (status == WGPUMapAsyncStatus_Success) {
+-+            staging->mapped = static_cast<uint8_t*>(wgpuBufferGetMappedRange(staging->buffer, 0, size_t(staging->size)));
+-+            if (staging->mapped) return;
+-         }
+--        staging->mapped = static_cast<uint8_t*>(wgpuBufferGetMappedRange(staging->buffer, 0, size_t(staging->size)));
+-+        // The callback is complete. A null range is not an in-flight
+-+        // mapping and must not remain in the pool awaiting another callback.
+-+        for (auto it = g.staging.begin(); it != g.staging.end(); ++it)
+-+            if (it->get() == staging) { wgpuBufferRelease(staging->buffer); g.staging.erase(it); break; }
+-     };
+-     callback.userdata1 = &staging;
++@@ -2998,6 +1816,18 @@ void RemapStaging(Staging& staging) {
+      wgpuBufferMapAsync(staging.buffer, WGPUMapMode_Write, 0, size_t(staging.size), callback);
+  }
+  
+@@ -2671,7 +2652,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+  // Codifica y envía lo grabado hasta ahora sobre la textura del cuadro. La
+  // grabación sigue después sobre la misma textura (lo usa la captura).
+  void EncodePasses() {
+-@@ -3007,7 +1838,7 @@ void EncodePasses() {
++@@ -3007,7 +1837,7 @@ void EncodePasses() {
+      EnsureMsaa(width, height);
+      struct Upload { WGPUBuffer buffer; const void* data; uint64_t size; };
+      Upload uploads[5]{};
+@@ -2680,7 +2661,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+      if (!g.vertices.empty()) {
+          Reserve(g.vertexBuffer, g.vertexCapacity, g.vertices.size() * sizeof(Vertex), WGPUBufferUsage_Vertex);
+          uploads[uploadCount++] = {g.vertexBuffer, g.vertices.data(), g.vertices.size() * sizeof(Vertex)};
+-@@ -3019,20 +1850,14 @@ void EncodePasses() {
++@@ -3019,20 +1849,14 @@ void EncodePasses() {
+          Reserve(g.uniformBuffer, g.uniformCapacity, g.uniforms.size(), WGPUBufferUsage_Storage);
+          Reserve(g.skinBuffer, g.skinCapacity, g.skins.size(), WGPUBufferUsage_Storage);
+          // Tabla de dibujos: el índice de cada dibujo va en firstInstance.
+@@ -2705,7 +2686,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+          if (!g.uniformGroup) {
+              WGPUBindGroupEntry entries[4] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
+                                               WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
+-@@ -3046,32 +1871,43 @@ void EncodePasses() {
++@@ -3046,32 +1870,43 @@ void EncodePasses() {
+          }
+      }
+      uint64_t quads = 0;
+@@ -2757,7 +2738,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+          if (pass.Post()) EncodePost(encoder, pass, width, height);
+          WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+          ColorTarget(color);
+-@@ -3095,20 +1931,9 @@ void EncodePasses() {
++@@ -3095,20 +1930,9 @@ void EncodePasses() {
+          WGPUBindGroup lastTexture = nullptr;
+          WGPUBuffer lastVertices = nullptr, lastIndices = nullptr;
+          int lastViewport[4]{-1, -1, -1, -1};
+@@ -2781,7 +2762,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+              if (std::memcmp(lastViewport, draw.viewport, sizeof(lastViewport))) {
+                  // Viewport de OpenGL (origen abajo) a WebGPU (origen arriba), dentro del cuadro.
+                  const float x = float(std::max(0, draw.viewport[0]));
+-@@ -3135,9 +1960,9 @@ void EncodePasses() {
++@@ -3135,9 +1959,9 @@ void EncodePasses() {
+                  wgpuRenderPassEncoderSetBindGroup(encoderPass, 1, draw.textureGroup, 0, nullptr);
+                  lastTexture = draw.textureGroup;
+              }
+@@ -2794,7 +2775,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+          }
+          wgpuRenderPassEncoderEnd(encoderPass);
+          wgpuRenderPassEncoderRelease(encoderPass);
+-@@ -3153,10 +1978,10 @@ void EncodePasses() {
++@@ -3153,10 +1977,10 @@ void EncodePasses() {
+  }
+  
+  // Envía el cuadro grabado y presenta. Lo llama CWindow::Present.
+@@ -2807,7 +2788,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+  }
+  
+  // glReadPixels sobre el cuadro en curso: envía lo grabado, copia la región a
+-@@ -3247,7 +2072,7 @@ void ClearColor(float r, float g_, float b, float a) {
++@@ -3247,7 +2071,7 @@ void ClearColor(float r, float g_, float b, float a) {
+  void Clear(unsigned clearMask) {
+      if (!g.ready) return;
+      // Un Clear antes de dibujar se suma a la pasada; si no, abre otra.
+@@ -2816,7 +2797,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+      auto& pass = g.passes.back();
+      if (clearMask & ClearColorBuffer) {
+          pass.clearColor = true;
+-@@ -3266,7 +2091,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
++@@ -3266,7 +2090,7 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+      g.matrixRevision = ~0ull;   // los uniforms siguientes cambian el flag de receptor
+      if (!begin) {
+          // Niebla y cielo: una pasada nueva que se aplica antes de lo que siga.
+@@ -2825,7 +2806,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+              g.passes.emplace_back();
+              g.passes.back().atmosphere = true;
+          }
+-@@ -3276,10 +2101,8 @@ void ShadowScene(bool begin, const float* focus, float strength) {
++@@ -3276,10 +2100,8 @@ void ShadowScene(bool begin, const float* focus, float strength) {
+      g.shadowScene = focus != nullptr;
+      g.shadowCasting = true;
+      g.atmosphere.params[0] = 0.0f;
+@@ -2836,7 +2817,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+      if (!g.shadowScene) return;
+      if (!ShadowLight::Invert(RenderState::Top(Gfx::Matrix::ModelView), g.shadow.inverseView)) { g.shadowScene = false; return; }
+      // Para la niebla: inversa de proyección x vista, cámara y viewport.
+-@@ -3302,82 +2125,24 @@ void Atmosphere(int mode, const float* color, float density, float start) {
++@@ -3302,82 +2124,24 @@ void Atmosphere(int mode, const float* color, float density, float start) {
+      g.atmosphere.params[2] = start;
+      if (color) std::memcpy(g.atmosphere.color, color, 3 * sizeof(float));
+  }
+@@ -2923,7 +2904,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+  // El posproceso abre una pasada: al codificarla se aplica antes de sus dibujos.
+  void PostProcess(bool antialias, float sharpen) {
+      if (!g.ready) return;
+-@@ -3423,9 +2188,7 @@ void TexImage2D(int, int width, int height, Format format, const void* pixels) {
++@@ -3423,9 +2187,7 @@ void TexImage2D(int, int width, int height, Format format, const void* pixels) {
+          slot->view = wgpuTextureCreateView(slot->texture, nullptr);
+          slot->width = width; slot->height = height;
+      }
+@@ -2934,7 +2915,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+  }
+  void TexSubImage2D(int x, int y, int width, int height, Format format, const void* pixels) {
+      if (!g.ready || width <= 0 || height <= 0) return;
+-@@ -3433,7 +2196,7 @@ void TexSubImage2D(int x, int y, int width, int height, Format format, const voi
++@@ -3433,7 +2195,7 @@ void TexSubImage2D(int x, int y, int width, int height, Format format, const voi
+      if (!slot || !slot->texture || x < 0 || y < 0 || x + width > slot->width || y + height > slot->height) return;
+      // Sólo el nivel 0: las texturas que se actualizan por partes (texto,
+      // marcas) usan filtro nítido, que no muestrea los mipmaps.
+@@ -2943,7 +2924,7 @@ index 4c9f64402d33290280b9734b921f36c0f22eed9d..2d81599a4c6accc62ba7b7ca3493a119
+  }
+  void TexParameter(TexParam parameter, TexValue value) {
+      auto it = g.textures.find(RenderState::Get().texture);
+-@@ -3485,30 +2248,26 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
++@@ -3485,30 +2247,26 @@ void Submit(unsigned mode, const Vertex* vertices, std::size_t count) {
+      draw.firstVertex = uint32_t(g.vertices.size());
+      draw.quads = quads;
+      draw.caster = ::WebGPU::Caster(key);
