@@ -3,7 +3,6 @@
 #include "game/entity/ObjectPose.cpp"
 #include <cassert>
 #include <cstdio>
-#include <cstdlib>
 
 // Change the active count, order and model lengths between batches.
 // The final non-dummy row exercises both ends of the temporary buffers.
@@ -176,7 +175,7 @@ static void CheckEnrollment(CHARACTER* actors, BMD& model) {
     model.NumMeshs=meshes;
 }
 
-void CheckPoseBatchGuards(CHARACTER* actors, BMD& model) {
+void CheckPoseBatchGuards(CHARACTER* actors, BMD& model, bool checkWrap) {
     auto& actor=actors[0];
     auto& o=actor.Object;
     std::array<float,200*12> matrices{};
@@ -263,7 +262,7 @@ void CheckPoseBatchGuards(CHARACTER* actors, BMD& model) {
     ObjectPose_EndBatch();
     // Only run this on the candidate. The pinned reference treats zero
     // as both a valid epoch after wrap and the default for a new model.
-    if (std::getenv("MULITE_TEST_EPOCH_WRAP")) {
+    if (checkWrap) {
         frozenModels.erase(&model);
         auto& absent=frozenModels[AsModel(Models)+389];
         absent.epoch=1;
@@ -275,6 +274,7 @@ void CheckPoseBatchGuards(CHARACTER* actors, BMD& model) {
         PrepareContext(&o,&model);
         assert(reuse());
         ObjectPose_EndBatch();
+        std::fputs("PASS batch counter wrap and absent model invalidation\n",stderr);
     }
     CheckMixedLengths(actors,model);
     CheckVertexBudget(actors,model);

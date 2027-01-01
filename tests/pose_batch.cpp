@@ -14,12 +14,13 @@
 #include <cassert>
 #include <chrono>
 #include <ctime>
+#include <cstring>
 #include <fstream>
 #include <thread>
 #include <unistd.h>
 #include <vector>
 
-void CheckPoseBatchGuards(CHARACTER* actors, BMD& model);
+void CheckPoseBatchGuards(CHARACTER* actors, BMD& model, bool checkWrap);
 
 int SceneFlag = 5;
 static std::array<CHARACTER, 400> actors;
@@ -133,13 +134,14 @@ int main(int argc, char** argv) {
     auto& team = TransformWorkers::SharedTeam();
     std::fprintf(stderr, "%u workers, %d bones, %d actions, %d Hz\n", team.Workers(), model.NumBones, model.NumActions, hz);
     if (!team.Workers()) return 2;
-    if (argc == 5) {
+    const bool checkWrap = argc == 5 && !std::strcmp(argv[4], "--check-wrap");
+    if (argc == 5 && !checkWrap) {
         const int seed = std::atoi(argv[4]);
         assert(!seconds && seed >= 0 && seed < 1000);
         profilePreparation(model, seed);
     } else if (!seconds) {
         for (int k = 0; k < 32; ++k) frame(model, k, true);
-        CheckPoseBatchGuards(actors.data(), model);
+        CheckPoseBatchGuards(actors.data(), model, checkWrap);
     } else {
         using namespace std::chrono;
         std::vector<double> times;
