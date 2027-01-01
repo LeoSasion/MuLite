@@ -5,6 +5,56 @@
 #include <cstdio>
 #include <cstdlib>
 
+// Change the active count, order and model lengths between batches.
+// The final non-dummy row exercises both ends of the temporary buffers.
+static void CheckMixedLengths(CHARACTER* actors, BMD& model) {
+    const auto* source=reinterpret_cast<ModelAnimationBone*>(model.Bones);
+    assert(!source[0].Dummy && source[0].Parent==-1);
+    std::array<ModelAnimationBone,200> rows{};
+    for (auto& row:rows) row.Dummy=1;
+    rows.front()=rows.back()=source[0];
+    rows.back().Parent=0;
+    auto& shortModel=AsModel(Models)[388];
+    auto& longModel=AsModel(Models)[389];
+    const auto savedShort=shortModel, savedLong=longModel;
+    shortModel=longModel=model;
+    shortModel.NumMeshs=longModel.NumMeshs=0;
+    shortModel.NumBones=1;
+    longModel.NumBones=200;
+    longModel.Bones=reinterpret_cast<unsigned char*>(rows.data());
+    for (int live:{18,199,400,7,400}) {
+        for (int i=0;i<400;++i) {
+            auto& o=actors[i].Object;
+            o.Type=(live==7 || live==400) ? 389 : 388+(i+live)%3;
+            o.Visible=i<live;
+        }
+        ObjectPose_BeginBatch();
+        assert(batchActive && batchCount==std::size_t(live));
+        for (int i=live-1;i>=0;--i) {
+            auto& o=actors[i].Object;
+            auto& b=AsModel(Models)[o.Type];
+            b.BodyHeight=0.f;
+            PrepareContext(&o,&b);
+            std::array<float,200*12> cached, serial;
+            cached.fill(-9.f);
+            serial=cached;
+            std::memset(DAT_05826e18,0x3f,sizeof(DAT_05826e18));
+            assert(ReuseBones(&o,&b,cached.data(),1));
+            alignas(float) char quats[sizeof(DAT_05826e18)];
+            std::memset(quats,0x3f,sizeof(quats));
+            float parent[12];
+            AnimateWithScratch(b,serial.data(),o.AnimationFrame,o.PriorAnimationFrame,o.PriorAction,
+                o.Angle,o.HeadAngle,0,0,quats,parent,CaptureLayer(&o));
+            assert(!std::memcmp(serial.data(),cached.data(),sizeof(cached)));
+            assert(!std::memcmp(quats,DAT_05826e18,sizeof(quats)));
+        }
+        ObjectPose_EndBatch();
+    }
+    shortModel=savedShort;
+    longModel=savedLong;
+    for (int i=0;i<400;++i) actors[i].Object.Type=390;
+}
+
 // Reach the vertex budget with four actors well below the bone budget.
 // Keep the last slot available to exercise a job beyond the cutoff.
 static void CheckVertexBudget(CHARACTER* actors, BMD& model) {
@@ -40,7 +90,28 @@ static void CheckVertexBudget(CHARACTER* actors, BMD& model) {
     actors[399].Object.Visible=1;
     ObjectPose_BeginBatch();
     assert(batchActive && batchCount==5 && prepared[399].geometry);
+    auto& o=actors[399].Object;
+    PrepareContext(&o,&model);
+    model.BodyHeight=0.f;
+    model.LightEnable=o.LightEnable;
+    std::array<float,200*12> matrices{};
+    assert(ReuseBones(&o,&model,matrices.data(),1));
+    const auto& p=prepared[399];
+    std::array<float,MeshBudget::VectorFloats*2> positions{}, rotated{};
+    std::array<float,MeshBudget::Elements*2> light{};
+    auto restore=[&] {
+        return ObjectPose_RestoreGeometry(&model,matrices.data(),1.f,1,
+            p.direction.data(),p.coefficients.data(),positions.data(),rotated.data(),light.data());
+    };
+    assert(restore());
+    matrices[(first+1)%model.NumBones*12]+=.5f;
+    assert(restore());
+    matrices[first*12]+=.5f;
+    positions.fill(-19.f);
+    assert(!restore());
+    for (float v:positions) assert(v==-19.f);
     ObjectPose_EndBatch();
+    assert(!restore());
     model=saved;
 }
 
@@ -183,8 +254,9 @@ void CheckPoseBatchGuards(CHARACTER* actors, BMD& model) {
         assert(reuse());
         ObjectPose_EndBatch();
     }
+    CheckMixedLengths(actors,model);
     CheckVertexBudget(actors,model);
     CheckEnrollment(actors,model);
-    std::fprintf(stderr,"PASS vertex and bone budgets, object and model invalidation, action normalization, parent repair"
+    std::fprintf(stderr,"PASS mixed lengths, geometry, vertex and bone budgets, object and model invalidation, action normalization, parent repair"
                          " (%zu bytes per prepared slot)\n",sizeof(PreparedBones));
 }
