@@ -4,6 +4,45 @@
 #include <cassert>
 #include <cstdio>
 
+// Isolate the bone-work threshold from the independent vertex budget.
+// Run last because these synthetic actors are no longer used afterwards.
+static void CheckEnrollment(CHARACTER* actors, BMD& model) {
+    const int minimum=(1024+model.NumBones-1)/model.NumBones;
+    assert(minimum>4 && 2*minimum<400);
+    const auto meshes=model.NumMeshs;
+    model.NumMeshs=0;
+    auto& other=AsModel(Models)[389];
+    const auto saved=other;
+    other=model;
+    for (int i=0;i<400;++i) {
+        auto& o=actors[i].Object;
+        o.Type=i%2 ? 389 : 390;
+        o.Visible=0;
+    }
+    // Hidden hero still counts. Scatter the other actors at the far end.
+    for (int n : {minimum-1,minimum,minimum+1}) {
+        for (int i=1;i<400;++i) actors[i].Object.Visible=i>400-n;
+        ObjectPose_BeginBatch();
+        assert(batchActive==(n>=minimum));
+        assert(batchCount==(n>=minimum ? std::size_t(n) : 0));
+        if (batchActive) assert(prepared[0].valid && prepared[399].valid);
+        ObjectPose_EndBatch();
+    }
+    // The estimate may be sufficient even though half the actors have no
+    // bones. The second pass must still count only the valid jobs.
+    other.Bones=nullptr;
+    for (int i=1;i<400;++i) actors[i].Object.Visible=i<minimum;
+    ObjectPose_BeginBatch();
+    assert(!batchActive && batchCount==std::size_t((minimum+1)/2));
+    ObjectPose_EndBatch();
+    for (int i=1;i<400;++i) actors[i].Object.Visible=1;
+    ObjectPose_BeginBatch();
+    assert(batchActive && batchCount==200 && !prepared[399].valid && prepared[398].valid);
+    ObjectPose_EndBatch();
+    other=saved;
+    model.NumMeshs=meshes;
+}
+
 void CheckPoseBatchGuards(CHARACTER* actors, BMD& model) {
     auto& actor=actors[0];
     auto& o=actor.Object;
@@ -88,6 +127,7 @@ void CheckPoseBatchGuards(CHARACTER* actors, BMD& model) {
     PrepareContext(&o,&model);
     assert(batchCount==400 && reuse());
     ObjectPose_EndBatch();
-    std::fprintf(stderr,"PASS object and model invalidation, action normalization, parent repair"
+    CheckEnrollment(actors,model);
+    std::fprintf(stderr,"PASS enrollment, object and model invalidation, action normalization, parent repair"
                          " (%zu bytes per prepared slot)\n",sizeof(PreparedBones));
 }
