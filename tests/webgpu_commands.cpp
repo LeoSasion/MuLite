@@ -284,7 +284,15 @@ void StagingLifecycle() {
     denyRange=true;
     Frame(32,12,true);
     assert(g.staging.empty() && callbacks.empty() && draws==56);
-    denyRange=false;
+    // All draw storage is now warm. Neither a null range nor a rejected
+    // buffer should allocate per-frame callback state for the direct write.
+    calls=requested=0;
+    Frame(32,12,true);
+    assert(!calls && !requested && draws==112);
+    mapped=denyRange=false;
+    Frame(32,12,true);
+    assert(!calls && !requested && draws==168 && g.staging.empty());
+    mapped=true;
     for (int i=0;i<64;++i) {
         Frame(32,12,true);
         assert(callbacks.size()==1 && g.staging.size()==1);
