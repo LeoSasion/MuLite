@@ -6,6 +6,8 @@
 #include "game/terrain/TowerFloor.h"
 #include "game/terrain/TowerGrid.h"
 #include "net/Recv/NetRecv.h"
+#include "net/PacketInbox.h"
+#include <cstdlib>
 #include <array>
 #include <cassert>
 #include <cmath>
@@ -13,6 +15,13 @@
 #include <random>
 #include <vector>
 #include <cstring>
+
+// Unexpected traffic must fail the replay, including misrouted movement.
+void UnexpectedPacket(BYTE*,int,BYTE,BYTE,bool) { std::abort(); }
+namespace ArenaPanel { void Receive(BYTE*,int,BYTE,BYTE,bool) { std::abort(); } }
+namespace PaladinCast { void Receive(BYTE*,int,BYTE,BYTE,bool) { std::abort(); } }
+HRESULT PlayBuffer(int,const OBJECT*,BOOL) { std::abort(); }
+static constexpr int offsets[]{-5,-3,-2,-1,0,1,2,3,5};
 
 static CHARACTER actors[400];
 char* Hero = reinterpret_cast<char*>(actors);
@@ -159,12 +168,12 @@ using Trace = std::vector<std::array<float,2>>;
 static Trace fly(const CHARACTER& initial, int tx, int ty, int refresh, int dir, int hint)
 {
     actor = initial;
-    receive(tx,ty,refresh<0?dir:1,0);
+    receive(tx,ty,refresh<0?dir:1,0,initial.Key);
     Trace trace;
     while (actor.Movement) {
         assert(trace.size()<300);
         if (int(trace.size())==refresh) {
-            receive(tx,ty,dir,hint);
+            receive(tx,ty,dir,hint,initial.Key);
             assert(actor.TargetAngle==dir);
         }
         MoveMonsterClient(&actor,&actor.Object);
@@ -175,9 +184,65 @@ static Trace fly(const CHARACTER& initial, int tx, int ty, int refresh, int dir,
     return trace;
 }
 
+// Deliberately split each C1 frame at different positions, including the
+// middle of the header. Deliver the actual GameServer bytes unchanged.
+using Broadcast = std::array<BYTE,8>;
+static void dispatch(const Broadcast& packet, int split)
+{
+    assert(packet[0]==0xc1 && packet[1]==8 && packet[2]==0x10);
+    PacketInbox::Bytes data(packet.begin(),packet.begin()+split);
+    assert(GameInbox().Split(data) && data.size()==std::size_t(split));
+    data.insert(data.end(),packet.begin()+split,packet.end());
+    assert(GameInbox().Split(data) && data.empty());
+    Net_ProcessPacket();
+    assert(actor.TargetX==packet[5] && actor.TargetY==packet[6] && actor.TargetAngle==packet[7]>>4);
+}
+
+static void replay(const char* name)
+{
+    FILE* file=std::fopen(name,"rb");
+    assert(file);
+    int checked=0;
+    for (int n=0;n<4704;++n) {
+        BYTE fixture[4];
+        Broadcast first,refresh,stop;
+        assert(std::fread(fixture,1,4,file)==4);
+        for (auto* msg:{&first,&refresh,&stop})
+            assert(std::fread(msg->data(),1,8,file)==8);
+        auto start=archer(fixture[0],fixture[1],fixture[2]);
+        start.Key=(first[3]<<8)|first[4];
+        const int tx=first[5], ty=first[6], dir=refresh[7]>>4;
+        const auto base=fly(start,tx,ty,-1,dir,0);
+        for (int delay:offsets) {
+            const int tick=int(fixture[3])+delay;
+            assert(tick>0 && tick<int(base.size()));
+            actor=start;
+            dispatch(first,1+n%7);
+            for (int i=0;i<int(base.size());++i) {
+                assert(actor.Movement);
+                if (i==tick) {
+                    auto expected=actor;
+                    expected.TargetAngle=dir;
+                    dispatch(refresh,1+(n+3)%7);
+                    assert(!std::memcmp(&actor,&expected,sizeof actor));
+                }
+                MoveMonsterClient(&actor,&actor.Object);
+                assert(actor.Object.Position[0]==base[i][0] && actor.Object.Position[1]==base[i][1]);
+            }
+            assert(!actor.Movement && actor.Object.Angle[2]==(dir-1)*45.f);
+            dispatch(stop,1+(n+5)%7);
+            assert(!actor.Movement && actor.PositionX==tx && actor.PositionY==ty);
+            ++checked;
+        }
+    }
+    assert(std::fgetc(file)==EOF && std::feof(file));
+    assert(std::fclose(file)==0);
+    std::printf("PASS %d observer trajectories via GameServer broadcasts, PacketInbox and Net_ProcessPacket\n",checked);
+}
+
 int main(int argc, char** argv)
 {
-    assert(argc==2 || argc==3);
+    assert(argc==2 || argc==3 || (argc==4 && !std::strcmp(argv[2],"--replay")));
     Tower::ready=true;
     controls();
     TowerFloor::Data map;
@@ -185,6 +250,7 @@ int main(int argc, char** argv)
     assert(TowerFloor::Read(floorFile,map));
     std::fclose(floorFile);
     TowerGrid::Load(map);
+    if (argc==4) { replay(argv[3]); return 0; }
     FILE* exportFile=argc==3 ? std::fopen(argv[2],"wb") : nullptr;
     assert(argc==2 || exportFile);
     std::mt19937 rnd(8910);
@@ -228,7 +294,7 @@ int main(int argc, char** argv)
         // Match terminal facing in the control. MoveMonsterClient also steps
         // once after setting the final angle on the arrival tick.
         auto base=fly(start,tx,ty,-1,dir,0);
-        for (int delay:{-5,-3,-2,-1,0,1,2,3,5}) {
+        for (int delay:offsets) {
             auto old=fly(start,tx,ty,midpoint+delay,dir,0);
             auto now=fly(start,tx,ty,midpoint+delay,dir,steps);
             if (now!=base) std::fprintf(stderr, "mismatch n=%d src=%d,%d dst=%d,%d off=%d lengths %zu,%zu\n",n,sx,sy,tx,ty,delay,now.size(),base.size());

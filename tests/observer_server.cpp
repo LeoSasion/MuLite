@@ -20,7 +20,7 @@ extern "C" Clock::time_point __wrap__ZNSt6chrono3_V212steady_clock3nowEv()
 }
 constexpr int sender=OBJECT_START_USER+1, observer=sender+1;
 static int ack, seen, hints, corrections;
-static BYTE facing;
+static BYTE facing, broadcast[8];
 static int destX,destY;
 extern "C" bool __wrap__ZN14CSocketManager8DataSendEiPhi(void*, int index, BYTE* msg, int size)
 {
@@ -34,6 +34,7 @@ extern "C" bool __wrap__ZN14CSocketManager8DataSendEiPhi(void*, int index, BYTE*
         } else {
             assert(index==observer);
             ++seen;
+            std::memcpy(broadcast,msg,sizeof broadcast);
             hints=msg[7]&15;
         }
     }
@@ -51,7 +52,10 @@ static void sendMove(PMSG_MOVE_RECV& msg,int hint)
 
 int main(int argc,char** argv)
 {
-    assert(argc==3);
+    assert(argc==4);
+    std::ofstream captures(argv[3],std::ios::binary);
+    assert(captures);
+    auto save = [&] { captures.write(reinterpret_cast<const char*>(broadcast), sizeof broadcast); };
     const std::string root=argv[1];
     gItemManager.Load((root+"/Item/Item.txt").c_str());
     assert(gTower.Load(root.c_str()));
@@ -108,18 +112,24 @@ int main(int argc,char** argv)
             p.PathTime=ms-age;
             p.MoveBudget=2000;
             p.MoveBudgetTime=ms;
+            // Four fixture bytes followed by the three actual viewport frames.
+            assert(mid<256);
+            captures.put(initial.x).put(initial.y).put(hand).put(mid);
             sendMove(initial,0);
+            save();
             for (int elapsed=20;elapsed<=end*40;elapsed+=20) {
                 ms=start+elapsed;
                 if (!(elapsed%100)) gObjectManager.ObjectMoveProc();
-                if (elapsed==mid*40) sendMove(refresh,steps);
+                if (elapsed==mid*40) { sendMove(refresh,steps); save(); }
             }
             sendMove(stop,0);
+            save();
             assert(p.X==destX && p.Y==destY && !p.PathCount);
             ++total;
         }
     }
-    assert(total==4704 && input.eof());
+    captures.close();
+    assert(captures && total==4704 && input.eof());
 
     // A same-endpoint detour must not be marked. Run across a clear area
     // using a NE, SE bend instead of two E steps. Also reject an overlong
