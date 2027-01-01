@@ -14769,6 +14769,32 @@ index c898f1aada1620b3559e389b9806bbca8dab44f0..99370e6bffa01150a91d42aff847c199
          for(int k=0;k<3;++k) if(colors[n*3+k]!=m.lighting[n]*bodyLight[k]) return false;
      return true;
  }
+diff --git a/client/src/render/model/Skinning.h b/client/src/render/model/Skinning.h
+index ca90daab0e5f0dbcf4be66e4a109415f89462255..c04473a17ca9f05b9b818342bdf677d53f426374 100644
+--- a/client/src/render/model/Skinning.h
++++ b/client/src/render/model/Skinning.h
+@@ -12,6 +12,13 @@ struct Source { const void* key;const unsigned char* vertices;const unsigned cha
+ // Vértice residente de una malla BMD: posición y normal en el espacio del
+ // hueso, índice de hueso y UV. Se sube una vez; por cuadro sólo viaja la paleta.
+ struct StaticVertex { float position[3],bone,normal[4],uv[2]; };
++// GL usa la UV chrome ya calculada en CPU, con posición/hueso residentes.
++struct ChromeStream {
++    unsigned buffer;
++    const unsigned char* vertices; // Deben coincidir con la pose capturada.
++    const float* data;             // RGBA y luego pares de UV.
++    std::size_t bytes;
++};
+ struct ResidentDraw {
+     const void* model;const void* key;
+     unsigned array;std::size_t indices;int maxBone;
+@@ -28,6 +35,7 @@ struct ResidentDraw {
+     // Pasadas chrome: UV = (dot(U.xyz,n)+U.w, dot(V.xyz,n)+V.w) con la normal
+     // rotada por el hueso. Ver MeshDraw::Input::chromeMap.
+     const float* chromeMap=nullptr;
++    const ChromeStream* chromeStream=nullptr;
+ };
+ void Invalidate();
+ void Capture(const void* model,const float* bones,int boneCount,float rotationScale,float bodyScale,
 diff --git a/client/src/render/sprite/Render_LegacyBillboards.cpp b/client/src/render/sprite/Render_LegacyBillboards.cpp
 index a94071f9d79add38378ce82df68b00b3ae729dfd..a83dafdac6fdbff85c127806d51d0f4a5ede5a7f 100644
 --- a/client/src/render/sprite/Render_LegacyBillboards.cpp

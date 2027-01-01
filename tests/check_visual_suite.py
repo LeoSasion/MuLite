@@ -84,6 +84,7 @@ def run(args, work):
     test("check_terrain_blocks.py", args.game, "--reference", ref/"render.patch")
     test("check_terrain_gl.py", args.game, "--reference", ref/"rhi.patch", *output("gl"))
     test("check_shadow_gl.py", args.game, "--original", before)
+    test("check_chrome_gl.py", args.game, "--original", before, "--catalog")
 
 
 if __name__ == "__main__":

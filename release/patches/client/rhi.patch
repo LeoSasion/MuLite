@@ -25,7 +25,7 @@ index 8cfaf4b2eaeaa402a5e9c179695ed8e8111220e5..21b29171190b3f7cd3011167299c6112
      case Cap::Dither: return GL_DITHER;
      case Cap::PolygonSmooth: return GL_POLYGON_SMOOTH;
 diff --git a/client/src/rhi/GL/MeshDraw.cpp b/client/src/rhi/GL/MeshDraw.cpp
-index bfb8c87713a36af21c28943e4ca2b4eba44cce27..aa03c3aca0686f9c2364a38e08139dd66d808fcd 100644
+index bfb8c87713a36af21c28943e4ca2b4eba44cce27..bfb5195659879338d6a9302d5f14297c0b17a284 100644
 --- a/client/src/rhi/GL/MeshDraw.cpp
 +++ b/client/src/rhi/GL/MeshDraw.cpp
 @@ -16,10 +16,10 @@
@@ -42,15 +42,31 @@ index bfb8c87713a36af21c28943e4ca2b4eba44cce27..aa03c3aca0686f9c2364a38e08139dd6
  #include "render/RenderState.h"
  #include "game/physics/ClothTypes.h"
  #include <algorithm>
-@@ -34,6 +34,7 @@ namespace {
+@@ -34,17 +34,22 @@ namespace {
  // Buffers GL de cada malla. La topología y los vértices residentes son comunes
  // (MeshTopology); acá se rehacen cuando cambia su revisión.
  struct Mesh {
+-    GLuint array=0,buffer=0,elements=0;std::uint64_t revision=0;
 +    std::vector<int> positions,normals;
-     GLuint array=0,buffer=0,elements=0;std::uint64_t revision=0;
++    GLuint array=0,buffer=0,elements=0,chromeArray=0;std::uint64_t revision=0;
      GLuint residentArray=0,residentBuffer=0;std::uint64_t residentRevision=0;
  };
-@@ -53,6 +54,7 @@ void Delete(Mesh& m) {
+ std::unordered_map<const void*,Mesh> meshes;
+ bool residentEnabled=true;
+ std::vector<BufferedDraw::Vertex> vertices;
++std::vector<float> chromeData;
++GLuint chromeBuffer=0;
+ // Color y UV actuales tras el envío: los de la última esquina, como la ruta CPU.
+ void SetCurrent(const float* color,const float* uv) {
+     auto& s=RenderState::Mutable();std::memcpy(s.color,color,sizeof(s.color));std::memcpy(s.uv,uv,sizeof(s.uv));
+ }
+ void DeleteResident(Mesh& m) {
++    if(m.chromeArray) glDeleteVertexArrays(1,&m.chromeArray);
++    m.chromeArray=0;
+     if(m.residentArray) glDeleteVertexArrays(1,&m.residentArray);
+     if(m.residentBuffer) glDeleteBuffers(1,&m.residentBuffer);
+     m.residentArray=m.residentBuffer=0;m.residentRevision=0;
+@@ -53,6 +58,7 @@ void Delete(Mesh& m) {
      if(m.array) glDeleteVertexArrays(1,&m.array);
      if(m.buffer) glDeleteBuffers(1,&m.buffer);
      if(m.elements) glDeleteBuffers(1,&m.elements);
@@ -58,7 +74,7 @@ index bfb8c87713a36af21c28943e4ca2b4eba44cce27..aa03c3aca0686f9c2364a38e08139dd6
      m.array=m.buffer=m.elements=0;m.revision=0;
      DeleteResident(m);
  }
-@@ -64,7 +66,8 @@ bool Resident(Mesh& m,MeshTopology::Mesh& t,const Input& input) {
+@@ -64,7 +70,8 @@ bool Resident(Mesh& m,MeshTopology::Mesh& t,const Input& input) {
      GLint array,buffer;glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&array);glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&buffer);
      glGenVertexArrays(1,&m.residentArray);glGenBuffers(1,&m.residentBuffer);
      glBindVertexArray(m.residentArray);glBindBuffer(GL_ARRAY_BUFFER,m.residentBuffer);
@@ -68,7 +84,48 @@ index bfb8c87713a36af21c28943e4ca2b4eba44cce27..aa03c3aca0686f9c2364a38e08139dd6
      Skinning::ResidentLayout(m.residentBuffer);
      glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,m.elements);
      glBindVertexArray(array);glBindBuffer(GL_ARRAY_BUFFER,buffer);
-@@ -148,16 +151,7 @@ bool Draw(const Input& input) {
+@@ -72,6 +79,31 @@ bool Resident(Mesh& m,MeshTopology::Mesh& t,const Input& input) {
+     m.residentRevision=t.residentRevision;
+     return true;
+ }
++// Un único VBO de UV para todas las mallas. Un VAO separado conserva
++// intactos los formatos residentes y los de las mallas deformadas.
++bool ChromeLayout(Mesh& m) {
++    if(m.chromeArray) return true;
++    if(!glVertexAttribDivisor) return false;
++    if(!chromeBuffer) glGenBuffers(1,&chromeBuffer);
++    if(!chromeBuffer) return false;
++    glGenVertexArrays(1,&m.chromeArray);
++    if(!m.chromeArray) return false;
++    BufferedDraw::Suspend();
++    GLint array,buffer;glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&array);glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&buffer);
++    glBindVertexArray(m.chromeArray);
++    Skinning::ResidentLayout(m.residentBuffer);
++    glBindBuffer(GL_ARRAY_BUFFER,chromeBuffer);
++    // Una sola instancia: el divisor selecciona el RGBA inicial para todas
++    // las esquinas, seguido de un par UV por vértice. Sólo afecta a este VAO.
++    glEnableVertexAttribArray(1);
++    glVertexAttribPointer(1,4,GL_FLOAT,GL_FALSE,4*sizeof(float),nullptr);
++    glVertexAttribDivisor(1,1);
++    glEnableVertexAttribArray(2);
++    glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,2*sizeof(float),(void*)(4*sizeof(float)));
++    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,m.elements);
++    glBindVertexArray(array);glBindBuffer(GL_ARRAY_BUFFER,buffer);
++    return true;
++}
+ // Topología común y los buffers GL de la malla, rehechos si cambió.
+ MeshTopology::Mesh* Topology(Mesh& m,const Input& input) {
+     MeshTopology::Mesh* t=MeshTopology::Get(input);
+@@ -126,6 +158,8 @@ void ToggleResident() {
+ void Release() {
+     BufferedDraw::Suspend();
+     for(auto& entry:meshes) Delete(entry.second);
++    if(chromeBuffer) glDeleteBuffers(1,&chromeBuffer);
++    chromeBuffer=0;chromeData.clear();
+     meshes.clear();vertices.clear();MeshTopology::Release();Skinning::Release();
+ }
+ bool Draw(const Input& input) {
+@@ -148,16 +182,7 @@ bool Draw(const Input& input) {
      // DESVIACION: sombras proyectadas (opción). La malla con sus posiciones
      // del mundo ya calculadas en CPU; lo semitransparente no proyecta.
      if(!chrome && color[3]>=0.99f && ShadowMapGL::Capturing()) {
@@ -86,7 +143,33 @@ index bfb8c87713a36af21c28943e4ca2b4eba44cce27..aa03c3aca0686f9c2364a38e08139dd6
      }
      if(residentEnabled && !chrome && Resident(gl,*found,input)) {
          const bool offset=texture && input.offset;
-@@ -192,7 +186,15 @@ bool Draw(const Input& input) {
+@@ -177,6 +202,25 @@ bool Draw(const Input& input) {
+             SetCurrent(lastColor,lastUV);return true;
+         }
+     }
++    // La UV sigue viniendo de la CPU: no repetir el cálculo de chrome en GLSL.
++    // Usar sólo una malla ya residente, nunca crearla con atributos parciales.
++    if(chrome && residentEnabled && gl.residentArray && gl.residentRevision==mesh.residentRevision &&
++       mesh.residentVertices==input.rawVertices && ChromeLayout(gl)) {
++        chromeData.resize(mesh.corners.size()*2+4);
++        std::memcpy(chromeData.data(),color,sizeof(color));
++        float* coords=chromeData.data()+4;
++        for(std::size_t i=0;i<mesh.corners.size();++i)
++            std::memcpy(coords+2*i,input.chromeUV+2*mesh.corners[i].normal,2*sizeof(float));
++        const Skinning::ChromeStream stream{chromeBuffer,input.rawVertices,chromeData.data(),chromeData.size()*sizeof(float)};
++        Skinning::ResidentDraw draw{input.model,input.key,gl.chromeArray,mesh.indices.size(),mesh.maxBone,
++            input.positions,input.positionCount,nullptr,input.normalCount,false,true,input.bodyLight,color,uv,0.f,0.f};
++        draw.chromeStream=&stream;
++        if(Skinning::DrawResident(draw)) {
++            const auto* last=coords+2*mesh.indices.back();
++            const float lastUV[4]{last[0],last[1],0,1};
++            SetCurrent(color,lastUV);return true;
++        }
++    }
+     vertices.resize(mesh.corners.size());
+     for(std::size_t i=0;i<mesh.corners.size();++i) {
+         const auto& c=mesh.corners[i];auto& vertex=vertices[i];
+@@ -192,7 +236,15 @@ bool Draw(const Input& input) {
      }
      // DESVIACION: skinning rígido BMD por hueso en el shader, con respaldo
      // para datos CPU deformados o una pose que no corresponde al dibujo.
@@ -289,7 +372,7 @@ index 02dfab2f31a14b754ae233a42f6eeccbf5bbee6d..d52da8670b6f271e676d4fd1ffcab332
  void CaptureImmediate(unsigned mode, const BufferedDraw::Vertex* vertices, std::size_t count);
  }
 diff --git a/client/src/rhi/GL/Skinning.cpp b/client/src/rhi/GL/Skinning.cpp
-index b84c3ec3ce5527ae26cc3e777a49910ea39c474c..740f93b7b0436aca7cef343663d27adde6b49675 100644
+index b84c3ec3ce5527ae26cc3e777a49910ea39c474c..0373dce218fc3c87a92da1b888ac30a41be11625 100644
 --- a/client/src/rhi/GL/Skinning.cpp
 +++ b/client/src/rhi/GL/Skinning.cpp
 @@ -14,7 +14,7 @@
@@ -301,6 +384,36 @@ index b84c3ec3ce5527ae26cc3e777a49910ea39c474c..740f93b7b0436aca7cef343663d27add
  #include "rhi/Api.h"
  #include "rhi/GL/FragmentPipeline.h"
  #include "render/RenderProfile.h"
+@@ -228,19 +228,25 @@ void ResidentLayout(unsigned residentBuffer) {
+ bool DrawResident(const ResidentDraw& d) {
+     const Pose::Mesh* found=Pose::Find(d.model,d.key,d.world,d.positionCount);
+     if(!found) return false;
++    const auto* stream=d.chromeStream;
++    if(stream && found->vertices!=stream->vertices) return false;
+     if(d.maxBone<0 || std::size_t(d.maxBone)*12>=Pose::Palette().size()) return false;
+     if(d.lit && !Pose::LightMatches(*found,d.colors,d.normalCount,d.bodyLight)) return false;
+     BufferedDraw::Flush();if(!Initialize()) return false;
+     if(!UploadPalette()) return false;
+-    BufferedDraw::Activate(program,d.array,0);FragmentPipelineGL::Apply(program);
++    BufferedDraw::Activate(program,d.array,stream?stream->buffer:0);
++    if(stream) glBufferData(GL_ARRAY_BUFFER,stream->bytes,stream->data,GL_STREAM_DRAW);
++    FragmentPipelineGL::Apply(program);
+     SelectUniforms(program);
+     const float offset[2]{d.uOffset,d.vOffset};
+     SetUniforms(d.lit,d.bodyLight,offset,d.shadow?d.shadowOrigin:nullptr);
+     // UV por vértice sólo si la malla se texturiza; si no, el valor actual
+     // capturado, como la ruta CPU. El estado de los arrays queda en el VAO.
+-    if(d.textured) glEnableVertexAttribArray(2);
+-    else { glDisableVertexAttribArray(2);glVertexAttrib4fv(2,d.uv); }
+-    glVertexAttrib4fv(1,d.color);
++    if(!stream) {
++        if(d.textured) glEnableVertexAttribArray(2);
++        else { glDisableVertexAttribArray(2);glVertexAttrib4fv(2,d.uv); }
++        glVertexAttrib4fv(1,d.color);
++    }
+     RenderProfile::Draw(d.indices);
+     glDrawElements(GL_TRIANGLES,static_cast<GLsizei>(d.indices),GL_UNSIGNED_INT,nullptr);
+     return true;
 diff --git a/client/src/rhi/GL/TerrainRenderer.cpp b/client/src/rhi/GL/TerrainRenderer.cpp
 index 68bb7f00f48a58c75859a0a941648121c756bab1..f3bbf41b406d946f5658f3085494e5546f7c0196 100644
 --- a/client/src/rhi/GL/TerrainRenderer.cpp
