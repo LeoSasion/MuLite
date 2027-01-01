@@ -106,7 +106,7 @@ if __name__ == '__main__':
     mode.add_argument('--occupancy', type=int, default=0, metavar='PAIRS',
                       help='time capture with slot replacements and synthetic solo/crowd distributions')
     mode.add_argument('--access', type=int, default=0, metavar='PAIRS',
-                      help='with --before, time paired slot reads (1-6) and interpolation (11-16)')
+                      help='with --before, time paired slot reads (1-9) and interpolation (11-19)')
     mode.add_argument('--cold', type=int, default=0, metavar='PAIRS',
                       help='with --samples, alternate cold end/begin captures at seven occupancies per pair')
     mode.add_argument('--bench', action='store_true')

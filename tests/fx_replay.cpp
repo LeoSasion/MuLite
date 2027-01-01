@@ -129,6 +129,81 @@ static void Compare(int step)
     }
 }
 
+// Exercise every linear and angular channel used by ApplyFx, including
+// signed zero, action changes, wrap, teleport and the distance boundary.
+static void CheckPresentationFields()
+{
+    Tower::ready=true;
+    LoadingWorld=0;
+    EnableMainRender=1;
+    OldReset(); RenderFxSnapshots_Reset();
+    auto missing=[](RenderFxPool pool,int slot) {
+        auto* sentinel=domains[0].base;
+        RenderFxView view{sentinel,sentinel,sentinel,1,true};
+        assert(!RenderFxSnapshots_Read(pool,slot,view));
+        assert(!view.slot && !view.previous && !view.current && !view.bytes && !view.continuous);
+    };
+    missing(RenderFxPool(-1),0);
+    missing(RenderFxPool::Count,0);
+    missing(RenderFxPool::Particles,-1);
+    missing(RenderFxPool::Particles,kParticlePoolSize);
+    for (auto& d:domains) std::memset(d.base,0,d.input.size());
+    missing(RenderFxPool::Effects,0);
+    auto scene=[](bool end) {
+        for (auto* o:{Effects,Boids,Butterfles,Planes}) {
+            o->Live=1;
+            o->CurrentAction=3;
+            o->PriorAction=2;
+            o->AnimationFrame=end ? 1.5f : .75f;
+            o->PriorAnimationFrame=end ? 1.f : .25f;
+            o->Scale=end ? 1.25f : .875f;
+            o->Alpha=end ? -0.f : .875f;
+            for (int axis=0;axis<3;++axis) {
+                o->Position[axis]=end ? 54.75f-axis : 3.5f+axis;
+                o->Angle[axis]=end ? 1.f-axis : 359.f+axis;
+                o->HeadAngle[axis]=end ? 360.f-axis : -1.f-axis;
+            }
+        }
+        for (int i=1;i<9;++i) {
+            auto& o=Effects[i];
+            o=Effects[0];
+            if (i<4) o.Teleport=i;
+            if (end && i==4) ++o.CurrentAction;
+            if (end && i==5) ++o.PriorAction;
+            if (end && i==6) o.AnimationFrame=.5f;
+            if (i>=7) o.Position[0]=end ? float(400+i-7) : 0.f;
+            if (i>=7) o.Position[1]=o.Position[2]=0;
+        }
+        auto& joint=Joints[0];
+        auto& particle=Particles[0];
+        joint.Live=particle.Live=g_RenderPool_07c608a8[0]=1;
+        joint.Scale=particle.Scale=end ? -0.f : .5f;
+        particle.Gravity=end ? -.25f : .75f;
+        particle.Rotation=end ? 359.f : 1.f;
+        const int count=1;
+        std::memcpy(g_RenderPool_07c608a8+16,&count,4);
+        for (int axis=0;axis<3;++axis) {
+            joint.Position[axis]=particle.Position[axis]=end ? 4.f-axis : -9.f+axis;
+            joint.Light[axis]=particle.Light[axis]=end ? .25f*axis : 1.25f-axis;
+            joint.Angle[axis]=particle.Angle[axis]=end ? 358.f+axis : 2.f-axis;
+            joint.TargetPosition[axis]=end ? 18.f-axis : -7.f+axis;
+            std::memcpy(g_RenderPool_07c608a8+20+axis*4,&particle.Light[axis],4);
+        }
+    };
+    scene(false);
+    LoadingWorld=31;
+    missing(RenderFxPool::Particles,0);
+    LoadingWorld=0;
+    OldBeginStep(); RenderFxSnapshots_BeginStep();
+    OldEndStep(); RenderFxSnapshots_EndStep();
+    OldBeginStep(); RenderFxSnapshots_BeginStep();
+    scene(true);
+    OldEndStep(); RenderFxSnapshots_EndStep();
+    for (int tick:{0,1,20,39,40}) Compare(tick);
+    for (auto& d:domains) std::memset(d.base,0,d.input.size());
+    OldReset(); RenderFxSnapshots_Reset();
+}
+
 // Reuse an unchanged payload immediately before, during and after a
 // step. A new allocation at a paired address must never inherit the old
 // interpolation, including a second replacement within the same tick.
@@ -686,6 +761,9 @@ static void Occupancy(unsigned seed,int pairs,bool access)
         {{1000,1000,0},{2000,2000,0},{6000,6000,0},{5,5,0},{10,10,0},{100,100,0},{100,100,0}},
         {{1000,1000,21},{2000,2000,241},{6000,6000,182},{5,5,0},{10,10,0},{100,100,0},{100,100,0}},
         {{},{},{600,12,1},{},{},{},{}},
+        {{1000,1000,0},{},{},{},{},{},{}},
+        {{},{2000,2000,0},{},{},{},{},{}},
+        {{},{},{6000,6000,0},{},{},{},{}},
     };
     std::mt19937 rng(seed);
     Tower::ready=true; LoadingWorld=0; EnableMainRender=1;
@@ -736,7 +814,7 @@ static void Occupancy(unsigned seed,int pairs,bool access)
 #ifdef FX_COMPARE_PAIRS
         if (access) {
             if (active==0) continue;
-            // Patterns 1..6 measure validated lookups. 11..16 run ApplyFx
+            // Patterns 1..9 measure validated lookups. 11..19 run ApplyFx
             // on the same static payloads (including NumTails=12).
             for (int task=0;task<2;++task) {
                 int repeats=(30000/active+1);
@@ -823,6 +901,7 @@ int main(int argc,char** argv)
 #else
     assert(argc>=5 && argc<=7);
 #endif
+    CheckPresentationFields();
     CheckDenseTransitions();
     CheckHistoryBoundaries();
     CheckSameIdentityReuse();
