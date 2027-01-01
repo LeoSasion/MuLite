@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <new>
 #include <random>
 #include <thread>
 #include <vector>
@@ -38,6 +39,42 @@ bool OldRead(RenderFxPool,int,RenderFxView&);
 void OldDrawFx(float);
 void DrawFx(float);
 
+// Phase profiling is opt-in. Keep the original sample format and timing
+// loop for regression, benchmark and sanitizer builds.
+enum Phase { OldBegin, Begin, OldFinish, Finish, OldClear, Clear, OldApply, Apply, PhaseCount };
+#ifdef FX_PROFILE_PHASES
+struct Cost {
+    std::clock_t ticks;
+    size_t calls, bytes;
+};
+static Cost costs[PhaseCount];
+static size_t allocations, requested, occupied;
+static const char* const labels[]={"old_begin","begin","old_end","end","old_reset","reset","old_apply","apply"};
+static_assert(std::size(labels)==PhaseCount);
+
+void* operator new(size_t size) {
+    ++allocations;
+    requested+=size;
+    if (void* p=std::malloc(size ? size : 1)) return p;
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p,size_t) noexcept { std::free(p); }
+#endif
+template<class F> static void Measure(Phase phase,F run) {
+#ifdef FX_PROFILE_PHASES
+    auto& c=costs[phase];
+    const auto before=allocations, bytes=requested;
+    const auto start=std::clock();
+    run();
+    c.ticks+=std::clock()-start;
+    c.calls+=allocations-before;
+    c.bytes+=requested-bytes;
+#else
+    run();
+#endif
+}
+
 struct Domain {
     unsigned char* base;
     std::size_t bytes;
@@ -65,6 +102,9 @@ static void Compare(int step)
         assert(OldPaired(id)==RenderFxSnapshots_Paired(id));
 #endif
         for (int i=0;i<d.count;++i) {
+#ifdef FX_PROFILE_PHASES
+            occupied+=d.slot(i)[0]!=0;
+#endif
             RenderFxView a,b;
             const bool live=OldRead(id,i,a);
             assert(live==RenderFxSnapshots_Read(id,i,b));
@@ -77,12 +117,12 @@ static void Compare(int step)
         std::memcpy(d.input.data(),d.base,d.input.size());
     }
     const float fraction=(step%41)/40.f;
-    OldDrawFx(fraction);
+    Measure(OldApply,[&]{ OldDrawFx(fraction); });
     for (auto& d:domains) {
         std::memcpy(d.result.data(),d.base,d.result.size());
         std::memcpy(d.base,d.input.data(),d.input.size());
     }
-    DrawFx(fraction);
+    Measure(Apply,[&]{ DrawFx(fraction); });
     for (auto& d:domains) {
         assert(!std::memcmp(d.result.data(),d.base,d.result.size()));
         std::memcpy(d.base,d.input.data(),d.input.size());
@@ -175,8 +215,14 @@ static void WriteSample(std::FILE* file,int step,double seconds,double process,d
     if (!stat || page<=0) std::exit(2);
     const int fields=std::fscanf(stat,"%ld %ld",&total,&rss);
     if (std::fclose(stat) || fields!=2) std::exit(2);
-    if (std::fprintf(file,"%d,%.6f,%.6f,%.1f,%.1f,%ld\n",step,seconds,process,
-                     used,elapsed,rss*page/1024)<0 || std::fflush(file)) std::exit(2);
+    if (std::fprintf(file,"%d,%.6f,%.6f,%.1f,%.1f,%ld",step,seconds,process,
+                     used,elapsed,rss*page/1024)<0) std::exit(2);
+#ifdef FX_PROFILE_PHASES
+    if (std::fprintf(file,",%zu",occupied)<0) std::exit(2);
+    for (const auto& c:costs)
+        if (std::fprintf(file,",%.1f,%zu,%zu",1e6*c.ticks/CLOCKS_PER_SEC,c.calls,c.bytes)<0) std::exit(2);
+#endif
+    if (std::fputc('\n',file)==EOF || std::fflush(file)) std::exit(2);
 }
 #endif
 
@@ -191,6 +237,10 @@ static void Replay(int steps,unsigned seed,int hz,bool saturated,int intervalMs,
     }
     const auto start=Clock::now();
     for (int n=0;n<steps;++n) {
+#ifdef FX_PROFILE_PHASES
+        std::fill_n(costs,PhaseCount,Cost{});
+        occupied=0;
+#endif
         const auto tick=(saturated || samples) ? Clock::now() : start;
         const auto clocks=(saturated || samples) ? std::clock() : 0;
         // Alternate empty, busy and saturated pools. Include holes and the last slot.
@@ -200,9 +250,12 @@ static void Replay(int steps,unsigned seed,int hz,bool saturated,int intervalMs,
         LoadingWorld=!saturated && n%59==27 ? 31 : 0;
         EnableMainRender=saturated || n%67!=45;
         Tower::ready=saturated || n%71!=24;
-        OldBeginStep();
-        RenderFxSnapshots_BeginStep();
-        if (!saturated && n%53==29) { OldReset(); RenderFxSnapshots_Reset(); }
+        Measure(OldBegin,OldBeginStep);
+        Measure(Begin,RenderFxSnapshots_BeginStep);
+        if (!saturated && n%53==29) {
+            Measure(OldClear,OldReset);
+            Measure(Clear,RenderFxSnapshots_Reset);
+        }
         if (!saturated && n%47==22) Models^=1;
         for (auto& d:domains) {
             for (int j=0;j<10;++j) {
@@ -239,10 +292,13 @@ static void Replay(int steps,unsigned seed,int hz,bool saturated,int intervalMs,
             const float value=(n%23)*.5f+(side==32 ? j : -j);
             std::memcpy(g_RenderPool_07c608a8+side+j*4,&value,4);
         }
-        OldEndStep();
-        RenderFxSnapshots_EndStep();
+        Measure(OldFinish,OldEndStep);
+        Measure(Finish,RenderFxSnapshots_EndStep);
         if (n%17==7) { OldNew(Effects); RenderFxSnapshots_New(Effects); }
-        if (!saturated && n%97==63) { OldReset(); RenderFxSnapshots_Reset(); }
+        if (!saturated && n%97==63) {
+            Measure(OldClear,OldReset);
+            Measure(Clear,RenderFxSnapshots_Reset);
+        }
         Compare(n);
         if (saturated || samples) {
             // Includes the reference, both draws, byte checks and restores.
@@ -565,7 +621,13 @@ int main(int argc,char** argv)
     assert(argc==8);
     samples=std::fopen(argv[7],"wx");
     if (!samples) { std::perror(argv[7]); return 2; }
-    if (std::fputs("step,elapsed_s,process_cpu_s,cpu_us,wall_us,rss_kib\n",samples)<0) return 2;
+    if (std::fputs("step,elapsed_s,process_cpu_s,cpu_us,wall_us,rss_kib",samples)<0) return 2;
+#ifdef FX_PROFILE_PHASES
+    if (std::fputs(",occupied",samples)<0) return 2;
+    for (const auto* name:labels)
+        if (std::fprintf(samples,",%s_us,%s_calls,%s_bytes",name,name,name)<0) return 2;
+#endif
+    if (std::fputc('\n',samples)==EOF) return 2;
 #else
     assert(argc>=5 && argc<=7);
 #endif

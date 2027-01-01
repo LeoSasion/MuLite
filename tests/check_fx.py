@@ -65,6 +65,8 @@ def run(work, args):
     exe = work / 'fx'
     if args.samples:
         flags.append('-DFX_SAMPLE_STEPS')
+    if args.phases:
+        flags.append('-DFX_PROFILE_PHASES')
     subprocess.run([cxx, *flags, '-I', source / 'client/src', ROOT / 'tests/fx_replay.cpp',
                     source / FRAME / 'RenderSnapshots.cpp', source / FRAME / 'RenderInterpolationMath.cpp',
                     *objects, '-Wl,--gc-sections', '-o', exe], check=True)
@@ -91,6 +93,8 @@ if __name__ == '__main__':
     pace.add_argument('--interval-ms', type=int, default=0,
                       help='sleep between completed replay steps without catching up after delays')
     ap.add_argument('--samples', type=Path, help='new per-step CPU, wall and RSS CSV for Linux replays')
+    ap.add_argument('--phases', action='store_true',
+                    help='with --samples, split comparison CPU and C++ allocations by phase and version')
     ap.add_argument('--saturated', action='store_true',
                     help='keep all seven pools live and report the cost of the entire comparison')
     mode = ap.add_mutually_exclusive_group()
@@ -112,6 +116,8 @@ if __name__ == '__main__':
         ap.error('expected nonnegative pairs')
     if not (0 < args.steps < 2**31 and 0 <= args.hz < 2**31 and 0 <= args.interval_ms < 2**31):
         ap.error('expected positive steps and nonnegative pacing in signed int range')
+    if args.phases and (not args.samples or args.sanitize):
+        ap.error('--phases needs --samples without sanitizers')
     if args.samples and not sys.platform.startswith('linux'):
         ap.error('--samples requires Linux /proc/self/statm')
     if args.samples and args.samples.exists():
