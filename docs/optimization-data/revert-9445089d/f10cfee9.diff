@@ -1,0 +1,98 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 73d9d0dc0b341fa024c254dd2f8c2524ea27a3c6..ac3c65f442940d9d8334aeb727e95b71cd35c26f 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1086,8 +1086,8 @@
+     },
+     "client/src/game/frame/RenderInterpolation.cpp": {
+       "after": [
+-        10859,
+-        "8d0e8c777e2118c5c97397df3ae3f3068fc05957"
++        10466,
++        "2cbca0c3303138c2de0c0440206e980d3af1ebde"
+       ],
+       "before": [
+         11729,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "53930fc0effdfe362251f43d5fc6c40123fd613a1625f7d27e419eba318e8ca9",
+-    "patches/client/game/frame.patch": "85b4271ac4e1c2a829c36f7a8886dde971a6065550bcb7b148c5e5cb12e31af2",
++    "patches/client/game/frame.patch": "734bbf22dbe9b845fe05046da079e2ed9e9a2a98b5c4969613d4277c02403a91",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index f9e7bdfef8affaf32a18664a53563c9709ae386d..db87340e59bdb1d794a11b8f235278782173c230 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -520,7 +520,7 @@ index f700f5b729b2f490db556f4fc19161367cc3ada6..ceecdf0afe8b6fa0c519ccaf9dee3a58
+  int RenderFxSnapshots_Count(RenderFxPool pool);
+  bool RenderFxSnapshots_Owner(const void *owner, RenderFxView& out);
+ diff --git a/client/src/game/frame/RenderInterpolation.cpp b/client/src/game/frame/RenderInterpolation.cpp
+-index e9b31e0d66415e753e1b1f3c471250ab002c97b2..8d0e8c777e2118c5c97397df3ae3f3068fc05957 100644
++index e9b31e0d66415e753e1b1f3c471250ab002c97b2..2cbca0c3303138c2de0c0440206e980d3af1ebde 100644
+ --- a/client/src/game/frame/RenderInterpolation.cpp
+ +++ b/client/src/game/frame/RenderInterpolation.cpp
+ @@ -1,10 +1,10 @@
+@@ -539,32 +539,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..8d0e8c777e2118c5c97397df3ae3f306
+  #include <algorithm>
+  
+  namespace {
+-@@ -24,13 +24,18 @@ void ApplyObject(OBJECT &object, const RenderPosePair &pair) {
+-     object.Scale=pose.scale; object.Alpha=pose.alpha;
+- }
+- RenderPose Pose(const unsigned char *bytes) {
+--    OBJECT object; memcpy(&object,bytes,sizeof(object));
+-+    // La historia está empaquetada en bytes. Copiar sólo los campos de
+-+    // presentación, sin alinear ni materializar un OBJECT entero en la pila.
+-     RenderPose pose;
+--    memcpy(pose.position,object.Position,sizeof(pose.position));
+--    memcpy(pose.angle,object.Angle,sizeof(pose.angle));
+--    memcpy(pose.headAngle,object.HeadAngle,sizeof(pose.headAngle));
+--    pose.animationFrame=object.AnimationFrame; pose.priorAnimationFrame=object.PriorAnimationFrame;
+--    pose.scale=object.Scale; pose.alpha=object.Alpha; pose.action=object.CurrentAction; pose.priorAction=object.PriorAction;
+-+    memcpy(pose.position,bytes+offsetof(OBJECT,Position),sizeof(pose.position));
+-+    memcpy(pose.angle,bytes+offsetof(OBJECT,Angle),sizeof(pose.angle));
+-+    memcpy(pose.headAngle,bytes+offsetof(OBJECT,HeadAngle),sizeof(pose.headAngle));
+-+    memcpy(&pose.animationFrame,bytes+offsetof(OBJECT,AnimationFrame),sizeof(pose.animationFrame));
+-+    memcpy(&pose.priorAnimationFrame,bytes+offsetof(OBJECT,PriorAnimationFrame),sizeof(pose.priorAnimationFrame));
+-+    memcpy(&pose.scale,bytes+offsetof(OBJECT,Scale),sizeof(pose.scale));
+-+    memcpy(&pose.alpha,bytes+offsetof(OBJECT,Alpha),sizeof(pose.alpha));
+-+    pose.action=bytes[offsetof(OBJECT,CurrentAction)];
+-+    pose.priorAction=bytes[offsetof(OBJECT,PriorAction)];
+-     return pose;
+- }
+- bool Near(const float *a, const float *b) {
+-@@ -39,39 +44,51 @@ bool Near(const float *a, const float *b) {
++@@ -39,39 +39,51 @@ bool Near(const float *a, const float *b) {
+      return square<=RenderInterpolation_MaxDisplacement*RenderInterpolation_MaxDisplacement;
+  }
+  template<class T> T Load(const unsigned char *p, int offset) { T v; memcpy(&v,p+offset,sizeof(v)); return v; }
+@@ -635,7 +610,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..8d0e8c777e2118c5c97397df3ae3f306
+                      Near(pair.previous.position,pair.current.position);
+                  ApplyObject(*(OBJECT *)out,pair);
+              } else if (pool==RenderFxPool::Joints) {
+-@@ -81,53 +98,61 @@ void ApplyFx() {
++@@ -81,53 +93,61 @@ void ApplyFx() {
+                  const int previousCount=Load<int>(view.previous,countOffset),count=Load<int>(view.current,countOffset);
+                  if (previousCount<0 || count<0 || previousCount>=MAX_JOINT_TAILS || count>=MAX_JOINT_TAILS ||
+                      Load<int>(view.previous,maxOffset)!=Load<int>(view.current,maxOffset)) continue;
+@@ -722,7 +697,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..8d0e8c777e2118c5c97397df3ae3f306
+  }
+  void RenderInterpolation_Begin(int remainder) {
+      active=true; fraction=RenderSnapshots_Alpha(remainder);
+-@@ -144,20 +169,18 @@ void RenderInterpolation_Begin(int remainder) {
++@@ -144,20 +164,18 @@ void RenderInterpolation_Begin(int remainder) {
+      }
+      for (int slot=0;slot<401;++slot) {
+          auto *c=slot==400 ? (CHARACTER *)CharacterView : CharactersClient ? (CHARACTER *)CharactersClient+slot : nullptr;
+@@ -749,7 +724,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..8d0e8c777e2118c5c97397df3ae3f306
+      }
+      // DESVIACION: sólo los objetos que se movieron; en los quietos la pose
+      // interpolada es la que ya tienen. Guardarlos antes de escribir.
+-@@ -172,23 +195,8 @@ void RenderInterpolation_Begin(int remainder) {
++@@ -172,23 +190,8 @@ void RenderInterpolation_Begin(int remainder) {
+  void RenderInterpolation_End() { active=false; fraction=1; }
+  
+  bool RenderInterpolation_OwnerOffset(const void *owner, float *offset) {

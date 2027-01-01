@@ -1,0 +1,103 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 73d9d0dc0b341fa024c254dd2f8c2524ea27a3c6..43e3f8af1220f349216d026ee1d42e8549282257 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1042,8 +1042,8 @@
+     },
+     "client/src/game/frame/RenderDerivedState.cpp": {
+       "after": [
+-        6782,
+-        "245ddf9518dd87389a7f5f903c90e4da3dbc878c"
++        6583,
++        "750e6a72f34cd40ba5205d161c115e6f56c71ae7"
+       ],
+       "before": [
+         6043,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "53930fc0effdfe362251f43d5fc6c40123fd613a1625f7d27e419eba318e8ca9",
+-    "patches/client/game/frame.patch": "85b4271ac4e1c2a829c36f7a8886dde971a6065550bcb7b148c5e5cb12e31af2",
++    "patches/client/game/frame.patch": "779212ea73d669fa98e13d4d6149b5ae7f9e8d8f4f0c9c449b45a876ee88b1f9",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index f9e7bdfef8affaf32a18664a53563c9709ae386d..ff832c91a6fcccfb9f5c7f4f5a6b462e2a49e1a5 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -36,7 +36,7 @@ index 2895d631092d831aa43840769b6dacfc86877bb0..ecb1235f8fa174926d5ba6a077912d87
+      }
+  };
+ diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
+-index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da3dbc878c 100644
++index d638e21a581c40b3010b5c80c36428be8b8b4af9..750e6a72f34cd40ba5205d161c115e6f56c71ae7 100644
+ --- a/client/src/game/frame/RenderDerivedState.cpp
+ +++ b/client/src/game/frame/RenderDerivedState.cpp
+ @@ -1,13 +1,13 @@
+@@ -57,15 +57,6 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da
+  
+  namespace {
+  struct Block {
+-@@ -15,7 +15,7 @@ struct Block {
+-     const void *owner;
+-     std::uint64_t generation;
+-     bool registered, bones, valid=true;
+--    std::size_t offset, size;
+-+    std::size_t size;
+- };
+- std::vector<Block> blocks;
+- // Todas las copias del cuadro van seguidas en un solo buffer. Con un vector
+ @@ -26,7 +26,7 @@ std::vector<Block> blocks;
+  std::vector<unsigned char> arena;
+  std::size_t arenaUsed=0;
+@@ -75,15 +66,6 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da
+  bool active=false;
+  int scene=-1, world=-1;
+  intptr_t models=0;
+-@@ -40,7 +40,7 @@ void Save(void *address, std::size_t size, const void *owner=nullptr,
+-     block.address=address; block.owner=owner;
+-     block.registered=registered; block.bones=bones; block.valid=true;
+-     block.generation=registered ? SceneObjects::Generation(owner) : 0;
+--    block.offset=arenaUsed; block.size=size;
+-+    block.size=size;
+-     if (arena.size()<arenaUsed+size) arena.resize((std::max)(arena.size()*2,arenaUsed+size));
+-     memcpy(arena.data()+arenaUsed,address,size);
+-     arenaUsed+=size;
+ @@ -59,12 +59,10 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
+  // al siguiente input o tick. Las altas invalidan su copia previa; no se
+  // suprimen llamadas a creadores. Los sprites conservan su Capture/ReplayStep.
+@@ -110,7 +92,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da
+      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
+      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
+      RenderFxSnapshots_SaveRenderState();
+-@@ -99,26 +94,53 @@ void RenderDerivedState_Begin() {
++@@ -99,19 +94,41 @@ void RenderDerivedState_Begin() {
+  void RenderDerivedState_SaveObject(void *node) {
+      if (active && node) SaveObject(node,sizeof(OBJECT),true);
+  }
+@@ -153,23 +135,9 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da
+      active=false;
+ -    if (scene!=SceneFlag || world!=gMapManager.GetCurrentMap() || models!=Models) return;
+ +    if (scene!=SceneFlag || world!=Tower::CurrentId() || models!=Models) return;
+-+    std::size_t offset=0;
+      for (std::size_t i=0; i<used; ++i) {
+--        Block &block=blocks[i];
+-+        const Block &block=blocks[i];
+-+        // Save appends without gaps. Even a discarded copy occupies its
+-+        // original bytes, so advance before every possible early exit.
+-+        const auto start=offset;
+-+        offset+=block.size;
++         Block &block=blocks[i];
+          if (!block.valid) continue;
+-         // Validar antes de leer o escribir una dirección que pudo liberarse.
+-         if (block.registered && (!SceneObjects::Contains(block.owner) ||
+-             SceneObjects::Generation(block.owner)!=block.generation)) continue;
+-         if (block.bones && !SceneObjects::HasBoneRange(block.owner,block.address,0,block.size)) continue;
+--        memcpy(block.address,arena.data()+block.offset,block.size);
+-+        memcpy(block.address,arena.data()+start,block.size);
+-     }
+- }
+ diff --git a/client/src/game/frame/RenderDerivedState.h b/client/src/game/frame/RenderDerivedState.h
+ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e83396152526 100644
+ --- a/client/src/game/frame/RenderDerivedState.h

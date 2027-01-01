@@ -1,0 +1,112 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 73d9d0dc0b341fa024c254dd2f8c2524ea27a3c6..f5f0db42f212ad93cc3b3d2156afa754dd8f41ef 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1042,8 +1042,8 @@
+     },
+     "client/src/game/frame/RenderDerivedState.cpp": {
+       "after": [
+-        6782,
+-        "245ddf9518dd87389a7f5f903c90e4da3dbc878c"
++        6339,
++        "13a5da7b737152f2449c29a0f6b73de2784b32b5"
+       ],
+       "before": [
+         6043,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "53930fc0effdfe362251f43d5fc6c40123fd613a1625f7d27e419eba318e8ca9",
+-    "patches/client/game/frame.patch": "85b4271ac4e1c2a829c36f7a8886dde971a6065550bcb7b148c5e5cb12e31af2",
++    "patches/client/game/frame.patch": "e195b929afbd55831e2a077e14ebf4dbcc0d194424d7ecb1e741b27522880c2c",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index f9e7bdfef8affaf32a18664a53563c9709ae386d..0cc5eb44df244f13663912d5a0854e52ea87afb3 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -36,7 +36,7 @@ index 2895d631092d831aa43840769b6dacfc86877bb0..ecb1235f8fa174926d5ba6a077912d87
+      }
+  };
+ diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
+-index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da3dbc878c 100644
++index d638e21a581c40b3010b5c80c36428be8b8b4af9..13a5da7b737152f2449c29a0f6b73de2784b32b5 100644
+ --- a/client/src/game/frame/RenderDerivedState.cpp
+ +++ b/client/src/game/frame/RenderDerivedState.cpp
+ @@ -1,13 +1,13 @@
+@@ -66,15 +66,6 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da
+  };
+  std::vector<Block> blocks;
+  // Todas las copias del cuadro van seguidas en un solo buffer. Con un vector
+-@@ -26,7 +26,7 @@ std::vector<Block> blocks;
+- std::vector<unsigned char> arena;
+- std::size_t arenaUsed=0;
+- FramePointerSet savedObjects;
+--std::size_t used=0;
+-+std::size_t used=0, lastMatch=0;
+- bool active=false;
+- int scene=-1, world=-1;
+- intptr_t models=0;
+ @@ -40,7 +40,7 @@ void Save(void *address, std::size_t size, const void *owner=nullptr,
+      block.address=address; block.owner=owner;
+      block.registered=registered; block.bones=bones; block.valid=true;
+@@ -84,15 +75,13 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da
+      if (arena.size()<arenaUsed+size) arena.resize((std::max)(arena.size()*2,arenaUsed+size));
+      memcpy(arena.data()+arenaUsed,address,size);
+      arenaUsed+=size;
+-@@ -59,12 +59,10 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
+- // al siguiente input o tick. Las altas invalidan su copia previa; no se
++@@ -60,11 +60,9 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
+  // suprimen llamadas a creadores. Los sprites conservan su Capture/ReplayStep.
+  void RenderDerivedState_Begin() {
+--    active=false; used=0; arenaUsed=0; savedObjects.Reset();
++     active=false; used=0; arenaUsed=0; savedObjects.Reset();
+ -    const bool ready=SceneFlag==2 ? InitLogIn!=0 :
+ -        SceneFlag==4 ? CharSelectSceneInitialized && CurrentProtocolState>50 :
+ -        SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
+-+    active=false; used=0; lastMatch=0; arenaUsed=0; savedObjects.Reset();
+ +    const bool ready=SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
+      if (!ready) return;
+ -    active=true; scene=SceneFlag; world=gMapManager.GetCurrentMap(); models=Models;
+@@ -110,7 +99,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da
+      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
+      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
+      RenderFxSnapshots_SaveRenderState();
+-@@ -99,26 +94,53 @@ void RenderDerivedState_Begin() {
++@@ -99,26 +94,39 @@ void RenderDerivedState_Begin() {
+  void RenderDerivedState_SaveObject(void *node) {
+      if (active && node) SaveObject(node,sizeof(OBJECT),true);
+  }
+@@ -127,26 +116,11 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da
+  void RenderDerivedState_Cancel() { active=false; }
+  void RenderDerivedState_Forget(const void *owner) {
+      if (!active) return;
+--    for (std::size_t i=0; i<used; ++i) if (blocks[i].owner==owner) blocks[i].valid=false;
+-+    if (!owner) {
+-+        for (std::size_t i=0; i<used; ++i)
+-+            if (!blocks[i].owner) blocks[i].valid=false;
+-+        return;
+-+    }
+-+    if (!savedObjects.Contains(owner)) return;
+-+    // SaveObject appends a deduplicated owner and its optional bones
+-+    // consecutively. Forget never removes the deduplication entry.
+-+    // Replacements often follow pool order. Continue from the previous
+-+    // match, wrapping once for an earlier slot. Indices survive growth.
+-+    std::size_t i=lastMatch;
+-+    while (i<used && blocks[i].owner!=owner) ++i;
+-+    if (i==used) {
+-+        i=0;
+-+        while (i<lastMatch && blocks[i].owner!=owner) ++i;
+-+        if (i==lastMatch) return;
+-+    }
+-+    lastMatch=i;
+-+    do { blocks[i++].valid=false; } while (i<used && blocks[i].owner==owner);
+++    // Fresh slots have no saved state. A reused owner may also have a
+++    // bone block. Preserve both the full invalidation and the frame's
+++    // deduplication entry. Ownerless globals still use the null key.
+++    if (owner && !savedObjects.Contains(owner)) return;
++     for (std::size_t i=0; i<used; ++i) if (blocks[i].owner==owner) blocks[i].valid=false;
+  }
+  void RenderDerivedState_End() {
+      if (!active) return;

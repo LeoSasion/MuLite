@@ -1,0 +1,324 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 73d9d0dc0b341fa024c254dd2f8c2524ea27a3c6..476680021dacffea0e362321db379fbe58dd498d 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -977,8 +977,8 @@
+     },
+     "client/src/game/entity/ObjectPose.cpp": {
+       "after": [
+-        30631,
+-        "e4ad1d41ade2bff8e3a1d4c24936faf9764c8ed3"
++        30140,
++        "996b48be4304e64b894fd523a4c1784a303fc32e"
+       ],
+       "before": [
+         28356,
+@@ -7659,7 +7659,7 @@
+     "patches/client/core.patch": "8f7bc9d8fa2fbc0c925d2dcd089732bac6dcd3614c8ca9e70c6d82ed86c76221",
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+-    "patches/client/game/entity.patch": "53930fc0effdfe362251f43d5fc6c40123fd613a1625f7d27e419eba318e8ca9",
++    "patches/client/game/entity.patch": "a7fc80ed0367aebfe5e103160a73ba4e333fb20461ef4a8ebe1c48ee0b473d0b",
+     "patches/client/game/frame.patch": "85b4271ac4e1c2a829c36f7a8886dde971a6065550bcb7b148c5e5cb12e31af2",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+diff --git a/release/patches/client/game/entity.patch b/release/patches/client/game/entity.patch
+index 863ae5c5545db1537a8fd725acc2079378b23909..fa33c16b097a881adbc7151bf8f947d0429a2a9f 100644
+--- a/release/patches/client/game/entity.patch
++++ b/release/patches/client/game/entity.patch
+@@ -3829,7 +3829,7 @@ index 0000000000000000000000000000000000000000..3090f12648ff6249c38db523764bdd6f
+ +}
+ +}
+ diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
+-index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9764c8ed3 100644
++index 29a113dab332e0f661a852263e44cdaed24f8ff1..996b48be4304e64b894fd523a4c1784a303fc32e 100644
+ --- a/client/src/game/entity/ObjectPose.cpp
+ +++ b/client/src/game/entity/ObjectPose.cpp
+ @@ -1,6 +1,8 @@
+@@ -3841,30 +3841,15 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+  #include "game/entity/ObjectBounds.h"
+  #include "functions.h"
+  #include "globals.h"
+-@@ -8,10 +10,22 @@
++@@ -8,6 +10,7 @@
+  #include "render/TransformMath.h"
+  #include "render/ResourceTables.h"
+  #include "game/physics/ClothTypes.h"
+ +#include <algorithm>
+  #include <array>
+-+#include <xmmintrin.h>
+  #include <vector>
+  #include <unordered_map>
+- 
+-+// Terrain_QuadEqual (0x004F9C70) for two complete quaternion keys.
+-+// Test "greater than" in all four lanes, preserving equality at 0.001f
+-+// and the scalar treatment of unordered components.
+-+static bool SameRotation(const float* a, const float* b)
+-+{
+-+    const auto delta = _mm_sub_ps(_mm_loadu_ps(a), _mm_loadu_ps(b));
+-+    const auto magnitude = _mm_andnot_ps(_mm_set1_ps(-0.0f), delta);
+-+    return _mm_movemask_ps(_mm_cmpgt_ps(magnitude, _mm_set1_ps(0.001f))) == 0;
+-+}
+-+
+- // IDA: preparación de pose de Calc_RenderObject (0x004FAA70).
+- // El destino explícito permite preparar huesos SIM sin utilizar el buffer
+- // de la entidad que el render puede sobrescribir con una pose interpolada.
+-@@ -22,24 +36,36 @@ static void PrepareContext(OBJECT* entity, void* model)
++@@ -22,24 +25,36 @@ static void PrepareContext(OBJECT* entity, void* model)
+      memcpy(&context.BodyScale, &entity->Scale, sizeof(context.BodyScale));
+      context.CurrentAction = entity->CurrentAction;
+      memcpy(context.BodyOrigin, entity->Position, sizeof(context.BodyOrigin));
+@@ -3913,7 +3898,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+  }
+  
+  // La caja normal no depende de mallas ni huesos. Sólo el editor 2 necesita
+-@@ -53,8 +79,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
++@@ -53,8 +68,6 @@ void ObjectPose_PrepareBounds(OBJECT* entity, char translate)
+          return;
+      }
+      float origin[3] = { o.Position[0], o.Position[1], o.Position[2] };
+@@ -3922,7 +3907,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+      ObjectBounds_Build(o.BoundingBoxMin, o.BoundingBoxMax, origin, o.OBB);
+  }
+  
+-@@ -73,107 +97,77 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
++@@ -73,107 +86,77 @@ void ObjectPose_PrepareSimulation(OBJECT* entity, char translate)
+      ObjectPose_PrepareBounds(entity, translate);
+  }
+  
+@@ -4091,12 +4076,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+                  }
+                  // slerp between quatA and quatB
+                  // IDA: `(char *)&unk_5826E18 + 16 * boneIdx` — paso de 16 BYTES.
+-@@ -181,28 +175,25 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+-                 int quatBone = boneIdx;
+-                 if (quatBone < 0 || quatBone >= 200) quatBone = 0;   // guard: la tabla es de 200 huesos
+-                 float* outQuat = (float*)(quaternionScratch + quatBone * 0x10);
+--                int same = Terrain_QuadEqual(quatA, quatB, 0, 0);
+-+                const bool same = SameRotation(quatA, quatB);
++@@ -185,24 +168,21 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+                  if (!same)
+                      QuatSlerp(quatA, quatB, fFrac, outQuat);
+                  else { outQuat[0]=quatA[0]; outQuat[1]=quatA[1]; outQuat[2]=quatA[2]; outQuat[3]=quatA[3]; }
+@@ -4134,7 +4114,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+                      tX = animPtrB->Positions[0];
+                      tY = animPtrB->Positions[1];
+                      tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2] + model.BodyHeight;
+-@@ -211,13 +202,23 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
++@@ -211,13 +191,23 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+                      tY = fFrac * ptransB[1] + fFrac2 * ptransA[1];
+                      tZ = fFrac * ptransB[2] + fFrac2 * ptransA[2];
+                  }
+@@ -4160,7 +4140,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+                              // Se escalan los 9 elementos rotacionales (3x3 completa), no sólo la
+                              // diagonal (cross-ref con 5.2 ZzzBMD.cpp:153-159; el decompile de IDA se lee
+                              // mal ahí):
+-@@ -242,13 +243,9 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
++@@ -242,13 +232,9 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+                      }
+                      parentMat = parentScratch;
+                  } else {
+@@ -4176,7 +4156,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+              }
+          }
+      }
+-@@ -258,17 +255,22 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
++@@ -258,17 +244,22 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+  void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int priorFrame,
+      unsigned char priorAction, unsigned int* angles, float* head, char special, char translate)
+  {
+@@ -4203,7 +4183,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+  };
+  struct PreparedMesh {
+      const unsigned char* vertices=nullptr;
+-@@ -277,21 +279,46 @@ struct PreparedMesh {
++@@ -277,21 +268,46 @@ struct PreparedMesh {
+      const std::vector<unsigned char>* rawNormals=nullptr;
+      std::vector<float> positions,rotatedNormals,light;
+  };
+@@ -4255,7 +4235,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+  };
+  // Cada slot conserva capacidad y resultados propios; nunca se escriben los
+  // huesos ni los modelos vivos durante la preparación paralela.
+-@@ -306,11 +333,10 @@ std::size_t batchCount=0;
++@@ -306,11 +322,10 @@ std::size_t batchCount=0;
+  void PrepareRange(void*,std::size_t begin,std::size_t end) {
+      for(std::size_t slot=begin;slot<end;++slot) {
+          auto& p=*jobs[slot];
+@@ -4271,7 +4251,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+          if(p.geometry) {
+              BMD* model=AsModel(p.model.data());
+              p.direction={0,0,0};
+-@@ -320,7 +346,7 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
++@@ -320,7 +335,7 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
+                  Matrix_BuildFromEuler(model->ShadowAngle,rotation);
+                  Vector_InverseRotate(input,rotation,p.direction.data());
+              }
+@@ -4280,7 +4260,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+                  1.f,model->BodyScale,{model->BodyOrigin[0],model->BodyOrigin[1],model->BodyOrigin[2]},
+                  {p.direction[0],p.direction[1],p.direction[2]},
+                  {p.coefficients[0],p.coefficients[1],p.coefficients[2]},1.f==1.0f,true,model->LightEnable!=0};
+-@@ -340,6 +366,9 @@ void ObjectPose_BeginBatch() {
++@@ -340,6 +355,9 @@ void ObjectPose_BeginBatch() {
+      if(SceneFlag!=5 || EditFlag==2 || !CharactersClient) return;
+      // Medición de lotes pequeños: con 4 poses la coordinación era más cara.
+      // Contar trabajo antes de copiar fuentes y reservar el equipo para lotes útiles.
+@@ -4290,7 +4270,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+      int visible=0;
+      std::size_t vertexWork=0,boneWork=0;
+      for(int slot=0;slot<400;++slot) {
+-@@ -355,13 +384,21 @@ void ObjectPose_BeginBatch() {
++@@ -355,13 +373,21 @@ void ObjectPose_BeginBatch() {
+          if(base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
+              const auto* mesh=reinterpret_cast<const ClothModelMesh*>(base)+m;
+              const int vc=mesh->VertexCount,nc=mesh->NormalCount;
+@@ -4315,7 +4295,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+      for(std::size_t slot=0;slot<prepared.size();++slot) {
+          auto& p=prepared[slot]; p.valid=false; p.geometry=false;
+          auto* o=AsObject(CharactersClient+slot*sizeof(CHARACTER));
+-@@ -372,39 +409,54 @@ void ObjectPose_BeginBatch() {
++@@ -372,39 +398,54 @@ void ObjectPose_BeginBatch() {
+          if(count<=0 || count>200 || model->NumActions<=0 ||
+             (uintptr_t)model->Bones<0x10000u || (uintptr_t)model->Actions<0x10000u) continue;
+          const auto* rawBones=reinterpret_cast<const ModelAnimationBone*>(model->Bones);
+@@ -4387,7 +4367,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+          }
+          for(int m=0;p.geometry && m<meshCount;++m) {
+              const auto* source=reinterpret_cast<const ClothModelMesh*>(meshBase)+m;
+-@@ -412,7 +464,7 @@ void ObjectPose_BeginBatch() {
++@@ -412,7 +453,7 @@ void ObjectPose_BeginBatch() {
+              auto& mesh=p.meshes[m];
+              mesh.vertices=source->Vertices;
+              mesh.normals=static_cast<const unsigned char*>(source->Normals);
+@@ -4396,7 +4376,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+                 (uintptr_t)mesh.vertices<0x10000 || (uintptr_t)mesh.normals<0x10000) { p.geometry=false;break; }
+              if(fresh) {
+                  frozen.vertices[m].assign(mesh.vertices,mesh.vertices+vc*16);
+-@@ -426,23 +478,32 @@ void ObjectPose_BeginBatch() {
++@@ -426,23 +467,32 @@ void ObjectPose_BeginBatch() {
+                  for(int i=0;i<amount;++i) {
+                      const int bone=*(const short*)(raw+i*stride);
+                      if(bone<0 || bone>=count || rawBones[bone].Dummy) { p.geometry=false;break; }
+@@ -4433,7 +4413,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+      team.Run(jobs.size(),nullptr,PrepareRange);
+      batchActive=true;
+  }
+-@@ -454,21 +515,21 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
++@@ -454,21 +504,21 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+      const auto base=(uintptr_t)CharactersClient, address=(uintptr_t)entity;
+      if(address<base || address-base>=400*sizeof(CHARACTER) || (address-base)%sizeof(CHARACTER)) return false;
+      auto& p=prepared[(address-base)/sizeof(CHARACTER)];
+@@ -4464,7 +4444,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+      // Replay de los stores, no de los bytes intactos: los scratch omitidos
+      // por huesos dummy deben conservar lo que dejó la entidad anterior.
+      BMD* output=AsModel(model);
+-@@ -478,8 +539,8 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
++@@ -478,8 +528,8 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+      output->CurrentAction=cached->CurrentAction;
+      const auto* rawBones=reinterpret_cast<const ModelAnimationBone*>(current->Bones);
+      for(int i=0;i<p.boneCount;++i) if(!rawBones[i].Dummy) {
+@@ -4475,7 +4455,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+      }
+      if(p.writesParent) memcpy(&DAT_06989c9c,p.parent.data(),48);
+      geometryPose=&p;
+-@@ -496,7 +557,7 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
++@@ -496,7 +546,7 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+         memcmp(direction,p.direction.data(),12) || memcmp(coefficients,p.coefficients.data(),12) ||
+         memcmp(&current->Meshs,&AsModel(p.model.data())->Meshs,sizeof(current->Meshs)) || current->NumMeshs!=(int)p.meshes.size()) return false;
+      for(int i=0;i<p.boneCount;++i)
+@@ -4484,7 +4464,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
+      const auto* sources=reinterpret_cast<const ClothModelMesh*>(current->Meshs);
+      // Validar todo antes del primer store: un miss no deja resultados parciales.
+      for(std::size_t m=0;m<p.meshes.size();++m) {
+-@@ -510,9 +571,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
++@@ -510,9 +560,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+      }
+      for(std::size_t m=0;m<p.meshes.size();++m) {
+          const auto& mesh=p.meshes[m];
+diff --git a/tests/check_pose_rotation.sh b/tests/check_pose_rotation.sh
+deleted file mode 100755
+index 57a14d831997642804a13b4be50da392d643c060..0000000000000000000000000000000000000000
+--- a/tests/check_pose_rotation.sh
++++ /dev/null
+@@ -1,24 +0,0 @@
+-#!/usr/bin/env bash
+-# Check the actual pose comparison against the scalar implementation.
+-# Usage: tests/check_pose_rotation.sh [prepared-tree] [--wasm]
+-set -euo pipefail
+-root=$(cd "$(dirname "$0")/.." && pwd)
+-game=${1:-"$root/Mu-Linux"}
+-src="$game/client/src"
+-tmp=$(mktemp -d)
+-trap 'rm -rf -- "$tmp"' EXIT
+-flags=(-std=c++17 -O3 -UNDEBUG -ffp-contract=off -fno-strict-aliasing
+-       -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$src")
+-sources=("$root/tests/pose_rotation.cpp" "$src/game/math/Geometry.cpp")
+-case ${2:-} in
+-    --wasm)
+-        "${EMXX:-em++}" "${flags[@]}" -msimd128 -msse2 -sENVIRONMENT=node -sEXIT_RUNTIME=1 \
+-            "${sources[@]}" -o "$tmp/pose.js"
+-        "${NODE:-node}" "$tmp/pose.js"
+-        ;;
+-    "")
+-        "${CXX:-c++}" "${flags[@]}" "${sources[@]}" -o "$tmp/pose"
+-        "$tmp/pose"
+-        ;;
+-    *) echo "Expected --wasm or no second argument" >&2; exit 2 ;;
+-esac
+diff --git a/tests/pose_rotation.cpp b/tests/pose_rotation.cpp
+deleted file mode 100644
+index 449adc90d5c17aecf3dff871341a682fa94ff221..0000000000000000000000000000000000000000
+--- a/tests/pose_rotation.cpp
++++ /dev/null
+@@ -1,51 +0,0 @@
+-// Exercise the actual four-component test against the scalar engine function.
+-// The keys use ordinary float alignment, including misalignment for 16-byte loads.
+-#include "game/entity/ObjectPose.cpp"
+-#include <cassert>
+-#include <cmath>
+-#include <cstdint>
+-#include <cstdio>
+-#include <limits>
+-
+-int main() {
+-    unsigned checked=0;
+-    auto check=[&](const float* a,const float* b) {
+-        const bool expected=Terrain_QuadEqual(a,b,0,0)!=0;
+-        assert(SameRotation(a,b)==expected);
+-        ++checked;
+-    };
+-    const float limit=.001f;
+-    const float inf=std::numeric_limits<float>::infinity();
+-    const float nan=std::numeric_limits<float>::quiet_NaN();
+-    const float small=std::numeric_limits<float>::denorm_min();
+-    alignas(16) float storageA[8]{},storageB[8]{};
+-    std::uint32_t seed=8019;
+-    auto next=[&] {
+-        seed=1664525u*seed+1013904223u;
+-        return int(seed>>8)-0x800000;
+-    };
+-    for (int x=0;x<4;++x) for (int y=0;y<4;++y) {
+-        auto* a=storageA+x;
+-        auto* b=storageB+y;
+-        for (int i=0;i<4;++i) for (float value:{0.f,-0.f,small,inf,nan,
+-             std::nextafter(limit,0.f),limit,std::nextafter(limit,inf)}) {
+-            std::fill_n(a,4,0.f); std::fill_n(b,4,0.f);
+-            a[i]=value;
+-            check(a,b);check(b,a);
+-            a[i]=-value;
+-            check(a,b);check(b,a);
+-            b[i]=a[i];
+-            check(a,b);
+-            b[(i+1)%4]=1.f;
+-            check(a,b);
+-        }
+-        for (int n=0;n<8192;++n) {
+-            for (int i=0;i<4;++i) {
+-                a[i]=float(next())/8388608.f;
+-                b[i]=a[i]+float(next())*1.5e-10f;
+-            }
+-            check(a,b);
+-        }
+-    }
+-    std::printf("PASS %u scalar and packed rotation comparisons\n",checked);
+-}

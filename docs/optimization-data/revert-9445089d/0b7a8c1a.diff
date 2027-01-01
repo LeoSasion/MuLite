@@ -1,0 +1,135 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 73d9d0dc0b341fa024c254dd2f8c2524ea27a3c6..3261bdab575c268a8ebfcdbfacc209fc415e4734 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1086,8 +1086,8 @@
+     },
+     "client/src/game/frame/RenderInterpolation.cpp": {
+       "after": [
+-        10859,
+-        "8d0e8c777e2118c5c97397df3ae3f3068fc05957"
++        10879,
++        "9226e5b56e087a8d4e21c6b3ae6dd9feefb6ed22"
+       ],
+       "before": [
+         11729,
+@@ -1108,8 +1108,8 @@
+     },
+     "client/src/game/frame/RenderSnapshots.cpp": {
+       "after": [
+-        20170,
+-        "4789c859577b76c7fd400515475114ac00169a7b"
++        19773,
++        "b4f7b5c935f9f424f205ede8a56437dd73c90be1"
+       ],
+       "before": [
+         19248,
+@@ -1119,8 +1119,8 @@
+     },
+     "client/src/game/frame/RenderSnapshots.h": {
+       "after": [
+-        2315,
+-        "584ed3c3deba5e01e90b8eb8210802c2097c0898"
++        2211,
++        "b917079833678b0720a71ad63d8ba8a7d84d97de"
+       ],
+       "before": [
+         2096,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "53930fc0effdfe362251f43d5fc6c40123fd613a1625f7d27e419eba318e8ca9",
+-    "patches/client/game/frame.patch": "85b4271ac4e1c2a829c36f7a8886dde971a6065550bcb7b148c5e5cb12e31af2",
++    "patches/client/game/frame.patch": "2883dd43788bdbfda74fc247ecd23caa3ab3ba879bb6c39ae54e6fb3cf8f8764",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index f9e7bdfef8affaf32a18664a53563c9709ae386d..8f2add95889f488b90b34d195b7782b5c1705641 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -520,7 +520,7 @@ index f700f5b729b2f490db556f4fc19161367cc3ada6..ceecdf0afe8b6fa0c519ccaf9dee3a58
+  int RenderFxSnapshots_Count(RenderFxPool pool);
+  bool RenderFxSnapshots_Owner(const void *owner, RenderFxView& out);
+ diff --git a/client/src/game/frame/RenderInterpolation.cpp b/client/src/game/frame/RenderInterpolation.cpp
+-index e9b31e0d66415e753e1b1f3c471250ab002c97b2..8d0e8c777e2118c5c97397df3ae3f3068fc05957 100644
++index e9b31e0d66415e753e1b1f3c471250ab002c97b2..9226e5b56e087a8d4e21c6b3ae6dd9feefb6ed22 100644
+ --- a/client/src/game/frame/RenderInterpolation.cpp
+ +++ b/client/src/game/frame/RenderInterpolation.cpp
+ @@ -1,10 +1,10 @@
+@@ -737,7 +737,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..8d0e8c777e2118c5c97397df3ae3f306
+ -            const RenderPose pose=RenderSnapshots_Interpolate(pair,fraction);
+ -            piece->AnimationFrame=pose.animationFrame; piece->PriorAnimationFrame=pose.priorAnimationFrame;
+ -        }
+-+        RenderSnapshots_ApplyParts(slot,pair.continuous,fraction);
+++        RenderSnapshots_ApplyParts(slot,RenderInterpolation_MaxDisplacement,fraction);
+      }
+      for (int slot=0;slot<1000;++slot) {
+ +        auto *item=AsObject(Items+slot*GROUND_ITEM_STRIDE+72);
+@@ -786,7 +786,7 @@ index 75f6d4cc5608a0e245da948b04732fc8fd90ab21..4b18d8b8f89b96fe3b42a0cad76297de
+  #include <cstring>
+  
+ diff --git a/client/src/game/frame/RenderSnapshots.cpp b/client/src/game/frame/RenderSnapshots.cpp
+-index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac00169a7b 100644
++index 6a7717fd85764f1256edded2e93db81f109bc601..b4f7b5c935f9f424f205ede8a56437dd73c90be1 100644
+ --- a/client/src/game/frame/RenderSnapshots.cpp
+ +++ b/client/src/game/frame/RenderSnapshots.cpp
+ @@ -1,12 +1,12 @@
+@@ -906,23 +906,16 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
+      const int slot = CharacterSlot(entity);
+      if (slot >= 0) ++characterGeneration[slot];
+  }
+-@@ -346,6 +347,26 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
++@@ -346,6 +347,19 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
+      LimitDisplacement(out, maximum);
+      return true;
+  }
+-+void RenderSnapshots_ApplyParts(int slot, bool ownerContinuous, float alpha) {
+++void RenderSnapshots_ApplyParts(int slot, float maximum, float alpha) {
+ +    if (slot < 0 || slot >= 401) return;
+-+    // ApplyObject sólo escribe la pose. La identidad y el teletransporte del
+-+    // dueño son comunes, pero cada pieza conserva su propia generación y par.
+-+    const Sample owner = CharacterSample(slot);
+-+    if (!owner.live) return;
+-+    CHARACTER& character = *Character(slot);
+ +    for (int index = 0; index < 11; ++index) {
+-+        PART_t& part = *Part(character, index);
+-+        if (part.Type == -1) continue;
+ +        RenderPosePair pair;
+-+        if (!Read(parts[slot][index], PartSample(slot, index, owner), pair)) continue;
+-+        pair.continuous = pair.continuous && ownerContinuous;
+++        if (!RenderSnapshots_Part(slot, index, maximum, pair)) continue;
+++        PART_t& part = *Part(*Character(slot), index);
+ +        RenderPose pose = pair.current;
+ +        if (pair.continuous && alpha < 1.0f)
+ +            BlendFrames(pair, alpha < 0.0f ? 0.0f : alpha, pose);
+@@ -933,7 +926,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
+  bool RenderSnapshots_Part(int slot, int part, float maximum, RenderPosePair& out) {
+      if (slot < 0 || slot >= 401 || part < 0 || part >= 11 || !Read(parts[slot][part], PartSample(slot, part, CharacterSample(slot)), out))
+          return false;
+-@@ -370,7 +391,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
++@@ -370,7 +384,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
+      if (!Simulation_ReadCameraPose(live)) return false;
+      out.previous=out.current=live; out.continuous=false;
+      if (!cameraPublished || !cameraLive || scene!=SceneFlag ||
+@@ -943,16 +936,15 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
+      float square=0;
+      for (int axis=0;axis<3;++axis) {
+ diff --git a/client/src/game/frame/RenderSnapshots.h b/client/src/game/frame/RenderSnapshots.h
+-index 443e692fdf04394b9cd73bc667a5081560e785a7..584ed3c3deba5e01e90b8eb8210802c2097c0898 100644
++index 443e692fdf04394b9cd73bc667a5081560e785a7..b917079833678b0720a71ad63d8ba8a7d84d97de 100644
+ --- a/client/src/game/frame/RenderSnapshots.h
+ +++ b/client/src/game/frame/RenderSnapshots.h
+-@@ -39,6 +39,9 @@ void RenderSnapshots_NewDamagePoint(int slot);
++@@ -39,6 +39,8 @@ void RenderSnapshots_NewDamagePoint(int slot);
+  // El caller decide el umbral de desplazamiento antes de activar cada dominio.
+  // No se introduce una política de teletransporte implícita para el gameplay.
+  bool RenderSnapshots_Character(int slot, float maxDisplacement, RenderPosePair& out);
+-+// Sólo durante el guard de presentación. Usar la continuidad recién leída
+-+// por RenderSnapshots_Character para este mismo slot y paso.
+-+void RenderSnapshots_ApplyParts(int slot, bool ownerContinuous, float alpha);
+++// Sólo durante el guard de presentación.
+++void RenderSnapshots_ApplyParts(int slot, float maximum, float alpha);
+  bool RenderSnapshots_Part(int slot, int part, float maxDisplacement, RenderPosePair& out);
+  bool RenderSnapshots_Item(int slot, float maxDisplacement, RenderPosePair& out);
+  bool RenderSnapshots_DamagePoint(int slot, RenderPosePair& out);

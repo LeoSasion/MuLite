@@ -1,0 +1,124 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 73d9d0dc0b341fa024c254dd2f8c2524ea27a3c6..ba190a9a5f0ecadda8934b15d58779bc53591b69 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1108,8 +1108,8 @@
+     },
+     "client/src/game/frame/RenderSnapshots.cpp": {
+       "after": [
+-        20170,
+-        "4789c859577b76c7fd400515475114ac00169a7b"
++        19833,
++        "49fcfe13a0b2f19cf8b4c20f48f520dfeac86c0c"
+       ],
+       "before": [
+         19248,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "53930fc0effdfe362251f43d5fc6c40123fd613a1625f7d27e419eba318e8ca9",
+-    "patches/client/game/frame.patch": "85b4271ac4e1c2a829c36f7a8886dde971a6065550bcb7b148c5e5cb12e31af2",
++    "patches/client/game/frame.patch": "4b1efb7babe0a68104061968d78e043e328d43544705e5fff874069d1f1ebe02",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index f9e7bdfef8affaf32a18664a53563c9709ae386d..f1d0eb57b6cd31d8e029d4f139ba8546fe809705 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -786,7 +786,7 @@ index 75f6d4cc5608a0e245da948b04732fc8fd90ab21..4b18d8b8f89b96fe3b42a0cad76297de
+  #include <cstring>
+  
+ diff --git a/client/src/game/frame/RenderSnapshots.cpp b/client/src/game/frame/RenderSnapshots.cpp
+-index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac00169a7b 100644
++index 6a7717fd85764f1256edded2e93db81f109bc601..49fcfe13a0b2f19cf8b4c20f48f520dfeac86c0c 100644
+ --- a/client/src/game/frame/RenderSnapshots.cpp
+ +++ b/client/src/game/frame/RenderSnapshots.cpp
+ @@ -1,12 +1,12 @@
+@@ -841,7 +841,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
+      CaptureCamera(begin,sameScene);
+      if (!sameScene || objectVersion != SceneObjects::Version()) RebuildObjectCache(sameScene);
+      if (!begin) movingObjects.clear();
+-@@ -273,20 +270,35 @@ void Capture(bool begin) {
++@@ -273,14 +270,14 @@ void Capture(bool begin) {
+          if (begin) Begin(points[slot], sample, sameScene);
+          else End(points[slot], sample, sameScene);
+      }
+@@ -858,47 +858,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
+          !SameIdentity(track.current, live)) return true;
+      out.previous = track.previous.pose;
+      out.current = track.current.pose;
+-     out.continuous = track.continuous && TeleportStable(live.teleport);
+-     return true;
+- }
+-+// pose se inicializa con la muestra actual. Las piezas sólo consumen
+-+// estos dos campos, sin posición, escala, ángulos ni alfa del objeto.
+-+void BlendFrames(const RenderPosePair& pair, float alpha, RenderPose& pose) {
+-+    const bool sameAction = pair.previous.action == pose.action && pair.previous.priorAction == pose.priorAction;
+-+    if (sameAction && pose.animationFrame >= pair.previous.animationFrame &&
+-+        pose.priorAnimationFrame >= pair.previous.priorAnimationFrame) {
+-+        pose.animationFrame = Blend(pair.previous.animationFrame, pose.animationFrame, alpha);
+-+        // IDA: BMD__PlayAnimation (0x00440AA0) cambia PriorFrame al cruzar
+-+        // una clave entera; BMD_Animation lo trunca para indexar esa clave.
+-+        // DESVIACION: elegir el índice de la pareja correspondiente al frame
+-+        // visual, sin interpolarlo como un contador continuo.
+-+        pose.priorAnimationFrame = (int)pose.animationFrame == (int)pair.previous.animationFrame ?
+-+            pair.previous.priorAnimationFrame : pair.current.priorAnimationFrame;
+-+    }
+-+}
+- void LimitDisplacement(RenderPosePair& pair, float maximum) {
+-     float square = 0.0f;
+-     for (int axis = 0; axis < 3; ++axis) {
+-@@ -309,17 +321,7 @@ RenderPose RenderSnapshots_Interpolate(const RenderPosePair& pair, float alpha)
+-         pose.angle[axis] = BlendAngle(pair.previous.angle[axis], pair.current.angle[axis], alpha);
+-         pose.headAngle[axis] = BlendAngle(pair.previous.headAngle[axis], pair.current.headAngle[axis], alpha);
+-     }
+--    const bool sameAction = pair.previous.action == pose.action && pair.previous.priorAction == pose.priorAction;
+--    if (sameAction && pose.animationFrame >= pair.previous.animationFrame &&
+--        pose.priorAnimationFrame >= pair.previous.priorAnimationFrame) {
+--        pose.animationFrame = Blend(pair.previous.animationFrame, pose.animationFrame, alpha);
+--        // IDA: BMD__PlayAnimation (0x00440AA0) cambia PriorFrame al cruzar
+--        // una clave entera; BMD_Animation lo trunca para indexar esa clave.
+--        // DESVIACION: elegir el índice de la pareja correspondiente al frame
+--        // visual, sin interpolarlo como un contador continuo.
+--        pose.priorAnimationFrame = (int)pose.animationFrame == (int)pair.previous.animationFrame ?
+--            pair.previous.priorAnimationFrame : pair.current.priorAnimationFrame;
+--    }
+-+    BlendFrames(pair, alpha, pose);
+-     pose.scale = Blend(pair.previous.scale, pose.scale, alpha);
+-     pose.alpha = Blend(pair.previous.alpha, pose.alpha, alpha);
+-     return pose;
+-@@ -331,7 +333,6 @@ void RenderSnapshots_EndStep() { Capture(false); RenderFxSnapshots_EndStep(); }
++@@ -331,7 +328,6 @@ void RenderSnapshots_EndStep() { Capture(false); RenderFxSnapshots_EndStep(); }
+  void RenderSnapshots_NewCharacter(const void* entity) {
+      RenderDerivedState_Forget(entity);
+      Equipment_Invalidate(entity);
+@@ -906,7 +866,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
+      const int slot = CharacterSlot(entity);
+      if (slot >= 0) ++characterGeneration[slot];
+  }
+-@@ -346,6 +347,26 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
++@@ -346,6 +342,24 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
+      LimitDisplacement(out, maximum);
+      return true;
+  }
+@@ -923,9 +883,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
+ +        RenderPosePair pair;
+ +        if (!Read(parts[slot][index], PartSample(slot, index, owner), pair)) continue;
+ +        pair.continuous = pair.continuous && ownerContinuous;
+-+        RenderPose pose = pair.current;
+-+        if (pair.continuous && alpha < 1.0f)
+-+            BlendFrames(pair, alpha < 0.0f ? 0.0f : alpha, pose);
+++        const RenderPose pose = RenderSnapshots_Interpolate(pair, alpha);
+ +        part.AnimationFrame = pose.animationFrame;
+ +        part.PriorAnimationFrame = pose.priorAnimationFrame;
+ +    }
+@@ -933,7 +891,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
+  bool RenderSnapshots_Part(int slot, int part, float maximum, RenderPosePair& out) {
+      if (slot < 0 || slot >= 401 || part < 0 || part >= 11 || !Read(parts[slot][part], PartSample(slot, part, CharacterSample(slot)), out))
+          return false;
+-@@ -370,7 +391,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
++@@ -370,7 +384,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
+      if (!Simulation_ReadCameraPose(live)) return false;
+      out.previous=out.current=live; out.continuous=false;
+      if (!cameraPublished || !cameraLive || scene!=SceneFlag ||
