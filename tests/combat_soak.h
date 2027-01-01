@@ -1,8 +1,9 @@
 #pragma once
 // Linux headless tests. Set MU_COMBAT_ROUNDS to repeat in the same process.
 // Times cover one complete duel or one revival with both auto-walk requests.
-// No sleeping, networking, graphics or frame pacing. CSV statistics are per
-// window, measured outside setup, CSV output and RSS collection.
+// MU_COMBAT_INTERVAL_MS optionally pauses between events. Only elapsed_s
+// includes these pauses. Per-event CPU and wall times exclude the pause,
+// setup, CSV output and RSS collection. No network or graphics required.
 #ifdef NDEBUG
 #error Combat replay requires assertions
 #endif
@@ -13,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <thread>
 #include <unistd.h>
 
 class CombatSoak {
@@ -25,6 +27,7 @@ class CombatSoak {
     long long samples = 0;
     bool enabled = false;
     int count = 0;
+    std::chrono::milliseconds interval{0};
 
     void report()
     {
@@ -65,6 +68,14 @@ public:
             std::exit(2);
         }
         rounds = int(n);
+        if (const char* delay = std::getenv("MU_COMBAT_INTERVAL_MS")) {
+            const long ms = std::strtol(delay, &end, 10);
+            if (end == delay || *end || ms < 0 || ms > 60000) {
+                std::fputs("MU_COMBAT_INTERVAL_MS must be 0..60000\n", stderr);
+                std::exit(2);
+            }
+            interval = std::chrono::milliseconds(ms);
+        }
         enabled = true;
         std::puts("event,samples,elapsed_s,window,rss_kib,p50_us,p95_us,p99_us,max_us,"
                   "over_40ms,over_50ms,cpu_p50_us,cpu_p99_us,cpu_max_us,cpu_over_40ms");
@@ -74,6 +85,7 @@ public:
     void begin()
     {
         if (!enabled) return;
+        if (samples && interval.count()) std::this_thread::sleep_for(interval);
         process = std::clock();
         before = Clock::now();
     }
