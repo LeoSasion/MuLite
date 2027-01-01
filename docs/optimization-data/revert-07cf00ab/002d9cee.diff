@@ -1,0 +1,59 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index e39207ce29a866e2c6f929f017db921c2cf7196a..098a245f8529c3b4470c35b6fcf0bb743cd22258 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -3349,8 +3349,8 @@
+     },
+     "client/src/rhi/GL/ShadowMap.h": {
+       "after": [
+-        1197,
+-        "0df9d24a0b8a0187b9db66175caa55c9d3f87704"
++        1021,
++        "d52da8670b6f271e676d4fd1ffcab3328346b2ee"
+       ],
+       "before": [
+         928,
+@@ -7650,7 +7650,7 @@
+     "patches/client/net.patch": "b6ff9b76fe9de76070e314c490ae893b2b2a2d2415100e1f40026b028583b4b9",
+     "patches/client/platform.patch": "213b003df4feb343be4296a5a1dc55daef3996cfb7df2ddc1c672865c9a2ce05",
+     "patches/client/render.patch": "c1db521f981b8ac94e1e75a6370640a89d806e8812ae784a6238e24748f95b4a",
+-    "patches/client/rhi.patch": "04d85b4ed23bd7a4010b32f0fcd5fb6e2a5d52d7605ccbecedb11f755053ba50",
++    "patches/client/rhi.patch": "1fdc98cc26f44d1ded34f001aab092344d7dc3212e0ddcccb337951ae96bfa0a",
+     "patches/client/scenes.patch": "10db20f24d76b57d201ee36667018b1522c9e031049ffa6e95b830df061199bf",
+     "patches/client/ui.patch": "308b2d2df9e2c540e25e163cf09a79f298830133bc2a4a629fed1c2cd050fd40",
+     "patches/server/build.patch": "f69d5d8123c535e91a3482ce5ff52a3042f3cda4e7598e11ffb244288693fa20",
+diff --git a/release/patches/client/rhi.patch b/release/patches/client/rhi.patch
+index 595dc43452efe67ccae3242c161e99145ace3533..51fcb1076a89536274b350a37c56406f49fe0a67 100644
+--- a/release/patches/client/rhi.patch
++++ b/release/patches/client/rhi.patch
+@@ -471,10 +471,10 @@ index 44d6798cd5b750f3ee27d4dce44fe7f43e84702f..28faa60004f0d4b959b6908da5693718
+  void PostEffects(const float*) {}
+  }
+ diff --git a/client/src/rhi/GL/ShadowMap.h b/client/src/rhi/GL/ShadowMap.h
+-index 02dfab2f31a14b754ae233a42f6eeccbf5bbee6d..0df9d24a0b8a0187b9db66175caa55c9d3f87704 100644
++index 02dfab2f31a14b754ae233a42f6eeccbf5bbee6d..d52da8670b6f271e676d4fd1ffcab3328346b2ee 100644
+ --- a/client/src/rhi/GL/ShadowMap.h
+ +++ b/client/src/rhi/GL/ShadowMap.h
+-@@ -1,17 +1,24 @@
++@@ -1,6 +1,8 @@
+  #pragma once
+  #include "render/BufferedDraw.h"
+  #include <cstddef>
+@@ -483,16 +483,7 @@ index 02dfab2f31a14b754ae233a42f6eeccbf5bbee6d..0df9d24a0b8a0187b9db66175caa55c9
+  // DESVIACION: sombras proyectadas en OpenGL (opción). GL dibuja en el momento,
+  // así que durante la escena se guarda la geometría que proyecta (en el mundo)
+  // y al cerrarla se arma el mapa de sombras y se oscurece la imagen con un pase
+- // de pantalla completa que reconstruye cada píxel desde la profundidad.
+- namespace ShadowMapGL {
+--struct CasterVertex { float position[3], uv[2]; };
+-+struct CasterVertex {
+-+    float position[3], uv[2];
+-+    // Each slot is fully transformed or copied from a completed corner.
+-+    // Avoid a redundant zero fill when growing the capture vector.
+-+    CasterVertex() noexcept {}
+-+};
+- // Escena abierta, con casting activo, y el estado actual proyecta sombra
++@@ -11,7 +13,7 @@ struct CasterVertex { float position[3], uv[2]; };
+  // (depth test y escritura de profundidad, sin mezcla aditiva).
+  bool Capturing();
+  // Triángulos en el espacio del modelView actual; se pasan al mundo al guardar.

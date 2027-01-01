@@ -1,0 +1,93 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index e39207ce29a866e2c6f929f017db921c2cf7196a..78078198dd8cd4889fa2b8797db0a4f0b0f5c35e 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -2035,8 +2035,8 @@
+     },
+     "client/src/platform/SDL3/SDLFileSystem.cpp": {
+       "after": [
+-        11705,
+-        "e0166237b8356dd8810e0ea10ab9076a37b4b38f"
++        11085,
++        "6b5ee47ae0f733e5fd6101281831a4bf212d82c5"
+       ],
+       "before": [
+         11543,
+@@ -7648,7 +7648,7 @@
+     "patches/client/game/terrain.patch": "97a514c63c8a4a83a03974fde668f4b9dafea4a5f6522030335dc41bcc231710",
+     "patches/client/guard.patch": "a13a62da7acf230807836e81887aa810b31b85d21499ab47a7fcc4e614d0e756",
+     "patches/client/net.patch": "b6ff9b76fe9de76070e314c490ae893b2b2a2d2415100e1f40026b028583b4b9",
+-    "patches/client/platform.patch": "213b003df4feb343be4296a5a1dc55daef3996cfb7df2ddc1c672865c9a2ce05",
++    "patches/client/platform.patch": "dbbf490df0d39c0652cd3282dbce0bc8eadfda282cbe60528c498a6676ffe5da",
+     "patches/client/render.patch": "c1db521f981b8ac94e1e75a6370640a89d806e8812ae784a6238e24748f95b4a",
+     "patches/client/rhi.patch": "04d85b4ed23bd7a4010b32f0fcd5fb6e2a5d52d7605ccbecedb11f755053ba50",
+     "patches/client/scenes.patch": "10db20f24d76b57d201ee36667018b1522c9e031049ffa6e95b830df061199bf",
+diff --git a/release/patches/client/platform.patch b/release/patches/client/platform.patch
+index 584429726f07f2b25274e566ec0b0e905a761b52..4ff6ed513c406871d0791c1727b2ade381cb11fa 100644
+--- a/release/patches/client/platform.patch
++++ b/release/patches/client/platform.patch
+@@ -1087,7 +1087,7 @@ index ff0c1e26f90fdbe1dc9a62be8ca76e9c24de3d73..d8fe11aac279574bd8a1a4701dc00d1f
+      void Shutdown() override {
+          if (!initialized) return;
+ diff --git a/client/src/platform/SDL3/SDLFileSystem.cpp b/client/src/platform/SDL3/SDLFileSystem.cpp
+-index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..e0166237b8356dd8810e0ea10ab9076a37b4b38f 100644
++index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..6b5ee47ae0f733e5fd6101281831a4bf212d82c5 100644
+ --- a/client/src/platform/SDL3/SDLFileSystem.cpp
+ +++ b/client/src/platform/SDL3/SDLFileSystem.cpp
+ @@ -1,6 +1,5 @@
+@@ -1097,36 +1097,7 @@ index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..e0166237b8356dd8810e0ea10ab9076a
+  #include <SDL3/SDL.h>
+  #include <algorithm>
+  #include <cstring>
+-@@ -9,6 +8,7 @@
+- #include <mutex>
+- #include <string>
+- #include <unordered_map>
+-+#include <utility>
+- #include <vector>
+- #include "platform/StdFile.h"
+- #ifdef _WIN32
+-@@ -43,6 +43,20 @@ fs::path ResolveUnlocked(const char* input, bool newLeaf) {
+-     if (error) return {};
+-     fs::path resolved = path.root_path();
+-     auto relative = path.relative_path();
+-+#ifdef __EMSCRIPTEN__
+-+    // MEMFS crosses into JS for every component. Keep normal leaf lookup
+-+    // on an exact parent. Once a root-level miss builds the Content index,
+-+    // avoid adding another probe to repeated misses and mixed-case paths.
+-+    if (!newLeaf && relative.native().compare(0, 8, "Content/") == 0 &&
+-+        path.has_filename() && !directories.count("/Content")) {
+-+        auto parent = path.parent_path();
+-+        if (fs::is_directory(parent, error)) {
+-+            resolved = std::move(parent);
+-+            relative = path.filename();
+-+        }
+-+        error.clear();
+-+    }
+-+#endif
+-     for (auto it = relative.begin(); it != relative.end(); ++it) {
+-         const std::string component = it->string();
+-         auto exact = resolved / *it;
+-@@ -95,7 +109,6 @@ std::vector<IniLine> ReadIni(const char* path) {
++@@ -95,7 +94,6 @@ std::vector<IniLine> ReadIni(const char* path) {
+      std::vector<IniLine> lines;
+      const auto resolved = Resolve(path);
+      if (resolved.empty()) return lines;
+@@ -1134,7 +1105,7 @@ index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..e0166237b8356dd8810e0ea10ab9076a
+      std::ifstream stream(resolved);
+      std::string line, section;
+      while (std::getline(stream, line)) {
+-@@ -127,15 +140,12 @@ public:
++@@ -127,15 +125,12 @@ public:
+              for (const auto& candidate : ContentLayers::Candidates(path)) {
+                  const auto resolved = Resolve(candidate.path.c_str());
+                  if (!resolved.empty()) {
+@@ -1150,7 +1121,7 @@ index cb2f676aca734cbdb47ecb26a11cd2b50db2acc6..e0166237b8356dd8810e0ea10ab9076a
+          return Platform::OpenFile(resolved.string().c_str(), mode);
+      }
+      bool EnsureDirectory(const char* path) override {
+-@@ -161,9 +171,6 @@ public:
++@@ -161,9 +156,6 @@ public:
+              if (candidate.layer <= maxLayer && !Resolve(candidate.path.c_str()).empty()) return candidate.layer;
+          return -1;
+      }

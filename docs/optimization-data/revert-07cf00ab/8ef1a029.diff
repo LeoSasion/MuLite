@@ -1,0 +1,83 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index e39207ce29a866e2c6f929f017db921c2cf7196a..5267abf04f7a54a524a6b284c727c184026e5deb 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1914,8 +1914,8 @@
+     },
+     "client/src/net/Recv/Recv_Viewport.cpp": {
+       "after": [
+-        36626,
+-        "81c1624f1c4e3a50a954b8f9c1546d852114f726"
++        36416,
++        "7490c19d052bb5d79c3d5e58d1b9b520d5bc4d15"
+       ],
+       "before": [
+         48503,
+@@ -7647,7 +7647,7 @@
+     "patches/client/game/physics.patch": "7713c2d862bf5f9f3ad9faae4a868d52b28faf6a344221b2b1b8f91374765a6a",
+     "patches/client/game/terrain.patch": "97a514c63c8a4a83a03974fde668f4b9dafea4a5f6522030335dc41bcc231710",
+     "patches/client/guard.patch": "a13a62da7acf230807836e81887aa810b31b85d21499ab47a7fcc4e614d0e756",
+-    "patches/client/net.patch": "b6ff9b76fe9de76070e314c490ae893b2b2a2d2415100e1f40026b028583b4b9",
++    "patches/client/net.patch": "f0112011cebc3203bd2ed6a21d6769047aca7f3a85fa3bd8546aa79991e62d3d",
+     "patches/client/platform.patch": "213b003df4feb343be4296a5a1dc55daef3996cfb7df2ddc1c672865c9a2ce05",
+     "patches/client/render.patch": "c1db521f981b8ac94e1e75a6370640a89d806e8812ae784a6238e24748f95b4a",
+     "patches/client/rhi.patch": "04d85b4ed23bd7a4010b32f0fcd5fb6e2a5d52d7605ccbecedb11f755053ba50",
+diff --git a/release/patches/client/net.patch b/release/patches/client/net.patch
+index 6036abd8dcc82cb619e75c2f3e6577092ae93125..bf92c8ea752ba58bae125547f0fba7c454c3a361 100644
+--- a/release/patches/client/net.patch
++++ b/release/patches/client/net.patch
+@@ -7176,7 +7176,7 @@ index e700639d6b4cbfb13cd57b3175d913068feefecb..5c5ec0abd0051b2ef9c955a924af651c
+ -    Party_Keepalive();
+ -}
+ diff --git a/client/src/net/Recv/Recv_Viewport.cpp b/client/src/net/Recv/Recv_Viewport.cpp
+-index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d852114f726 100644
++index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..7490c19d052bb5d79c3d5e58d1b9b520d5bc4d15 100644
+ --- a/client/src/net/Recv/Recv_Viewport.cpp
+ +++ b/client/src/net/Recv/Recv_Viewport.cpp
+ @@ -3,59 +3,25 @@
+@@ -7440,17 +7440,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+              AsCharacter(slot)->Skin = 0;
+              AsCharacter(slot)->PK = dirpk & 0x0F;
+              switch (charSet0 & 0x0F) {
+-@@ -517,6 +505,9 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+-             AsCharacter(slot)->JumpTime = 0;
+-             AsCharacter(slot)->TargetX = tx;
+-             AsCharacter(slot)->TargetY = ty;
+-+            // MoveMonsterClient uses TargetAngle on arrival even if no 0x10
+-+            // follows this viewport entry. Never inherit the prior slot's facing.
+-+            AsCharacter(slot)->TargetAngle = dir;
+-             AsCharacter(slot)->PathNum = 0;    // path_wp_count
+-             AsCharacter(slot)->PositionX = x;
+-             AsCharacter(slot)->PositionY = y;
+-@@ -536,7 +527,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -536,7 +524,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+              // para que Mana Shield y el resto de los buffs persistentes
+              // appear without waiting for another 0x07 transition.
+              ApplyPersistentSkillEffect97k(slot, viewSkillState, 1);
+@@ -7458,7 +7448,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+              NetLog("NET:    0x12 spawn player slot=%d id=%d name=%s pos=(%d,%d)",
+                     spawnSlot, entityId, name, x, y);
+          }
+-@@ -547,173 +537,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -547,173 +534,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+      Party_RefreshViewportLinks();
+  }
+  
+@@ -7660,7 +7650,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+          }
+      }
+  }
+-@@ -732,99 +587,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -732,99 +584,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+      for (int i = 0; i < entries; ++i) {
+          const int offset = 4 + i * 2;
+          const int entityId = ((Msg[offset] << 8) | Msg[offset + 1]) & 0x7FFF;
+@@ -7760,7 +7750,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+  // 0x25
+  void NetRecv_25(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+  {
+-@@ -868,31 +636,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -868,31 +633,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+          OBJECT* o = &gi->Object;
+  
+          *(WORD *)&gi->Item.Type = (WORD)itemType;   // sin el +400 del modelo

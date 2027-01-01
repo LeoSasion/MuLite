@@ -1,0 +1,480 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index e39207ce29a866e2c6f929f017db921c2cf7196a..23516ef4996282927aba31fc5e9964e4e507b16c 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -807,8 +807,8 @@
+     },
+     "client/src/game/entity/Character_Motion.cpp": {
+       "after": [
+-        80176,
+-        "6541be269a1ee29c195b38f6134b06ad175c3717"
++        79545,
++        "7a506e0b5e1f2ae15cb85abea53023552cc704c1"
+       ],
+       "before": [
+         111599,
+@@ -1914,8 +1914,8 @@
+     },
+     "client/src/net/Recv/Recv_Viewport.cpp": {
+       "after": [
+-        36626,
+-        "81c1624f1c4e3a50a954b8f9c1546d852114f726"
++        36129,
++        "1b3d2518fba374be6de9562f0965d21e28ab6267"
+       ],
+       "before": [
+         48503,
+@@ -7637,7 +7637,7 @@
+     "patches/client/core.patch": "37fc5d1fbeb2a0e7885e09ac4391c034526830fbee7d263d507b5343e7b7869d",
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+-    "patches/client/game/entity.patch": "f0650d361431880d2c0467f784f8ab405194b85dd59015a934b2c4a563d77d9e",
++    "patches/client/game/entity.patch": "94123cab73131060a974a2949e1450df0555920a1014b5433c68c6c2534cbb9f",
+     "patches/client/game/frame.patch": "3ad5da44cf4e46014393706af4d5b98fd4029f9838efd57c6541c9377dde5c93",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+@@ -7647,7 +7647,7 @@
+     "patches/client/game/physics.patch": "7713c2d862bf5f9f3ad9faae4a868d52b28faf6a344221b2b1b8f91374765a6a",
+     "patches/client/game/terrain.patch": "97a514c63c8a4a83a03974fde668f4b9dafea4a5f6522030335dc41bcc231710",
+     "patches/client/guard.patch": "a13a62da7acf230807836e81887aa810b31b85d21499ab47a7fcc4e614d0e756",
+-    "patches/client/net.patch": "b6ff9b76fe9de76070e314c490ae893b2b2a2d2415100e1f40026b028583b4b9",
++    "patches/client/net.patch": "b94e2cb1a6865de9b7ab390a0fba842f7d0d3bc4ae50ad91e8fbca63834c4fcf",
+     "patches/client/platform.patch": "213b003df4feb343be4296a5a1dc55daef3996cfb7df2ddc1c672865c9a2ce05",
+     "patches/client/render.patch": "c1db521f981b8ac94e1e75a6370640a89d806e8812ae784a6238e24748f95b4a",
+     "patches/client/rhi.patch": "04d85b4ed23bd7a4010b32f0fcd5fb6e2a5d52d7605ccbecedb11f755053ba50",
+diff --git a/release/patches/client/game/entity.patch b/release/patches/client/game/entity.patch
+index ef072e3cc48b8684237766135c6aebebe153bde8..cd83ed6d87645b6b2826c4bb32e67f5fa476afae 100644
+--- a/release/patches/client/game/entity.patch
++++ b/release/patches/client/game/entity.patch
+@@ -1775,7 +1775,7 @@ index d11bdcfeb2ea3388d2ba7823e33f670776e83279..539e5ae4208ae570618c6d8908c2e1d7
+ +// Model-specific effects produced by MoveCharacterVisual on each simulation tick.
+ +void CharacterVisual_ModelEffects(OBJECT& object, BMD& model);
+ diff --git a/client/src/game/entity/Character_Motion.cpp b/client/src/game/entity/Character_Motion.cpp
+-index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad175c3717 100644
++index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..7a506e0b5e1f2ae15cb85abea53023552cc704c1 100644
+ --- a/client/src/game/entity/Character_Motion.cpp
+ +++ b/client/src/game/entity/Character_Motion.cpp
+ @@ -3,20 +3,19 @@
+@@ -2486,7 +2486,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+      // ─── IDA L499-502: decaimiento del knockback (mece el modelo hacia arriba mientras c+772 > 0)
+      if (*(BYTE*)&((CHARACTER*)(uintptr_t)(c))->StormTime) {
+          unsigned char k = (unsigned char)(*(BYTE*)&((CHARACTER*)(uintptr_t)(c))->StormTime);
+-@@ -1123,48 +803,33 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1123,48 +803,22 @@ void __cdecl MoveCharacter(intptr_t p1)
+      }
+  
+      // ─── IDA L503-527: deslizamiento al objetivo (cuando c+773 está activo, interpola x/y a la grilla 774/775)
+@@ -2514,23 +2514,10 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+ -        if (AsObject(o)->Position[2] < v413) {
+ -            AsObject(o)->Position[2]  = v413;
+ -            AsObject(o)->Gravity = -AsObject(o)->Gravity * 0.40000001f;
+-+        auto& actor = *AsCharacter(c);
+-+        const bool observer = &actor != AsCharacter(Hero) && actor.Object.Type == 390 &&
+-+                              actor.Object.Kind == 1 && !actor.Dead && !actor.Appear;
+-+        // A new walk supersedes the remote 0x11 slide. When its destination
+-+        // is still blocked, finish sliding to the corrected tile instead of
+-+        // being pulled through the blockage to the new 0x10 destination.
+-+        if (observer && actor.Movement) {
+-+            actor.JumpTime = 0;
+-+        } else {
+-+            for (int axis = 0; axis < 2; ++axis) {
+-+                const float target = observer ? (axis == 0 ? actor.PositionX : actor.PositionY)
+-+                                              : (axis == 0 ? actor.TargetX : actor.TargetY);
+-+                float& position = actor.Object.Position[axis];
+-+                position += ((target + 0.5f) * 100.0f - position) * 0.2f;
+-+            }
+-+            actor.Object.Position[2] = RequestTerrainHeight(actor.Object.Position[0], actor.Object.Position[1]);
+-+            if (actor.JumpTime++ > 15) actor.JumpTime = 0;
+++        for (int axis = 0; axis < 2; ++axis) {
+++            const float target = (float)(axis == 0 ? AsCharacter(c)->TargetX : AsCharacter(c)->TargetY);
+++            float& position = AsObject(o)->Position[axis];
+++            position += ((target + 0.5f) * 100.0f - position) * 0.2f;
+          }
+ -        AsObject(o)->Angle[0] += AsObject(o)->Direction[0];
+ -        AsObject(o)->Angle[1] += AsObject(o)->Direction[1];
+@@ -2538,6 +2525,8 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+ -        AsObject(o)->Direction[0] *= 0.80000001f;
+ -        AsObject(o)->Direction[1] *= 0.80000001f;
+ -        AsObject(o)->Direction[2] *= 0.80000001f;
+++        AsObject(o)->Position[2] = RequestTerrainHeight(AsObject(o)->Position[0], AsObject(o)->Position[1]);
+++        if (AsCharacter(c)->JumpTime++ > 15) AsCharacter(c)->JumpTime = 0;
+      }
+  
+      // ─── IDA L545-606: death-dissolve (c+765=ragdoll, c+820=alpha-decay timer)
+@@ -2555,7 +2544,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+              if (AsObject(o)->Alpha < 0.0099999998f) {
+                  if (AsCharacter(c) != AsCharacter(Hero)) *(BYTE*)o = 0;
+              } else {
+-@@ -1172,34 +837,6 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1172,34 +826,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+              }
+              DeleteCloth(AsCharacter(c), AsObject(o), nullptr);  // DeleteCloth
+          }
+@@ -2590,7 +2579,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+      }
+  
+      // ─── IDA L607: Alpha(o)
+-@@ -1208,135 +845,32 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1208,135 +834,32 @@ void __cdecl MoveCharacter(intptr_t p1)
+      // ─── IDA L608-611: shaky timer decay
+      if (*(float*)&((CHARACTER*)(uintptr_t)(c))->Freeze > 0.0f) *(float*)&((CHARACTER*)(uintptr_t)(c))->Freeze -= 0.029999999f;
+  
+@@ -2742,7 +2731,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+      }
+  
+      // L807-811: setup defaults
+-@@ -1379,20 +913,8 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1379,20 +902,8 @@ void __cdecl MoveCharacter(intptr_t p1)
+          AsObject(o)->PKKey = -1;
+          if (AsCharacter(c) == AsCharacter(Hero) && SelectedCharacter != -1) {
+              intptr_t selSlot = (intptr_t)CharactersClient + (intptr_t)CHARACTER_STRIDE * SelectedCharacter;
+@@ -2764,7 +2753,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+                    || ((unsigned short)Platform::GetInput().KeyState(17) >> 8))
+              {
+                  AsObject(o)->PKKey = *(short *)&AsCharacter(selSlot)->Key;
+-@@ -1519,7 +1041,7 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1519,7 +1030,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+          }
+          case 49: {  // Magic — uses dword_5826D10 hotkey state
+              int hk = (int)CurrentSkill;
+@@ -2773,7 +2762,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+                           (float*)(uintptr_t)(unsigned)*(unsigned short *)&AsObject(o)->PKKey, (float*)(uintptr_t)(unsigned)hk, 0);
+              PlayBuffer(84, 0, 0);
+              break;
+-@@ -1550,11 +1072,6 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1550,11 +1061,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+                  int hk = FindHotKey(arrowSkill);
+                  CreateArrows(c, o, 0, (WORD)hk, (WORD)v393, (WORD)AsCharacter(c)->Skill);
+              }
+@@ -2785,7 +2774,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+          }
+          else
+          {
+-@@ -1562,9 +1079,6 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1562,9 +1068,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+              v390 = (intptr_t)CharactersClient + (intptr_t)CHARACTER_STRIDE * AsCharacter(c)->TargetCharacter;
+              Owner = v390;
+  
+@@ -2795,7 +2784,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+              // L2107-2197: bow/crossbow arrow path (player only)
+              BYTE act = AsObject(o)->CurrentAction;
+              if (AsObject(o)->Type == 390
+-@@ -1574,32 +1088,12 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1574,32 +1077,12 @@ void __cdecl MoveCharacter(intptr_t p1)
+                  int hk = FindHotKey(arrowSkill);
+                  CreateArrows(c, o, Owner, (WORD)hk, 0, (WORD)AsCharacter(c)->Skill);
+              }
+@@ -2834,7 +2823,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+                  }
+              }
+  
+-@@ -1653,57 +1147,27 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1653,57 +1136,27 @@ void __cdecl MoveCharacter(intptr_t p1)
+                  PlayBuffer(90, 0, 0);
+                  break;
+              case 11:
+@@ -2866,17 +2855,8 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+ -                        Joint_Create(266, (float*)(Owner + 16), (float*)(Owner + 16),
+ -                                     (float*)(Owner + 28), 0, (intptr_t)Owner, 20.0f, (short)-1, 0);
+ -                    }
+-+            case 16: {
+-+                DWORD v31 = *(DWORD*)(Owner + 120);
+-+                *((BYTE*)&v31 + 1) |= 1u;
+-+                *(DWORD*)(Owner + 120) = v31;
+-+                PlayBuffer(103, 0, 0);
+-+                mc_DeleteJoint(266, Owner, 0);
+-+                for (int i = 0; i < 5; ++i) {
+-+                    Joint_Create(266, (float*)(Owner + 16), (float*)(Owner + 16),
+-+                                 (float*)(Owner + 28), 0, (intptr_t)Owner, 20.0f, (short)-1, 0);
+-                 }
+-                 break;
++-                }
++-                break;
+ -            case 17: {
+ -                bool skip766 = false;
+ -                switch (AsCharacter(c)->MonsterIndex) {
+@@ -2894,9 +2874,18 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+ -                                     (float*)(uintptr_t)-1, nullptr, 0);
+ -                        PlayBuffer(88, 0, 0);
+ -                    }
+--                }
+++            case 16: {
+++                DWORD v31 = *(DWORD*)(Owner + 120);
+++                *((BYTE*)&v31 + 1) |= 1u;
+++                *(DWORD*)(Owner + 120) = v31;
+++                PlayBuffer(103, 0, 0);
+++                mc_DeleteJoint(266, Owner, 0);
+++                for (int i = 0; i < 5; ++i) {
+++                    Joint_Create(266, (float*)(Owner + 16), (float*)(Owner + 16),
+++                                 (float*)(Owner + 28), 0, (intptr_t)Owner, 20.0f, (short)-1, 0);
++                 }
+ -                if (skip766) goto LABEL_766;
+--                break;
++                 break;
+              }
+ +            case 17:
+ +                CreateEffect(BITMAP_ENERGY, (float*)(o + 16), v389, (float*)(o + 232), nullptr, (float*)Owner,
+@@ -2906,7 +2895,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+              case 24: {
+                  int hk = FindHotKey(skillId);
+                  CreateArrows(c, o, 0, (WORD)hk, 1, 0);
+-@@ -1752,7 +1216,6 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1752,7 +1205,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+              default: break;
+              }
+  
+@@ -2914,7 +2903,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+              // L2430-2479: ambient particle + shield-up sound
+              WorldPosition[0] = *(float*)(Owner + 16);
+              WorldPosition[1] = *(float*)(Owner + 20);
+-@@ -1779,9 +1242,7 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1779,9 +1231,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+              case 43: case 47: case 48:
+                  break;
+              default:
+@@ -2925,7 +2914,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+                  break;
+              }
+          }
+-@@ -1845,15 +1306,8 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1845,15 +1295,8 @@ void __cdecl MoveCharacter(intptr_t p1)
+          memset(p1f, 0, sizeof(p1f));
+          BMD_TransformPosition((void*)v422, (float*)((intptr_t)AsObject(o)->BoneMatrices + 1536), p1f, WorldPosition, 0);
+          if (AsObject(o)->AnimationFrame >= 9.0f) {
+@@ -2943,7 +2932,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+              v379[0] = AsObject(o)->Angle[0];
+              v379[1] = AsObject(o)->Angle[1];
+              v379[2] = AsObject(o)->Angle[2];
+-@@ -1895,12 +1349,6 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1895,12 +1338,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+                  else if (actLocal == 41 || actLocal == 81) Type = 1;
+              }
+          }
+@@ -2956,7 +2945,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+  
+          if (v375 > 0) {
+              v372[0] = 0.0f;
+-@@ -1926,7 +1374,7 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1926,7 +1363,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+                  v373[0] = 1.0f; v373[1] = 0.60000002f; v373[2] = 0.2f;
+              }
+  
+@@ -2965,7 +2954,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+                  BMD_TransformPosition((void*)v422,
+                               (float*)(48 * (AsCharacter(c)->Weapon[v377].LinkBone) + (intptr_t)AsObject(o)->BoneMatrices),
+                               v372, p1f, 1);
+-@@ -1936,12 +1384,13 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1936,12 +1373,13 @@ void __cdecl MoveCharacter(intptr_t p1)
+                  mc_CreateBlur(c, p1f, p2f, v373, Type, 0);
+              } else {
+                  // Weapon-trail interpolation across 10 sub-frames using BMD_Animation
+@@ -2984,7 +2973,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+                      // El 6to argumento de BMD_Animation es el Angle de la entidad, no un
+                      // buffer de salida: con ceros los huesos se posarían con facing (0,0,0) y
+                      // los dos extremos de la hoja saldrían en una orientacion fija.
+-@@ -1960,7 +1409,7 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1960,7 +1398,7 @@ void __cdecl MoveCharacter(intptr_t p1)
+                                   (float*)BoneMatrix[AsCharacter(c)->Weapon[v377].LinkBone],
+                                   v371, p2f, 0);
+                      mc_CreateBlur(c, p1f, p2f, v373, Type, 1);
+@@ -2993,7 +2982,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+                  }
+              }
+          }
+-@@ -1970,11 +1419,6 @@ void __cdecl MoveCharacter(intptr_t p1)
++@@ -1970,11 +1408,6 @@ void __cdecl MoveCharacter(intptr_t p1)
+          *(DWORD *)&AsObject(o)->StartPosition[1] = *(DWORD *)&AsObject(o)->Position[1];
+          *(DWORD *)&AsObject(o)->StartPosition[2] = *(DWORD *)&AsObject(o)->Position[2];
+      }
+@@ -3005,7 +2994,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+  }
+  
+  // MoveCharacterVisual @ 0x004520C0 — Entity_UpdateState(entity_ptr)
+-@@ -2004,9 +1448,8 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
++@@ -2004,9 +1437,8 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+      *(unsigned char *)(static_cast<BYTE*>(model) + 0xa0 + BMD_FIELD_SHIFT) = AsCharacter(entity_ptr)->Object.CurrentAction;
+  
+      // SafeZone update por frame (IDA MoveCharacterVisual L614):
+@@ -3016,7 +3005,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+      // espalda y el gate de "no atacar en zona segura".
+      //
+      // Hex-Rays perdió los args de Terrain_Load acá (los slots de stack `x`/`yg`
+-@@ -2019,35 +1462,11 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
++@@ -2019,35 +1451,11 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+          if (gx >= 0 && gx < 256 && gy >= 0 && gy < 256) {
+              int attrIdx = Terrain_GetTileIndex(gx, gy);
+              AsCharacter(entity_ptr)->SafeZone =
+@@ -3053,7 +3042,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+          // 004520C0 L617-679: estado visual común, previo al switch por tipo.
+          // Maneja el seguimiento con la cabeza, su giro suave y el pico temporal en
+          // c+848; nada de esto es lógica de combate.
+-@@ -2087,8 +1506,6 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
++@@ -2087,8 +1495,6 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+              }
+          }
+  
+@@ -3062,7 +3051,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+          // 004520C0 L697-725: equipped-item terrain light.  The two item
+          // los registros arrancan en c+624 y c+648 (stride de 24 bytes).
+          if (AsCharacter(entity_ptr)->PK < 6) {
+-@@ -2096,20 +1513,14 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
++@@ -2096,20 +1502,14 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+                  const short itemType = AsCharacter(entity_ptr)->Weapon[hand].Type;
+                  if (itemType == 412) {
+                      float itemLight[3] = {0.80000001f, 0.64000005f, 0.40000001f};
+@@ -3086,7 +3075,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+      }
+      // 004520C0 L1383-1396: los pasos del jugador local se eligen según las dos
+      // animation-frame thresholds, once per walk/run cycle.
+-@@ -2138,24 +1549,10 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
++@@ -2138,24 +1538,10 @@ void __cdecl MoveCharacterVisual(intptr_t entity_ptr)
+  // Si no se está moviendo y la grilla objetivo difiere de PositionX/Y → llama a PathFinding2.
+  // Los dos argumentos conservan las direcciones del personaje y su objeto.
+  // IDA: MoveMonsterClient (0x00454CD0)
+@@ -3113,7 +3102,7 @@ index 0ad49f833cd10e43bc26b8317495f0119c3a5fb7..6541be269a1ee29c195b38f6134b06ad
+  
+      if (*(char *)&AsCharacter(entity)->Movement != '\0') {
+          // Entity is currently moving — advance one step
+-@@ -2175,7 +1572,6 @@ void __cdecl MoveMonsterClient(CHARACTER* character, OBJECT* object)
++@@ -2175,7 +1561,6 @@ void __cdecl MoveMonsterClient(CHARACTER* character, OBJECT* object)
+  
+      // No se está moviendo: chequea si hay que pathfindear para llegar a target_grid
+      if (*(char*)&((CHARACTER*)(uintptr_t)(entity))->Appear != '\0') return;
+diff --git a/release/patches/client/net.patch b/release/patches/client/net.patch
+index 6036abd8dcc82cb619e75c2f3e6577092ae93125..5d71636dc5d9b41b82e85c4216d1721e917526d5 100644
+--- a/release/patches/client/net.patch
++++ b/release/patches/client/net.patch
+@@ -7176,7 +7176,7 @@ index e700639d6b4cbfb13cd57b3175d913068feefecb..5c5ec0abd0051b2ef9c955a924af651c
+ -    Party_Keepalive();
+ -}
+ diff --git a/client/src/net/Recv/Recv_Viewport.cpp b/client/src/net/Recv/Recv_Viewport.cpp
+-index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d852114f726 100644
++index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..1b3d2518fba374be6de9562f0965d21e28ab6267 100644
+ --- a/client/src/net/Recv/Recv_Viewport.cpp
+ +++ b/client/src/net/Recv/Recv_Viewport.cpp
+ @@ -3,59 +3,25 @@
+@@ -7321,33 +7321,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+          // ReceiveMovePosition 00427F40 sólo refresca el estado de
+          // grilla y encola la actualización de posición. Las coordenadas
+          // de mundo las avanza el tick normal de la entidad.
+-@@ -313,12 +316,19 @@ void NetRecv_11(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+-         // quedaban, pisaba la grilla corregida y el camino siguiente volvía a
+-         // salir lejos de la posición del server, rechazo tras rechazo.  Se
+-         // corta el camino y el deslizamiento (JumpTime) lo lleva al lugar.
+--        if (h == (BYTE*)Hero && AsCharacter(h)->Movement) {
+--            AsCharacter(h)->PathCurrent = 0;
+--            AsCharacter(h)->PathSubstep = 0;
+--            AsCharacter(h)->PathNum = 0;
+--            AsCharacter(h)->Movement = 0;
+--            SetPlayerStop(AsCharacter(h));
+-+        // Observers also receive 0x11 during a walk. Drop that route before
+-+        // the next tick can overwrite the corrected tile. Leave other actions
+-+        // (e.g. an incoming skill) and monster-specific motion alone.
+-+        auto& actor = *AsCharacter(h);
+-+        const bool hero = h == (BYTE*)Hero;
+-+        if (actor.Movement && (hero || (actor.Object.Type == 390 &&
+-+            actor.Object.Kind == 1 && !actor.Dead && !actor.Appear))) {
+-+            actor.PathCurrent = actor.PathSubstep = actor.PathNum = actor.Movement = 0;
+-+            const BYTE action = actor.Object.CurrentAction;
+-+            if (hero || (action >= 13 && action <= 33) || action == 79 || action == 80)
+-+                SetPlayerStop(&actor);
+-+            else
+-+                actor.Run = 0;
+-         }
+-     }
+- }
+-@@ -361,7 +371,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -361,7 +364,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+      // ViewSkillState, name[40], tx, ty, DirAndPkLevel, padding = 62 bytes.
+      // Protocolo 3 (Fase 5, A5): + PhysiSpeed, MagicSpeed (WORD) = 66 bytes.
+      // Protocolo 7 (Fase 5, C2): + ExtItem[9] (WORD) = 84 bytes.
+@@ -7356,7 +7330,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+      const int NAME = (int)NetText::CharacterNameSize;
+      int entryStart = 4 + hdrOff;
+      const int entryStride = 46 + NAME;
+-@@ -372,6 +382,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -372,6 +375,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+      BYTE* basePtr = (BYTE*)(uintptr_t)CharactersClient;
+      for (int i = 0; i < count && (entryStart + (i + 1) * entryStride) <= Size; ++i) {
+          const BYTE* e = Msg + entryStart + i*entryStride;
+@@ -7364,7 +7338,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+          // Layout decompilado del binario MuEmu
+          // server (CViewport::GCViewportPlayerSend, asm a1590).
+          // Stride 62 bytes (0.97.40):
+-@@ -387,7 +398,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -387,7 +391,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+          BYTE dirpk = e[0x14 + NAME];
+          BYTE dir = (dirpk >> 4) & 0x0F;
+          const WORD viewSkillState = (WORD)(e[0x10] | (e[0x11] << 8));
+@@ -7372,7 +7346,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+          // Un refresco de viewport por gate de mapa de MuEmu puede devolver
+          // como eco al personaje local. El original mantiene al Hero como único objeto
+          // para HeroKey; pasarlo por CreateCharacter crea
+-@@ -399,43 +409,20 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -399,43 +402,20 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+          BYTE* heroEnt = (BYTE*)(uintptr_t)Hero;
+          const WORD heroKeyReal = heroEnt ? AsCharacter(heroEnt)->Key : g_HeroKey;
+          if (entityId == g_HeroKey || entityId == heroKeyReal) {
+@@ -7423,7 +7397,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+                  // Combat_PacketDispatch (IDA 00429690) no excluye
+                  // la fila del jugador local: CreateCharacterPointer
+                  // reinicia Character+120, ChangeCharacterExt aplica
+-@@ -463,7 +450,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -463,7 +443,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+                     (unsigned)entityId);
+              continue;
+          }
+@@ -7432,7 +7406,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+          // slot por Key sin excluir a nadie —IDA `Combat_PacketDispatch` L86 llama
+          // `CreateCharacter(key, 390, x, y, 0.0)` para TODAS las entradas— y si no
+          // lo encuentra reusa uno inactivo llamando antes a `DeleteCloth`.  No
+-@@ -487,6 +474,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -487,6 +467,7 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+              // has no faithful class/equipment visual setup.
+              const BYTE charSet0 = e[4];
+              AsCharacter(slot)->Class = (BYTE)(((charSet0 >> 4) | (charSet0 & 0x10)) >> 1);
+@@ -7440,7 +7414,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+              AsCharacter(slot)->Skin = 0;
+              AsCharacter(slot)->PK = dirpk & 0x0F;
+              switch (charSet0 & 0x0F) {
+-@@ -517,6 +505,9 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -517,6 +498,9 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+              AsCharacter(slot)->JumpTime = 0;
+              AsCharacter(slot)->TargetX = tx;
+              AsCharacter(slot)->TargetY = ty;
+@@ -7450,7 +7424,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+              AsCharacter(slot)->PathNum = 0;    // path_wp_count
+              AsCharacter(slot)->PositionX = x;
+              AsCharacter(slot)->PositionY = y;
+-@@ -536,7 +527,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -536,7 +520,6 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+              // para que Mana Shield y el resto de los buffs persistentes
+              // appear without waiting for another 0x07 transition.
+              ApplyPersistentSkillEffect97k(slot, viewSkillState, 1);
+@@ -7458,7 +7432,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+              NetLog("NET:    0x12 spawn player slot=%d id=%d name=%s pos=(%d,%d)",
+                     spawnSlot, entityId, name, x, y);
+          }
+-@@ -547,173 +537,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -547,173 +530,38 @@ void NetRecv_12(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+      Party_RefreshViewportLinks();
+  }
+  
+@@ -7660,7 +7634,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+          }
+      }
+  }
+-@@ -732,99 +587,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -732,99 +580,12 @@ void NetRecv_14(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+      for (int i = 0; i < entries; ++i) {
+          const int offset = 4 + i * 2;
+          const int entityId = ((Msg[offset] << 8) | Msg[offset + 1]) & 0x7FFF;
+@@ -7760,7 +7734,7 @@ index 85cb87f09b7acd740c7ff621d3786e294cd4d5f7..81c1624f1c4e3a50a954b8f9c1546d85
+  // 0x25
+  void NetRecv_25(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+  {
+-@@ -868,31 +636,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
++@@ -868,31 +629,11 @@ void NetRecv_20(BYTE* Msg, int Size, BYTE hdr, BYTE sub, bool bEncrypted)
+          OBJECT* o = &gi->Object;
+  
+          *(WORD *)&gi->Item.Type = (WORD)itemType;   // sin el +400 del modelo

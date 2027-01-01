@@ -1,0 +1,102 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index e39207ce29a866e2c6f929f017db921c2cf7196a..7fc328118121fd34d5934a47a2dcf07455a4bb8e 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -2702,8 +2702,8 @@
+     },
+     "client/src/render/entity/EquipmentVisuals.cpp": {
+       "after": [
+-        14113,
+-        "8274c7ff8d7fea77cc6bba9de4f133f8df23ea45"
++        13883,
++        "0bf04832992d5416317240c551c4b965b45a2234"
+       ],
+       "before": [
+         12721,
+@@ -7649,7 +7649,7 @@
+     "patches/client/guard.patch": "a13a62da7acf230807836e81887aa810b31b85d21499ab47a7fcc4e614d0e756",
+     "patches/client/net.patch": "b6ff9b76fe9de76070e314c490ae893b2b2a2d2415100e1f40026b028583b4b9",
+     "patches/client/platform.patch": "213b003df4feb343be4296a5a1dc55daef3996cfb7df2ddc1c672865c9a2ce05",
+-    "patches/client/render.patch": "c1db521f981b8ac94e1e75a6370640a89d806e8812ae784a6238e24748f95b4a",
++    "patches/client/render.patch": "168dde55ec37aa244b99d7a2e8024c8f05173bc54b5a05f58aac7333c6dfc508",
+     "patches/client/rhi.patch": "04d85b4ed23bd7a4010b32f0fcd5fb6e2a5d52d7605ccbecedb11f755053ba50",
+     "patches/client/scenes.patch": "10db20f24d76b57d201ee36667018b1522c9e031049ffa6e95b830df061199bf",
+     "patches/client/ui.patch": "308b2d2df9e2c540e25e163cf09a79f298830133bc2a4a629fed1c2cd050fd40",
+diff --git a/release/patches/client/render.patch b/release/patches/client/render.patch
+index f19829b36647b7866ec4fcfd48aacf47d4f2d5e3..1b426bb1c537e83139e6e921685450420b500348 100644
+--- a/release/patches/client/render.patch
++++ b/release/patches/client/render.patch
+@@ -10480,7 +10480,7 @@ index 69bbe7f4e83c35ea8cbd8af950bbabc191be7947..e81c8eeee67157dfe1044c20dd2f64cf
+      Equipment_EndCharacter();
+  }
+ diff --git a/client/src/render/entity/EquipmentVisuals.cpp b/client/src/render/entity/EquipmentVisuals.cpp
+-index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..8274c7ff8d7fea77cc6bba9de4f133f8df23ea45 100644
++index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..0bf04832992d5416317240c551c4b965b45a2234 100644
+ --- a/client/src/render/entity/EquipmentVisuals.cpp
+ +++ b/client/src/render/entity/EquipmentVisuals.cpp
+ @@ -1,11 +1,13 @@
+@@ -10503,7 +10503,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..8274c7ff8d7fea77cc6bba9de4f133f8
+  #include <vector>
+  
+  namespace {
+-@@ -15,31 +17,46 @@ struct Sprite {
++@@ -15,31 +17,42 @@ struct Sprite {
+      intptr_t owner;
+      int mode, stage;
+  };
+@@ -10526,10 +10526,6 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..8274c7ff8d7fea77cc6bba9de4f133f8
+ +    unsigned char option, action;
+ +};
+ +struct Mesh {
+-+    // Capture overwrites the full bone, model and object arrays. Do not
+-+    // value-initialize those buffers on every emplace_back. The optional
+-+    // transform fields below still need their per-capture defaults.
+-+    Mesh() {}
+ +    MaterialVisualSample material;
+ +    float relative[12]{}, offset[3]{}, extraOrigin[3]{};
+ +    bool relativeValid=false;
+@@ -10563,7 +10559,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..8274c7ff8d7fea77cc6bba9de4f133f8
+  EquipmentFrame *recording = nullptr;
+  int currentStage = 0, scene = -1, world = -1;
+  bool drawing = false;
+-@@ -60,29 +77,29 @@ EquipmentModelContext::~EquipmentModelContext() { memcpy(model, saved, sizeof(sa
++@@ -60,29 +73,29 @@ EquipmentModelContext::~EquipmentModelContext() { memcpy(model, saved, sizeof(sa
+  
+  void Equipment_BeginStep() {
+      recording = nullptr;
+@@ -10606,7 +10602,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..8274c7ff8d7fea77cc6bba9de4f133f8
+  }
+  void Equipment_EndCharacter() { recording = nullptr; }
+  void Equipment_SetStage(int stage) { currentStage = stage; }
+-@@ -110,27 +127,30 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
++@@ -110,27 +123,30 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+      recording->commands.push_back({true, (unsigned int)recording->meshes.size(), currentStage});
+      recording->meshes.emplace_back();
+      Mesh &mesh = recording->meshes.back();
+@@ -10647,7 +10643,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..8274c7ff8d7fea77cc6bba9de4f133f8
+      mesh.lod = _DAT_005597c8;
+      memcpy(mesh.context, (void *)(Models + model * BMD_STRIDE), sizeof(mesh.context));
+      memcpy(mesh.bones, g_BoneScratch, sizeof(mesh.bones));
+-@@ -140,24 +160,23 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
++@@ -140,24 +156,23 @@ void Equipment_AddMesh(int model, const void *object, const float *light,
+  
+  void Equipment_Draw(const CHARACTER* entity, int stage) {
+      const int slot = Slot(entity);
+@@ -10685,7 +10681,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..8274c7ff8d7fea77cc6bba9de4f133f8
+          if (command.stage != stage) continue;
+          if (!command.mesh) {
+              Sprite &sprite = frame.sprites[command.index];
+-@@ -173,50 +192,64 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
++@@ -173,50 +188,64 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+                  sprite.owner, sprite.rotation, sprite.mode);
+              continue;
+          }
+@@ -10766,7 +10762,7 @@ index c03f48326d7a6a3023f6946d3a1ae7c6f1212c06..8274c7ff8d7fea77cc6bba9de4f133f8
+              drawAlpha=owner.Alpha;
+          }
+          if (drawAlpha<=0.01f) continue;
+-@@ -229,10 +262,12 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
++@@ -229,10 +258,12 @@ void Equipment_Draw(const CHARACTER* entity, int stage) {
+          float light[3]; memcpy(light, mesh.light, sizeof(light));
+          MaterialVisualScope material(&mesh.material);
+          ItemGlow::Scope glowScope(mesh.glow);
