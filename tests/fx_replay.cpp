@@ -147,29 +147,36 @@ static void CheckSameIdentityReuse()
     OldReset(); RenderFxSnapshots_Reset();
 }
 
-static void Replay(int steps,unsigned seed,int hz)
+static void Replay(int steps,unsigned seed,int hz,bool saturated)
 {
     std::mt19937 random(seed);
     using Clock=std::chrono::steady_clock;
+    std::vector<double> wall, cpu;
+    if (saturated) {
+        wall.reserve(1500); cpu.reserve(1500);
+        for (auto& joint:Joints) joint.NumTails=25;
+    }
     const auto start=Clock::now();
     for (int n=0;n<steps;++n) {
+        const auto tick=saturated ? Clock::now() : start;
+        const auto clocks=saturated ? std::clock() : 0;
         // Alternate empty, busy and saturated pools. Include holes and the last slot.
         if (n%100==0) for (auto& d:domains)
             for (int i=0;i<d.count;++i)
-                d.slot(i)[0]=(n%500==400 || (n%500 && (i%37==0 || i==d.count-1)));
-        LoadingWorld=n%59==27 ? 31 : 0;
-        EnableMainRender=n%67!=45;
-        Tower::ready=n%71!=24;
+                d.slot(i)[0]=(saturated || n%500==400 || (n%500 && (i%37==0 || i==d.count-1)));
+        LoadingWorld=!saturated && n%59==27 ? 31 : 0;
+        EnableMainRender=saturated || n%67!=45;
+        Tower::ready=saturated || n%71!=24;
         OldBeginStep();
         RenderFxSnapshots_BeginStep();
-        if (n%53==29) { OldReset(); RenderFxSnapshots_Reset(); }
-        if (n%47==22) Models^=1;
+        if (!saturated && n%53==29) { OldReset(); RenderFxSnapshots_Reset(); }
+        if (!saturated && n%47==22) Models^=1;
         for (auto& d:domains) {
             for (int j=0;j<10;++j) {
                 const int i=random()%d.count;
                 auto* p=d.slot(i);
                 switch (random()%6) {
-                case 0: p[0]^=1; break;
+                case 0: if (!saturated) p[0]^=1; break;
                 case 1: OldNew(p); RenderFxSnapshots_New(p); p[0]=1; break;
                 case 2: p[4]^=1; break;
                 default: break;
@@ -202,8 +209,26 @@ static void Replay(int steps,unsigned seed,int hz)
         OldEndStep();
         RenderFxSnapshots_EndStep();
         if (n%17==7) { OldNew(Effects); RenderFxSnapshots_New(Effects); }
-        if (n%97==63) { OldReset(); RenderFxSnapshots_Reset(); }
+        if (!saturated && n%97==63) { OldReset(); RenderFxSnapshots_Reset(); }
         Compare(n);
+        if (saturated) {
+            // Includes the reference, both draws, byte checks and restores.
+            // Keep pacing sleeps, reporting and window sorting outside the sample.
+            cpu.push_back(1e6*(std::clock()-clocks)/CLOCKS_PER_SEC);
+            wall.push_back(std::chrono::duration<double,std::micro>(Clock::now()-tick).count());
+            if (wall.size()==1500 || n+1==steps) {
+                auto report=[n](const char* label,std::vector<double>& data) {
+                    std::sort(data.begin(),data.end());
+                    auto percentile=[&](int p) { return data[(data.size()*p+99)/100-1]; };
+                    auto slow=std::count_if(data.begin(),data.end(),[](double us) { return us>50000; });
+                    std::printf("SATURATED,%d,%s,%zu,%.1f,%.1f,%.1f,%.1f,%zu\n",
+                                n+1,label,data.size(),percentile(50),percentile(95),percentile(99),
+                                data.back(),std::size_t(slow));
+                    data.clear();
+                };
+                report("cpu_us",cpu); report("wall_us",wall);
+            }
+        }
         if (hz) std::this_thread::sleep_until(start+std::chrono::microseconds(1000000LL*(n+1)/hz));
         if ((n+1)%1500==0 || n+1==steps) {
             std::printf("PASS %d steps, 7 pools, snapshots and interpolated bytes, seed=%u, %.2fs\n",
@@ -357,7 +382,8 @@ int main(int argc,char** argv)
     assert(argc==5 || argc==6);
     CheckDenseTransitions();
     CheckSameIdentityReuse();
-    Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]));
+    Replay(std::atoi(argv[1]),std::strtoul(argv[2],nullptr,10),std::atoi(argv[4]),
+           !std::strcmp(argv[3],"saturated"));
     const int pairs=argc==6 ? std::atoi(argv[5]) : 0;
     if (pairs>0) CapturePatterns(std::strtoul(argv[2],nullptr,10),pairs);
     if (!std::strcmp(argv[3],"bench")) {

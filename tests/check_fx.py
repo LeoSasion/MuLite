@@ -65,7 +65,8 @@ def run(work, args):
     subprocess.run([cxx, *flags, '-I', source / 'client/src', ROOT / 'tests/fx_replay.cpp',
                     source / FRAME / 'RenderSnapshots.cpp', source / FRAME / 'RenderInterpolationMath.cpp',
                     *objects, '-Wl,--gc-sections', '-o', exe], check=True)
-    subprocess.run([exe, str(args.steps), str(args.seed), 'bench' if args.bench else 'check',
+    mode = 'saturated' if args.saturated else 'bench' if args.bench else 'check'
+    subprocess.run([exe, str(args.steps), str(args.seed), mode,
                     str(args.hz), str(args.patterns)], check=True)
 
 
@@ -78,6 +79,8 @@ if __name__ == '__main__':
     ap.add_argument('--steps', type=int, default=500)
     ap.add_argument('--seed', type=int, default=890)
     ap.add_argument('--hz', type=int, default=0, help='pace long replays, e.g. 25 ticks/s')
+    ap.add_argument('--saturated', action='store_true',
+                    help='keep all seven pools live and report the cost of the entire comparison')
     mode = ap.add_mutually_exclusive_group()
     ap.add_argument('--reverse-link', action='store_true', help='link current objects first to check code layout effects')
     mode.add_argument('--patterns', type=int, default=0, metavar='PAIRS',
@@ -85,6 +88,8 @@ if __name__ == '__main__':
     mode.add_argument('--bench', action='store_true')
     mode.add_argument('--sanitize', action='store_true')
     args = ap.parse_args()
+    if args.saturated and (args.bench or args.patterns):
+        ap.error('run saturated stress separately from CPU benchmarks')
     if args.patterns < 0:
         ap.error('expected nonnegative pairs')
     if args.steps < 1 or args.hz < 0:
