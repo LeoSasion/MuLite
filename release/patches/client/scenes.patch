@@ -1063,10 +1063,10 @@ index 7e7fe0d37ea439606314b9f9df36c8940c62f4dd..2fecb464e4bce2797d4b008ca1f78cf4
  }
  #undef Models
 diff --git a/client/src/scenes/Scene_OpenWorld.cpp b/client/src/scenes/Scene_OpenWorld.cpp
-index 86f5570572769ce4f0d1d46913dac516986b14c4..20c2b458a5ca7a01a3da7efb528c8d1184bf1514 100644
+index 86f5570572769ce4f0d1d46913dac516986b14c4..24ce1c70009e4399812de27d1a5d5034fe33a6a9 100644
 --- a/client/src/scenes/Scene_OpenWorld.cpp
 +++ b/client/src/scenes/Scene_OpenWorld.cpp
-@@ -1,119 +1,75 @@
+@@ -1,119 +1,65 @@
  // Scene_OpenWorld.cpp
  
  #include "stdafx.h"
@@ -1081,29 +1081,10 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..20c2b458a5ca7a01a3da7efb528c8d11
  #include "globals.h"
  #include "functions.h"
  
-+namespace {
-+bool LoadTowerFloor()
-+{
-+    // Read the compact floor before mutating the terrain. No full-tower fallback.
-+    auto* file = Platform::GetFileSystem().Open("Data/World5/Floor1.mlt", "rb");
-+    if (!file) return false;
-+    TowerFloor::Data floor;
-+    const bool ok = TowerFloor::Read(file, floor);
-+    std::fclose(file);
-+    if (!ok) return false;
-+
-+    TowerGrid::Load(floor);
-+    for (auto& o : floor.objects) CreateObject(o.type, o.position, o.angle, o.scale);
-+    ActiveTerrain = 1;
-+    Terrain_SetupCulling();
-+    return true;
-+}
-+} // namespace
-+
- // IDA: OpenWorld (0x0050E5A0)
- // Per IDA decompile (1500 bytes).
- // Loads all terrain and tile textures for the current world map.
- //
+-// IDA: OpenWorld (0x0050E5A0)
+-// Per IDA decompile (1500 bytes).
+-// Loads all terrain and tile textures for the current world map.
+-//
 -// World name = "World<N>" where N = World+1 (capped at 12 for dungeons 11-16).
 -// Loads Terrain.map, Terrain<N>.att, terrain.obj (or terrain<N>.obj for maps 2/3),
 -// TerrainHeight.bmp, TerrainLight.jpg, then 14 tile JPGs (slots 0x23-0x30) +
@@ -1111,15 +1092,31 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..20c2b458a5ca7a01a3da7efb528c8d11
 -// World1) + rain03 (always from World10).
 -// Paths como IDA: "World%d", "Data/%s/Terrain%d", "Data/%s/terrain%d"; rain01/02
 -// usan "World1" y rain03 "World10" fijos.
- void __cdecl OpenWorld(void) {
-     BYTE  uVar1;
+-void __cdecl OpenWorld(void) {
+-    BYTE  uVar1;
 -    CHAR  world_name[32];
 -    CHAR  local_40[64];
 -
 -    // DESVIACION (Fase 5, launcher): si el launcher instaló contenido mientras
 -    // se jugaba (música, HD), las capas se vuelven a armar antes de cargar el mapa.
 -    ContentSync::CheckLauncherRevision();
++// Validate the floor while the previous guest still owns its scene.
++// A failed read must not reset actors, change protocol state or signal entry.
++bool PrepareWorldFloor(TowerFloor::Data& floor)
++{
++    auto* file = Platform::GetFileSystem().Open("Data/World5/Floor1.mlt", "rb");
++    if (file) {
++        const bool ok = TowerFloor::Read(file, floor);
++        std::fclose(file);
++        if (ok) return true;
++    }
++    Platform::GetWindow().ShowError("Missing or invalid Floor1.mlt. Run the MuLite map migration.",
++                                    "MuLite", true, true);
++    gWindow.RequestCloseApplication();
++    return false;
++}
  
++void __cdecl OpenWorld(TowerFloor::Data& floor) {
      DeleteObjects();             // DeleteObjects
      DeleteNpcs();             // DeleteNpcs
 -    DeleteMonsters();             // DeleteMonsters
@@ -1152,7 +1149,12 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..20c2b458a5ca7a01a3da7efb528c8d11
 -    // extensión como el de texturas.
 -    crt_sprintf(local_40, "Data/%s/EncTerrain%d.map", world_name, iVar2);
 -    OpenTerrainMapping(local_40);     // OpenTerrainMapping
--
++    const BYTE saved = DAT_0055a7c4;
++    TowerGrid::Load(floor);
++    for (auto& o : floor.objects) CreateObject(o.type, o.position, o.angle, o.scale);
++    ActiveTerrain = 1;
++    Terrain_SetupCulling();
+ 
 -    // `EncTerrain%d.att` mide 131076 bytes (formato encriptado custom) y
 -    // `OpenTerrainAttribute` solo acepta 65539 (formato vanilla 0.97k): se prueba
 -    // primero el `Terrain%d.att` sin encriptar (el formato que espera IDA) y si no
@@ -1161,12 +1163,16 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..20c2b458a5ca7a01a3da7efb528c8d11
 -    if (OpenTerrainAttribute(local_40) == 0) {
 -        crt_sprintf(local_40, "Data/%s/EncTerrain%d.att", world_name, iVar2);
 -        OpenTerrainAttribute(local_40);     // OpenTerrainAttribute(FileName)
--    }
--
++    int id = 0;
++    for (const char* texture : TowerFloor::Textures) {
++        if (texture) OpenJPG(texture, 35 + id, 0x2600, 0x2901, 0, id == 0);
++        ++id;
+     }
+ 
 -    crt_sprintf(local_40, "Data/%s/EncTerrain%d.obj", world_name, iVar2);
 -    OpenObjectsEnc(local_40);     // OpenObjectsEnc
 -
-     uVar1 = DAT_0055a7c4;
+-    uVar1 = DAT_0055a7c4;
 -    if (DAT_083a410c != '\0') DAT_0055a7c4 = 0;
 -
 -    // Desviación: los archivos reales son OZ* (encriptados), no .bmp/.jpg/.tga, y
@@ -1174,13 +1180,7 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..20c2b458a5ca7a01a3da7efb528c8d11
 -    // usan las extensiones reales.
 -    crt_sprintf(local_40, "%s/TerrainHeight.OZB", world_name); CreateTerrain(local_40);
 -    crt_sprintf(local_40, "%s/TerrainLight.OZJ",  world_name); OpenTerrainLight(local_40);
-+    if (!LoadTowerFloor()) {
-+        Platform::GetWindow().ShowError("Missing or invalid Floor1.mlt. Run the MuLite map migration.",
-+                                        "MuLite", true, true);
-+        gWindow.RequestCloseApplication();
-+        return;
-+    }
- 
+-
 -    // Tile textures (OZJ: slots 0x23-0x30; OZT alpha overlays: slots 0x32-0x34)
 -    crt_sprintf(local_40, "%s/TileGrass01.OZJ",  world_name); OpenJPG(local_40, 0x23, 0x2600, 0x2901, 0, '\x01');
 -    crt_sprintf(local_40, "%s/TileGrass01.OZT",  world_name); OpenTGA(local_40, 0x32, 0x2600, 0x2901, 0, '\0');
@@ -1206,13 +1206,10 @@ index 86f5570572769ce4f0d1d46913dac516986b14c4..20c2b458a5ca7a01a3da7efb528c8d11
 -    crt_sprintf(local_40, "World1/rain01.OZT"); OpenTGA(local_40, 0x66, 0x2600, 0x2900, 0, '\0');
 -    crt_sprintf(local_40, "World1/rain02.OZT"); OpenTGA(local_40, 0x67, 0x2600, 0x2900, 0, '\0');
 -    crt_sprintf(local_40, "World10/rain03.OZT"); OpenTGA(local_40, 0x68, 0x2600, 0x2900, 0, '\0');
-+    int id = 0;
-+    for (const char* texture : TowerFloor::Textures) {
-+        if (texture) OpenJPG(texture, 35 + id, 0x2600, 0x2901, 0, id == 0);
-+        ++id;
-+    }
- 
-     if (DAT_083a410c != '\0') DAT_0055a7c4 = uVar1;
+-
+-    if (DAT_083a410c != '\0') DAT_0055a7c4 = uVar1;
++    if (DAT_083a410c != '\0') DAT_0055a7c4 = saved;
++    Tower::ready = true;
  }
  
 -// IDA: OpenFont (0x0050F690)
