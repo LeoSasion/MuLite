@@ -283,12 +283,33 @@ static int ColdSamples(std::FILE* file,unsigned seed,int pairs,int intervalMs)
                 const int count=live[std::min(id,4)][k++];
                 assert(count<=d.count);
                 const int offset=rng()%d.count;
-                for (int i=0;i<d.count;++i) d.slot(i)[0]=(i+offset)%d.count<count;
+                for (int i=0;i<d.count;++i) {
+                    auto* slot=d.slot(i);
+                    slot[0]=(i+offset)%d.count<count;
+                    // Keep the identity fields unchanged. Distinguish slots
+                    // even when many share the same type, subtype and owner.
+                    const std::uint32_t marker=0x3f000000u | (unsigned(k)<<16) | unsigned(i);
+                    std::memcpy(slot+d.bytes-sizeof(marker),&marker,sizeof(marker));
+                }
             }
             std::fill_n(costs,PhaseCount,Cost{});
             for (int j=0;j<2;++j) {
                 if (flipped==j) Measure(OldFinish,OldEndStep);
                 else Measure(Finish,RenderFxSnapshots_EndStep);
+            }
+            // Check the very first publication before retiring any slots.
+            // The next capture could otherwise hide an incorrect sample index.
+            for (int pool=0;pool<int(std::size(domains));++pool) {
+                auto& d=domains[pool];
+                for (int i=0;i<d.count;++i) {
+                    const auto* slot=d.slot(i);
+                    RenderFxView view;
+                    const bool live=RenderFxSnapshots_Read(RenderFxPool(pool),i,view);
+                    assert(live==(slot[0]!=0));
+                    if (!live) continue;
+                    assert(!view.continuous && view.slot==slot && view.current!=slot);
+                    assert(view.bytes==d.bytes && !std::memcmp(view.current,slot,d.bytes));
+                }
             }
             // From a full publication, retain only the first slot per
             // pool or replace every slot under the very same identity.
