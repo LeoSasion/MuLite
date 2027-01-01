@@ -65,16 +65,18 @@ def run(work, args):
     exe = work / 'fx'
     if args.samples:
         flags.append('-DFX_SAMPLE_STEPS')
-    if args.phases:
+    if args.phases or args.cold:
         flags.append('-DFX_PROFILE_PHASES')
     subprocess.run([cxx, *flags, '-I', source / 'client/src', ROOT / 'tests/fx_replay.cpp',
                     source / FRAME / 'RenderSnapshots.cpp', source / FRAME / 'RenderInterpolationMath.cpp',
                     *objects, '-Wl,--gc-sections', '-o', exe], check=True)
     mode = 'saturated' if args.saturated else 'bench' if args.bench else 'check'
+    if args.cold:
+        mode = 'cold'
     if args.occupancy or args.access:
         mode = 'access' if args.access else 'occupancy'
     cmd = [exe, str(args.steps), str(args.seed), mode, str(args.hz),
-           str(args.patterns or args.occupancy or args.access), str(args.interval_ms)]
+           str(args.cold or args.patterns or args.occupancy or args.access), str(args.interval_ms)]
     if args.samples:
         cmd.append(args.samples)
     subprocess.run(cmd, check=True)
@@ -105,14 +107,18 @@ if __name__ == '__main__':
                       help='time capture with slot replacements and synthetic solo/crowd distributions')
     mode.add_argument('--access', type=int, default=0, metavar='PAIRS',
                       help='with --before, time paired slot reads (1-6) and interpolation (11-16)')
+    mode.add_argument('--cold', type=int, default=0, metavar='PAIRS',
+                      help='with --samples, alternate cold end/begin captures at seven occupancies per pair')
     mode.add_argument('--bench', action='store_true')
     mode.add_argument('--sanitize', action='store_true')
     args = ap.parse_args()
+    if args.cold and (not args.samples or args.hz or args.saturated or args.cold >= 2**31):
+        ap.error('--cold needs --samples, at most 2147483647 pairs and no --hz or --saturated')
     if args.saturated and (args.bench or args.patterns or args.occupancy or args.access):
         ap.error('run saturated stress separately from CPU benchmarks')
     if args.access and not args.before:
         ap.error('--access needs a compatible paired-slot tree via --before')
-    if min(args.patterns, args.occupancy, args.access) < 0:
+    if min(args.cold, args.patterns, args.occupancy, args.access) < 0:
         ap.error('expected nonnegative pairs')
     if not (0 < args.steps < 2**31 and 0 <= args.hz < 2**31 and 0 <= args.interval_ms < 2**31):
         ap.error('expected positive steps and nonnegative pacing in signed int range')

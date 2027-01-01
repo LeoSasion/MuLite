@@ -256,6 +256,67 @@ static void CheckInterruptedSteps()
     std::puts("PASS 5 interrupted steps and two-step recovery across all pools");
 }
 
+#ifdef FX_PROFILE_PHASES
+// Reset both implementations between profiles. Time only the first capture
+// of each layer, keeping slot setup, retirements and verification outside.
+static int ColdSamples(std::FILE* file,unsigned seed,int pairs,int intervalMs)
+{
+    if (std::fputs("pair,profile,flipped",file)<0) return 2;
+    for (auto phase:{OldFinish,Finish,OldBegin,Begin})
+        if (std::fprintf(file,",%s_us,%s_calls,%s_bytes",labels[phase],labels[phase],labels[phase])<0)
+            return 2;
+    if (std::fputc('\n',file)==EOF) return 2;
+    const int live[][7]={{0,0,0,0,0,0,0},{10,20,60,1,1,1,1},{61,108,547,5,0,2,0},
+                         {200,712,2650,5,10,8,0},{1000,2000,6000,5,10,100,100}};
+    static_assert(std::size(live[0])==std::size(domains));
+    std::array<int,7> profiles{{0,1,2,3,4,5,6}};
+    Tower::ready=true; LoadingWorld=0; EnableMainRender=1;
+    for (int pair=0;pair<pairs;++pair) {
+        std::mt19937 rng(seed+pair);
+        std::shuffle(profiles.begin(),profiles.end(),rng);
+        const bool flipped=pair%2;
+        for (int id:profiles) {
+            OldReset(); RenderFxSnapshots_Reset();
+            OldBeginStep(); RenderFxSnapshots_BeginStep();
+            int k=0;
+            for (auto& d:domains) {
+                const int count=live[std::min(id,4)][k++];
+                assert(count<=d.count);
+                const int offset=rng()%d.count;
+                for (int i=0;i<d.count;++i) d.slot(i)[0]=(i+offset)%d.count<count;
+            }
+            std::fill_n(costs,PhaseCount,Cost{});
+            for (int j=0;j<2;++j) {
+                if (flipped==j) Measure(OldFinish,OldEndStep);
+                else Measure(Finish,RenderFxSnapshots_EndStep);
+            }
+            // From a full publication, retain only the first slot per
+            // pool or replace every slot under the very same identity.
+            if (id==5) for (auto& d:domains)
+                for (int i=1;i<d.count;++i) d.slot(i)[0]=0;
+            if (id==6) for (auto& d:domains) for (int i=0;i<d.count;++i) {
+                OldNew(d.slot(i)); RenderFxSnapshots_New(d.slot(i));
+            }
+            for (int j=0;j<2;++j) {
+                if (flipped==j) Measure(OldBegin,OldBeginStep);
+                else Measure(Begin,RenderFxSnapshots_BeginStep);
+            }
+            OldEndStep(); RenderFxSnapshots_EndStep();
+            Compare(pair%41);
+            if (std::fprintf(file,"%d,%d,%d",pair,id,int(flipped))<0) return 2;
+            for (auto phase:{OldFinish,Finish,OldBegin,Begin}) {
+                const auto c=costs[phase];
+                if (std::fprintf(file,",%.1f,%zu,%zu",1e6*c.ticks/CLOCKS_PER_SEC,c.calls,c.bytes)<0)
+                    return 2;
+            }
+            if (std::fputc('\n',file)==EOF || std::fflush(file)) return 2;
+            if (intervalMs) std::this_thread::sleep_for(std::chrono::milliseconds(intervalMs));
+        }
+    }
+    return 0;
+}
+#endif
+
 #ifdef FX_SAMPLE_STEPS
 static void WriteSample(std::FILE* file,int step,double seconds,double process,double used,double elapsed)
 {
@@ -671,6 +732,13 @@ int main(int argc,char** argv)
     assert(argc==8);
     samples=std::fopen(argv[7],"wx");
     if (!samples) { std::perror(argv[7]); return 2; }
+#ifdef FX_PROFILE_PHASES
+    if (!std::strcmp(argv[3],"cold")) {
+        const int status=ColdSamples(samples,std::strtoul(argv[2],nullptr,10),
+                                     std::atoi(argv[5]),std::atoi(argv[6]));
+        return std::fclose(samples) ? 2 : status;
+    }
+#endif
     if (std::fputs("step,elapsed_s,process_cpu_s,cpu_us,wall_us,rss_kib",samples)<0) return 2;
 #ifdef FX_PROFILE_PHASES
     if (std::fputs(",occupied",samples)<0) return 2;
