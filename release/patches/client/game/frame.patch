@@ -480,7 +480,7 @@ index f700f5b729b2f490db556f4fc19161367cc3ada6..ceecdf0afe8b6fa0c519ccaf9dee3a58
  int RenderFxSnapshots_Count(RenderFxPool pool);
  bool RenderFxSnapshots_Owner(const void *owner, RenderFxView& out);
 diff --git a/client/src/game/frame/RenderInterpolation.cpp b/client/src/game/frame/RenderInterpolation.cpp
-index e9b31e0d66415e753e1b1f3c471250ab002c97b2..5fb9b3314acd8c4e336c9df9878c8087113c1663 100644
+index e9b31e0d66415e753e1b1f3c471250ab002c97b2..ab5a5d99f53b458c076dcea165729a7e3b1a0ae3 100644
 --- a/client/src/game/frame/RenderInterpolation.cpp
 +++ b/client/src/game/frame/RenderInterpolation.cpp
 @@ -1,10 +1,10 @@
@@ -499,7 +499,32 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..5fb9b3314acd8c4e336c9df9878c8087
  #include <algorithm>
  
  namespace {
-@@ -51,27 +51,35 @@ bool Near(const RenderFxView &view, int offset) {
+@@ -24,13 +24,18 @@ void ApplyObject(OBJECT &object, const RenderPosePair &pair) {
+     object.Scale=pose.scale; object.Alpha=pose.alpha;
+ }
+ RenderPose Pose(const unsigned char *bytes) {
+-    OBJECT object; memcpy(&object,bytes,sizeof(object));
++    // La historia está empaquetada en bytes. Copiar sólo los campos de
++    // presentación, sin alinear ni materializar un OBJECT entero en la pila.
+     RenderPose pose;
+-    memcpy(pose.position,object.Position,sizeof(pose.position));
+-    memcpy(pose.angle,object.Angle,sizeof(pose.angle));
+-    memcpy(pose.headAngle,object.HeadAngle,sizeof(pose.headAngle));
+-    pose.animationFrame=object.AnimationFrame; pose.priorAnimationFrame=object.PriorAnimationFrame;
+-    pose.scale=object.Scale; pose.alpha=object.Alpha; pose.action=object.CurrentAction; pose.priorAction=object.PriorAction;
++    memcpy(pose.position,bytes+offsetof(OBJECT,Position),sizeof(pose.position));
++    memcpy(pose.angle,bytes+offsetof(OBJECT,Angle),sizeof(pose.angle));
++    memcpy(pose.headAngle,bytes+offsetof(OBJECT,HeadAngle),sizeof(pose.headAngle));
++    memcpy(&pose.animationFrame,bytes+offsetof(OBJECT,AnimationFrame),sizeof(pose.animationFrame));
++    memcpy(&pose.priorAnimationFrame,bytes+offsetof(OBJECT,PriorAnimationFrame),sizeof(pose.priorAnimationFrame));
++    memcpy(&pose.scale,bytes+offsetof(OBJECT,Scale),sizeof(pose.scale));
++    memcpy(&pose.alpha,bytes+offsetof(OBJECT,Alpha),sizeof(pose.alpha));
++    pose.action=bytes[offsetof(OBJECT,CurrentAction)];
++    pose.priorAction=bytes[offsetof(OBJECT,PriorAction)];
+     return pose;
+ }
+ bool Near(const float *a, const float *b) {
+@@ -51,27 +56,35 @@ bool Near(const RenderFxView &view, int offset) {
      float a[3],b[3]; memcpy(a,view.previous+offset,12); memcpy(b,view.current+offset,12);
      return Near(a,b);
  }
@@ -550,7 +575,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..5fb9b3314acd8c4e336c9df9878c8087
                      Near(pair.previous.position,pair.current.position);
                  ApplyObject(*(OBJECT *)out,pair);
              } else if (pool==RenderFxPool::Joints) {
-@@ -85,31 +93,26 @@ void ApplyFx() {
+@@ -85,31 +98,26 @@ void ApplyFx() {
                  BlendVector(out,view,0x34); BlendField(out,view,0x0c);
                  // La cola nueva nace colapsada en el último extremo previo;
                  // NumTails/MaxTails y lifetime conservan siempre su valor SIM.
@@ -591,7 +616,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..5fb9b3314acd8c4e336c9df9878c8087
                  }
              }
          }
-@@ -117,17 +120,28 @@ void ApplyFx() {
+@@ -117,17 +125,28 @@ void ApplyFx() {
  }
  }
  float RenderInterpolation_Alpha() { return active ? fraction : 1.0f; }
@@ -624,7 +649,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..5fb9b3314acd8c4e336c9df9878c8087
  }
  void RenderInterpolation_Begin(int remainder) {
      active=true; fraction=RenderSnapshots_Alpha(remainder);
-@@ -144,20 +158,18 @@ void RenderInterpolation_Begin(int remainder) {
+@@ -144,20 +163,18 @@ void RenderInterpolation_Begin(int remainder) {
      }
      for (int slot=0;slot<401;++slot) {
          auto *c=slot==400 ? (CHARACTER *)CharacterView : CharactersClient ? (CHARACTER *)CharactersClient+slot : nullptr;
@@ -651,7 +676,7 @@ index e9b31e0d66415e753e1b1f3c471250ab002c97b2..5fb9b3314acd8c4e336c9df9878c8087
      }
      // DESVIACION: sólo los objetos que se movieron; en los quietos la pose
      // interpolada es la que ya tienen. Guardarlos antes de escribir.
-@@ -172,23 +184,8 @@ void RenderInterpolation_Begin(int remainder) {
+@@ -172,23 +189,8 @@ void RenderInterpolation_Begin(int remainder) {
  void RenderInterpolation_End() { active=false; fraction=1; }
  
  bool RenderInterpolation_OwnerOffset(const void *owner, float *offset) {
