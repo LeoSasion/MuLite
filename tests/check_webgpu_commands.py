@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -13,10 +14,12 @@ HERE = Path(__file__).resolve().parent
 EXPECTED = "144d36a3a63ccd6f363d0f2defbf8cdf739221aaecb5bd5c1d3e1505cdf29826"
 
 
-def build(args, game, binary):
+def build(args, game, binary, resets=False):
     compiler = os.environ.get("EMXX", "em++") if args.wasm else os.environ.get("CXX", "c++")
     flags = ["-std=c++17", "-O2", "-ffp-contract=off", "-I", args.include,
              "-I", game.resolve() / "client/src"]
+    if resets:
+        flags += ["-DSAMPLE_WEBGPU_RESETS"]
     if args.wasm:
         binary = binary.with_suffix(".js")
         flags += ["-sENVIRONMENT=node", "-sWASM_ASYNC_COMPILATION=0", "-sALLOW_MEMORY_GROWTH=1"]
@@ -64,12 +67,24 @@ if __name__ == "__main__":
     parser.add_argument("--before", type=Path, help="prepared comparison game tree")
     parser.add_argument("--pairs", type=int, default=0, help="alternate measurement order after checking traces")
     parser.add_argument("--pause", type=float, default=0, help="seconds to sleep between measurement pairs")
+    parser.add_argument("--samples", type=Path,
+                        help="new CSV file for paced frame-reset samples on Linux (c6776e81 or newer)")
+    parser.add_argument("--cycles", type=int, default=24, help="number of frames for --samples")
+    parser.add_argument("--interval-ms", type=int, default=1000,
+                        help="sleep between frames for --samples, excluding frame cost")
     args = parser.parse_args()
+    if args.samples and (args.wasm or not sys.platform.startswith("linux")):
+        parser.error("--samples requires a Linux native build with /proc/self/statm")
+    if not 0 < args.cycles < 2**31 or not 0 <= args.interval_ms < 2**31:
+        parser.error("expected positive cycles and nonnegative delay in signed int range")
     if args.pairs < 0 or args.pause < 0 or (args.pairs and not args.before):
         parser.error("use nonnegative values and supply --before for paired measurements")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
-        after = build(args, args.game, work/"current")
+        after = build(args, args.game, work/"current", bool(args.samples))
+        if args.samples:
+            with args.samples.open("xb") as output:
+                subprocess.run([*after, str(args.cycles), str(args.interval_ms)], stdout=output, check=True)
         if args.before:
             before = build(args, args.before, work/"before")
             print("Mock device, Wasm runtime time" if args.wasm else "Mock device, native process CPU")

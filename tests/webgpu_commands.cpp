@@ -5,6 +5,11 @@
 #include <cstdlib>
 #include <ctime>
 #include <new>
+#ifdef SAMPLE_WEBGPU_RESETS
+#include <chrono>
+#include <thread>
+#include <unistd.h>
+#endif
 
 namespace {
 bool trace = false, available = true, mapped = false;
@@ -186,12 +191,57 @@ void Frame(int count,int batch,bool shadow) {
     }
     EncodePasses();
 }
+#ifdef SAMPLE_WEBGPU_RESETS
+int SampleResets(int cycles,int delay) {
+    using namespace WebGPU;
+    mapped=true;
+    std::puts("step,submitted,available,shadow,draws,allocations,allocated_bytes,command_capacity,"
+              "capacity_bytes,rss_kib,cpu_us,wall_us,elapsed_s,process_cpu_s");
+    using Clock=std::chrono::steady_clock;
+    const auto start=Clock::now();
+    const long page=sysconf(_SC_PAGESIZE);
+    if (page<=0 || cycles<=0 || delay<0) return 2;
+    for (int i=0;i<cycles;++i) {
+        // Sleep after each sample. A late frame must not create catch-up work.
+        if (i && delay) std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+        // Mix empty, small and large frames with occasional rejected submissions.
+        constexpr int normal[]={32,512,4096,1,0,93,512,4096,32,8,2048,4096,136,800,1,193};
+        const int n=i%128==16?16384:normal[i%std::size(normal)];
+        const bool shadow=i%3!=0;
+        available=i%37!=7;
+        const auto wall=Clock::now();
+        const auto cpu=std::clock();
+        calls=requested=draws=0;
+        Frame(n,193,shadow);
+        const double used=1e6*(std::clock()-cpu)/CLOCKS_PER_SEC;
+        const auto micros=std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-wall).count();
+        assert(g.passes.empty() && g.draws.empty() && g.vertices.empty() && g.skins.empty());
+        assert((draws>0)==(available && n>0));
+        const size_t kept=g.draws.capacity();
+        auto* stat=std::fopen("/proc/self/statm","r");
+        long total=0,rss=0;
+        if (!stat) return 2;
+        const int fields=std::fscanf(stat,"%ld %ld",&total,&rss);
+        if (std::fclose(stat) || fields!=2) return 2;
+        std::printf("%d,%d,%d,%d,%u,%zu,%zu,%zu,%zu,%ld,%.1f,%lld,%.3f,%.6f\n",i,n,available,shadow,draws,
+                    calls,requested,kept,kept*sizeof(Draw),rss*page/1024,used,(long long)micros,
+                    std::chrono::duration<double>(Clock::now()-start).count(),double(std::clock())/CLOCKS_PER_SEC);
+        std::fflush(stdout);
+    }
+    return 0;
 }
-int main(int argc,char**) {
+#endif
+}
+int main(int argc,char** argv) {
     using namespace WebGPU;
     g.ready=true;
     GfxDevice::WGPU::Reset();
     RenderState::Mutable().caps[RenderState::CapIndex(Gfx::Cap::DepthTest)]=true;
+#ifdef SAMPLE_WEBGPU_RESETS
+    if (argc==3) return SampleResets(std::atoi(argv[1]),std::atoi(argv[2]));
+#else
+    (void)argv;
+#endif
     if (argc>1) {
         mapped=true;
         for (int n:{32,512,4096}) {
