@@ -80,6 +80,8 @@ def run(args, work):
     test("check_fx_frames.py", before, args.game, *output("effects"))
     test("check_ring.py", before, args.game)
     test("check_terrain_frame.py", before, args.game, *output("terrain"))
+    if args.floor:
+        test("check_terrain_frame.py", before, args.game, "--floor", args.floor, *output("installed"))
     test("check_decals.py", before, args.game)
     test("check_scene_lights.py", before, args.game)
     test("check_terrain_blocks.py", args.game, "--reference", ref/"render.patch")
@@ -93,6 +95,7 @@ if __name__ == "__main__":
     parser.add_argument("game", type=Path, help="prepared candidate Mu-Linux tree")
     parser.add_argument("--release", type=Path, help="c3f370e release/ directory for shallow clones")
     parser.add_argument("--out", type=Path, help="new directory for PPM frames and binary traces")
+    parser.add_argument("--floor", type=Path, help="also replay a staged Floor1.mlt and height variants")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         run(options, Path(tmp))

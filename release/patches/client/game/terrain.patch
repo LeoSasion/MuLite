@@ -47,10 +47,10 @@ index 0000000000000000000000000000000000000000..e250f093f6b026b94b68a42c68211391
 +}
 +} // namespace LiteMaps
 diff --git a/client/src/game/terrain/Terrain.cpp b/client/src/game/terrain/Terrain.cpp
-index cf11ee4019ace6c97a863f026ce739e1a823776a..87714f7aed62b159bc2cea9c865e653beca3c9e5 100644
+index cf11ee4019ace6c97a863f026ce739e1a823776a..1571bd7d74d8a4a2988ed006688be22786d2dea9 100644
 --- a/client/src/game/terrain/Terrain.cpp
 +++ b/client/src/game/terrain/Terrain.cpp
-@@ -1,564 +1,50 @@
+@@ -1,564 +1,56 @@
 -// Terrain.cpp
 -// Sistema de carga y renderizado de terreno — mapas del mundo
 -//
@@ -604,19 +604,25 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..87714f7aed62b159bc2cea9c865e653b
 +        const int x = TowerFloor::Left + j % TowerFloor::Width;
 +        const int y = TowerFloor::Top + j / TowerFloor::Width;
 +        const int i = Index(x, y);
-+        float p1[]{(x + 1) * 100.f, y * 100.f, floor.height[i + 1]};
-+        float p2[]{p1[0], (y + 1) * 100.f, floor.height[i + Width + 1]};
-+        float p3[]{x * 100.f, p2[1], floor.height[i + Width]};
-+        float n[3];
-+        Triangle_ComputeNormal(p1, p2, p3, n);
-+        const float diffuse = (n[0] + n[2]) * .5f - n[1] * .5f + .5f;
-+        const float shade = diffuse < 0 ? 0 : diffuse > 1 ? 1 : diffuse;
++        // The triangle always spans one 100 x 100 cell. The cross product
++        // reduces to two height differences and a constant Z. MLT1 heights
++        // are multiples of 1.5, so these subtractions are exact.
++        const float corner = floor.height[i + Width + 1];
++        const float dx = floor.height[i + Width] - corner;
++        const float dy = floor.height[i + 1] - corner;
++        float shade = 1.f;
++        if (dx != 0.f || dy != 0.f) {
++            const float nx = 100.f * dx, ny = 100.f * dy, nz = 10000.f;
++            const float length = SQRT(nx * nx + ny * ny + nz * nz);
++            const float diffuse = (nx / length + nz / length) * .5f - ny / length * .5f + .5f;
++            shade = diffuse < 0 ? 0 : diffuse > 1 ? 1 : diffuse;
++        }
 +        for (int c = 0; c < 3; ++c) {
 +            const float channel = source.tiles[j].rgb[c] * (1.f / 255.f);
 +            floor.ambient[3 * i + c] = shade * channel;
          }
 -        return 0;
-     }
+-    }
 -    if (DAT_0055a7c4 != '\0') {
 -        fseek(fp, 4, SEEK_SET);  // skip 4-byte ozb header
 -    }
@@ -637,7 +643,7 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..87714f7aed62b159bc2cea9c865e653b
 -    unsigned char *src = Buffer + 1080;
 -    for (int i = 0; i < 256 * 256; ++i) {
 -        dst[i] = (float)src[i] * 1.5f;
--    }
+     }
 -    operator_delete(Buffer);
 -    return 1;
 -}
@@ -653,7 +659,7 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..87714f7aed62b159bc2cea9c865e653b
  
  // Terrain_SetupCulling @ 0x004F9C20 — Terrain_SetupCulling: initialises raycast/frustum globals.
  void __cdecl Terrain_SetupCulling(void) {
-@@ -567,60 +53,6 @@ void __cdecl Terrain_SetupCulling(void) {
+@@ -567,60 +59,6 @@ void __cdecl Terrain_SetupCulling(void) {
      *(DWORD*)&_DAT_0838b710 = 0x3f800000u;  // float bits: 1.0f
  }
  
@@ -714,7 +720,7 @@ index cf11ee4019ace6c97a863f026ce739e1a823776a..87714f7aed62b159bc2cea9c865e653b
  // CharacterMoveSpeed @ 0x00454B00 — Entity_GetMoveRate(entity_ptr) → float10
  // Returns movement speed rate based on entity state (+0x300 stamina, +0x2b8 class, +0x84 flag).
  // IDA: CharacterMoveSpeed (0x00454B00)
-@@ -661,93 +93,3 @@ LABEL_12:
+@@ -661,93 +99,3 @@ LABEL_12:
    }
    return result;
  }

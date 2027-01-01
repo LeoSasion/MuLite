@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <vector>
+#include <random>
 
 float FloatZero = 0, WorldTime = 0;
 int SceneFlag = 5;
@@ -32,8 +33,26 @@ void DynamicLight(const float p[3], const float c[3], float radius)
 }
 }
 
+static TowerFloor::Data installed;
+
+static void ReadFloor(const char* path)
+{
+    auto* file = std::fopen(path, "rb");
+    if (!file || !TowerFloor::Read(file, installed) || std::fclose(file)) std::abort();
+}
+
 static void Reload(int variant)
 {
+    if (!installed.tiles.empty()) {
+        auto data = installed;
+        // Installed floor, level surface, then steep slopes including 0 and 255.
+        std::mt19937 rng(890);
+        if (variant) for (auto& tile : data.tiles)
+            tile.height = variant == 1 ? 0 : static_cast<unsigned char>(rng());
+        TowerGrid::Load(data);
+        Tower::ready = true;
+        return;
+    }
     TowerFloor::Data data;
     data.tiles.resize(TowerFloor::TileCount);
     for (int i = 0; i < TowerFloor::TileCount; ++i) {
@@ -92,7 +111,18 @@ static void Replay()
                                   {204.1f,-.9f}, {256.2f,100.25f}, {228.1f,106.75f}, {300,300}};
     unsigned total = 0;
     for (int t = 0; t < 192; ++t) {
-        if (t % 64 == 0) Reload(t / 64);
+        if (t % 64 == 0) {
+            Reload(t / 64);
+            if (!installed.tiles.empty()) {
+                const auto& grid = TowerGrid::floor;
+                Write(trace, grid.height, sizeof(grid.height));
+                Write(trace, grid.wall, sizeof(grid.wall));
+                Write(trace, grid.base, sizeof(grid.base));
+                Write(trace, grid.overlay, sizeof(grid.overlay));
+                Write(trace, grid.alpha, sizeof(grid.alpha));
+                Write(trace, grid.ambient, sizeof(grid.ambient));
+            }
+        }
         int k = t % 64;
         SetBounds(view[k / 8]);
         WorldTime = float(719520 + 40*t);
@@ -163,7 +193,16 @@ static void Benchmark(Bounds b, int lights)
 int main(int argc, char** argv)
 {
     if (argc == 1) Replay();
-    else if (argc == 2 && std::strcmp(argv[1], "--bench") == 0) {
+    else if (argc == 3 && std::strcmp(argv[1], "--floor") == 0) {
+        ReadFloor(argv[2]);
+        Replay();
+    } else if (argc == 3 && std::strcmp(argv[1], "--bench-floor") == 0) {
+        ReadFloor(argv[2]);
+        for (int i = 0; i < 16; ++i) TowerGrid::Load(installed);
+        const auto start = std::clock();
+        for (int i = 0; i < 512; ++i) TowerGrid::Load(installed);
+        std::printf("load %.3f\n", 1.e6 * (std::clock() - start) / CLOCKS_PER_SEC / 512);
+    } else if (argc == 2 && std::strcmp(argv[1], "--bench") == 0) {
         for (Bounds b : {Bounds{180,56,216,92}, Bounds{168,44,228,104}, Bounds{148,0,248,148}})
             for (int lights : {0,1,8,64}) Benchmark(b, lights);
     } else return 2;

@@ -25,7 +25,7 @@ BASE = {
 }
 
 
-def render(game, out, original):
+def render(game, out, original, floor=None):
     src = game.resolve() / "client/src"
     if original:
         for name, digest in BASE.items():
@@ -36,18 +36,20 @@ def render(game, out, original):
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-ffp-contract=off",
                     "-fno-strict-aliasing", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                     "-I", src, HERE/"terrain_replay.cpp", *units, "-o", "terrain"], cwd=out, check=True)
-    subprocess.run(["./terrain"], cwd=out, check=True)
+    options = ["--floor", floor.resolve()] if floor else []
+    subprocess.run(["./terrain", *options], cwd=out, check=True)
 
 
-def bench(a, b):
+def bench(a, b, floor):
+    options = ["--bench-floor", floor.resolve()] if floor else ["--bench"]
     times = {a: {}, b: {}}
     for i in range(9):
         for side in ([a, b] if i % 2 == 0 else [b, a]):
-            raw = subprocess.check_output(["./terrain", "--bench"], cwd=side, text=True)
+            raw = subprocess.check_output(["./terrain", *options], cwd=side, text=True)
             for line in raw.splitlines():
                 key, value = line.split()
                 times[side].setdefault(key, []).append(float(value))
-    print("Width x Height - light count, median CPU ns/tick")
+    print("Median CPU us/grid load" if floor else "Width x Height - light count, median CPU ns/tick")
     for key in times[a]:
         av, bv = (statistics.median(times[s][key]) for s in (a, b))
         print(f"{key:12} {av:9.1f} -> {bv:9.1f}")
@@ -55,8 +57,8 @@ def bench(a, b):
 
 def run(args, out):
     a, b = out/"original", out/"current"
-    render(args.original, a, True)
-    render(args.current, b, False)
+    render(args.original, a, True, args.floor)
+    render(args.current, b, False, args.floor)
     for group in (0, 64, 128):
         for offset in (3, 7, 24, 45, 54, 60):
             name = f"light-{group + offset:03}.ppm"
@@ -69,7 +71,7 @@ def run(args, out):
         raise SystemExit("Mismatch in RGB grids, flow, samples or submitted lights")
     print(f"Matched {size} trace bytes")
     if args.bench:
-        bench(a, b)
+        bench(a, b, args.floor)
 
 
 if __name__ == "__main__":
@@ -77,6 +79,7 @@ if __name__ == "__main__":
     parser.add_argument("original", type=Path, help="prepared V8.9.0 directory")
     parser.add_argument("current", type=Path, help="prepared candidate directory")
     parser.add_argument("--out", type=Path, help="new directory to retain light maps and traces")
+    parser.add_argument("--floor", type=Path, help="replay a staged Floor1.mlt plus flat and random heights")
     parser.add_argument("--bench", action="store_true")
     args = parser.parse_args()
     if args.out:
