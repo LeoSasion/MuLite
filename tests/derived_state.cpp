@@ -140,8 +140,22 @@ static void CheckBlockOrder()
             if ((i+pass)%3==0) RenderDerivedState_Forget(payload[i]);
             RenderDerivedState_SaveFx(payload[i],sizeof(payload[i]),false);
         }
+        // Jump both ways after growth. Repeat an invalidation and attempt
+        // another capture at the same address before restoring the frame.
+        for (int k=0;k<257;++k) {
+            const int i=(k*173+pass)%257;
+            if ((i+pass)%5!=0) continue;
+            RenderDerivedState_Forget(payload[i]);
+            RenderDerivedState_Forget(payload[i]);
+            RenderDerivedState_SaveFx(payload[i],sizeof(payload[i]),false);
+            std::memset(payload[i],0x39,sizeof(payload[i]));
+        }
         RenderDerivedState_End();
         for (int i=0;i<257;++i) for (int j=0;j<257;++j) {
+            if ((i+pass)%5==0) {
+                assert(payload[i][j]==0x39);
+                continue;
+            }
             const bool saved=(i+pass)%3!=0 && j<1+(i*37+pass)%257;
             assert(payload[i][j]==(saved ? 0x51 : 0x26));
         }
