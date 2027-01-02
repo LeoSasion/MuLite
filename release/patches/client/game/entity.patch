@@ -3829,7 +3829,7 @@ index 0000000000000000000000000000000000000000..3090f12648ff6249c38db523764bdd6f
 +}
 +}
 diff --git a/client/src/game/entity/ObjectPose.cpp b/client/src/game/entity/ObjectPose.cpp
-index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9764c8ed3 100644
+index 29a113dab332e0f661a852263e44cdaed24f8ff1..508d38d728dfd83a1330caf4bcd2f842c5866ce7 100644
 --- a/client/src/game/entity/ObjectPose.cpp
 +++ b/client/src/game/entity/ObjectPose.cpp
 @@ -1,6 +1,8 @@
@@ -4176,7 +4176,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
              }
          }
      }
-@@ -258,17 +255,22 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
+@@ -258,17 +255,27 @@ static void AnimateWithScratch(void* this_, float* param_1, float param_2, unsig
  void __cdecl BMD_Animation(void* model, float* bones, float frame, unsigned int priorFrame,
      unsigned char priorAction, unsigned int* angles, float* head, char special, char translate)
  {
@@ -4196,6 +4196,11 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
 +    std::vector<unsigned char> boneHeaders;
 +    std::vector<ModelAnimationAction> actionHeaders;
      std::vector<std::vector<unsigned char>> vertices,normals;
++    // The 318 shipped skeletons have at most eight non-dummy runs.
++    // More fragmented models keep the original per-bone copy.
++    struct Run { unsigned char first, count; };
++    std::array<Run,8> runs;
++    unsigned runCount=0;
      std::array<bool,200> usedBones{};
      std::size_t epoch=0;
 -    bool geometry=false;
@@ -4203,7 +4208,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
  };
  struct PreparedMesh {
      const unsigned char* vertices=nullptr;
-@@ -277,21 +279,46 @@ struct PreparedMesh {
+@@ -277,21 +284,46 @@ struct PreparedMesh {
      const std::vector<unsigned char>* rawNormals=nullptr;
      std::vector<float> positions,rotatedNormals,light;
  };
@@ -4255,7 +4260,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
  };
  // Cada slot conserva capacidad y resultados propios; nunca se escriben los
  // huesos ni los modelos vivos durante la preparación paralela.
-@@ -306,11 +333,10 @@ std::size_t batchCount=0;
+@@ -306,11 +338,10 @@ std::size_t batchCount=0;
  void PrepareRange(void*,std::size_t begin,std::size_t end) {
      for(std::size_t slot=begin;slot<end;++slot) {
          auto& p=*jobs[slot];
@@ -4271,7 +4276,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
          if(p.geometry) {
              BMD* model=AsModel(p.model.data());
              p.direction={0,0,0};
-@@ -320,7 +346,7 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
+@@ -320,7 +351,7 @@ void PrepareRange(void*,std::size_t begin,std::size_t end) {
                  Matrix_BuildFromEuler(model->ShadowAngle,rotation);
                  Vector_InverseRotate(input,rotation,p.direction.data());
              }
@@ -4280,7 +4285,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
                  1.f,model->BodyScale,{model->BodyOrigin[0],model->BodyOrigin[1],model->BodyOrigin[2]},
                  {p.direction[0],p.direction[1],p.direction[2]},
                  {p.coefficients[0],p.coefficients[1],p.coefficients[2]},1.f==1.0f,true,model->LightEnable!=0};
-@@ -340,6 +366,9 @@ void ObjectPose_BeginBatch() {
+@@ -340,6 +371,9 @@ void ObjectPose_BeginBatch() {
      if(SceneFlag!=5 || EditFlag==2 || !CharactersClient) return;
      // Medición de lotes pequeños: con 4 poses la coordinación era más cara.
      // Contar trabajo antes de copiar fuentes y reservar el equipo para lotes útiles.
@@ -4290,7 +4295,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
      int visible=0;
      std::size_t vertexWork=0,boneWork=0;
      for(int slot=0;slot<400;++slot) {
-@@ -355,13 +384,21 @@ void ObjectPose_BeginBatch() {
+@@ -355,13 +389,21 @@ void ObjectPose_BeginBatch() {
          if(base>=0x10000 && count>0 && count<=200) for(int m=0;m<count;++m) {
              const auto* mesh=reinterpret_cast<const ClothModelMesh*>(base)+m;
              const int vc=mesh->VertexCount,nc=mesh->NormalCount;
@@ -4315,7 +4320,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
      for(std::size_t slot=0;slot<prepared.size();++slot) {
          auto& p=prepared[slot]; p.valid=false; p.geometry=false;
          auto* o=AsObject(CharactersClient+slot*sizeof(CHARACTER));
-@@ -372,39 +409,54 @@ void ObjectPose_BeginBatch() {
+@@ -372,39 +414,62 @@ void ObjectPose_BeginBatch() {
          if(count<=0 || count>200 || model->NumActions<=0 ||
             (uintptr_t)model->Bones<0x10000u || (uintptr_t)model->Actions<0x10000u) continue;
          const auto* rawBones=reinterpret_cast<const ModelAnimationBone*>(model->Bones);
@@ -4337,6 +4342,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
 +            frozen.epoch=batchEpoch;
 +            frozen.safe=true;
 +            frozen.writesParent=false;
++            frozen.runCount=0;
 +            for(int i=0;i<count;++i) {
 +                if(rawBones[i].Dummy) continue;
 +                const int parent=rawBones[i].Parent;
@@ -4345,6 +4351,13 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
 +                    break;
 +                }
 +                if(parent== -1) frozen.writesParent=true;
++                const bool start=!i || rawBones[i-1].Dummy;
++                if(start) ++frozen.runCount;
++                if(frozen.runCount<=frozen.runs.size()) {
++                    auto& run=frozen.runs[frozen.runCount-1];
++                    if(start) run={static_cast<unsigned char>(i),0};
++                    ++run.count;
++                }
 +            }
 +        }
 +        if(!frozen.safe) continue;
@@ -4387,7 +4400,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
          }
          for(int m=0;p.geometry && m<meshCount;++m) {
              const auto* source=reinterpret_cast<const ClothModelMesh*>(meshBase)+m;
-@@ -412,7 +464,7 @@ void ObjectPose_BeginBatch() {
+@@ -412,7 +477,7 @@ void ObjectPose_BeginBatch() {
              auto& mesh=p.meshes[m];
              mesh.vertices=source->Vertices;
              mesh.normals=static_cast<const unsigned char*>(source->Normals);
@@ -4396,7 +4409,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
                 (uintptr_t)mesh.vertices<0x10000 || (uintptr_t)mesh.normals<0x10000) { p.geometry=false;break; }
              if(fresh) {
                  frozen.vertices[m].assign(mesh.vertices,mesh.vertices+vc*16);
-@@ -426,23 +478,32 @@ void ObjectPose_BeginBatch() {
+@@ -426,23 +491,32 @@ void ObjectPose_BeginBatch() {
                  for(int i=0;i<amount;++i) {
                      const int bone=*(const short*)(raw+i*stride);
                      if(bone<0 || bone>=count || rawBones[bone].Dummy) { p.geometry=false;break; }
@@ -4433,7 +4446,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
      team.Run(jobs.size(),nullptr,PrepareRange);
      batchActive=true;
  }
-@@ -454,21 +515,21 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+@@ -454,21 +528,21 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
      const auto base=(uintptr_t)CharactersClient, address=(uintptr_t)entity;
      if(address<base || address-base>=400*sizeof(CHARACTER) || (address-base)%sizeof(CHARACTER)) return false;
      auto& p=prepared[(address-base)/sizeof(CHARACTER)];
@@ -4464,18 +4477,32 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
      // Replay de los stores, no de los bytes intactos: los scratch omitidos
      // por huesos dummy deben conservar lo que dejó la entidad anterior.
      BMD* output=AsModel(model);
-@@ -478,8 +539,8 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+@@ -476,10 +550,20 @@ static bool ReuseBones(OBJECT* entity,void* model,float* bones,char translate) {
+     memcpy(output->BodyAngle,cached->BodyAngle,12);
+     memcpy(&output->CurrentAnimation,&cached->CurrentAnimation,6);
      output->CurrentAction=cached->CurrentAction;
-     const auto* rawBones=reinterpret_cast<const ModelAnimationBone*>(current->Bones);
-     for(int i=0;i<p.boneCount;++i) if(!rawBones[i].Dummy) {
+-    const auto* rawBones=reinterpret_cast<const ModelAnimationBone*>(current->Bones);
+-    for(int i=0;i<p.boneCount;++i) if(!rawBones[i].Dummy) {
 -        memcpy(bones+i*12,p.bones.data()+i*12,48);
 -        memcpy(DAT_05826e18+i*16,p.quaternions.data()+i*16,16);
-+        memcpy(bones+i*12,p.Matrices()+i*12,48);
-+        memcpy(DAT_05826e18+i*16,p.Quaternions()+i*16,16);
++    // The header comparison above also validates the frozen dummy mask.
++    if(p.frozen->runCount<=p.frozen->runs.size()) {
++        for(unsigned j=0;j<p.frozen->runCount;++j) {
++            const auto run=p.frozen->runs[j];
++            const int i=run.first;
++            memcpy(bones+i*12,p.Matrices()+i*12,run.count*48);
++            memcpy(DAT_05826e18+i*16,p.Quaternions()+i*16,run.count*16);
++        }
++    } else {
++        const auto* rawBones=reinterpret_cast<const ModelAnimationBone*>(current->Bones);
++        for(int i=0;i<p.boneCount;++i) if(!rawBones[i].Dummy) {
++            memcpy(bones+i*12,p.Matrices()+i*12,48);
++            memcpy(DAT_05826e18+i*16,p.Quaternions()+i*16,16);
++        }
      }
      if(p.writesParent) memcpy(&DAT_06989c9c,p.parent.data(),48);
      geometryPose=&p;
-@@ -496,7 +557,7 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+@@ -496,7 +580,7 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
         memcmp(direction,p.direction.data(),12) || memcmp(coefficients,p.coefficients.data(),12) ||
         memcmp(&current->Meshs,&AsModel(p.model.data())->Meshs,sizeof(current->Meshs)) || current->NumMeshs!=(int)p.meshes.size()) return false;
      for(int i=0;i<p.boneCount;++i)
@@ -4484,7 +4511,7 @@ index 29a113dab332e0f661a852263e44cdaed24f8ff1..e4ad1d41ade2bff8e3a1d4c24936faf9
      const auto* sources=reinterpret_cast<const ClothModelMesh*>(current->Meshs);
      // Validar todo antes del primer store: un miss no deja resultados parciales.
      for(std::size_t m=0;m<p.meshes.size();++m) {
-@@ -510,9 +571,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
+@@ -510,9 +594,9 @@ bool ObjectPose_RestoreGeometry(void* model,const float* bones,float rotationSca
      }
      for(std::size_t m=0;m<p.meshes.size();++m) {
          const auto& mesh=p.meshes[m];
