@@ -14,6 +14,7 @@
 #include <fstream>
 #include <unistd.h>
 #include <stdexcept>
+#include <string>
 using Clock=std::chrono::steady_clock;
 using Bytes=PacketInbox::Bytes;
 namespace TowerGrid { Surface floor{}; }
@@ -29,12 +30,23 @@ static Frame pose(Vec pos, float yaw, float scale) {
             {joint(-17,-5,58),joint(17,-5,58)},
             {joint(-20,10,12),joint(20,7,12)},pos.z+3*scale,scale};
 }
+#ifdef SOAK_REVISIT
+static long long processNanos();
+// Only the diagnostic build includes phase clocks. The regular long run
+// keeps its original timing boundaries and just records the slowest tick.
+struct Phases {
+    long long before=0, route=0, inbox=0, cape=0;
+};
+#endif
 struct Replay {
     std::mt19937 rng;
     PacketInbox inbox;
     Bytes pending,packet;
     unsigned long long frames=0,routes=0,successful=0,resets=0;
     ClothNode cloth[Count]{};
+#ifdef SOAK_REVISIT
+    Phases cpu;
+#endif
     unsigned pick(unsigned n) {return rng()%n;}
     void tick(unsigned tick) {
         // Simulated repeated motion, spikes of events and respawn positions.
@@ -51,11 +63,24 @@ struct Replay {
             const int tx=x+int(pick(35))-17, ty=y+int(pick(35))-17;
             const float radius=pick(6);
             std::array<unsigned char,33> a,b; a.fill(tick&255);b=a;
+#ifdef SOAK_REVISIT
+            const auto start=processNanos();
+#endif
             auto old=BeforeRoute(x,y,tx,ty,a.data(),radius);
+#ifdef SOAK_REVISIT
+            const auto mid=processNanos();
+#endif
             auto cur=Path_FindRoute(x,y,tx,ty,b.data(),radius);
+#ifdef SOAK_REVISIT
+            cpu.before+=mid-start;
+            cpu.route+=processNanos()-mid;
+#endif
             if(old!=cur||a!=b) throw std::runtime_error("path mismatch");
             ++routes; successful+=cur;
         }
+#ifdef SOAK_REVISIT
+        const auto inboxStart=processNanos();
+#endif
         std::vector<Bytes> wanted;
         std::vector<bool> normalized;
         Bytes all;
@@ -91,10 +116,17 @@ struct Replay {
             ++frames;
         }
         if(!pending.empty()||inbox.Pop(packet,serial))throw std::runtime_error("stale packet");
+#ifdef SOAK_REVISIT
+        const auto capeStart=processNanos();
+        cpu.inbox=capeStart-inboxStart;
+#endif
         const float t=tick%1500;
         Vec pos{20100.f+900.f*std::sin(.012f*t),7500.f+500.f*std::cos(.013f*t),30.f};
         auto f=pose(pos,.017f*t,1);
         if(!step(cloth,f,tick)) ++resets;
+#ifdef SOAK_REVISIT
+        cpu.cape=processNanos()-capeStart;
+#endif
         for(auto& node:cloth){
             Vec p=load(node.Position);
             if(!std::isfinite(p.x+p.y+p.z)||p.z<f.floor-.01f||(p-f.collar).length()>186)
@@ -107,6 +139,59 @@ static long long processNanos() {
     if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&now)) throw std::runtime_error("CPU clock");
     return now.tv_sec*1000000000LL+now.tv_nsec;
 }
+#ifdef SOAK_REVISIT
+// Advance the source stream exactly once. Repeated runs start from the
+// same RNG, grid and cloth state. Copies and sleeps stay outside the timer.
+static void measure(Replay& r, unsigned tick, int attempt) {
+    const auto routes=r.routes, packets=r.frames;
+    r.cpu={};
+    const auto wall=Clock::now();
+    const auto start=processNanos();
+    r.tick(tick-1);
+    const auto elapsed=processNanos()-start;
+    const auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-wall).count();
+    printf("%u,%d,%llu,%llu,%lld,%lld,%lld,%lld,%lld,%lld\n", tick, attempt,
+           r.routes-routes, r.frames-packets, static_cast<long long>(ns), elapsed,
+           r.cpu.before, r.cpu.route, r.cpu.inbox, r.cpu.cape);
+    fflush(stdout);
+}
+int main(int argc,char** argv) {
+    Replay r;
+    unsigned next=1;
+    auto& walls=TowerGrid::floor.wall;
+    std::puts("tick,attempt,routes,packets,wall_ns,cpu_ns,reference_ns,current_ns,packets_ns,cape_ns");
+    for (int i=1;i<argc;++i) {
+        const unsigned tick=std::stoul(argv[i]);
+        if (tick<next || tick>86400*25) return 2;
+        while (next<tick) {
+            r.tick(next-1);
+            ++next;
+            std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        }
+        // A drained receive buffer may be empty but still own the storage
+        // needed by the next split. Preserve that headroom across copies.
+        const auto pendingCapacity=r.pending.capacity(), packetCapacity=r.packet.capacity();
+        const auto saved=r;
+        unsigned char initial[sizeof walls], expected[sizeof walls];
+        std::memcpy(initial,walls,sizeof walls);
+        measure(r,tick,0);
+        std::memcpy(expected,walls,sizeof walls);
+        for (int attempt=1;attempt<=8;++attempt) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            auto copy=saved;
+            copy.pending.reserve(pendingCapacity);
+            copy.packet.reserve(packetCapacity);
+            std::memcpy(walls,initial,sizeof walls);
+            measure(copy,tick,attempt);
+            if (r.rng!=copy.rng || r.routes!=copy.routes || r.successful!=copy.successful ||
+                r.frames!=copy.frames || r.resets!=copy.resets || r.packet!=copy.packet ||
+                std::memcmp(r.cloth,copy.cloth,sizeof r.cloth) ||
+                std::memcmp(expected,walls,sizeof walls)) throw std::runtime_error("retry mismatch");
+        }
+        ++next;
+    }
+}
+#else
 int main(int argc,char**argv) {
     if (argc<2) return 2;
     const unsigned seconds=std::atoi(argv[1]);
@@ -164,3 +249,4 @@ int main(int argc,char**argv) {
         }
     }
 }
+#endif
