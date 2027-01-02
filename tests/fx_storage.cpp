@@ -95,6 +95,22 @@ template<class Fn> static auto CaptureCost(Fn capture) {
 }
 
 int main(int argc,char** argv) {
+    if (argc==5 && std::strcmp(argv[4],"--metadata")==0) {
+        // Force lazy construction without touching the payloads. Count
+        // requested bytes separately from the static pool descriptors.
+        allocations=requested=0;
+        auto* pools=Pools();
+        const auto calls=allocations, bytes=requested;
+        for (int i=0;i<domains;++i) {
+            assert(!pools[i].current.capacity() && !pools[i].previous.capacity());
+        }
+        allocations=requested=0;
+        RenderFxSnapshots_Reset();
+        assert(!allocations && !requested);
+        std::puts("domains,pool_bytes,heap_calls,heap_bytes");
+        std::printf("%d,%zu,%zu,%zu\n",domains,sizeof(Pool)*domains,calls,bytes);
+        return 0;
+    }
     const bool firstHistory=argc==5 && std::strcmp(argv[4],"--first-history")==0;
     const bool resetCost=argc==5 && std::strcmp(argv[4],"--reset-cost")==0;
     if (argc!=4 && !firstHistory && !resetCost) return 2;
