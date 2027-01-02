@@ -7551,7 +7551,7 @@ index b235d66941232e61bdefab4291514d5a3e4e60d3..6d3bec8caeaa4cc4309f88ae020aefb5
 -#include "render/Particle_Draw.h"
 +#include "render/effects/Particle_Draw.h"
 diff --git a/client/src/render/effects/Particle_Move.cpp b/client/src/render/effects/Particle_Move.cpp
-index eac00a56f37c6573d0048e0524e359b7ab31f12d..1171cfc915ca2520b2a093ece701c03641e9f860 100644
+index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b9815602b 100644
 --- a/client/src/render/effects/Particle_Move.cpp
 +++ b/client/src/render/effects/Particle_Move.cpp
 @@ -2,6 +2,11 @@
@@ -7626,7 +7626,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..1171cfc915ca2520b2a093ece701c036
      }
      return ParticleStep::Break;
  }
-@@ -740,6 +717,50 @@ static ParticleStep MoveParticles_FireSub11(float& fVar15, int& iVar9)
+@@ -740,8 +717,57 @@ static ParticleStep MoveParticles_FireSub11(float& fVar15, int& iVar9)
      return ParticleStep::Break;
  }
  
@@ -7676,16 +7676,36 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..1171cfc915ca2520b2a093ece701c036
 +
  void __stdcall MoveParticles(void)
  {
++    // Only Particle_Spawn creates live slots. Its hint never moves
++    // backwards between motion ticks, so it covers every new birth.
++    // The previous scan covers survivors, even above newly filled holes.
++    static int previousEnd = kParticlePoolSize;
++    int end = previousEnd > g_ParticleFreeHint ? previousEnd : g_ParticleFreeHint;
      g_ParticleFreeHint = 0;   // acá se liberan slots: Particle_Spawn vuelve a buscar desde el principio
-@@ -784,6 +805,7 @@ void __stdcall MoveParticles(void)
+     float fVar15, fVar19, fVar3;
+     float10 fVar11, fVar12;
+@@ -784,11 +810,18 @@ void __stdcall MoveParticles(void)
          shakePos[s] = fVar15;
      }
  
++    while (end && !Particles[end-1].Live) --end;
++    previousEnd = end;
++    if (!end) return;
 +    CheckRotationMode();
      // ── 2. Per-particle update loop ──────────────────────────────────────────
-     for (iVar4 = 0; iVar4 < kParticlePoolSize; iVar4++) {
+-    for (iVar4 = 0; iVar4 < kParticlePoolSize; iVar4++) {
++    for (iVar4 = 0; iVar4 < end; iVar4++) {
          iVar9 = iVar4 * 0x70;
-@@ -801,7 +823,7 @@ void __stdcall MoveParticles(void)
+ 
+-        if (P_ACTIVE(iVar9) == '\0') continue;
++        if (!Particles[iVar4].Live) {
++            while (iVar4+1<end && !Particles[iVar4+1].Live) ++iVar4;
++            continue;
++        }
+ 
+         // Decrement lifetime
+         iVar5 = P_LIFE(iVar9);
+@@ -801,7 +834,7 @@ void __stdcall MoveParticles(void)
          float* pPos = &P_POSX(iVar9);
          float* pDir = &P_DIRX(iVar9);
          float* pVel = &P_VELX(iVar9);
@@ -7694,7 +7714,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..1171cfc915ca2520b2a093ece701c036
  
          fVar15 = 1.0f;
          iVar5 = P_TYPE(iVar9);
-@@ -810,20 +832,6 @@ void __stdcall MoveParticles(void)
+@@ -810,20 +843,6 @@ void __stdcall MoveParticles(void)
          // The original binary has a complex nested switch. We replicate the
          // structure exactly, including fall-through and goto patterns.
  
@@ -7715,7 +7735,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..1171cfc915ca2520b2a093ece701c036
  
          if (iVar5 > 0x4c4) {
              // High type range: 0x4c5..0x599
-@@ -879,12 +887,6 @@ void __stdcall MoveParticles(void)
+@@ -879,12 +898,6 @@ void __stdcall MoveParticles(void)
                      if (step == ParticleStep::Break) break;
                  }
                  break;
@@ -7728,7 +7748,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..1171cfc915ca2520b2a093ece701c036
              case BITMAP_FLARE:
                  {
                      const ParticleStep step = MoveParticles_Flare(fVar11, fVar12, fVar15, iVar5, iVar9);
-@@ -898,12 +900,6 @@ void __stdcall MoveParticles(void)
+@@ -898,12 +911,6 @@ void __stdcall MoveParticles(void)
                  }
                  break;
              case BITMAP_ADV_SMOKE:
@@ -7741,7 +7761,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..1171cfc915ca2520b2a093ece701c036
                  {
                      const ParticleStep step = MoveParticles_Type1382(fVar15, iVar9, uVar7);
                      if (step == ParticleStep::Break) break;
-@@ -1046,7 +1042,7 @@ void __stdcall MoveParticles(void)
+@@ -1046,7 +1053,7 @@ void __stdcall MoveParticles(void)
                      lt0[0] = lightF;  // placeholder
                      lt0[1] = lightF;
                      lt0[2] = lightF;
@@ -7750,7 +7770,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..1171cfc915ca2520b2a093ece701c036
                  }
                  // AddTerrainLight — second call with color modulation
                  {
-@@ -1054,7 +1050,7 @@ void __stdcall MoveParticles(void)
+@@ -1054,7 +1061,7 @@ void __stdcall MoveParticles(void)
                      lt1[0] = lightF * 0.2f;
                      lt1[1] = lightF * 0.4f;
                      lt1[2] = lightF;
@@ -7759,7 +7779,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..1171cfc915ca2520b2a093ece701c036
                  }
                  continue;
              }
-@@ -1378,7 +1374,6 @@ void __stdcall MoveParticles(void)
+@@ -1378,7 +1385,6 @@ void __stdcall MoveParticles(void)
          }
  
          case BITMAP_BLOOD:
