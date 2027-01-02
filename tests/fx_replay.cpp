@@ -10,6 +10,12 @@
 #include <cstdlib>
 #include <ctime>
 #include <new>
+#ifdef FX_SCATTER
+#include <numeric>
+#endif
+#ifdef FX_MEDIAN
+#include <time.h>
+#endif
 #include <random>
 #include <thread>
 #include <vector>
@@ -357,6 +363,18 @@ static constexpr int coldLive[][7]={
 };
 static_assert(std::size(coldLive[0])==std::size(domains));
 
+static bool Selected(int i,int offset,int size,int live)
+{
+#ifdef FX_SCATTER
+    // A permutation preserves each population, including the small pools.
+    constexpr int stride=73;
+    assert(std::gcd(stride,size)==1);
+    return (i*stride+offset)%size<live;
+#else
+    return (i+offset)%size<live;
+#endif
+}
+
 static bool CaptureHeader(std::FILE* file,const char* columns)
 {
     if (std::fputs(columns,file)<0) return false;
@@ -399,7 +417,7 @@ static int ColdSamples(std::FILE* file,unsigned seed,int pairs,int intervalMs)
                 const int offset=rng()%d.count;
                 for (int i=0;i<d.count;++i) {
                     auto* slot=d.slot(i);
-                    slot[0]=(i+offset)%d.count<count;
+                    slot[0]=Selected(i,offset,d.count,count);
                     // Keep the identity fields unchanged. Distinguish slots
                     // even when many share the same type, subtype and owner.
                     const std::uint32_t marker=0x3f000000u | (unsigned(k)<<16) | unsigned(i);
@@ -460,7 +478,7 @@ static int RampSamples(std::FILE* file,unsigned seed,int rounds,int intervalMs)
                 for (int i=0;i<d.count;++i) {
                     auto* slot=d.slot(i);
                     if (stage!=0) {
-                        const bool live=(i+offset)%d.count<coldLive[stages[stage]][k];
+                        const bool live=Selected(i,offset,d.count,coldLive[stages[stage]][k]);
                         if (live && !slot[0]) { OldNew(slot); RenderFxSnapshots_New(slot); }
                         slot[0]=live;
                     }
@@ -873,16 +891,25 @@ static void Occupancy(unsigned seed,int pairs,bool access)
             for (auto& joint:Joints) joint.NumTails=12;
         }
         OldReset(); RenderFxSnapshots_Reset();
+        auto stamp=[]() {
+#ifdef FX_MEDIAN
+            timespec t;
+            if (clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t)) std::abort();
+            return static_cast<long long>(t.tv_sec)*1000000000LL+t.tv_nsec;
+#else
+            return std::clock();
+#endif
+        };
         auto step=[&](bool old) {
-            const auto start=std::clock();
+            const auto start=stamp();
             if (old) OldBeginStep(); else RenderFxSnapshots_BeginStep();
-            const auto mid=std::clock();
+            const auto mid=stamp();
             for (auto* slot:replace) {
                 if (old) OldNew(slot); else RenderFxSnapshots_New(slot);
             }
-            const auto resume=std::clock();
+            const auto resume=stamp();
             if (old) OldEndStep(); else RenderFxSnapshots_EndStep();
-            return mid-start+(std::clock()-resume);
+            return mid-start+(stamp()-resume);
         };
         for (int i=0;i<3;++i) { step(true); step(false); }
         Compare(seed%41);
@@ -907,15 +934,29 @@ static void Occupancy(unsigned seed,int pairs,bool access)
             continue;
         }
 #endif
-        const int repeats=active<100?30:active<1000?12:active<4000?5:3;
         for (int pair=0;pair<pairs;++pair) {
             double us[2]{};
+#ifdef FX_MEDIAN
+            constexpr int count=13;
+            long long costs[2][count];
+            for (int i=0;i<count;++i) for (int j:{0,1}) {
+                const bool old=(i+pair+j+seed)%2;
+                costs[old][i]=step(old);
+            }
+            for (int version:{0,1}) {
+                auto& values=costs[version];
+                std::sort(values,values+count);
+                us[version]=values[count/2]*1.e-3;
+            }
+#else
+            const int repeats=active<100?30:active<1000?12:active<4000?5:3;
             for (int j:{0,1}) {
                 const bool old=(pair+j+seed)%2;
                 std::clock_t cpu=0;
                 for (int i=0;i<repeats;++i) cpu+=step(old);
                 us[old]=1e6*cpu/CLOCKS_PER_SEC/repeats;
             }
+#endif
             std::printf("%d,%d,%d,%.3f,%.3f\n",id,active,pair,us[1],us[0]);
         }
         Compare(seed%41);

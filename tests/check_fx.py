@@ -63,6 +63,10 @@ def run(work, args):
                             '-c', unit, '-o', obj], check=True)
             objects.append(obj)
     exe = work / 'fx'
+    if args.scatter:
+        flags.append('-DFX_SCATTER')
+    if args.median:
+        flags.append('-DFX_MEDIAN')
     if args.samples:
         flags.append('-DFX_SAMPLE_STEPS')
     if args.phases or args.cold or args.ramp:
@@ -101,6 +105,10 @@ if __name__ == '__main__':
                     help='keep all seven pools live and report the cost of the entire comparison')
     mode = ap.add_mutually_exclusive_group()
     ap.add_argument('--reverse-link', action='store_true', help='link current objects first to check code layout effects')
+    ap.add_argument('--scatter', action='store_true',
+                    help='spread --cold or --ramp inputs across each pool at unchanged occupancy')
+    ap.add_argument('--median', action='store_true',
+                    help='with --occupancy, take median thread CPU time of 13 alternating captures')
     mode.add_argument('--patterns', type=int, default=0, metavar='PAIRS',
                       help='report per-pair capture CPU times for 16 slot distributions')
     mode.add_argument('--occupancy', type=int, default=0, metavar='PAIRS',
@@ -114,6 +122,10 @@ if __name__ == '__main__':
     mode.add_argument('--bench', action='store_true')
     mode.add_argument('--sanitize', action='store_true')
     args = ap.parse_args()
+    if args.scatter and not (args.cold or args.ramp):
+        ap.error('--scatter requires --cold or --ramp')
+    if args.median and not args.occupancy:
+        ap.error('--median requires --occupancy')
     if args.ramp and (not args.samples or args.hz or args.saturated or args.ramp >= 2**31):
         ap.error('--ramp needs --samples, at most 2147483647 rounds and no --hz or --saturated')
     if args.cold and (not args.samples or args.hz or args.saturated or args.cold >= 2**31):
