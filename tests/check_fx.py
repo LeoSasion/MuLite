@@ -69,6 +69,8 @@ def run(work, args):
         flags.append('-DFX_MEDIAN')
     if args.samples:
         flags.append('-DFX_SAMPLE_STEPS')
+    if args.diagnostics:
+        flags.append('-DFX_DIAGNOSTICS')
     if args.phases or args.cold or args.ramp:
         flags.append('-DFX_PROFILE_PHASES')
     subprocess.run([cxx, *flags, '-I', source / 'client/src', ROOT / 'tests/fx_replay.cpp',
@@ -101,6 +103,8 @@ if __name__ == '__main__':
     ap.add_argument('--samples', type=Path, help='new per-step CPU, wall and RSS CSV for Linux replays')
     ap.add_argument('--phases', action='store_true',
                     help='with --samples, split comparison CPU and C++ allocations by phase and version')
+    ap.add_argument('--diagnostics', action='store_true',
+                    help='add comparison phases, elapsed time and scheduling counters to --phases')
     ap.add_argument('--saturated', action='store_true',
                     help='keep all seven pools live and report the cost of the entire comparison')
     mode = ap.add_mutually_exclusive_group()
@@ -138,6 +142,8 @@ if __name__ == '__main__':
         ap.error('expected nonnegative pairs')
     if not (0 < args.steps < 2**31 and 0 <= args.hz < 2**31 and 0 <= args.interval_ms < 2**31):
         ap.error('expected positive steps and nonnegative pacing in signed int range')
+    if args.diagnostics and (not args.phases or args.cold or args.ramp):
+        ap.error('--diagnostics needs --phases on a normal or saturated replay')
     if args.phases and (not args.samples or args.sanitize):
         ap.error('--phases needs --samples without sanitizers')
     if args.samples and not sys.platform.startswith('linux'):

@@ -19,6 +19,9 @@
 #include <random>
 #include <thread>
 #include <vector>
+#ifdef FX_DIAGNOSTICS
+#include <sys/resource.h>
+#endif
 #ifdef FX_SAMPLE_STEPS
 #include <unistd.h>
 #endif
@@ -47,15 +50,36 @@ void DrawFx(float);
 
 // Phase profiling is opt-in. Keep the original sample format and timing
 // loop for regression, benchmark and sanitizer builds.
-enum Phase { OldBegin, Begin, OldFinish, Finish, OldClear, Clear, OldApply, Apply, PhaseCount };
+enum Phase { OldBegin, Begin, OldFinish, Finish, OldClear, Clear, OldApply, Apply,
+             CheckInput, CopyDraw, CheckOutput, AllPhases };
+#ifdef FX_DIAGNOSTICS
+static constexpr auto PhaseCount=AllPhases;
+static rusage Usage()
+{
+    rusage value{};
+    if (getrusage(RUSAGE_SELF,&value)) std::abort();
+    return value;
+}
+static rusage stepStart{},stepEnd{};
+#else
+static constexpr auto PhaseCount=CheckInput;
+#endif
 #ifdef FX_PROFILE_PHASES
 struct Cost {
     std::clock_t ticks;
     size_t calls, bytes;
+#ifdef FX_DIAGNOSTICS
+    long switches;
+    double elapsed;
+#endif
 };
 static Cost costs[PhaseCount];
 static size_t allocations, requested, occupied;
-static const char* const labels[]={"old_begin","begin","old_end","end","old_reset","reset","old_apply","apply"};
+static const char* const labels[]={"old_begin","begin","old_end","end","old_reset","reset","old_apply","apply"
+#ifdef FX_DIAGNOSTICS
+                                  ,"check_input","copy_draw","check_output"
+#endif
+};
 static_assert(std::size(labels)==PhaseCount);
 
 void* operator new(size_t size) {
@@ -69,6 +93,11 @@ void operator delete(void* p,size_t) noexcept { std::free(p); }
 #endif
 template<class F> static void Measure(Phase phase,F run) {
 #ifdef FX_PROFILE_PHASES
+    if (phase>=PhaseCount) { run(); return; }
+#ifdef FX_DIAGNOSTICS
+    const auto usage=Usage();
+    const auto wall=std::chrono::steady_clock::now();
+#endif
     auto& c=costs[phase];
     const auto before=allocations, bytes=requested;
     const auto start=std::clock();
@@ -76,6 +105,10 @@ template<class F> static void Measure(Phase phase,F run) {
     c.ticks+=std::clock()-start;
     c.calls+=allocations-before;
     c.bytes+=requested-bytes;
+#ifdef FX_DIAGNOSTICS
+    c.elapsed+=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-wall).count();
+    c.switches+=Usage().ru_nivcsw-usage.ru_nivcsw;
+#endif
 #else
     run();
 #endif
@@ -117,7 +150,7 @@ static void CheckFirstPublication()
     }
 }
 
-static void Compare(int step)
+static void CompareInputs()
 {
     int domain=0;
     for (auto& d: domains) {
@@ -141,17 +174,28 @@ static void Compare(int step)
         }
         std::memcpy(d.input.data(),d.base,d.input.size());
     }
+}
+
+// Attribute reference copies and byte checks separately from the game code.
+// Measure passes these calls straight through unless diagnostics are enabled.
+static void Compare(int step)
+{
+    Measure(CheckInput,CompareInputs);
     const float fraction=(step%41)/40.f;
     Measure(OldApply,[&]{ OldDrawFx(fraction); });
-    for (auto& d:domains) {
-        std::memcpy(d.result.data(),d.base,d.result.size());
-        std::memcpy(d.base,d.input.data(),d.input.size());
-    }
+    Measure(CopyDraw,[]{
+        for (auto& d:domains) {
+            std::memcpy(d.result.data(),d.base,d.result.size());
+            std::memcpy(d.base,d.input.data(),d.input.size());
+        }
+    });
     Measure(Apply,[&]{ DrawFx(fraction); });
-    for (auto& d:domains) {
-        assert(!std::memcmp(d.result.data(),d.base,d.result.size()));
-        std::memcpy(d.base,d.input.data(),d.input.size());
-    }
+    Measure(CheckOutput,[]{
+        for (auto& d:domains) {
+            assert(!std::memcmp(d.result.data(),d.base,d.result.size()));
+            std::memcpy(d.base,d.input.data(),d.input.size());
+        }
+    });
 }
 
 // Exercise every linear and angular channel used by ApplyFx, including
@@ -521,6 +565,13 @@ static void WriteSample(std::FILE* file,int step,double seconds,double process,d
     for (const auto& c:costs)
         if (std::fprintf(file,",%.1f,%zu,%zu",1e6*c.ticks/CLOCKS_PER_SEC,c.calls,c.bytes)<0) std::exit(2);
 #endif
+#ifdef FX_DIAGNOSTICS
+    if (std::fprintf(file,",%ld,%ld,%ld,%ld",stepEnd.ru_minflt-stepStart.ru_minflt,
+                     stepEnd.ru_majflt-stepStart.ru_majflt,stepEnd.ru_nvcsw-stepStart.ru_nvcsw,
+                     stepEnd.ru_nivcsw-stepStart.ru_nivcsw)<0) std::exit(2);
+    for (const auto& c:costs)
+        if (std::fprintf(file,",%.1f,%ld",c.elapsed,c.switches)<0) std::exit(2);
+#endif
     if (std::fputc('\n',file)==EOF || std::fflush(file)) std::exit(2);
 }
 #endif
@@ -539,6 +590,9 @@ static void Replay(int steps,unsigned seed,int hz,bool saturated,int intervalMs,
 #ifdef FX_PROFILE_PHASES
         std::fill_n(costs,PhaseCount,Cost{});
         occupied=0;
+#endif
+#ifdef FX_DIAGNOSTICS
+        stepStart=Usage();
 #endif
         const auto tick=(saturated || samples) ? Clock::now() : start;
         const auto clocks=(saturated || samples) ? std::clock() : 0;
@@ -604,6 +658,9 @@ static void Replay(int steps,unsigned seed,int hz,bool saturated,int intervalMs,
             // Keep pacing sleeps, reporting and window sorting outside the sample.
             const auto endCpu=std::clock();
             const auto end=Clock::now();
+#ifdef FX_DIAGNOSTICS
+            stepEnd=Usage();
+#endif
             const double used=1e6*(endCpu-clocks)/CLOCKS_PER_SEC;
             const double elapsed=std::chrono::duration<double,std::micro>(end-tick).count();
 #ifdef FX_SAMPLE_STEPS
@@ -1017,6 +1074,11 @@ int main(int argc,char** argv)
     if (std::fputs(",occupied",samples)<0) return 2;
     for (const auto* name:labels)
         if (std::fprintf(samples,",%s_us,%s_calls,%s_bytes",name,name,name)<0) return 2;
+#endif
+#ifdef FX_DIAGNOSTICS
+    if (std::fputs(",minflt,majflt,nvcsw,nivcsw",samples)<0) return 2;
+    for (const auto* name:labels)
+        if (std::fprintf(samples,",%s_wall_us,%s_nivcsw",name,name)<0) return 2;
 #endif
     if (std::fputc('\n',samples)==EOF) return 2;
 #else
