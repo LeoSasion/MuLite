@@ -15,6 +15,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("game", type=Path, help="prepared MuLite tree with packed layers")
     ap.add_argument("--rounds", type=int, default=3, help="12 captures per round")
+    ap.add_argument("--first-history", action="store_true",
+                    help="use two captures per round and report only the first history allocation. "
+                         "Use a multiple of four rounds to cover all populations equally")
     ap.add_argument("--seed", type=int, default=95400)
     ap.add_argument("--interval-ms", type=int, default=650)
     args = ap.parse_args()
@@ -25,7 +28,8 @@ def main():
         subprocess.run([os.environ.get("CXX", "c++"), "-O3", "-std=c++17", "-UNDEBUG",
                         "-fno-strict-aliasing", "-ffp-contract=off", "-I", args.game/"client/src",
                         Path(__file__).with_name("fx_storage.cpp"), "-o", exe], check=True)
-        subprocess.run([exe, str(args.rounds), str(args.interval_ms), str(args.seed)], check=True)
+        mode = ["--first-history"] if args.first_history else []
+        subprocess.run([exe, str(args.rounds), str(args.interval_ms), str(args.seed), *mode], check=True)
 
 
 if __name__ == "__main__":

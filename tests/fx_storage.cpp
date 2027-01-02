@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <new>
 #include <thread>
@@ -70,7 +71,8 @@ template<class Fn> static auto CaptureCost(Fn capture) {
 }
 
 int main(int argc,char** argv) {
-    if (argc!=4) return 2;
+    const bool firstHistory=argc==5 && std::strcmp(argv[4],"--first-history")==0;
+    if (argc!=4 && !firstHistory) return 2;
     const int rounds=std::atoi(argv[1]),interval=std::atoi(argv[2]);
     const unsigned seed=std::strtoul(argv[3],nullptr,10);
     Tower::ready=true;
@@ -81,18 +83,29 @@ int main(int argc,char** argv) {
         assert(p.count==populations[4][i]);
         std::memset(p.base,0,p.count*p.bytes);
     }
-    std::puts("round,stage,live,current_bytes,history_bytes,end_count,end_bytes,end_us,"
-              "end_minor_faults,begin_us,begin_count,begin_bytes,rss_kib,peak_kib");
+    if (firstHistory)
+        std::puts("round,live,history_bytes,begin_count,begin_bytes,begin_us,begin_minor_faults,rss_kib,peak_kib");
+    else
+        std::puts("round,stage,live,current_bytes,history_bytes,end_count,end_bytes,end_us,"
+                  "end_minor_faults,begin_us,begin_count,begin_bytes,rss_kib,peak_kib");
     for (int r=0;r<rounds;++r) {
         RenderFxSnapshots_Reset();
         int current[domains]{},previous[domains]{},last[domains]{};
         for (int i=0;i<domains;++i)
             assert(!Pools()[i].current.capacity() && !Pools()[i].previous.capacity());
         constexpr int steps[]={0,1,2,3,4,4,1,0,4,4,1,0};
-        for (int j=0;j<int(std::size(steps));++j) {
+        const int captures=firstHistory ? 2 : int(std::size(steps));
+        int published=0;
+        for (int j=0;j<captures;++j) {
             // Alternate an immediate burst with two progressive reloads.
-            const int bucket=r%3==0 && j==0 ? 4 : steps[j];
+            int bucket=r%3==0 && j==0 ? 4 : steps[j];
+            // Rotate the initial publication across all non-empty populations.
+            // Its first history capture precedes clearing the inputs on step two.
+            if (firstHistory) bucket=j==0 ? 1+int((r+seed)%4) : 0;
+            rusage b0{},b1{};
+            if (firstHistory && getrusage(RUSAGE_SELF,&b0)) return 2;
             const auto begin=CaptureCost(RenderFxSnapshots_BeginStep);
+            if (firstHistory && getrusage(RUSAGE_SELF,&b1)) return 2;
             int active=0;
             for (int k=0;k<domains;++k) {
                 auto& p=Pools()[k];
@@ -125,10 +138,16 @@ int main(int argc,char** argv) {
                     if (live) assert(view.current!=slot && !std::memcmp(view.current,slot,p.bytes));
                 }
             }
-            if (std::printf("%d,%d,%d,%zu,%zu,%zu,%zu,%.1f,%ld,%.1f,%zu,%zu,%ld,%ld\n",
-                            r,j,active,payload,history,end.calls,end.bytes,end.us,
-                            after.ru_minflt-before.ru_minflt,begin.us,begin.calls,begin.bytes,
-                            ResidentKiB(),after.ru_maxrss)<0 || std::fflush(stdout)) return 2;
+            if (firstHistory) {
+                if (j==1 && std::printf("%d,%d,%zu,%zu,%zu,%.1f,%ld,%ld,%ld\n",
+                        r,published,history,begin.calls,begin.bytes,begin.us,
+                        b1.ru_minflt-b0.ru_minflt,ResidentKiB(),after.ru_maxrss)<0) return 2;
+                published=active;
+            } else if (std::printf("%d,%d,%d,%zu,%zu,%zu,%zu,%.1f,%ld,%.1f,%zu,%zu,%ld,%ld\n",
+                       r,j,active,payload,history,end.calls,end.bytes,end.us,
+                       after.ru_minflt-before.ru_minflt,begin.us,begin.calls,begin.bytes,
+                       ResidentKiB(),after.ru_maxrss)<0) return 2;
+            if (std::fflush(stdout)) return 2;
             if (interval) std::this_thread::sleep_for(std::chrono::milliseconds(interval));
         }
     }
