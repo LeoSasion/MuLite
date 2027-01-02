@@ -19,6 +19,45 @@ static Frame pose(Vec pos, float yaw, float scale) {
             {joint(-20,10,12),joint(20,7,12)},pos.z+3*scale,scale};
 }
 
+// Reordering independent constraints is safe only when every movable
+// point sees its original sequence of neighbors. The backwards pass
+// must then see exactly the reverse of that sequence.
+static void checkWeaveOrder() {
+    const Weave cloth;
+    int cursor[Count]{};
+    auto skip=[&](int node) {
+        auto& i=cursor[node];
+        while (i<cloth.size && cloth.links[i].a!=node && cloth.links[i].b!=node) ++i;
+    };
+    auto expect=[&](int a,int b,float stiffness) {
+        auto visit=[&](int node) {
+            skip(node);
+            assert(cursor[node]<cloth.size);
+            const auto& link=cloth.links[cursor[node]++];
+            assert(link.a==a && link.b==b && link.stiffness==stiffness);
+            assert(link.length==(cloth.seam[a]-cloth.seam[b]).length());
+        };
+        visit(a);
+        if (b>=Columns) visit(b);
+    };
+    for (int r=1; r<Rows; ++r) {
+        float v=float(r)/(Rows-1);
+        for (int c=0; c<Columns; ++c) {
+            int i=r*Columns+c;
+            expect(i,i-Columns,.98f);
+            if (c) expect(i,i-1,.92f);
+            if (c) expect(i,i-Columns-1,.38f);
+            if (c+1<Columns) expect(i,i-Columns+1,.38f);
+            if (r>1) expect(i,i-2*Columns,.22f-.12f*v);
+            if (c>1) expect(i,i-2,.16f-.08f*v);
+        }
+    }
+    for (int i=Columns; i<Count; ++i) {
+        skip(i);
+        assert(cursor[i]==cloth.size);
+    }
+}
+
 static void checkDrape(float scale) {
     ClothNode nodes[Count]{};
     Vec pos{20100,7500,30};
@@ -181,6 +220,7 @@ int main(int argc,char** argv) {
     checkPack(argv[1]);
     checkLance();
     checkLighting();
+    checkWeaveOrder();
     checkDrape(.85f);
     checkDrape(1.f);
     checkDrape(1.3f);
