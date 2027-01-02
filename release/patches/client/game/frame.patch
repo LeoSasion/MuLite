@@ -786,7 +786,7 @@ index 75f6d4cc5608a0e245da948b04732fc8fd90ab21..4b18d8b8f89b96fe3b42a0cad76297de
  #include <cstring>
  
 diff --git a/client/src/game/frame/RenderSnapshots.cpp b/client/src/game/frame/RenderSnapshots.cpp
-index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d0438cdbadc2 100644
+index 6a7717fd85764f1256edded2e93db81f109bc601..9ef30afd7df0fd0b9fd04d95c4102731a692ef31 100644
 --- a/client/src/game/frame/RenderSnapshots.cpp
 +++ b/client/src/game/frame/RenderSnapshots.cpp
 @@ -1,12 +1,12 @@
@@ -854,7 +854,30 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d043
      track.current = sample;
      track.published = true;
  }
-@@ -206,7 +208,7 @@ Sample PointSample(int slot) {
+@@ -165,6 +167,11 @@ PART_t* Part(CHARACTER& c, int part) {
+     if (part == 9) return &c.Helper;
+     return &c.Flag;
+ }
++void SetPartIdentity(Sample& sample, const PART_t& part) {
++    sample.type = part.Type;
++    // Cambiar nivel/opción/hueso sustituye la pieza aunque conserve el modelo.
++    sample.detail = part.Level | (part.Option1 << 8) | (part.LinkBone << 16);
++}
+ // character: la muestra del personaje (CharacterSample), que Capture arma una
+ // sola vez por slot en lugar de una por pieza.
+ Sample PartSample(int slot, int index, const Sample& character_sample) {
+@@ -174,9 +181,7 @@ Sample PartSample(int slot, int index, const Sample& character_sample) {
+     const PART_t& part = *Part(*character, index);
+     sample.live = part.Type != -1;
+     if (!sample.live) return sample;
+-    sample.type = part.Type;
+-    // Cambiar nivel/opción/hueso sustituye la pieza aunque conserve el modelo.
+-    sample.detail = part.Level | (part.Option1 << 8) | (part.LinkBone << 16);
++    SetPartIdentity(sample, part);
+     sample.pose = {};
+     sample.pose.animationFrame = part.AnimationFrame;
+     sample.pose.priorAnimationFrame = part.PriorAnimationFrame;
+@@ -206,7 +211,7 @@ Sample PointSample(int slot) {
  // corta); los nuevos arrancan vacíos y los liberados se descartan.  Al cambiar
  // de escena o de mapa todas arrancan vacías.
  void RebuildObjectCache(bool sameScene) {
@@ -863,7 +886,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d043
      std::vector<const void*> nodes;
      std::vector<std::uint64_t> generations;
      std::vector<Track> tracks;
-@@ -228,7 +230,7 @@ void RebuildObjectCache(bool sameScene) {
+@@ -228,7 +233,7 @@ void RebuildObjectCache(bool sameScene) {
      objectVersion = SceneObjects::Version();
  }
  void Capture(bool begin) {
@@ -872,7 +895,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d043
      CaptureCamera(begin,sameScene);
      if (!sameScene || objectVersion != SceneObjects::Version()) RebuildObjectCache(sameScene);
      if (!begin) movingObjects.clear();
-@@ -239,7 +241,7 @@ void Capture(bool begin) {
+@@ -239,7 +244,7 @@ void Capture(bool begin) {
          Track& track=objectTracks[i];
          if (begin) { Begin(track,sample,sameScene); continue; }
          End(track,sample,sameScene);
@@ -881,7 +904,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d043
      }
      // Un slot libre cuyas pistas ya quedaron muertas no cambia nada: Begin y End
      // saldrían por StillDead.  Se salta sin armar las 12 muestras del personaje
-@@ -273,20 +275,35 @@ void Capture(bool begin) {
+@@ -273,20 +278,35 @@ void Capture(bool begin) {
          if (begin) Begin(points[slot], sample, sameScene);
          else End(points[slot], sample, sameScene);
      }
@@ -904,23 +927,23 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d043
  }
 +// pose se inicializa con la muestra actual. Las piezas sólo consumen
 +// estos dos campos, sin posición, escala, ángulos ni alfa del objeto.
-+void BlendFrames(const RenderPosePair& pair, float alpha, RenderPose& pose) {
-+    const bool sameAction = pair.previous.action == pose.action && pair.previous.priorAction == pose.priorAction;
-+    if (sameAction && pose.animationFrame >= pair.previous.animationFrame &&
-+        pose.priorAnimationFrame >= pair.previous.priorAnimationFrame) {
-+        pose.animationFrame = Blend(pair.previous.animationFrame, pose.animationFrame, alpha);
++void BlendFrames(const RenderPose& previous, float alpha, RenderPose& pose) {
++    const bool sameAction = previous.action == pose.action && previous.priorAction == pose.priorAction;
++    if (sameAction && pose.animationFrame >= previous.animationFrame &&
++        pose.priorAnimationFrame >= previous.priorAnimationFrame) {
++        pose.animationFrame = Blend(previous.animationFrame, pose.animationFrame, alpha);
 +        // IDA: BMD__PlayAnimation (0x00440AA0) cambia PriorFrame al cruzar
 +        // una clave entera; BMD_Animation lo trunca para indexar esa clave.
 +        // DESVIACION: elegir el índice de la pareja correspondiente al frame
 +        // visual, sin interpolarlo como un contador continuo.
-+        pose.priorAnimationFrame = (int)pose.animationFrame == (int)pair.previous.animationFrame ?
-+            pair.previous.priorAnimationFrame : pair.current.priorAnimationFrame;
++        if ((int)pose.animationFrame == (int)previous.animationFrame)
++            pose.priorAnimationFrame = previous.priorAnimationFrame;
 +    }
 +}
  void LimitDisplacement(RenderPosePair& pair, float maximum) {
      float square = 0.0f;
      for (int axis = 0; axis < 3; ++axis) {
-@@ -309,17 +326,7 @@ RenderPose RenderSnapshots_Interpolate(const RenderPosePair& pair, float alpha)
+@@ -309,17 +329,7 @@ RenderPose RenderSnapshots_Interpolate(const RenderPosePair& pair, float alpha)
          pose.angle[axis] = BlendAngle(pair.previous.angle[axis], pair.current.angle[axis], alpha);
          pose.headAngle[axis] = BlendAngle(pair.previous.headAngle[axis], pair.current.headAngle[axis], alpha);
      }
@@ -935,11 +958,11 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d043
 -        pose.priorAnimationFrame = (int)pose.animationFrame == (int)pair.previous.animationFrame ?
 -            pair.previous.priorAnimationFrame : pair.current.priorAnimationFrame;
 -    }
-+    BlendFrames(pair, alpha, pose);
++    BlendFrames(pair.previous, alpha, pose);
      pose.scale = Blend(pair.previous.scale, pose.scale, alpha);
      pose.alpha = Blend(pair.previous.alpha, pose.alpha, alpha);
      return pose;
-@@ -331,7 +338,6 @@ void RenderSnapshots_EndStep() { Capture(false); RenderFxSnapshots_EndStep(); }
+@@ -331,7 +341,6 @@ void RenderSnapshots_EndStep() { Capture(false); RenderFxSnapshots_EndStep(); }
  void RenderSnapshots_NewCharacter(const void* entity) {
      RenderDerivedState_Forget(entity);
      Equipment_Invalidate(entity);
@@ -947,7 +970,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d043
      const int slot = CharacterSlot(entity);
      if (slot >= 0) ++characterGeneration[slot];
  }
-@@ -346,6 +352,26 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
+@@ -346,6 +355,30 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
      LimitDisplacement(out, maximum);
      return true;
  }
@@ -955,18 +978,22 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d043
 +    if (slot < 0 || slot >= 401) return;
 +    // ApplyObject sólo escribe la pose. La identidad y el teletransporte del
 +    // dueño son comunes, pero cada pieza conserva su propia generación y par.
-+    const Sample owner = CharacterSample(slot);
-+    if (!owner.live) return;
++    Sample owner = CharacterSample(slot);
++    if (!owner.live || scene != SceneFlag || world != Tower::CurrentId()) return;
++    const bool blend = ownerContinuous && TeleportStable(owner.teleport) && alpha < 1.0f;
++    if (alpha < 0.0f) alpha = 0.0f;
 +    CHARACTER& character = *Character(slot);
 +    for (int index = 0; index < 11; ++index) {
 +        PART_t& part = *Part(character, index);
 +        if (part.Type == -1) continue;
-+        RenderPosePair pair;
-+        if (!Read(parts[slot][index], PartSample(slot, index, owner), pair)) continue;
-+        pair.continuous = pair.continuous && ownerContinuous;
-+        RenderPose pose = pair.current;
-+        if (pair.continuous && alpha < 1.0f)
-+            BlendFrames(pair, alpha < 0.0f ? 0.0f : alpha, pose);
++        // Read would return the live frames unchanged on a mismatch.
++        // For a match, even a discontinuity must use the published frames.
++        const Track& track = parts[slot][index];
++        SetPartIdentity(owner, part);
++        if (!track.published || !SameIdentity(track.current, owner)) continue;
++        RenderPose pose = track.current.pose;
++        if (blend && track.continuous)
++            BlendFrames(track.previous, alpha, pose);
 +        part.AnimationFrame = pose.animationFrame;
 +        part.PriorAnimationFrame = pose.priorAnimationFrame;
 +    }
@@ -974,7 +1001,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d043
  bool RenderSnapshots_Part(int slot, int part, float maximum, RenderPosePair& out) {
      if (slot < 0 || slot >= 401 || part < 0 || part >= 11 || !Read(parts[slot][part], PartSample(slot, part, CharacterSample(slot)), out))
          return false;
-@@ -370,7 +396,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
+@@ -370,7 +403,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
      if (!Simulation_ReadCameraPose(live)) return false;
      out.previous=out.current=live; out.continuous=false;
      if (!cameraPublished || !cameraLive || scene!=SceneFlag ||
