@@ -1,0 +1,224 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 519fd74d9a9081941cdc3b515453d1b994d2cd96..f78ba8e53a389915ac4d98a6905bd074bb0ab50e 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1064,8 +1064,8 @@
+     },
+     "client/src/game/frame/RenderFxSnapshots.cpp": {
+       "after": [
+-        14504,
+-        "3c34399a036934bb54d74e875986bd3854e65e20"
++        12847,
++        "ebd9ee8c8b6d02807a550b2bf3b0a49f38b84099"
+       ],
+       "before": [
+         6700,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "dc04d02176ec84a3a02d1be8e51f6e4411a8061a2a1a6c9517e778b754224044",
+-    "patches/client/game/frame.patch": "f49221ff1cb0a6e34c1747555f0294cd6b673d68599f91a013d69ac0e203ae88",
++    "patches/client/game/frame.patch": "66e08d53fd80ee03a2cbb62f4c318163f2bc9013a130216f36ab908d3a39f1c6",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index 01ee357c85a5602af7aecae8f517fa0f3a1a6970..01ec2cc9ee67afd9795425d1c6de9f0892137603 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -227,10 +227,10 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
+  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
+  void RenderDerivedState_SaveObject(void *node);
+ diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
+-index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd3854e65e20 100644
++index 01a416b967413642bf3b28a2be212e531ffe57fb..ebd9ee8c8b6d02807a550b2bf3b0a49f38b84099 100644
+ --- a/client/src/game/frame/RenderFxSnapshots.cpp
+ +++ b/client/src/game/frame/RenderFxSnapshots.cpp
+-@@ -1,76 +1,179 @@
++@@ -1,76 +1,136 @@
+  #include "stdafx.h"
+ -#include "game/core/RenderFxSnapshots.h"
+ -#include "game/core/RenderDerivedState.h"
+@@ -240,10 +240,8 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +#include "game/frame/RenderDerivedState.h"
+ +#include "game/terrain/Tower.h"
+ +#include <algorithm>
+-+#include <array>
+  #include <cstdint>
+ +#include <cstring>
+-+#include <memory>
+  #include <vector>
+  
+  namespace {
+@@ -251,57 +249,17 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ -    std::uint64_t generation=0, epoch=0;
+      unsigned int type=0, subtype=0, owner=0;
+      bool live=false;
+-+    std::uint16_t sample=0; // encoded dense index in the corresponding frame, not a pool slot
+++    std::uint16_t sample=0; // dense index in the corresponding frame, not a pool slot
+  };
+ +constexpr std::uint16_t NoSample=UINT16_MAX;
+-+// Growth adds a suffix without relocating existing samples. Before the
+-+// final pool cap every capacity is a power of two, so no page ever spans
+-+// two allocations. The first 16 slots can grow in smaller increments:
+-+// give each a separate page index, with no padding in the payload.
+-+class Layer {
+-+    static constexpr unsigned Page=16;
+-+    static constexpr unsigned Padding=Page*(Page-1);
+-+    // At most 1, 2, 4, ... 32768, then the final capped allocation.
+-+    std::array<std::unique_ptr<unsigned char[]>,17> blocks{};
+-+    std::vector<unsigned char*> pages;
+-+    std::size_t bytes=0, allocations=0;
+-+public:
+-+    static constexpr unsigned Limit=NoSample-Padding;
+-+    explicit Layer(unsigned count):pages((count+Padding+Page-1)/Page) {}
+-+    std::size_t capacity() const { return bytes; }
+-+    static std::uint16_t Encode(unsigned slot) {
+-+        return static_cast<std::uint16_t>(slot<Page ? slot*Page : slot+Padding);
+-+    }
+-+    unsigned char* At(std::uint16_t sample, std::size_t stride) const {
+-+        return pages[sample/Page]+(sample%Page)*stride;
+-+    }
+-+    void Grow(std::size_t target, std::size_t stride) {
+-+        auto& storage=blocks[allocations];
+-+        // Capture initializes a complete slot before publishing its index.
+-+        storage.reset(new unsigned char[target-bytes]);
+-+        ++allocations;
+-+        const auto first=bytes/stride;
+-+        const auto end=target/stride;
+-+        for (auto i=first;i<end;i+=(i<Page ? 1u : Page))
+-+            pages[Encode(static_cast<unsigned>(i))/Page]=storage.get()+(i-first)*stride;
+-+        bytes=target;
+-+    }
+-+    void Release() {
+-+        std::fill(pages.begin(),pages.end(),nullptr);
+-+        while (allocations) blocks[--allocations].reset();
+-+        bytes=0;
+-+    }
+-+};
+-+
+  struct Pool {
+      unsigned char *base;
+      std::size_t bytes;
+      int count, typeOffset, typeBytes, subtypeOffset, ownerOffset;
+--    std::vector<unsigned char> previous, current;
++     std::vector<unsigned char> previous, current;
+ -    std::vector<Identity> before, after;
+ -    std::vector<std::uint64_t> generations;
+ -    std::vector<bool> continuous;
+-+    Layer previous, current;
+ +    std::vector<Identity> after;
+ +    std::vector<std::uint16_t> previousSample;
+ +    std::vector<std::uint16_t> paired;
+@@ -311,10 +269,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+          typeBytes(width), subtypeOffset(sub), ownerOffset(owner),
+ -        previous(stride*size), current(stride*size), before(size), after(size),
+ -        generations(size), continuous(size,false) {}
+-+        previous(size), current(size), after(size), previousSample(size,NoSample) {
+-+        paired.reserve(size);
+-+        unpaired.reserve(size);
+-+    }
+++        after(size), previousSample(size,NoSample) { paired.reserve(size); unpaired.reserve(size); }
+ +
+ +    // A contiguous live run gives a lower bound on this publication.
+ +    // Skip only tiers we would outgrow, without rescanning the empty
+@@ -329,15 +284,16 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +    // Flat slot identities preserve owner lookup and reuse checks. The
+ +    // large payloads (especially JOINT tails) only need storage for live slots.
+ +    // Grow geometrically to each frame's high-water mark, never past the pool.
+-+    std::uint16_t Capture(Layer& data, int index, int& used) {
+-+        if (data.capacity() < (used + 1) * bytes) {
+++    std::uint16_t Capture(std::vector<unsigned char>& data, int index, int& used) {
+++        if (data.size() < (used + 1) * bytes) {
+ +            int next = used == 0 ? 1 : used * 2;
+ +            if (&data == &current && next < count) next = CurrentTier(index, used, next);
+ +            const auto target = (next < count ? next : count) * bytes;
+-+            data.Grow(target, bytes);
+++            data.reserve(target); // avoid implicit doubling beyond the final slot
+++            data.resize(target);
+ +        }
+-+        const auto sample = Layer::Encode(used++);
+-+        std::memcpy(data.At(sample, bytes), base + index * bytes, bytes);
+++        const auto sample = static_cast<std::uint16_t>(used++);
+++        std::memcpy(data.data() + sample * bytes, base + index * bytes, bytes);
+ +        return sample;
+ +    }
+  };
+@@ -346,8 +302,8 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +    // IDA: OBJECT 0x1BC; JOINT 0x9D8; partículas 0x70; blur 0x2F0.
+      // Los offsets se toman de los creadores/lectores activos, no de los anclajes
+      // históricos DAT que pueden apuntar al interior del primer slot.
+-+    static_assert(kEffectPoolSize <= Layer::Limit && kJointPoolSize <= Layer::Limit &&
+-+                  kParticlePoolSize <= Layer::Limit && TowerBatCount <= Layer::Limit);
+++    static_assert(kEffectPoolSize <= UINT16_MAX && kJointPoolSize <= UINT16_MAX &&
+++                  kParticlePoolSize <= UINT16_MAX && TowerBatCount <= UINT16_MAX);
+      static Pool pools[] = {
+          {(unsigned char *)Effects,OBJECT_STRIDE,kEffectPoolSize,2,2,4,0xfc},
+          {(unsigned char *)Joints,JOINT_STRIDE,kJointPoolSize,4,4,8,0x40},
+@@ -417,7 +373,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +void ReserveHistory(Pool& pool) {
+ +    const auto paired=pool.paired.size();
+ +    const auto slots=paired+pool.unpaired.size();
+-+    if (slots*pool.bytes<16*1024 || slots*pool.bytes<=2*pool.previous.capacity()) return;
+++    if (slots*pool.bytes<16*1024 || slots*pool.bytes<=2*pool.previous.size()) return;
+ +    std::size_t capacity=1;
+ +    while (capacity<slots) capacity*=2;
+ +    // A surviving prefix past the halfway mark is sufficient. On a
+@@ -428,12 +384,12 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +        if (!Matches(pool,pool.base+index*pool.bytes,last)) return;
+ +    }
+ +    const auto capped=std::min<std::size_t>(capacity,pool.count);
+-+    pool.previous.Grow(capped*pool.bytes, pool.bytes);
+++    pool.previous.reserve(capped*pool.bytes);
+ +}
+  }
+  
+  // DESVIACION: capturas externas en CADA paso; ninguna escribe estado del juego.
+-@@ -78,27 +181,66 @@ void RenderFxSnapshots_BeginStep() {
++@@ -78,27 +138,66 @@ void RenderFxSnapshots_BeginStep() {
+      const bool context=published && Context();
+      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+          Pool &pool=Pools()[domain];
+@@ -448,7 +404,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +        std::fill(pool.previousSample.begin(),pool.previousSample.end(),NoSample);
+ +        if (!context) continue;
+ +        // The current layer bounds the number of possible predecessors.
+-+        if (pool.current.capacity()>2*pool.previous.capacity()) ReserveHistory(pool);
+++        if (pool.current.size()>2*pool.previous.size()) ReserveHistory(pool);
+ +        int used=0;
+ +        auto capture = [&](int index) {
+ +            const auto& last=pool.after[index];
+@@ -513,7 +469,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+  }
+  void RenderFxSnapshots_New(const void *slot) {
+      const std::uintptr_t address=(std::uintptr_t)slot;
+-@@ -107,39 +249,70 @@ void RenderFxSnapshots_New(const void *slot) {
++@@ -107,39 +206,70 @@ void RenderFxSnapshots_New(const void *slot) {
+          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
+          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
+              RenderDerivedState_Forget(slot);
+@@ -539,8 +495,8 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +        std::fill(pool.previousSample.begin(),pool.previousSample.end(),NoSample);
+ +        pool.paired.clear();
+ +        pool.unpaired.clear();
+-+        pool.previous.Release();
+-+        pool.current.Release();
+++        std::vector<unsigned char>().swap(pool.previous);
+++        std::vector<unsigned char>().swap(pool.current);
+ +    }
+ +}
+  int RenderFxSnapshots_Count(RenderFxPool domain) {
+@@ -576,11 +532,11 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +        out={slot,slot,slot,pool.bytes,false};
+ +        return true;
+ +    }
+-+    const auto *current=pool.current.At(last.sample, pool.bytes);
+++    const auto *current=pool.current.data()+last.sample*pool.bytes;
+ +    const auto previous=pool.previousSample[index];
+      // Un alta sólo tiene muestra actual; no exponer bytes viejos como previo.
+ -    out.previous=out.continuous ? pool.previous.data()+index*pool.bytes : out.current;
+-+    const auto *prior=previous!=NoSample ? pool.previous.At(previous, pool.bytes) : current;
+++    const auto *prior=previous!=NoSample ? pool.previous.data()+previous*pool.bytes : current;
+ +    out={slot,prior,current,pool.bytes,previous!=NoSample};
+      return true;
+  }

@@ -1,0 +1,239 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 519fd74d9a9081941cdc3b515453d1b994d2cd96..0b1c2db4d29d15eaaaf904ced125f8f0de80a12a 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1031,8 +1031,8 @@
+     },
+     "client/src/game/frame/FramePointerSet.h": {
+       "after": [
+-        2016,
+-        "1e9ee2fd55f00e4a344551f5cc0032e297492771"
++        1429,
++        "ecb1235f8fa174926d5ba6a077912d87fc190133"
+       ],
+       "before": [
+         1195,
+@@ -1042,8 +1042,8 @@
+     },
+     "client/src/game/frame/RenderDerivedState.cpp": {
+       "after": [
+-        7222,
+-        "9e6651915a19ff65a718bdd14ab719472a496b1a"
++        6782,
++        "245ddf9518dd87389a7f5f903c90e4da3dbc878c"
+       ],
+       "before": [
+         6043,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "dc04d02176ec84a3a02d1be8e51f6e4411a8061a2a1a6c9517e778b754224044",
+-    "patches/client/game/frame.patch": "f49221ff1cb0a6e34c1747555f0294cd6b673d68599f91a013d69ac0e203ae88",
++    "patches/client/game/frame.patch": "cc1869036d38c2bd498c523b237bffa67a276b83d800db3d55d006bf6a2f2459",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index 01ee357c85a5602af7aecae8f517fa0f3a1a6970..57d71ce90b642e72e1b1e66b70738b2b5c410c72 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -1,70 +1,42 @@
+ diff --git a/client/src/game/frame/FramePointerSet.h b/client/src/game/frame/FramePointerSet.h
+-index 2895d631092d831aa43840769b6dacfc86877bb0..1e9ee2fd55f00e4a344551f5cc0032e297492771 100644
++index 2895d631092d831aa43840769b6dacfc86877bb0..ecb1235f8fa174926d5ba6a077912d87fc190133 100644
+ --- a/client/src/game/frame/FramePointerSet.h
+ +++ b/client/src/game/frame/FramePointerSet.h
+-@@ -8,6 +8,9 @@
+- // DESVIACION: deduplicar direcciones por cuadro sin asignar un nodo por objeto.
+- // Se conserva la capacidad entre cuadros; crece cuando la carga lo necesita.
+--class FramePointerSet {
+--    std::vector<const void*> slots;
+-+// An empty value marks a free slot. KeyOf resolves occupied values
+-+// back to the original address, including when the table is rehashed.
+-+template<class Value,class KeyOf>
+-+class FrameKeyTable {
+-+    std::vector<Value> slots;
+-     std::size_t used=0;
+-     std::size_t Index(const void* key) const {
+-@@ -16,20 +19,37 @@ class FramePointerSet {
++@@ -15,6 +15,12 @@ class FramePointerSet {
++         value^=value>>4;value*=0x9e3779b9u;value^=value>>16;
+          return static_cast<std::size_t>(value)&(slots.size()-1);
+      }
+ +    std::size_t FindSlot(const void* key) const {
+ +        auto index=Index(key);
+-+        while(slots[index] && KeyOf{}(slots[index])!=key)
+++        while(slots[index] && slots[index]!=key)
+ +            index=(index+1)&(slots.size()-1);
+ +        return index;
+ +    }
+      void Grow() {
+          auto previous=std::move(slots);
+--        slots.assign(previous.empty()?256:previous.size()*2,nullptr);used=0;
+--        for(auto key:previous) if(key) Insert(key);
+-+        slots.assign(previous.empty()?256:previous.size()*2,Value{});used=0;
+-+        for(auto value:previous) if(value) Insert(KeyOf{}(value),value);
++         slots.assign(previous.empty()?256:previous.size()*2,nullptr);used=0;
++@@ -22,14 +28,14 @@ class FramePointerSet {
+      }
+  public:
+--    void Reset() { std::fill(slots.begin(),slots.end(),nullptr);used=0; }
+--    bool Insert(const void* key) {
+--        if(!key) return false;
+-+    void Reset() { std::fill(slots.begin(),slots.end(),Value{});used=0; }
+-+    Value Lookup(const void* key) const {
+-+        return key && !slots.empty() ? slots[FindSlot(key)] : Value{};
++     void Reset() { std::fill(slots.begin(),slots.end(),nullptr);used=0; }
+++    bool Contains(const void* key) const {
+++        return key && !slots.empty() && slots[FindSlot(key)]==key;
+ +    }
+-+    bool Insert(const void* key,Value value) {
+-+        if(!key || !value) return false;
++     bool Insert(const void* key) {
++         if(!key) return false;
+          if((used+1)*2>=slots.size()) Grow();
+ -        auto index=Index(key);
+ -        while(slots[index]) {
+ -            if(slots[index]==key) return false;
+ -            index=(index+1)&(slots.size()-1);
+ -        }
+--        slots[index]=key;++used;return true;
+ +        const auto index=FindSlot(key);
+ +        if(slots[index]) return false;
+-+        slots[index]=value;++used;return true;
++         slots[index]=key;++used;return true;
+      }
+  };
+-+
+-+class FramePointerSet {
+-+    struct Identity {
+-+        const void* operator()(const void* key) const { return key; }
+-+    };
+-+    FrameKeyTable<const void*,Identity> table;
+-+public:
+-+    void Reset() { table.Reset(); }
+-+    bool Contains(const void* key) const { return table.Lookup(key)!=nullptr; }
+-+    bool Insert(const void* key) { return table.Insert(key,key); }
+-+};
+ diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
+-index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab719472a496b1a 100644
++index d638e21a581c40b3010b5c80c36428be8b8b4af9..245ddf9518dd87389a7f5f903c90e4da3dbc878c 100644
+ --- a/client/src/game/frame/RenderDerivedState.cpp
+ +++ b/client/src/game/frame/RenderDerivedState.cpp
+ @@ -1,13 +1,13 @@
+@@ -94,35 +66,16 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
+  };
+  std::vector<Block> blocks;
+  // Todas las copias del cuadro van seguidas en un solo buffer. Con un vector
+-@@ -25,8 +25,26 @@ std::vector<Block> blocks;
+- // mientras se jugaba (más de 1 GB en pocos minutos).
++@@ -26,7 +26,7 @@ std::vector<Block> blocks;
+  std::vector<unsigned char> arena;
+  std::size_t arenaUsed=0;
+--FramePointerSet savedObjects;
+-+// One-based indices keep zero available for empty hash slots. The
+-+// owner is already in blocks, and indices survive its reallocations.
+-+using OwnerIndex=std::uint32_t;
+-+struct BlockOwner {
+-+    const void* operator()(OwnerIndex value) const { return blocks[value-1].owner; }
+-+};
+-+FrameKeyTable<OwnerIndex,BlockOwner> savedObjects;
+- std::size_t used=0;
+-+std::size_t FindOwner(const void* key) {
+-+    if (const auto value=savedObjects.Lookup(key)) return value-1;
+-+    // Avoid narrowing on a very large native frame. The unindexed tail
+-+    // can only exist on hosts with more than 32 bits of address space.
+-+    for (std::size_t i=UINT32_MAX;i<used;++i)
+-+        if (blocks[i].owner==key) return i;
+-+    return used;
+-+}
+-+bool TrackOwner(const void* key) {
+-+    if (used>=UINT32_MAX) return key && FindOwner(key)==used;
+-+    return savedObjects.Insert(key,static_cast<OwnerIndex>(used+1));
+-+}
++ FramePointerSet savedObjects;
++-std::size_t used=0;
+++std::size_t used=0, lastMatch=0;
+  bool active=false;
+  int scene=-1, world=-1;
+  intptr_t models=0;
+-@@ -40,13 +58,13 @@ void Save(void *address, std::size_t size, const void *owner=nullptr,
++@@ -40,7 +40,7 @@ void Save(void *address, std::size_t size, const void *owner=nullptr,
+      block.address=address; block.owner=owner;
+      block.registered=registered; block.bones=bones; block.valid=true;
+      block.generation=registered ? SceneObjects::Generation(owner) : 0;
+@@ -131,20 +84,15 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
+      if (arena.size()<arenaUsed+size) arena.resize((std::max)(arena.size()*2,arenaUsed+size));
+      memcpy(arena.data()+arenaUsed,address,size);
+      arenaUsed+=size;
+- }
+- void SaveObject(void *address, std::size_t size, bool registered=false) {
+--    if (!address || !savedObjects.Insert(address)) return;
+-+    if (!address || !size || !TrackOwner(address)) return;
+-     Save(address,size,address,registered);
+-     const auto found=SceneObjects::Bones().find(address);
+-     if (found!=SceneObjects::Bones().end() &&
+-@@ -60,11 +78,9 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
++@@ -59,12 +59,10 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
++ // al siguiente input o tick. Las altas invalidan su copia previa; no se
+  // suprimen llamadas a creadores. Los sprites conservan su Capture/ReplayStep.
+  void RenderDerivedState_Begin() {
+-     active=false; used=0; arenaUsed=0; savedObjects.Reset();
++-    active=false; used=0; arenaUsed=0; savedObjects.Reset();
+ -    const bool ready=SceneFlag==2 ? InitLogIn!=0 :
+ -        SceneFlag==4 ? CharSelectSceneInitialized && CurrentProtocolState>50 :
+ -        SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
+++    active=false; used=0; lastMatch=0; arenaUsed=0; savedObjects.Reset();
+ +    const bool ready=SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
+      if (!ready) return;
+ -    active=true; scene=SceneFlag; world=gMapManager.GetCurrentMap(); models=Models;
+@@ -152,7 +100,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
+      // DESVIACION: los slots libres de personajes e items no se dibujan ni se
+      // interpolan; copiar sólo los vivos.
+      if (CharactersClient) for (int slot=0; slot<400; ++slot) {
+-@@ -76,9 +92,6 @@ void RenderDerivedState_Begin() {
++@@ -76,9 +74,6 @@ void RenderDerivedState_Begin() {
+          auto *item=(BYTE *)Items+slot*GROUND_ITEM_STRIDE+72;
+          if (AsObject(item)->Live) SaveObject(item,sizeof(OBJECT));
+      }
+@@ -162,7 +110,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
+      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
+      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
+      RenderFxSnapshots_SaveRenderState();
+-@@ -99,26 +112,44 @@ void RenderDerivedState_Begin() {
++@@ -99,26 +94,53 @@ void RenderDerivedState_Begin() {
+  void RenderDerivedState_SaveObject(void *node) {
+      if (active && node) SaveObject(node,sizeof(OBJECT),true);
+  }
+@@ -173,7 +121,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
+ +    // Animated objects also own bone matrices. Free slots are never drawn,
+ +    // and the creation hook invalidates a slot before it can be reused.
+ +    if (object) SaveObject(slot, sizeof(OBJECT));
+-+    else if (size && TrackOwner(slot)) Save(slot, size, slot);
+++    else if (savedObjects.Insert(slot)) Save(slot, size, slot);
+  }
+  // Una recarga puede conservar escena/mapa/base BMD: invalida explícitamente.
+  void RenderDerivedState_Cancel() { active=false; }
+@@ -185,10 +133,19 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
+ +            if (!blocks[i].owner) blocks[i].valid=false;
+ +        return;
+ +    }
+++    if (!savedObjects.Contains(owner)) return;
+ +    // SaveObject appends a deduplicated owner and its optional bones
+-+    // consecutively. Keep the entry so a reused slot cannot be resaved.
+-+    auto i=FindOwner(owner);
+-+    if (i==used) return;
+++    // consecutively. Forget never removes the deduplication entry.
+++    // Replacements often follow pool order. Continue from the previous
+++    // match, wrapping once for an earlier slot. Indices survive growth.
+++    std::size_t i=lastMatch;
+++    while (i<used && blocks[i].owner!=owner) ++i;
+++    if (i==used) {
+++        i=0;
+++        while (i<lastMatch && blocks[i].owner!=owner) ++i;
+++        if (i==lastMatch) return;
+++    }
+++    lastMatch=i;
+ +    do { blocks[i++].valid=false; } while (i<used && blocks[i].owner==owner);
+  }
+  void RenderDerivedState_End() {

@@ -1,0 +1,118 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 519fd74d9a9081941cdc3b515453d1b994d2cd96..499a914f035f07977b6befaf8d7d713cb889143f 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1064,8 +1064,8 @@
+     },
+     "client/src/game/frame/RenderFxSnapshots.cpp": {
+       "after": [
+-        14504,
+-        "3c34399a036934bb54d74e875986bd3854e65e20"
++        13906,
++        "94fb614f8e8a2d2cadf830eb4f3e04189d199d96"
+       ],
+       "before": [
+         6700,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "dc04d02176ec84a3a02d1be8e51f6e4411a8061a2a1a6c9517e778b754224044",
+-    "patches/client/game/frame.patch": "f49221ff1cb0a6e34c1747555f0294cd6b673d68599f91a013d69ac0e203ae88",
++    "patches/client/game/frame.patch": "8bed0d197435a19843a097a652deea4ab609487541dd60adc331642c095d74e1",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index 01ee357c85a5602af7aecae8f517fa0f3a1a6970..0c7733d8770d0550d521078912e4d632bf043452 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -227,10 +227,10 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
+  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
+  void RenderDerivedState_SaveObject(void *node);
+ diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
+-index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd3854e65e20 100644
++index 01a416b967413642bf3b28a2be212e531ffe57fb..94fb614f8e8a2d2cadf830eb4f3e04189d199d96 100644
+ --- a/client/src/game/frame/RenderFxSnapshots.cpp
+ +++ b/client/src/game/frame/RenderFxSnapshots.cpp
+-@@ -1,76 +1,179 @@
++@@ -1,76 +1,168 @@
+  #include "stdafx.h"
+ -#include "game/core/RenderFxSnapshots.h"
+ -#include "game/core/RenderDerivedState.h"
+@@ -396,17 +396,6 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+      if (pool.ownerOffset>=0) memcpy(&id.owner,source+pool.ownerOffset,4);
+      return id;
+  }
+-+// The published keys keep exactly the bytes captured by ReadIdentity.
+-+// Check an existing key in place. Never inspect a free slot's payload.
+-+bool Matches(const Pool& pool,const unsigned char* source,const Identity& last) {
+-+    if (!last.live || !source[0]) return false;
+-+    const auto* type=source+pool.typeOffset;
+-+    if (pool.typeBytes==2) {
+-+        if (std::memcmp(type,&last.type,2)) return false;
+-+    } else if (std::memcmp(type,&last.type,4)) return false;
+-+    return (pool.subtypeOffset<0 || !std::memcmp(source+pool.subtypeOffset,&last.subtype,4)) &&
+-+        (pool.ownerOffset<0 || !std::memcmp(source+pool.ownerOffset,&last.owner,4));
+-+}
+  bool Same(const Identity& a, const Identity& b) {
+ -    return a.live && b.live && a.generation==b.generation && a.epoch==b.epoch &&
+ +    return a.live && b.live &&
+@@ -425,7 +414,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +    for (std::size_t i=0;i<=capacity/2;++i) {
+ +        const int index=i<paired ? pool.paired[i] : pool.unpaired[i-paired];
+ +        const auto& last=pool.after[index];
+-+        if (!Matches(pool,pool.base+index*pool.bytes,last)) return;
+++        if (!last.live || !Same(last,ReadIdentity(pool,index))) return;
+ +    }
+ +    const auto capped=std::min<std::size_t>(capacity,pool.count);
+ +    pool.previous.Grow(capped*pool.bytes, pool.bytes);
+@@ -433,7 +422,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+  }
+  
+  // DESVIACION: capturas externas en CADA paso; ninguna escribe estado del juego.
+-@@ -78,27 +181,66 @@ void RenderFxSnapshots_BeginStep() {
++@@ -78,27 +170,66 @@ void RenderFxSnapshots_BeginStep() {
+      const bool context=published && Context();
+      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+          Pool &pool=Pools()[domain];
+@@ -452,7 +441,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +        int used=0;
+ +        auto capture = [&](int index) {
+ +            const auto& last=pool.after[index];
+-+            if (Matches(pool,pool.base+index*pool.bytes,last))
+++            if (last.live && Same(last,ReadIdentity(pool,index)))
+ +                pool.previousSample[index]=pool.Capture(pool.previous,index,used);
+ +        };
+ +        // A live slot without a predecessor can be paired on the
+@@ -513,7 +502,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+  }
+  void RenderFxSnapshots_New(const void *slot) {
+      const std::uintptr_t address=(std::uintptr_t)slot;
+-@@ -107,39 +249,70 @@ void RenderFxSnapshots_New(const void *slot) {
++@@ -107,39 +238,71 @@ void RenderFxSnapshots_New(const void *slot) {
+          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
+          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
+              RenderDerivedState_Forget(slot);
+@@ -561,18 +550,18 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3c34399a036934bb54d74e875986bd38
+ +        return false;
+ +    }
+      const Pool &pool=Pools()[(int)domain];
+--    const Identity live=ReadIdentity(pool,index);
+++    if (index>=pool.count) { out={}; return false; }
++     const Identity live=ReadIdentity(pool,index);
+ -    if (!live.live) return false;
+ -    out.bytes=pool.bytes;
+ -    out.previous=out.current=pool.base+index*pool.bytes;
+ -    if (!published || !Context() || !Same(pool.after[index],live)) return true;
+ -    out.current=pool.current.data()+index*pool.bytes;
+ -    out.continuous=pool.continuous[index];
+-+    if (index>=pool.count) { out={}; return false; }
+++    if (!live.live) { out={}; return false; }
+ +    auto *slot=pool.base+index*pool.bytes;
+-+    if (!slot[0]) { out={}; return false; }
+ +    const auto& last=pool.after[index];
+-+    if (!published || !SameScene() || !Matches(pool,slot,last)) {
+++    if (!published || !SameScene() || !Same(last,live)) {
+ +        out={slot,slot,slot,pool.bytes,false};
+ +        return true;
+ +    }
