@@ -271,13 +271,124 @@ static void SampleOrder(unsigned seed)
     }
 }
 
+// The common save path runs with mixed FX and actors, including empty frames
+// after full pools. Cover exact slot addresses and independent variable blocks.
+static void CheckSlotKeys()
+{
+    for (auto& p : Particles) p.Live = 0;
+    for (auto& j : Joints) j.Live = 0;
+    auto& p = Particles[kParticlePoolSize-1];
+    auto& j = Joints[kJointPoolSize-1];
+    static std::array<unsigned char,65540> payload{};
+    for (bool late : {false, true, false}) {
+        p.Live = j.Live = 0;
+        RenderDerivedState_Begin();
+        auto save = [&] {
+            p.Scale = 7;
+            j.Scale = 5;
+            RenderDerivedState_SaveFx(&p, 0, false);
+            RenderDerivedState_SaveFx(&p, sizeof(p), false);
+            RenderDerivedState_SaveFx(&j, sizeof(j), false);
+            p.Scale = 3;
+            j.Scale = 4;
+        };
+        if (!late) save();
+        for (auto& byte : payload) {
+            byte = 99;
+            RenderDerivedState_SaveFx(&byte, 1, false);
+            byte = 17;
+        }
+        if (late) save();
+        // The interior address has its own capture and invalidation key.
+        RenderDerivedState_SaveFx(&p.Scale, sizeof(p.Scale), false);
+        p.Scale = 8;
+        RenderDerivedState_Forget(&p.Scale);
+        RenderDerivedState_SaveFx(&p, sizeof(p), false);
+        RenderDerivedState_Forget(&j);
+        RenderDerivedState_Forget(&j);
+        RenderDerivedState_SaveFx(&j, sizeof(j), false);
+        j.Scale = 6;
+        RenderDerivedState_End();
+        assert(p.Scale == 7 && j.Scale == 6);
+        for (auto v : payload) assert(v == 99);
+    }
+}
+
+struct FrameLoad {
+    int effects, joints, particles;
+    int bats=0, bugs=0, trails=0, fades=0, actors=0, items=0;
+};
+
+// The solo and crowded loads use the rounded counts from the occupancy
+// fixture. Scan scattered physical slots at the same logical counts.
+static constexpr FrameLoad loads[] = {
+    {}, {0,0,1,0,0,0,0,1}, {10,20,60,1,1,1,1}, {61,108,547,5,0,2},
+    {200,712,2650,5,10,8}, {1000,2000,6000,5,10,100,100},
+    {0,0,547}, {0,0,2650}, {0,0,6000}, {0,712,0}, {0,2000,0},
+    {0,0,0,0,0,0,0,400,1000}, {200,712,2650,5,10,8,0,350,100}, {0,0,600}
+};
+
+static int PopulateFrame(const FrameLoad& n, unsigned seed)
+{
+    int active = 0;
+    auto fill = [&](void* base, int count, int stride, int live) {
+        assert(live >= 0 && live <= count && std::gcd(73,count) == 1);
+        for (int i=0; i<count; ++i) {
+            auto* slot = static_cast<unsigned char*>(base) + i*stride;
+            *slot = (i*73u+seed%count)%count < unsigned(live);
+            active += *slot;
+        }
+        seed += 173;
+    };
+    fill(Effects,kEffectPoolSize,sizeof(OBJECT),n.effects);
+    fill(Joints,kJointPoolSize,sizeof(JOINT),n.joints);
+    fill(Particles,kParticlePoolSize,sizeof(PARTICLE),n.particles);
+    fill(Boids,TowerBatCount,sizeof(OBJECT),n.bats);
+    fill(Butterfles,10,sizeof(OBJECT),n.bugs);
+    fill(g_RenderPool_07c608a8,100,0x2f0,n.trails);
+    fill(Planes,100,sizeof(OBJECT),n.fades);
+    for (int i=0; i<400; ++i) characters[i].Object.Live = i<n.actors;
+    for (int i=0; i<1000; ++i) AsObject(Items+i*GROUND_ITEM_STRIDE+72)->Live = i<n.items;
+    assert(active == n.effects+n.joints+n.particles+n.bats+n.bugs+n.trails+n.fades);
+    return active;
+}
+
+// Only capture + restore are timed for comparison. The mutation loop has
+// a separate column, so no application-side work is charged to the guard.
+static void SampleMix(unsigned seed)
+{
+    std::mt19937 rng(seed);
+    std::array<int,std::size(loads)> order;
+    std::iota(order.begin(),order.end(),0);
+    for (int round=-1; round<6; ++round) {
+        std::shuffle(order.begin(),order.end(),rng);
+        for (int id : order) {
+            const int live = PopulateFrame(loads[id],rng());
+            const auto start = NowNs();
+            RenderDerivedState_Begin();
+            const auto captured = NowNs();
+            for (auto& p : Particles) if (p.Live) p.Scale = 2;
+            for (auto& j : Joints) if (j.Live) j.Scale = 3;
+            const auto restore = NowNs();
+            RenderDerivedState_End();
+            const auto end = NowNs();
+            for (auto& p : Particles) if (p.Live) assert(p.Scale == 0);
+            for (auto& j : Joints) if (j.Live) assert(j.Scale == 0);
+            if (round>=0) std::printf("%d,%d,%d,%lld,%lld,%lld\n",id,live,round,
+                                      captured-start,restore-captured,end-restore);
+        }
+    }
+}
+
 int main(int argc, char** argv)
 {
     Tower::ready = true;
     EnableMainRender = 1;
     CharactersClient = reinterpret_cast<std::uintptr_t>(characters);
     Models = reinterpret_cast<std::uintptr_t>(ResourceTables::ModelBase());
-    if (argc == 3 && !std::strcmp(argv[1],"order")) {
+    if (argc == 3 && !std::strcmp(argv[1],"mix")) {
+        SampleMix(std::strtoul(argv[2],nullptr,10));
+    } else if (argc == 3 && !std::strcmp(argv[1],"order")) {
         SampleOrder(std::strtoul(argv[2],nullptr,10));
     } else if (argc == 3 && !std::strcmp(argv[1],"burst")) {
         const int offset=std::atoi(argv[2]);
@@ -297,6 +408,7 @@ int main(int argc, char** argv)
         CheckReuse();
         CheckGrowth();
         CheckBlockOrder();
+        CheckSlotKeys();
         std::puts("PASS fresh and reused slots, generations, bones, duplicates, growth, variable blocks, globals and reload");
     }
     return 0;

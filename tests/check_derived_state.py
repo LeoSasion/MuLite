@@ -31,7 +31,9 @@ def build(tree, output, sanitize, burst):
 
 def sample_bursts(before, current, pairs, interval, mode):
     """Rotate all six orders. Run the reference twice to expose timing noise."""
-    if mode == "order":
+    if mode == "mix":
+        print("seed,build,profile,live,round,capture_ns,work_ns,restore_ns")
+    elif mode == "order":
         print("seed,build,live,order,round,capture_ns,forget_ns,restore_ns")
     else:
         print("seed,build,live,burst,reused,round,capture_ns,spawn_ns,probe_ns,restore_ns")
@@ -46,7 +48,7 @@ def sample_bursts(before, current, pairs, interval, mode):
                 time.sleep(interval / 1000)
             first = False
             rows = subprocess.check_output([programs[name], mode, str(seed)], text=True).splitlines()
-            if len(rows) != 3 * 6 * 4:
+            if len(rows) != (14*6 if mode == "mix" else 3*6*4):
                 raise RuntimeError(f"Incomplete burst sample for {name}, seed {seed}")
             for row in rows:
                 print(seed, name, row, sep=",")
@@ -63,9 +65,11 @@ def main():
                       help="paired CPU samples of fresh and reused slots, with a self-control")
     mode.add_argument("--order-pairs", type=int, default=0,
                       help="64 direct retirements in forward, reverse, shuffled and repeated order")
+    mode.add_argument("--mix-pairs", type=int, default=0,
+                      help="compare capture and restore for 14 mixed FX and actor loads")
     parser.add_argument("--interval-ms", type=int, default=1000, help="pause between burst processes")
     args = parser.parse_args()
-    pairs = args.burst_pairs or args.order_pairs
+    pairs = args.burst_pairs or args.order_pairs or args.mix_pairs
     if pairs < 0 or args.interval_ms < 0:
         parser.error("sample count and interval must be nonnegative")
     if pairs and (not args.before or args.sanitize):
@@ -78,7 +82,8 @@ def main():
                 build(tree, binary, args.sanitize, pairs)
                 binaries.append(binary)
         if pairs:
-            sample_bursts(*binaries, pairs, args.interval_ms, "order" if args.order_pairs else "burst")
+            mode = "mix" if args.mix_pairs else "order" if args.order_pairs else "burst"
+            sample_bursts(*binaries, pairs, args.interval_ms, mode)
         if not args.bench:
             return
         samples = {}
