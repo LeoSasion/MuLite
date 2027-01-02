@@ -208,6 +208,73 @@ void CheckOwnerChanges() {
     }
 }
 
+// Change the live animation after publication so a read of live fields is
+// distinguishable from a snap to the published frame. Include the prior
+// key as well as the fractional frame in both paths.
+void CheckPublishedParts() {
+    auto& actor=Actor(399);
+    auto& part=Piece(actor,0);
+    auto read=[](bool continuous,float previous,float current,float prior) {
+        RenderPosePair pair;
+        assert(RenderSnapshots_Part(399,0,RenderInterpolation_MaxDisplacement,pair));
+        assert(pair.continuous==continuous && pair.previous.animationFrame==previous);
+        assert(pair.current.animationFrame==current && pair.current.priorAnimationFrame==prior);
+        Check(20,true);
+    };
+    Tower::ready=true;
+    for (int tick=0;tick<2;++tick) Step({1,11,0},tick,false);
+    part.AnimationFrame=7.5f;
+    part.PriorAnimationFrame=6.f;
+    read(true,.75f,1.5f,1.f);
+    actor.Object.Teleport=1;
+    read(false,.75f,1.5f,1.f);
+    actor.Object.Teleport=0;
+    ++actor.Object.Type;
+    read(false,.75f,1.5f,1.f);
+    --actor.Object.Type;
+    auto replace=[&](auto& field) {
+        ++field;
+        read(false,7.5f,7.5f,6.f);
+        --field;
+    };
+    replace(part.Type);
+    replace(part.Level);
+    replace(part.Option1);
+    replace(part.LinkBone);
+    replace(actor.Key);
+    replace(SceneFlag);
+    RenderSnapshots_NewCharacter(&actor);
+    read(false,7.5f,7.5f,6.f);
+
+    // The latest Begin supplies the pose. A later End may preserve
+    // continuity but cannot restore it after an identity change.
+    Step({1,11,0},2,false);
+    RenderSnapshots_BeginStep();
+    part.AnimationFrame=.5f;
+    part.PriorAnimationFrame=.25f;
+    RenderSnapshots_BeginStep();
+    part.AnimationFrame=1.25f;
+    part.PriorAnimationFrame=1.f;
+    RenderSnapshots_EndStep();
+    read(true,.5f,1.25f,1.f);
+    part.AnimationFrame=2.f;
+    RenderSnapshots_EndStep();
+    read(true,.5f,2.f,1.f);
+    ++part.Level;
+    RenderSnapshots_EndStep();
+    read(false,.5f,2.f,1.f);
+    --part.Level;
+    RenderSnapshots_EndStep();
+    read(false,.5f,2.f,1.f);
+    const auto model=part.Type;
+    part.Type=-1;
+    actor.Object.AnimationFrame=3.5f;
+    RenderSnapshots_BeginStep();
+    part.Type=model;
+    RenderSnapshots_EndStep();
+    read(false,3.5f,2.f,1.f);
+}
+
 #ifdef ACTOR_SOAK
 // Cost of a whole checked replay step, including the independent oracle,
 // copies and exact state restoration. Exclude the idle interval.
@@ -286,12 +353,28 @@ static void CompareApply(int seed) {
         const int count=id==5 ? 6 : id==4 ? 12 : 24;
         const Profile p=profiles[id];
         std::clock_t draw[2]{};
+#ifdef ACTOR_COMPARE_CAPTURE
+        std::clock_t capture[2]{};
+#endif
         for (int k=-3;k<count;++k) {
             int tick=seed+3+k;
-            State(p,tick*2,true,false);
-            BeforeSnapshots_BeginStep(); RenderSnapshots_BeginStep();
-            State(p,tick*2+1,false,false);
-            BeforeSnapshots_EndStep(); RenderSnapshots_EndStep();
+            for (int phase:{0,1}) {
+                State(p,tick*2+phase,!phase,false);
+                for (int j:{0,1}) {
+                    const bool fresh=(seed+k+t+j)&1;
+#ifdef ACTOR_COMPARE_CAPTURE
+                    const auto start=std::clock();
+#endif
+                    if (phase) {
+                        if (fresh) RenderSnapshots_EndStep(); else BeforeSnapshots_EndStep();
+                    } else {
+                        if (fresh) RenderSnapshots_BeginStep(); else BeforeSnapshots_BeginStep();
+                    }
+#ifdef ACTOR_COMPARE_CAPTURE
+                    if (k>=0) capture[fresh]+=std::clock()-start;
+#endif
+                }
+            }
             const int rem=1+(tick*7)%39;
             for (int j:{0,1}) {
                 const bool fresh=(seed+k+t+j)&1;
@@ -305,7 +388,11 @@ static void CompareApply(int seed) {
             }
         }
         auto us=1.e6/CLOCKS_PER_SEC/count;
-        std::printf("%d,%.4f,%.4f\n",id,draw[0]*us,draw[1]*us);
+        std::printf("%d,%.4f,%.4f",id,draw[0]*us,draw[1]*us);
+#ifdef ACTOR_COMPARE_CAPTURE
+        std::printf(",%.4f,%.4f",capture[0]*us,capture[1]*us);
+#endif
+        std::putchar('\n');
     }
 }
 #endif
@@ -336,5 +423,6 @@ int main(int argc,char** argv) {
         Check(40-n%41,false);
     }
     CheckOwnerChanges();
-    std::fprintf(stderr,"PASS 170 draws with 11 parts, late replacements, teleports and restored state\n");
+    CheckPublishedParts();
+    std::fprintf(stderr,"PASS 185 draws with 11 parts, late replacements, repeated captures and restored state\n");
 }

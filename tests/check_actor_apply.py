@@ -47,12 +47,16 @@ def main():
     ap.add_argument("--pairs", type=int, default=4)
     ap.add_argument("--seed", type=int, default=9301)
     ap.add_argument("--interval-ms", type=int, default=1000)
+    ap.add_argument("--capture", action="store_true",
+                    help="also time BeginStep + EndStep, excluding changes to the live input")
     args = ap.parse_args()
     if args.pairs < 1 or args.seed < 0 or args.seed+args.pairs > 10000 or args.interval_ms < 0:
         ap.error("use a positive pair count, seeds in 0..9999 and a nonnegative interval")
     cxx = os.environ.get("CXX", "c++")
     flags = [cxx, "-std=c++17", "-O3", "-ffp-contract=off", "-fno-strict-aliasing",
              "-ffunction-sections", "-fdata-sections", "-DACTOR_COMPARE_APPLY"]
+    if args.capture:
+        flags.append("-DACTOR_COMPARE_CAPTURE")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
         old = build(args.before, work, flags, True)
@@ -60,7 +64,10 @@ def main():
         for name, group in (("A", old+new), ("B", new+old)):
             subprocess.run([cxx, "-Wl,--gc-sections", *group, "-o", work/name], check=True)
         out = csv.writer(sys.stdout, lineterminator="\n")
-        out.writerow(("seed", "layout", "profile", "old_us", "new_us"))
+        fields = ("profile", "old_us", "new_us")
+        if args.capture:
+            fields += ("old_capture_us", "new_capture_us")
+        out.writerow(("seed", "layout", *fields))
         for i in range(args.pairs):
             link = "ABBA"[i % 4]
             seed = args.seed+i
@@ -68,6 +75,8 @@ def main():
             if sorted(line.split(",")[0] for line in rows) != list("012345"):
                 raise SystemExit("Incomplete paired trace")
             for row in csv.reader(rows):
+                if len(row) != len(fields):
+                    raise SystemExit("Incomplete paired sample")
                 out.writerow((seed, link, *row))
             sys.stdout.flush()
             if i+1 < args.pairs:
