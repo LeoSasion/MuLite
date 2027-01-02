@@ -21,10 +21,20 @@ static void CheckMixedLengths(CHARACTER* actors, BMD& model) {
     shortModel.NumBones=1;
     longModel.NumBones=200;
     longModel.Bones=reinterpret_cast<unsigned char*>(rows.data());
-    for (int live:{18,199,400,7,400}) {
+    longModel.BoneHead=-1;
+    for (int live:{18,199,400,7,400,6,8,9,10}) {
+        // Reuse the same model pointer with holes at either edge, a
+        // maximal 100 runs, a solid block, then no writable bones.
+        if (live<=10 && live!=7) {
+            for (unsigned i=0;i<rows.size();++i) {
+                rows[i]=source[0];
+                rows[i].Dummy=live==10 || (live==6 && !(i%2)) || (live==8 && i%2);
+                if (live==9 && i) rows[i].Parent=0;
+            }
+        }
         for (int i=0;i<400;++i) {
             auto& o=actors[i].Object;
-            o.Type=(live==7 || live==400) ? 389 : 388+(i+live)%3;
+            o.Type=(live<=10 || live==400) ? 389 : 388+(i+live)%3;
             o.Visible=i<live;
         }
         ObjectPose_BeginBatch();

@@ -120,8 +120,41 @@ static void profilePreparation(BMD& model, int seed) {
     }
 }
 
+#ifndef __EMSCRIPTEN__
+// Time only the main-thread reads after the workers have joined. The
+// eligibility boundary and direct reuse decisions are checked in the
+// guard translation unit. Retain a below-threshold serial control.
+static void profileConsumption(BMD& model, int seed) {
+    static std::array<std::array<float,200 * 12>,400> poses{};
+    auto stamp=[] {
+        timespec ts{};
+        if (clock_gettime(CLOCK_THREAD_CPUTIME_ID,&ts)) std::abort();
+        return static_cast<long long>(ts.tv_sec)*1000000000+ts.tv_nsec;
+    };
+    model.BodyHeight=0.f;
+    constexpr int counts[]={17,18,100,400};
+    for (int p=0;p<4;++p) {
+        const int live=counts[(p+seed)%4];
+        std::array<long long,13> samples;
+        for (int k=-3;k<int(samples.size());++k) {
+            update(model,1000+53*seed+k);
+            for (int j=live;j<400;++j) actors[j].Object.Live=0;
+            ObjectPose_BeginBatch();
+            const auto start=stamp();
+            for (int i=0;i<live;++i)
+                ObjectPose_PrepareBones(&actors[i].Object,&model,poses[i].data(),1);
+            const auto end=stamp();
+            ObjectPose_EndBatch();
+            if (k>=0) samples[k]=end-start;
+        }
+        std::sort(samples.begin(),samples.end());
+        std::printf("%d,%.3f\n",live,samples[samples.size()/2]*.001);
+    }
+}
+#endif
+
 int main(int argc, char** argv) {
-    assert(argc == 4 || argc == 5);
+    assert(argc == 4 || argc == 5 || argc == 6);
     const int seconds = std::atoi(argv[1]), hz = std::atoi(argv[2]);
     assert(seconds >= 0 && seconds <= 7200 && hz >= 1 && hz <= 60);
     CharactersClient = reinterpret_cast<std::uintptr_t>(actors.data());
@@ -135,10 +168,14 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "%u workers, %d bones, %d actions, %d Hz\n", team.Workers(), model.NumBones, model.NumActions, hz);
     if (!team.Workers()) return 2;
     const bool checkWrap = argc == 5 && !std::strcmp(argv[4], "--check-wrap");
-    if (argc == 5 && !checkWrap) {
+    if (argc >= 5 && !checkWrap) {
         const int seed = std::atoi(argv[4]);
         assert(!seconds && seed >= 0 && seed < 1000);
-        profilePreparation(model, seed);
+        if (argc==5) profilePreparation(model, seed);
+#ifndef __EMSCRIPTEN__
+        else if (!std::strcmp(argv[5],"--consume")) profileConsumption(model,seed);
+#endif
+        else return 2;
     } else if (!seconds) {
         for (int k = 0; k < 32; ++k) frame(model, k, true);
         CheckPoseBatchGuards(actors.data(), model, checkWrap);
