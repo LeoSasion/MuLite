@@ -4,6 +4,7 @@
 // MU_COMBAT_INTERVAL_MS optionally pauses between events. Only elapsed_s
 // includes these pauses. Per-event CPU and wall times exclude the pause,
 // setup, CSV output and RSS collection. No network or graphics required.
+// Optional MU_COMBAT_TIMELINE writes a new per-event Linux CSV.
 #ifdef NDEBUG
 #error Combat replay requires assertions
 #endif
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <sys/resource.h>
 #include <thread>
 #include <unistd.h>
 
@@ -28,6 +30,18 @@ class CombatSoak {
     bool enabled = false;
     int count = 0;
     std::chrono::milliseconds interval{0};
+    std::FILE* timeline = nullptr;
+    rusage prior{};
+
+    static rusage usage()
+    {
+        rusage current{};
+        if (getrusage(RUSAGE_SELF, &current)) {
+            std::perror("getrusage");
+            std::exit(2);
+        }
+        return current;
+    }
 
     void report()
     {
@@ -51,6 +65,7 @@ class CombatSoak {
                     wall[count - 1], over(wall, 40000), over(wall, 50000),
                     cpu[percentile(50)], cpu[percentile(99)], cpu[count - 1], over(cpu, 40000));
         std::fflush(stdout);
+        if (timeline && std::fflush(timeline)) std::exit(2);
         count = 0;
     }
 
@@ -60,7 +75,9 @@ public:
     CombatSoak(const char* label, int events) : name(label), perRound(events)
     {
         const char* value = std::getenv("MU_COMBAT_ROUNDS");
-        if (!value) return;
+        const char* path = std::getenv("MU_COMBAT_TIMELINE");
+        if (!value && !path) return;
+        if (!value) value = "1";
         char* end;
         long n = std::strtol(value, &end, 10);
         if (*end || n < 1 || n > 10000000) {
@@ -76,6 +93,12 @@ public:
             }
             interval = std::chrono::milliseconds(ms);
         }
+        if (path) {
+            timeline = std::fopen(path, "wx");
+            if (!timeline) { std::perror(path); std::exit(2); }
+            if (std::fputs("event,sample,wall_us,cpu_us,minflt,majflt,nvcsw,nivcsw\n", timeline) < 0)
+                std::exit(2);
+        }
         enabled = true;
         std::puts("event,samples,elapsed_s,window,rss_kib,p50_us,p95_us,p99_us,max_us,"
                   "over_40ms,over_50ms,cpu_p50_us,cpu_p99_us,cpu_max_us,cpu_over_40ms");
@@ -86,6 +109,7 @@ public:
     {
         if (!enabled) return;
         if (samples && interval.count()) std::this_thread::sleep_for(interval);
+        if (timeline) prior = usage();
         process = std::clock();
         before = Clock::now();
     }
@@ -96,6 +120,14 @@ public:
         if (!enabled) return;
         wall[count] = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - before).count();
         cpu[count] = (std::clock() - process) * 1000000LL / CLOCKS_PER_SEC;
+        if (timeline) {
+            const auto after = usage();
+            if (std::fprintf(timeline, "%s,%lld,%lld,%lld,%ld,%ld,%ld,%ld\n",
+                             name, samples, wall[count], cpu[count],
+                             after.ru_minflt - prior.ru_minflt, after.ru_majflt - prior.ru_majflt,
+                             after.ru_nvcsw - prior.ru_nvcsw, after.ru_nivcsw - prior.ru_nivcsw) < 0)
+                std::exit(2);
+        }
         if (++count == int(wall.size())) report();
     }
 
@@ -103,5 +135,6 @@ public:
     {
         assert(samples == 1LL * rounds * perRound);
         if (count) report();
+        if (timeline && std::fclose(timeline)) std::exit(2);
     }
 };
