@@ -1,0 +1,84 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 50eda1d037603550229edab4cbbfb03ae33eef90..87566c5470b5063efbce3794f188ccc8efe1296c 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1064,8 +1064,8 @@
+     },
+     "client/src/game/frame/RenderFxSnapshots.cpp": {
+       "after": [
+-        12249,
+-        "3b11134060e2dfc485d9f7cd69071805f0b171de"
++        11710,
++        "818400c8866691e0e3083a91b5ce5ffdd7ebe5bc"
+       ],
+       "before": [
+         6700,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "53930fc0effdfe362251f43d5fc6c40123fd613a1625f7d27e419eba318e8ca9",
+-    "patches/client/game/frame.patch": "ca16c8ebfcae6f20e8af2d738bb2c64fcdb3b16d88c25f84ca284116f1c755bd",
++    "patches/client/game/frame.patch": "cc2ef602bf4051e186f332f54ec05c849679971fb2427515c230759274b0fad4",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index fc469df43cfaac4d7866aeed342232acaa384c72..1b4f49ee6be0dda46f1b1e5572e75c60516d3b4e 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -184,10 +184,10 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
+  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
+  void RenderDerivedState_SaveObject(void *node);
+ diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
+-index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805f0b171de 100644
++index 01a416b967413642bf3b28a2be212e531ffe57fb..818400c8866691e0e3083a91b5ce5ffdd7ebe5bc 100644
+ --- a/client/src/game/frame/RenderFxSnapshots.cpp
+ +++ b/client/src/game/frame/RenderFxSnapshots.cpp
+-@@ -1,76 +1,125 @@
++@@ -1,76 +1,114 @@
+  #include "stdafx.h"
+ -#include "game/core/RenderFxSnapshots.h"
+ -#include "game/core/RenderDerivedState.h"
+@@ -228,23 +228,12 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805
+ -        generations(size), continuous(size,false) {}
+ +        after(size), previousSample(size,NoSample) { paired.reserve(size); unpaired.reserve(size); }
+ +
+-+    // A contiguous live run gives a lower bound on this publication.
+-+    // Skip only tiers we would outgrow, without rescanning the empty
+-+    // suffix of a sparse pool. Capture still copies each slot in order.
+-+    [[gnu::cold]] int CurrentTier(int index, int used, int next) const {
+-+        int live = used + 1;
+-+        for (int i = index + 1; i < count && base[i*bytes]; ++i) ++live;
+-+        while (next < live) next *= 2;
+-+        return next;
+-+    }
+-+
+ +    // Flat slot identities preserve owner lookup and reuse checks. The
+ +    // large payloads (especially JOINT tails) only need storage for live slots.
+ +    // Grow geometrically to each frame's high-water mark, never past the pool.
+ +    std::uint16_t Capture(std::vector<unsigned char>& data, int index, int& used) {
+ +        if (data.size() < (used + 1) * bytes) {
+-+            int next = used == 0 ? 1 : used * 2;
+-+            if (&data == &current && next < count) next = CurrentTier(index, used, next);
+++            const int next = used == 0 ? 1 : used * 2;
+ +            const auto target = (next < count ? next : count) * bytes;
+ +            data.reserve(target); // avoid implicit doubling beyond the final slot
+ +            data.resize(target);
+@@ -335,7 +324,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805
+  }
+  
+  // DESVIACION: capturas externas en CADA paso; ninguna escribe estado del juego.
+-@@ -78,27 +127,66 @@ void RenderFxSnapshots_BeginStep() {
++@@ -78,27 +116,66 @@ void RenderFxSnapshots_BeginStep() {
+      const bool context=published && Context();
+      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
+          Pool &pool=Pools()[domain];
+@@ -415,7 +404,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805
+  }
+  void RenderFxSnapshots_New(const void *slot) {
+      const std::uintptr_t address=(std::uintptr_t)slot;
+-@@ -107,39 +195,71 @@ void RenderFxSnapshots_New(const void *slot) {
++@@ -107,39 +184,71 @@ void RenderFxSnapshots_New(const void *slot) {
+          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
+          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
+              RenderDerivedState_Forget(slot);

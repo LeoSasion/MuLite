@@ -1,0 +1,174 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 50eda1d037603550229edab4cbbfb03ae33eef90..2f26783ac190688873e3c9cd724ecc35b54e1edc 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1108,8 +1108,8 @@
+     },
+     "client/src/game/frame/RenderSnapshots.cpp": {
+       "after": [
+-        21444,
+-        "e153fd25620595178e7bc829e960a23b5926c6f9"
++        20783,
++        "9ef30afd7df0fd0b9fd04d95c4102731a692ef31"
+       ],
+       "before": [
+         19248,
+@@ -7660,7 +7660,7 @@
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+     "patches/client/game/entity.patch": "53930fc0effdfe362251f43d5fc6c40123fd613a1625f7d27e419eba318e8ca9",
+-    "patches/client/game/frame.patch": "ca16c8ebfcae6f20e8af2d738bb2c64fcdb3b16d88c25f84ca284116f1c755bd",
++    "patches/client/game/frame.patch": "32d94ed2ff39d83bd078294e3861874bb18fcdf5ecd149fda325f1bec9ce1bf4",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+     "patches/client/game/npc.patch": "76f10762e67fcf278c06611f1155e1d0422b6751e5bc890a2489ecc468731b0c",
+diff --git a/release/patches/client/game/frame.patch b/release/patches/client/game/frame.patch
+index fc469df43cfaac4d7866aeed342232acaa384c72..8d7b503c731ab3187622afc7362a034d718521f3 100644
+--- a/release/patches/client/game/frame.patch
++++ b/release/patches/client/game/frame.patch
+@@ -798,7 +798,7 @@ index 75f6d4cc5608a0e245da948b04732fc8fd90ab21..4b18d8b8f89b96fe3b42a0cad76297de
+  #include <cstring>
+  
+ diff --git a/client/src/game/frame/RenderSnapshots.cpp b/client/src/game/frame/RenderSnapshots.cpp
+-index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b5926c6f9 100644
++index 6a7717fd85764f1256edded2e93db81f109bc601..9ef30afd7df0fd0b9fd04d95c4102731a692ef31 100644
+ --- a/client/src/game/frame/RenderSnapshots.cpp
+ +++ b/client/src/game/frame/RenderSnapshots.cpp
+ @@ -1,12 +1,12 @@
+@@ -866,7 +866,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b
+      track.current = sample;
+      track.published = true;
+  }
+-@@ -165,6 +167,20 @@ PART_t* Part(CHARACTER& c, int part) {
++@@ -165,6 +167,11 @@ PART_t* Part(CHARACTER& c, int part) {
+      if (part == 9) return &c.Helper;
+      return &c.Flag;
+  }
+@@ -874,36 +874,22 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b
+ +    sample.type = part.Type;
+ +    // Cambiar nivel/opción/hueso sustituye la pieza aunque conserve el modelo.
+ +    sample.detail = part.Level | (part.Option1 << 8) | (part.LinkBone << 16);
+-+}
+-+// Only the identity and animation fields vary between equipped parts.
+-+// The caller supplies the owner and a default part pose.
+-+void ReadEquipped(Sample& sample, const PART_t& part) {
+-+    SetPartIdentity(sample, part);
+-+    sample.pose.animationFrame = part.AnimationFrame;
+-+    sample.pose.priorAnimationFrame = part.PriorAnimationFrame;
+-+    sample.pose.action = part.CurrentAction;
+-+    sample.pose.priorAction = part.PriorAction;
+ +}
+  // character: la muestra del personaje (CharacterSample), que Capture arma una
+  // sola vez por slot en lugar de una por pieza.
+  Sample PartSample(int slot, int index, const Sample& character_sample) {
+-@@ -174,14 +190,8 @@ Sample PartSample(int slot, int index, const Sample& character_sample) {
++@@ -174,9 +181,7 @@ Sample PartSample(int slot, int index, const Sample& character_sample) {
+      const PART_t& part = *Part(*character, index);
+      sample.live = part.Type != -1;
+      if (!sample.live) return sample;
+ -    sample.type = part.Type;
+ -    // Cambiar nivel/opción/hueso sustituye la pieza aunque conserve el modelo.
+ -    sample.detail = part.Level | (part.Option1 << 8) | (part.LinkBone << 16);
+++    SetPartIdentity(sample, part);
+      sample.pose = {};
+--    sample.pose.animationFrame = part.AnimationFrame;
+--    sample.pose.priorAnimationFrame = part.PriorAnimationFrame;
+--    sample.pose.action = part.CurrentAction;
+--    sample.pose.priorAction = part.PriorAction;
+-+    ReadEquipped(sample, part);
+-     return sample;
+- }
+- Sample ItemSample(int slot) {
+-@@ -206,7 +216,7 @@ Sample PointSample(int slot) {
++     sample.pose.animationFrame = part.AnimationFrame;
++     sample.pose.priorAnimationFrame = part.PriorAnimationFrame;
++@@ -206,7 +211,7 @@ Sample PointSample(int slot) {
+  // corta); los nuevos arrancan vacíos y los liberados se descartan.  Al cambiar
+  // de escena o de mapa todas arrancan vacías.
+  void RebuildObjectCache(bool sameScene) {
+@@ -912,7 +898,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b
+      std::vector<const void*> nodes;
+      std::vector<std::uint64_t> generations;
+      std::vector<Track> tracks;
+-@@ -228,7 +238,7 @@ void RebuildObjectCache(bool sameScene) {
++@@ -228,7 +233,7 @@ void RebuildObjectCache(bool sameScene) {
+      objectVersion = SceneObjects::Version();
+  }
+  void Capture(bool begin) {
+@@ -921,7 +907,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b
+      CaptureCamera(begin,sameScene);
+      if (!sameScene || objectVersion != SceneObjects::Version()) RebuildObjectCache(sameScene);
+      if (!begin) movingObjects.clear();
+-@@ -239,20 +249,28 @@ void Capture(bool begin) {
++@@ -239,7 +244,7 @@ void Capture(bool begin) {
+          Track& track=objectTracks[i];
+          if (begin) { Begin(track,sample,sameScene); continue; }
+          End(track,sample,sameScene);
+@@ -930,30 +916,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b
+      }
+      // Un slot libre cuyas pistas ya quedaron muertas no cambia nada: Begin y End
+      // saldrían por StillDead.  Se salta sin armar las 12 muestras del personaje
+-     // (son ~6000 slots, dos veces por tick, y casi todos están libres).
+-     for (int slot = 0; slot < 401; ++slot) {
+--        const CHARACTER* live = Character(slot);
+-+        CHARACTER* live = Character(slot);
+-         if (characterIdle[slot] && !(live && live->Object.Live)) continue;
+-         const Sample character = CharacterSample(slot);
+-         bool idle = StillDead(characters[slot], character);
+-         if (begin) Begin(characters[slot], character, sameScene);
+-         else End(characters[slot], character, sameScene);
+-+        // Share the owner fields between all eleven reads. An absent
+-+        // part keeps the original owner pose if equipped during this step.
+-+        Sample equipped = character, absent = character;
+-+        equipped.pose = {};
+-+        absent.live = false;
+-         for (int part = 0; part < 11; ++part) {
+--            const Sample sample = PartSample(slot, part, character);
+-+            const PART_t* source = character.live ? Part(*live, part) : nullptr;
+-+            const bool worn = source && source->Type != -1;
+-+            if (worn) ReadEquipped(equipped, *source);
+-+            const Sample& sample = worn ? equipped : absent;
+-             idle = idle && StillDead(parts[slot][part], sample);
+-             if (begin) Begin(parts[slot][part], sample, sameScene);
+-             else End(parts[slot][part], sample, sameScene);
+-@@ -273,20 +291,35 @@ void Capture(bool begin) {
++@@ -273,20 +278,35 @@ void Capture(bool begin) {
+          if (begin) Begin(points[slot], sample, sameScene);
+          else End(points[slot], sample, sameScene);
+      }
+@@ -992,7 +955,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b
+  void LimitDisplacement(RenderPosePair& pair, float maximum) {
+      float square = 0.0f;
+      for (int axis = 0; axis < 3; ++axis) {
+-@@ -309,17 +342,7 @@ RenderPose RenderSnapshots_Interpolate(const RenderPosePair& pair, float alpha)
++@@ -309,17 +329,7 @@ RenderPose RenderSnapshots_Interpolate(const RenderPosePair& pair, float alpha)
+          pose.angle[axis] = BlendAngle(pair.previous.angle[axis], pair.current.angle[axis], alpha);
+          pose.headAngle[axis] = BlendAngle(pair.previous.headAngle[axis], pair.current.headAngle[axis], alpha);
+      }
+@@ -1011,7 +974,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b
+      pose.scale = Blend(pair.previous.scale, pose.scale, alpha);
+      pose.alpha = Blend(pair.previous.alpha, pose.alpha, alpha);
+      return pose;
+-@@ -331,7 +354,6 @@ void RenderSnapshots_EndStep() { Capture(false); RenderFxSnapshots_EndStep(); }
++@@ -331,7 +341,6 @@ void RenderSnapshots_EndStep() { Capture(false); RenderFxSnapshots_EndStep(); }
+  void RenderSnapshots_NewCharacter(const void* entity) {
+      RenderDerivedState_Forget(entity);
+      Equipment_Invalidate(entity);
+@@ -1019,7 +982,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b
+      const int slot = CharacterSlot(entity);
+      if (slot >= 0) ++characterGeneration[slot];
+  }
+-@@ -346,6 +368,30 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
++@@ -346,6 +355,30 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
+      LimitDisplacement(out, maximum);
+      return true;
+  }
+@@ -1050,7 +1013,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..e153fd25620595178e7bc829e960a23b
+  bool RenderSnapshots_Part(int slot, int part, float maximum, RenderPosePair& out) {
+      if (slot < 0 || slot >= 401 || part < 0 || part >= 11 || !Read(parts[slot][part], PartSample(slot, part, CharacterSample(slot)), out))
+          return false;
+-@@ -370,7 +416,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
++@@ -370,7 +403,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
+      if (!Simulation_ReadCameraPose(live)) return false;
+      out.previous=out.current=live; out.continuous=false;
+      if (!cameraPublished || !cameraLive || scene!=SceneFlag ||
