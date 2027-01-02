@@ -29,15 +29,17 @@ static void profileFramePairs(BMD& model, int seed) {
             model=saved;
             update(model,1000+53*seed+k);
             for (int i=live;i<400;++i) actors[i].Object.Live=0;
-            // Alternate A/B and A/A at the same tick. Reverse which one
-            // runs first as well as the order of the two calls in each pair.
+            // Balance cache exposure: A/B plus either A/A or B/B. Each
+            // four-tick group covers both group orders and both side orders.
+            // The control column is 0 for A/B, 1 for A/A and 2 for B/B.
             for (int group=0;group<2;++group) {
-                const bool control=(seed+k+4+group)%2;
+                const bool same=(seed+k+4+group)%2;
+                const int control=same ? 1+(seed+(k+4)/4)%2 : 0;
                 const int first=(seed+(k+4)/2)%2;
                 long long prep[2],read[2],whole[2];
                 for (int pass=0;pass<2;++pass) {
                     const int side=first^pass;
-                    const auto& methods=versions[control?0:side];
+                    const auto& methods=versions[control ? control-1 : side];
                     model=saved;
                     const auto start=stamp();
                     methods.begin();
@@ -54,7 +56,7 @@ static void profileFramePairs(BMD& model, int seed) {
                     assert(!std::memcmp(poses[0][i].data(),poses[1][i].data(),model.NumBones*48));
                 if (k>=0)
                     std::printf("%d,%d,%d,%d,%d,%lld,%lld,%lld,%lld,%lld,%lld\n",seed,live,k,
-                                int(control),first,prep[0],prep[1],read[0],read[1],whole[0],whole[1]);
+                                control,first,prep[0],prep[1],read[0],read[1],whole[0],whole[1]);
             }
         }
     }
