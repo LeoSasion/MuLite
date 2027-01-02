@@ -92,6 +92,25 @@ static Domain domains[]{
 };
 static_assert(std::size(domains)==int(RenderFxPool::Count));
 
+// Verify the first, possibly scattered publication before another capture
+// can overwrite its dense sample indices. Neither layer may alias live data.
+static void CheckFirstPublication()
+{
+    for (int pool=0;pool<int(std::size(domains));++pool) {
+        auto& d=domains[pool];
+        for (int i=0;i<d.count;++i) {
+            const auto* slot=d.slot(i);
+            RenderFxView view;
+            const bool live=RenderFxSnapshots_Read(RenderFxPool(pool),i,view);
+            assert(live==(slot[0]!=0));
+            if (!live) continue;
+            assert(!view.continuous && view.slot==slot && view.current!=slot);
+            assert(view.previous==view.current && view.bytes==d.bytes);
+            assert(!std::memcmp(view.current,slot,d.bytes));
+        }
+    }
+}
+
 static void Compare(int step)
 {
     int domain=0;
@@ -332,18 +351,38 @@ static void CheckInterruptedSteps()
 }
 
 #ifdef FX_PROFILE_PHASES
+static constexpr int coldLive[][7]={
+    {0,0,0,0,0,0,0}, {10,20,60,1,1,1,1}, {61,108,547,5,0,2,0},
+    {200,712,2650,5,10,8,0}, {1000,2000,6000,5,10,100,100}
+};
+static_assert(std::size(coldLive[0])==std::size(domains));
+
+static bool CaptureHeader(std::FILE* file,const char* columns)
+{
+    if (std::fputs(columns,file)<0) return false;
+    for (auto phase:{OldFinish,Finish,OldBegin,Begin})
+        if (std::fprintf(file,",%s_us,%s_calls,%s_bytes",labels[phase],labels[phase],labels[phase])<0)
+            return false;
+    return std::fputc('\n',file)!=EOF;
+}
+
+static bool CaptureRow(std::FILE* file,int intervalMs)
+{
+    for (auto phase:{OldFinish,Finish,OldBegin,Begin}) {
+        const auto& c=costs[phase];
+        if (std::fprintf(file,",%.1f,%zu,%zu",1e6*c.ticks/CLOCKS_PER_SEC,c.calls,c.bytes)<0)
+            return false;
+    }
+    if (std::fputc('\n',file)==EOF || std::fflush(file)) return false;
+    if (intervalMs) std::this_thread::sleep_for(std::chrono::milliseconds(intervalMs));
+    return true;
+}
+
 // Reset both implementations between profiles. Time only the first capture
 // of each layer, keeping slot setup, retirements and verification outside.
 static int ColdSamples(std::FILE* file,unsigned seed,int pairs,int intervalMs)
 {
-    if (std::fputs("pair,profile,flipped",file)<0) return 2;
-    for (auto phase:{OldFinish,Finish,OldBegin,Begin})
-        if (std::fprintf(file,",%s_us,%s_calls,%s_bytes",labels[phase],labels[phase],labels[phase])<0)
-            return 2;
-    if (std::fputc('\n',file)==EOF) return 2;
-    const int live[][7]={{0,0,0,0,0,0,0},{10,20,60,1,1,1,1},{61,108,547,5,0,2,0},
-                         {200,712,2650,5,10,8,0},{1000,2000,6000,5,10,100,100}};
-    static_assert(std::size(live[0])==std::size(domains));
+    if (!CaptureHeader(file,"pair,profile,flipped")) return 2;
     std::array<int,7> profiles{{0,1,2,3,4,5,6}};
     Tower::ready=true; LoadingWorld=0; EnableMainRender=1;
     for (int pair=0;pair<pairs;++pair) {
@@ -355,7 +394,7 @@ static int ColdSamples(std::FILE* file,unsigned seed,int pairs,int intervalMs)
             OldBeginStep(); RenderFxSnapshots_BeginStep();
             int k=0;
             for (auto& d:domains) {
-                const int count=live[std::min(id,4)][k++];
+                const int count=coldLive[std::min(id,4)][k++];
                 assert(count<=d.count);
                 const int offset=rng()%d.count;
                 for (int i=0;i<d.count;++i) {
@@ -372,20 +411,7 @@ static int ColdSamples(std::FILE* file,unsigned seed,int pairs,int intervalMs)
                 if (flipped==j) Measure(OldFinish,OldEndStep);
                 else Measure(Finish,RenderFxSnapshots_EndStep);
             }
-            // Check the very first publication before retiring any slots.
-            // The next capture could otherwise hide an incorrect sample index.
-            for (int pool=0;pool<int(std::size(domains));++pool) {
-                auto& d=domains[pool];
-                for (int i=0;i<d.count;++i) {
-                    const auto* slot=d.slot(i);
-                    RenderFxView view;
-                    const bool live=RenderFxSnapshots_Read(RenderFxPool(pool),i,view);
-                    assert(live==(slot[0]!=0));
-                    if (!live) continue;
-                    assert(!view.continuous && view.slot==slot && view.current!=slot);
-                    assert(view.bytes==d.bytes && !std::memcmp(view.current,slot,d.bytes));
-                }
-            }
+            CheckFirstPublication();
             // From a full publication, retain only the first slot per
             // pool or replace every slot under the very same identity.
             if (id==5) for (auto& d:domains)
@@ -400,17 +426,65 @@ static int ColdSamples(std::FILE* file,unsigned seed,int pairs,int intervalMs)
             OldEndStep(); RenderFxSnapshots_EndStep();
             Compare(pair%41);
             if (std::fprintf(file,"%d,%d,%d",pair,id,int(flipped))<0) return 2;
-            for (auto phase:{OldFinish,Finish,OldBegin,Begin}) {
-                const auto c=costs[phase];
-                if (std::fprintf(file,",%.1f,%zu,%zu",1e6*c.ticks/CLOCKS_PER_SEC,c.calls,c.bytes)<0)
-                    return 2;
-            }
-            if (std::fputc('\n',file)==EOF || std::fflush(file)) return 2;
-            if (intervalMs) std::this_thread::sleep_for(std::chrono::milliseconds(intervalMs));
+            if (!CaptureRow(file,intervalMs)) return 2;
         }
     }
     return 0;
 }
+
+// OpenWorld resets the histories and clears four pools, not all seven.
+// Exercise delayed first use, ordinary growth, a hot burst after an
+// interrupted step and a reload with surviving auxiliary slots.
+// Only the two capture phases are timed, in alternating execution order.
+static int RampSamples(std::FILE* file,unsigned seed,int rounds,int intervalMs)
+{
+    if (!CaptureHeader(file,"round,stage,flipped,occupied")) return 2;
+    constexpr int stages[]={0,1,2,3,4,4,1,1,4,4,1};
+    Tower::ready=true; EnableMainRender=1; LoadingWorld=0;
+    for (int round=0;round<rounds;++round) {
+        OldReset(); RenderFxSnapshots_Reset();
+        for (auto* p:{&domains[0],&domains[1],&domains[2],&domains[6]})
+            std::memset(p->base,0,p->input.size());
+        std::mt19937 rng(seed+round/2);
+        const bool flipped=round%2;
+        for (int stage=0;stage<int(std::size(stages));++stage) {
+            std::fill_n(costs,PhaseCount,Cost{});
+            for (int j=0;j<2;++j) {
+                if (flipped==j) Measure(OldBegin,OldBeginStep);
+                else Measure(Begin,RenderFxSnapshots_BeginStep);
+            }
+            int active=0;
+            for (int k=0;k<int(std::size(domains));++k) {
+                auto& d=domains[k];
+                const int offset=rng()%d.count;
+                for (int i=0;i<d.count;++i) {
+                    auto* slot=d.slot(i);
+                    if (stage!=0) {
+                        const bool live=(i+offset)%d.count<coldLive[stages[stage]][k];
+                        if (live && !slot[0]) { OldNew(slot); RenderFxSnapshots_New(slot); }
+                        slot[0]=live;
+                    }
+                    if (!slot[0]) continue;
+                    ++active;
+                    const std::uint32_t marker=(unsigned(stage+1)<<20) | (unsigned(k)<<16) | unsigned(i);
+                    std::memcpy(slot+d.bytes-sizeof(marker),&marker,sizeof(marker));
+                }
+            }
+            if (stage==7) LoadingWorld=31;
+            for (int j=0;j<2;++j) {
+                if (flipped==j) Measure(OldFinish,OldEndStep);
+                else Measure(Finish,RenderFxSnapshots_EndStep);
+            }
+            LoadingWorld=0;
+            if (stage==0) CheckFirstPublication();
+            Compare(stage+round%30);
+            if (std::fprintf(file,"%d,%d,%d,%d",round,stage,int(flipped),active)<0) return 2;
+            if (!CaptureRow(file,intervalMs)) return 2;
+        }
+    }
+    return 0;
+}
+
 #endif
 
 #ifdef FX_SAMPLE_STEPS
@@ -609,6 +683,7 @@ static void CheckHistoryBoundaries()
                 std::memcpy(p+d.bytes-sizeof(marker),&marker,sizeof(marker));
             }
             OldEndStep(); RenderFxSnapshots_EndStep();
+            CheckFirstPublication();
             for (int n=keep;n<slots;++n) slot(n)[0]=0;
             if (change) {
                 auto* p=slot(keep-1);
@@ -885,6 +960,11 @@ int main(int argc,char** argv)
     samples=std::fopen(argv[7],"wx");
     if (!samples) { std::perror(argv[7]); return 2; }
 #ifdef FX_PROFILE_PHASES
+    if (!std::strcmp(argv[3],"ramp")) {
+        const int status=RampSamples(samples,std::strtoul(argv[2],nullptr,10),
+                                     std::atoi(argv[5]),std::atoi(argv[6]));
+        return std::fclose(samples) ? 2 : status;
+    }
     if (!std::strcmp(argv[3],"cold")) {
         const int status=ColdSamples(samples,std::strtoul(argv[2],nullptr,10),
                                      std::atoi(argv[5]),std::atoi(argv[6]));
