@@ -64,7 +64,7 @@ index 2895d631092d831aa43840769b6dacfc86877bb0..1e9ee2fd55f00e4a344551f5cc0032e2
 +    bool Insert(const void* key) { return table.Insert(key,key); }
 +};
 diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
-index d638e21a581c40b3010b5c80c36428be8b8b4af9..8da127cad55d0738a4d28b89effcd5858831085e 100644
+index d638e21a581c40b3010b5c80c36428be8b8b4af9..1c915e2a546272eceec830827dba24190b56e525 100644
 --- a/client/src/game/frame/RenderDerivedState.cpp
 +++ b/client/src/game/frame/RenderDerivedState.cpp
 @@ -1,13 +1,13 @@
@@ -200,7 +200,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..8da127cad55d0738a4d28b89effcd585
      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
      RenderFxSnapshots_SaveRenderState();
-@@ -99,26 +139,44 @@ void RenderDerivedState_Begin() {
+@@ -99,26 +139,51 @@ void RenderDerivedState_Begin() {
  void RenderDerivedState_SaveObject(void *node) {
      if (active && node) SaveObject(node,sizeof(OBJECT),true);
  }
@@ -248,7 +248,14 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..8da127cad55d0738a4d28b89effcd585
              SceneObjects::Generation(block.owner)!=block.generation)) continue;
          if (block.bones && !SceneObjects::HasBoneRange(block.owner,block.address,0,block.size)) continue;
 -        memcpy(block.address,arena.data()+block.offset,block.size);
++#ifdef __EMSCRIPTEN__
++        // Both sizes lower to memory.copy in Wasm. Avoid the extra branch.
 +        memcpy(block.address,arena.data()+start,block.size);
++#else
++        // Native builds can inline the common fixed-size restore.
++        if (block.size==sizeof(PARTICLE)) memcpy(block.address,arena.data()+start,sizeof(PARTICLE));
++        else memcpy(block.address,arena.data()+start,block.size);
++#endif
      }
  }
 diff --git a/client/src/game/frame/RenderDerivedState.h b/client/src/game/frame/RenderDerivedState.h
