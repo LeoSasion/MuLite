@@ -11,7 +11,9 @@
 #include <cstring>
 #include <ctime>
 #include <new>
+#include <numeric>
 #include <thread>
+#include <type_traits>
 
 int SceneFlag=5;
 DWORD EnableMainRender=1, LoadingWorld=0;
@@ -48,7 +50,8 @@ constexpr int populations[][domains]={
     {200,712,2650,5,10,8,0}, {1000,2000,6000,5,10,100,100}
 };
 
-static std::size_t CheckTier(const Pool& p,const std::vector<unsigned char>& layer,
+template<class Storage>
+static std::size_t CheckTier(const Pool& p,const Storage& layer,
                              int& peak,int live) {
     // The old growth policy reached the next power of two, capped by the
     // physical slot count. Emptying the scene retained both layers until Reset.
@@ -58,9 +61,30 @@ static std::size_t CheckTier(const Pool& p,const std::vector<unsigned char>& lay
         peak=std::min(n,p.count);
     }
     const std::size_t bytes=peak*p.bytes;
-    assert(bytes==layer.size() && bytes==layer.capacity());
+    assert(bytes==layer.capacity());
+    if constexpr (std::is_same_v<Storage,std::vector<unsigned char>>)
+        assert(bytes==layer.size());
     return bytes;
 }
+
+static bool Selected(int slot,int size,int pool,unsigned seed,int round,int stage,int count) {
+    const unsigned offset=(seed+round*1789u+pool*53+stage*13)%size;
+#ifdef FX_STORAGE_SCATTER
+    constexpr int stride=73;
+    assert(std::gcd(stride,size)==1);
+#else
+    constexpr int stride=1;
+#endif
+    return (slot*stride+offset)%size < unsigned(count);
+}
+
+#ifdef FX_STORAGE_GROWTH
+// All identity fields stay constant. The marker varies with the physical
+// slot and step, even across the old one-byte marker's 256-slot period.
+static std::uint32_t Marker(int index,int round,int stage) {
+    return (unsigned(round)<<20) | (unsigned(stage)<<16) | unsigned(index);
+}
+#endif
 
 template<class Fn> static auto CaptureCost(Fn capture) {
     struct Result { std::size_t calls,bytes; double us; };
@@ -90,7 +114,11 @@ int main(int argc,char** argv) {
         std::puts("round,capture_count,capture_bytes,capture_us,retained_bytes,reset_us,rss_before_kib,rss_after_kib");
     else
         std::puts("round,stage,live,current_bytes,history_bytes,end_count,end_bytes,end_us,"
-                  "end_minor_faults,begin_us,begin_count,begin_bytes,rss_kib,peak_kib");
+                  "end_minor_faults,begin_us,begin_count,begin_bytes,rss_kib,peak_kib"
+#ifdef FX_STORAGE_GROWTH
+                  ",begin_minor_faults"
+#endif
+                  );
     for (int r=0;r<rounds;++r) {
         if (!resetCost) RenderFxSnapshots_Reset();
         double captureUs=0;
@@ -108,21 +136,29 @@ int main(int argc,char** argv) {
             // Its first history capture precedes clearing the inputs on step two.
             if (firstHistory) bucket=j==0 ? 1+int((r+seed)%4) : 0;
             rusage b0{},b1{};
-            if (firstHistory && getrusage(RUSAGE_SELF,&b0)) return 2;
+            bool sampleHistory=firstHistory;
+#ifdef FX_STORAGE_GROWTH
+            sampleHistory=true;
+#endif
+            if (sampleHistory && getrusage(RUSAGE_SELF,&b0)) return 2;
             const auto begin=CaptureCost(RenderFxSnapshots_BeginStep);
-            if (firstHistory && getrusage(RUSAGE_SELF,&b1)) return 2;
+            if (sampleHistory && getrusage(RUSAGE_SELF,&b1)) return 2;
             int active=0;
             for (int k=0;k<domains;++k) {
                 auto& p=Pools()[k];
                 const int count=populations[bucket][k];
                 active+=count;
-                const int offset=(seed+r*1789u+k*53+j*13)%p.count;
                 for (int i=0;i<p.count;++i) {
                     auto* s=p.base+i*p.bytes;
-                    const bool live=(i+offset)%p.count<count;
+                    const bool live=Selected(i,p.count,k,seed,r,j,count);
                     if (live && !s[0]) RenderFxSnapshots_New(s);
                     s[0]=live;
+#ifdef FX_STORAGE_GROWTH
+                    const auto marker=Marker(i,r,j);
+                    if (live) std::memcpy(s+p.bytes-sizeof marker,&marker,sizeof marker);
+#else
                     if (live) s[p.bytes-1]=static_cast<unsigned char>(unsigned(r)+i+j);
+#endif
                 }
             }
             rusage before{},after{};
@@ -134,14 +170,28 @@ int main(int argc,char** argv) {
                 auto& p=Pools()[k];
                 payload+=CheckTier(p,p.current,current[k],populations[bucket][k]);
                 history+=CheckTier(p,p.previous,previous[k],last[k]);
-                last[k]=populations[bucket][k];
                 for (int i=0;i<p.count;++i) {
                     auto* slot=p.base+i*p.bytes;
                     RenderFxView view;
                     const bool live=RenderFxSnapshots_Read(RenderFxPool(k),i,view);
                     assert(live==bool(*slot));
                     if (live) assert(view.current!=slot && !std::memcmp(view.current,slot,p.bytes));
+#ifdef FX_STORAGE_GROWTH
+                    if (!live) continue;
+                    const bool paired=j && Selected(i,p.count,k,seed,r,j-1,last[k]);
+                    assert(view.continuous==paired);
+                    if (!paired) {
+                        assert(view.previous==view.current);
+                        continue;
+                    }
+                    const auto previous=Marker(i,r,j-1);
+                    const auto prefix=p.bytes-sizeof previous;
+                    assert(view.previous!=view.current && view.previous!=slot);
+                    assert(!std::memcmp(view.previous,slot,prefix));
+                    assert(!std::memcmp(view.previous+prefix,&previous,sizeof previous));
+#endif
                 }
+                last[k]=populations[bucket][k];
             }
             if (resetCost) {
                 captureUs+=begin.us+end.us;
@@ -153,10 +203,16 @@ int main(int argc,char** argv) {
                         r,published,history,begin.calls,begin.bytes,begin.us,
                         b1.ru_minflt-b0.ru_minflt,ResidentKiB(),after.ru_maxrss)<0) return 2;
                 published=active;
-            } else if (std::printf("%d,%d,%d,%zu,%zu,%zu,%zu,%.1f,%ld,%.1f,%zu,%zu,%ld,%ld\n",
+            } else {
+                if (std::printf("%d,%d,%d,%zu,%zu,%zu,%zu,%.1f,%ld,%.1f,%zu,%zu,%ld,%ld",
                        r,j,active,payload,history,end.calls,end.bytes,end.us,
                        after.ru_minflt-before.ru_minflt,begin.us,begin.calls,begin.bytes,
                        ResidentKiB(),after.ru_maxrss)<0) return 2;
+#ifdef FX_STORAGE_GROWTH
+                if (std::printf(",%ld",b1.ru_minflt-b0.ru_minflt)<0) return 2;
+#endif
+                if (std::putchar('\n')==EOF) return 2;
+            }
             if (std::fflush(stdout)) return 2;
             if (interval) std::this_thread::sleep_for(std::chrono::milliseconds(interval));
         }

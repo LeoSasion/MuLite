@@ -23,12 +23,18 @@ def main():
                       help="report capture totals and the cost of releasing both layers after each round")
     ap.add_argument("--seed", type=int, default=95400)
     ap.add_argument("--interval-ms", type=int, default=650)
+    ap.add_argument("--scatter", action="store_true", help="permute physical slots without changing occupancy")
+    ap.add_argument("--growth", action="store_true",
+                    help="also record history faults and check the previous sample in the 12-stage run")
     args = ap.parse_args()
+    if args.growth and (args.first_history or args.reset_cost):
+        ap.error("--growth requires the 12-stage CSV")
     if not (0 < args.rounds < 2**31 and 0 <= args.interval_ms < 2**31 and 0 <= args.seed < 2**32):
         ap.error("expected positive rounds, a nonnegative interval and an unsigned 32-bit seed")
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp)/"storage"
-        subprocess.run([os.environ.get("CXX", "c++"), "-O3", "-std=c++17", "-UNDEBUG",
+        defines = (["-DFX_STORAGE_SCATTER"] if args.scatter else []) + (["-DFX_STORAGE_GROWTH"] if args.growth else [])
+        subprocess.run([os.environ.get("CXX", "c++"), "-O3", "-std=c++17", "-UNDEBUG", *defines,
                         "-fno-strict-aliasing", "-ffp-contract=off", "-I", args.game/"client/src",
                         Path(__file__).with_name("fx_storage.cpp"), "-o", exe], check=True)
         options = ["--first-history"] if args.first_history else ["--reset-cost"] if args.reset_cost else []
