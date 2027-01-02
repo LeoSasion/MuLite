@@ -24,10 +24,14 @@ def command(binary):
     return [binary]
 
 
-def build(tree, output, sanitize, burst, soak=False):
+def build(tree, output, sanitize, burst, soak=False, profile=None):
     src = tree.resolve() / "client/src"
     flags = (["-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
              if sanitize else ["-O3"])
+    units = list(UNITS)
+    if profile is not None:
+        flags.append(f"-DMU_CAPTURE_PROFILE={int(profile == 'on')}")
+        units.append("render/RenderProfile.cpp")
     if soak:
         flags += ["-DMU_DERIVED_SOAK"]
     compiler = os.environ.get("CXX", "c++")
@@ -41,7 +45,7 @@ def build(tree, output, sanitize, burst, soak=False):
     subprocess.run([compiler, "-std=c++17", *flags,
                     "-fno-strict-aliasing", "-ffunction-sections", "-fdata-sections",
                     "-Wl,--gc-sections", "-I", src, HERE / "derived_state.cpp",
-                    *(src / name for name in UNITS), "-o", output], check=True)
+                    *(src / name for name in units), "-o", output], check=True)
     subprocess.run(command(output), check=True, stdout=subprocess.DEVNULL if burst or soak else None)
 
 
@@ -75,6 +79,8 @@ def main():
     parser.add_argument("game", type=Path, help="prepared game tree")
     parser.add_argument("--before", type=Path, help="optional earlier prepared game tree")
     parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--profile", choices=("on", "off"),
+                        help="native paired replay with real profiling scopes and a counting timer")
     parser.add_argument("--node", action="store_true",
                         help="run correctness or paired process CPU samples in Node with Emscripten SIMD")
     mode = parser.add_mutually_exclusive_group()
@@ -95,6 +101,8 @@ def main():
         parser.error("sample count and interval must be nonnegative")
     if args.soak and (args.before or args.soak > 2147483646 or args.interval_ms > 2147483647):
         parser.error("use one tree per replay and signed 32-bit step/interval values")
+    if args.profile and (args.soak or args.node or args.bench):
+        parser.error("--profile supports native correctness and paired samples only")
     if args.node and (args.soak or args.bench or args.sanitize):
         parser.error("--node supports correctness and paired samples only")
     if pairs and (not args.before or args.sanitize):
@@ -104,7 +112,7 @@ def main():
         for name, tree in [("before", args.before), ("current", args.game)]:
             if tree:
                 binary = Path(temp) / (name + ".js" if args.node else name)
-                build(tree, binary, args.sanitize, pairs, args.soak)
+                build(tree, binary, args.sanitize, pairs, args.soak, args.profile)
                 binaries.append(binary)
         if args.soak:
             subprocess.run([binaries[0], "soak", str(args.soak), str(args.interval_ms)], check=True)

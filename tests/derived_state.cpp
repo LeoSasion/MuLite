@@ -17,10 +17,14 @@
 #include <random>
 
 int SceneFlag = 5;
+#ifdef MU_CAPTURE_PROFILE
+#include "derived_profile.h"
+#else
 namespace RenderProfile {
 InterpolationScope::InterpolationScope(InterpolationWork w):work(w),measured(false) {}
 InterpolationScope::~InterpolationScope() = default;
 }
+#endif
 extern "C" { BYTE OffsetInventoryItems[64 * 0x44]{}; }
 void Equipment_Invalidate(const void*) {}
 void ItemDrop_SetupRenderRef(BYTE*) { std::abort(); }
@@ -219,6 +223,15 @@ static long long NowNs() {
 
 #endif
 
+// Match the outer scope in Simulation_BeginRender for the timing replay.
+static void BeginCapture()
+{
+#ifdef MU_CAPTURE_PROFILE
+    RenderProfile::InterpolationScope measured(RenderProfile::InterpolationWork::Capture);
+#endif
+    RenderDerivedState_Begin();
+}
+
 // Fresh and replaced slots go through the actual particle allocator.
 // Time additional misses separately. They are not part of the spawn cost.
 static void SampleBurst(int live, int count, bool reuse, int round)
@@ -226,7 +239,7 @@ static void SampleBurst(int live, int count, bool reuse, int round)
     for (int i=0;i<kParticlePoolSize;++i) Particles[i].Live=i<live;
     const int start=reuse?live-count:live;
     const auto before=NowNs();
-    RenderDerivedState_Begin();
+    BeginCapture();
     if (reuse) for(int i=0;i<count;++i) Particles[start+i].Live=0;
     g_ParticleFreeHint=0;
     const auto born=NowNs();
@@ -266,7 +279,7 @@ static void SampleOrder(unsigned seed)
                 }
                 for (int i=0;i<live;++i) Particles[i].Scale=1;
                 const auto start=NowNs();
-                RenderDerivedState_Begin();
+                BeginCapture();
                 const auto captured=NowNs();
                 for (int index:selected) RenderDerivedState_Forget(&Particles[index]);
                 const auto forgotten=NowNs();
@@ -294,7 +307,7 @@ static void CheckSlotKeys()
     static std::array<unsigned char,65540> payload{};
     for (bool late : {false, true, false}) {
         p.Live = j.Live = 0;
-        RenderDerivedState_Begin();
+        BeginCapture();
         auto save = [&] {
             p.Scale = 7;
             j.Scale = 5;
@@ -377,7 +390,7 @@ static void SampleMix(unsigned seed)
         for (int id : order) {
             const int live = PopulateFrame(loads[id],rng());
             const auto start = NowNs();
-            RenderDerivedState_Begin();
+            BeginCapture();
             const auto captured = NowNs();
             for (auto& p : Particles) if (p.Live) p.Scale = 2;
             for (auto& j : Joints) if (j.Live) j.Scale = 3;
@@ -402,6 +415,10 @@ int main(int argc, char** argv)
     EnableMainRender = 1;
     CharactersClient = reinterpret_cast<std::uintptr_t>(characters);
     Models = reinterpret_cast<std::uintptr_t>(ResourceTables::ModelBase());
+#ifdef MU_CAPTURE_PROFILE
+    RenderProfile::active = bool(MU_CAPTURE_PROFILE);
+    if (argc == 1) CheckCaptureScopes();
+#endif
 #ifdef MU_DERIVED_SOAK
     if (argc == 4 && !std::strcmp(argv[1],"soak")) {
         ReplayDerived(std::atoi(argv[2]),std::atoi(argv[3]));
