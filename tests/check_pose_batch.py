@@ -42,6 +42,41 @@ def profile(assets, before, after, pairs, interval, consume):
                   sep=",", flush=True)
 
 
+def frame_pairs(args, work, assets, baseline, units):
+    # Give the older ObjectPose.cpp distinct symbols. Link the exact same
+    # objects in both orders so code layout can be checked separately.
+    command = [os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-ffp-contract=off",
+               "-fno-strict-aliasing", "-ffunction-sections", "-fdata-sections", "-pthread"]
+    prior = baseline.resolve() / "client/src"
+    source = args.game.resolve() / "client/src"
+    names = ("PrepareBones", "PrepareBounds", "PrepareSimulation", "BeginBatch",
+             "EndBatch", "ReuseBones", "RestoreGeometry")
+    old = work / "before.o"
+    subprocess.run([*command, "-DBMD_Animation=Before_Animation",
+                    *(f"-DObjectPose_{n}=Before_{n}" for n in names),
+                    "-I", prior, "-c", prior/"game/entity/ObjectPose.cpp", "-o", old], check=True)
+    files = [Path(__file__).resolve().with_name("pose_batch.cpp"), *(source/name for name in units)]
+    objects = [work / f"unit{i}.o" for i in range(len(files))]
+    for path, target in zip(files, objects):
+        subprocess.run([*command, "-DPOSE_BATCH_PAIR", "-I", source, "-c", path, "-o", target], check=True)
+    driver, current, *common = objects
+    for link, pair in (("A", (old, current)), ("B", (current, old))):
+        subprocess.run([*command, "-Wl,--gc-sections", driver, *pair, *common, "-o", work/link], check=True)
+    print("link,seed,live,tick,control,first,before_prep_ns,after_prep_ns,"
+          "before_read_ns,after_read_ns,before_total_ns,after_total_ns")
+    for seed in range(args.frame_pairs):
+        if seed:
+            time.sleep(args.interval_ms / 1000)
+        link = "ABBA"[seed % 4]
+        rows = subprocess.check_output([work/link, "0", "1", PLAYER, str(seed), "--frame-pairs"],
+                                       cwd=assets, text=True).splitlines()
+        if len(rows) != 128:
+            raise ValueError("Incomplete frame pairs")
+        for row in rows:
+            print(link, row, sep=",")
+        sys.stdout.flush()
+
+
 def run(args, work):
     assets = (args.game/"client/bin/Client").resolve()
     models(assets)
@@ -49,6 +84,8 @@ def run(args, work):
     original, current = work/"original", work/"current"
     guards = Path(__file__).resolve().with_name("pose_batch_guards.cpp")
     units = tuple(guards if name == "game/entity/ObjectPose.cpp" else name for name in UNITS)
+    if args.frame_pairs:
+        return frame_pairs(args, work, assets, baseline, units)
     for tree, binary in ((baseline, original), (args.game, current)):
         if args.wasm:
             js = binary.with_suffix(".js")
@@ -86,13 +123,15 @@ if __name__ == "__main__":
                       help="alternate process CPU measurements for 17, 18, 100 and 400 actors")
     mode.add_argument("--consume-pairs", default=0, type=int,
                       help="median main-thread CPU time to consume prepared poses over 13 batches")
+    mode.add_argument("--frame-pairs", default=0, type=int,
+                      help="compare 16 complete batches per size with a same-process control in each run")
     parser.add_argument("--interval-ms", type=int, default=1000, help="pause between timed processes")
     mode.add_argument("--seconds", default=0, type=int, help="optional paced soak after the trace comparison")
     parser.add_argument("--hz", default=10, type=int, help="pose batches per second, default 10")
     args = parser.parse_args()
     if not 0 <= args.seconds <= 7200 or not 1 <= args.hz <= 60:
         parser.error("Expected 0–7200 seconds and 1–60 Hz")
-    if not 0 <= (args.prepare_pairs or args.consume_pairs) <= 1000 or not 0 <= args.interval_ms <= 60000:
+    if not 0 <= (args.prepare_pairs or args.consume_pairs or args.frame_pairs) <= 1000 or not 0 <= args.interval_ms <= 60000:
         parser.error("Expected 0–1000 pairs and 0–60000 ms intervals")
     with tempfile.TemporaryDirectory() as work:
         run(args, Path(work).resolve())

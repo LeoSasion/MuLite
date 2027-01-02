@@ -153,6 +153,10 @@ static void profileConsumption(BMD& model, int seed) {
 }
 #endif
 
+#ifdef POSE_BATCH_PAIR
+#include "pose_batch_pair.h"
+#endif
+
 int main(int argc, char** argv) {
     assert(argc == 4 || argc == 5 || argc == 6);
     const int seconds = std::atoi(argv[1]), hz = std::atoi(argv[2]);
@@ -174,6 +178,9 @@ int main(int argc, char** argv) {
         if (argc==5) profilePreparation(model, seed);
 #ifndef __EMSCRIPTEN__
         else if (!std::strcmp(argv[5],"--consume")) profileConsumption(model,seed);
+#endif
+#ifdef POSE_BATCH_PAIR
+        else if (!std::strcmp(argv[5],"--frame-pairs")) profileFramePairs(model,seed);
 #endif
         else return 2;
     } else if (!seconds) {
