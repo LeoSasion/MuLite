@@ -16,17 +16,19 @@ UNITS = [
 ]
 
 
-def build(tree, output, sanitize, burst):
+def build(tree, output, sanitize, burst, soak=False):
     src = tree.resolve() / "client/src"
     flags = (["-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
              if sanitize else ["-O3"])
-    if burst:
+    if soak:
+        flags += ["-DMU_DERIVED_SOAK"]
+    if burst or soak:
         flags += ["-ffp-contract=off", "-no-pie"]
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", *flags,
                     "-fno-strict-aliasing", "-ffunction-sections", "-fdata-sections",
                     "-Wl,--gc-sections", "-I", src, HERE / "derived_state.cpp",
                     *(src / name for name in UNITS), "-o", output], check=True)
-    subprocess.run([output], check=True, stdout=subprocess.DEVNULL if burst else None)
+    subprocess.run([output], check=True, stdout=subprocess.DEVNULL if burst or soak else None)
 
 
 def sample_bursts(before, current, pairs, interval, mode):
@@ -67,11 +69,16 @@ def main():
                       help="64 direct retirements in forward, reverse, shuffled and repeated order")
     mode.add_argument("--mix-pairs", type=int, default=0,
                       help="compare capture and restore for 14 mixed FX and actor loads")
-    parser.add_argument("--interval-ms", type=int, default=1000, help="pause between burst processes")
+    mode.add_argument("--soak", type=int, default=0, metavar="STEPS",
+                      help="Linux paced replay with FX history, slot reuse, scene reloads and RSS")
+    parser.add_argument("--interval-ms", type=int, default=1000,
+                        help="pause between burst processes or between soak steps")
     args = parser.parse_args()
     pairs = args.burst_pairs or args.order_pairs or args.mix_pairs
-    if pairs < 0 or args.interval_ms < 0:
+    if pairs < 0 or args.soak < 0 or args.interval_ms < 0:
         parser.error("sample count and interval must be nonnegative")
+    if args.soak and (args.before or args.soak > 2147483646 or args.interval_ms > 2147483647):
+        parser.error("use one tree per replay and signed 32-bit step/interval values")
     if pairs and (not args.before or args.sanitize):
         parser.error("paired measurements require --before and an unsanitized build")
     with tempfile.TemporaryDirectory() as temp:
@@ -79,8 +86,11 @@ def main():
         for name, tree in [("before", args.before), ("current", args.game)]:
             if tree:
                 binary = Path(temp) / name
-                build(tree, binary, args.sanitize, pairs)
+                build(tree, binary, args.sanitize, pairs, args.soak)
                 binaries.append(binary)
+        if args.soak:
+            subprocess.run([binaries[0], "soak", str(args.soak), str(args.interval_ms)], check=True)
+            return
         if pairs:
             mode = "mix" if args.mix_pairs else "order" if args.order_pairs else "burst"
             sample_bursts(*binaries, pairs, args.interval_ms, mode)

@@ -380,12 +380,22 @@ static void SampleMix(unsigned seed)
     }
 }
 
+#ifdef MU_DERIVED_SOAK
+#include "derived_soak.h"
+#endif
+
 int main(int argc, char** argv)
 {
     Tower::ready = true;
     EnableMainRender = 1;
     CharactersClient = reinterpret_cast<std::uintptr_t>(characters);
     Models = reinterpret_cast<std::uintptr_t>(ResourceTables::ModelBase());
+#ifdef MU_DERIVED_SOAK
+    if (argc == 4 && !std::strcmp(argv[1],"soak")) {
+        ReplayDerived(std::atoi(argv[2]),std::atoi(argv[3]));
+        return 0;
+    }
+#endif
     if (argc == 3 && !std::strcmp(argv[1],"mix")) {
         SampleMix(std::strtoul(argv[2],nullptr,10));
     } else if (argc == 3 && !std::strcmp(argv[1],"order")) {
