@@ -184,10 +184,10 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
  void RenderDerivedState_SaveObject(void *node);
 diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
-index 01a416b967413642bf3b28a2be212e531ffe57fb..79e92da97c101d941ef26a96f23bc5404483ea83 100644
+index 01a416b967413642bf3b28a2be212e531ffe57fb..9171fff9b5fd20423e6d1c410f0fbe61181aabc1 100644
 --- a/client/src/game/frame/RenderFxSnapshots.cpp
 +++ b/client/src/game/frame/RenderFxSnapshots.cpp
-@@ -1,76 +1,114 @@
+@@ -1,76 +1,125 @@
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
 -#include "game/core/RenderDerivedState.h"
@@ -228,12 +228,23 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..79e92da97c101d941ef26a96f23bc540
 -        generations(size), continuous(size,false) {}
 +        after(size), previousSample(size,NoSample) { paired.reserve(size); unpaired.reserve(size); }
 +
++    // A contiguous live run gives a lower bound on this publication.
++    // Skip only tiers we would outgrow, without rescanning the empty
++    // suffix of a sparse pool. Capture still copies each slot in order.
++    [[gnu::cold]] int CurrentTier(int index, int used, int next) const {
++        int live = used + 1;
++        for (int i = index + 1; i < count && base[i*bytes]; ++i) ++live;
++        while (next < live) next *= 2;
++        return next;
++    }
++
 +    // Flat slot identities preserve owner lookup and reuse checks. The
 +    // large payloads (especially JOINT tails) only need storage for live slots.
 +    // Grow geometrically to each frame's high-water mark, never past the pool.
 +    std::uint16_t Capture(std::vector<unsigned char>& data, int index, int& used) {
 +        if (data.size() < (used + 1) * bytes) {
-+            const int next = used == 0 ? 1 : used * 2;
++            int next = used == 0 ? 1 : used * 2;
++            if (&data == &current && next < count) next = CurrentTier(index, used, next);
 +            const auto target = (next < count ? next : count) * bytes;
 +            data.reserve(target); // avoid implicit doubling beyond the final slot
 +            data.resize(target);
@@ -324,7 +335,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..79e92da97c101d941ef26a96f23bc540
  }
  
  // DESVIACION: capturas externas en CADA paso; ninguna escribe estado del juego.
-@@ -78,27 +116,65 @@ void RenderFxSnapshots_BeginStep() {
+@@ -78,27 +127,65 @@ void RenderFxSnapshots_BeginStep() {
      const bool context=published && Context();
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
          Pool &pool=Pools()[domain];
@@ -403,7 +414,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..79e92da97c101d941ef26a96f23bc540
  }
  void RenderFxSnapshots_New(const void *slot) {
      const std::uintptr_t address=(std::uintptr_t)slot;
-@@ -107,39 +183,71 @@ void RenderFxSnapshots_New(const void *slot) {
+@@ -107,39 +194,71 @@ void RenderFxSnapshots_New(const void *slot) {
          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
              RenderDerivedState_Forget(slot);
