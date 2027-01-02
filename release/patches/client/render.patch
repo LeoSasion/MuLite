@@ -7551,7 +7551,7 @@ index b235d66941232e61bdefab4291514d5a3e4e60d3..6d3bec8caeaa4cc4309f88ae020aefb5
 -#include "render/Particle_Draw.h"
 +#include "render/effects/Particle_Draw.h"
 diff --git a/client/src/render/effects/Particle_Move.cpp b/client/src/render/effects/Particle_Move.cpp
-index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b9815602b 100644
+index eac00a56f37c6573d0048e0524e359b7ab31f12d..5dbd9172573674e419d3163d2cc1f823e786ac57 100644
 --- a/client/src/render/effects/Particle_Move.cpp
 +++ b/client/src/render/effects/Particle_Move.cpp
 @@ -2,6 +2,11 @@
@@ -7626,16 +7626,19 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
      }
      return ParticleStep::Break;
  }
-@@ -740,8 +717,57 @@ static ParticleStep MoveParticles_FireSub11(float& fVar15, int& iVar9)
+@@ -740,8 +717,75 @@ static ParticleStep MoveParticles_FireSub11(float& fVar15, int& iVar9)
      return ParticleStep::Break;
  }
  
 +namespace {
-+// MoveParticles owns this scratch. Rotation depends on direction, not on
-+// position, velocity, lifetime or the identity of a recycled particle.
++// A spark's bounce changes gravity, usually leaving angle and velocity
++// alone. Reuse its rotated displacement only for an exact match of both.
++// Smoke and other types rotate the current velocity every tick.
 +struct ParticleRotation {
-+    float angle[3], matrix[12];
-+    bool valid;
++    float angle[3];
++    // Matrix stores 3x4, Spark stores velocity in 0..2 and delta in 3..5.
++    float data[12];
++    enum { Empty, Matrix, Spark } kind;
 +};
 +ParticleRotation rotations[kParticlePoolSize]{};
 +
@@ -7655,21 +7658,36 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
 +#endif
 +    if (changed) {
 +        radians=Math_DegreesToRadians;
-+        for (auto& entry:rotations) entry.valid=false;
++        for (auto& entry:rotations) entry.kind=ParticleRotation::Empty;
 +    }
 +}
 +
 +[[gnu::noinline]] void MoveParticle(int slot, float* position, float* angle, float* velocity)
 +{
 +    auto& rotation=rotations[slot];
-+    // Bitwise comparison distinguishes signed zero and subnormal inputs.
-+    if (!rotation.valid || std::memcmp(rotation.angle,angle,sizeof(rotation.angle))) {
++    // Only exact bit patterns match, including signed zero.
++    const bool spark=Particles[slot].Type==BITMAP_SPARK;
++    const bool same=rotation.kind!=ParticleRotation::Empty &&
++                    !std::memcmp(rotation.angle,angle,sizeof(rotation.angle));
++    if (same && rotation.kind==ParticleRotation::Spark && spark &&
++        !std::memcmp(rotation.data,velocity,3*sizeof(float))) {
++        for (int i=0; i<3; ++i) position[i]+=rotation.data[i+3];
++        return;
++    }
++    if (!same || rotation.kind!=ParticleRotation::Matrix) {
 +        std::memcpy(rotation.angle,angle,sizeof(rotation.angle));
-+        Matrix_BuildFromEuler(angle,rotation.matrix);
-+        rotation.valid=true;
++        Matrix_BuildFromEuler(angle,rotation.data);
++        rotation.kind=ParticleRotation::Matrix;
 +    }
 +    float delta[3];
-+    Vector_Rotate(velocity,rotation.matrix,delta);
++    Vector_Rotate(velocity,rotation.data,delta);
++    // A velocity change at the same angle switches this slot back to
++    // the matrix until its next turn, even if the spark is recycled.
++    if (spark && !same) {
++        std::memcpy(rotation.data,velocity,3*sizeof(float));
++        std::memcpy(rotation.data+3,delta,sizeof(delta));
++        rotation.kind=ParticleRotation::Spark;
++    }
 +    for (int i=0; i<3; ++i) position[i]+=delta[i];
 +}
 +}
@@ -7684,7 +7702,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
      g_ParticleFreeHint = 0;   // acá se liberan slots: Particle_Spawn vuelve a buscar desde el principio
      float fVar15, fVar19, fVar3;
      float10 fVar11, fVar12;
-@@ -784,11 +810,18 @@ void __stdcall MoveParticles(void)
+@@ -784,11 +828,18 @@ void __stdcall MoveParticles(void)
          shakePos[s] = fVar15;
      }
  
@@ -7705,7 +7723,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
  
          // Decrement lifetime
          iVar5 = P_LIFE(iVar9);
-@@ -801,7 +834,7 @@ void __stdcall MoveParticles(void)
+@@ -801,7 +852,7 @@ void __stdcall MoveParticles(void)
          float* pPos = &P_POSX(iVar9);
          float* pDir = &P_DIRX(iVar9);
          float* pVel = &P_VELX(iVar9);
@@ -7714,7 +7732,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
  
          fVar15 = 1.0f;
          iVar5 = P_TYPE(iVar9);
-@@ -810,20 +843,6 @@ void __stdcall MoveParticles(void)
+@@ -810,20 +861,6 @@ void __stdcall MoveParticles(void)
          // The original binary has a complex nested switch. We replicate the
          // structure exactly, including fall-through and goto patterns.
  
@@ -7735,7 +7753,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
  
          if (iVar5 > 0x4c4) {
              // High type range: 0x4c5..0x599
-@@ -879,12 +898,6 @@ void __stdcall MoveParticles(void)
+@@ -879,12 +916,6 @@ void __stdcall MoveParticles(void)
                      if (step == ParticleStep::Break) break;
                  }
                  break;
@@ -7748,7 +7766,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
              case BITMAP_FLARE:
                  {
                      const ParticleStep step = MoveParticles_Flare(fVar11, fVar12, fVar15, iVar5, iVar9);
-@@ -898,12 +911,6 @@ void __stdcall MoveParticles(void)
+@@ -898,12 +929,6 @@ void __stdcall MoveParticles(void)
                  }
                  break;
              case BITMAP_ADV_SMOKE:
@@ -7761,7 +7779,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
                  {
                      const ParticleStep step = MoveParticles_Type1382(fVar15, iVar9, uVar7);
                      if (step == ParticleStep::Break) break;
-@@ -1046,7 +1053,7 @@ void __stdcall MoveParticles(void)
+@@ -1046,7 +1071,7 @@ void __stdcall MoveParticles(void)
                      lt0[0] = lightF;  // placeholder
                      lt0[1] = lightF;
                      lt0[2] = lightF;
@@ -7770,7 +7788,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
                  }
                  // AddTerrainLight — second call with color modulation
                  {
-@@ -1054,7 +1061,7 @@ void __stdcall MoveParticles(void)
+@@ -1054,7 +1079,7 @@ void __stdcall MoveParticles(void)
                      lt1[0] = lightF * 0.2f;
                      lt1[1] = lightF * 0.4f;
                      lt1[2] = lightF;
@@ -7779,7 +7797,7 @@ index eac00a56f37c6573d0048e0524e359b7ab31f12d..881b9dd543ad0c94adecbd591952180b
                  }
                  continue;
              }
-@@ -1378,7 +1385,6 @@ void __stdcall MoveParticles(void)
+@@ -1378,7 +1403,6 @@ void __stdcall MoveParticles(void)
          }
  
          case BITMAP_BLOOD:
