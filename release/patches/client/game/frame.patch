@@ -786,7 +786,7 @@ index 75f6d4cc5608a0e245da948b04732fc8fd90ab21..4b18d8b8f89b96fe3b42a0cad76297de
  #include <cstring>
  
 diff --git a/client/src/game/frame/RenderSnapshots.cpp b/client/src/game/frame/RenderSnapshots.cpp
-index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac00169a7b 100644
+index 6a7717fd85764f1256edded2e93db81f109bc601..c5814035073a7803b233011dc630d0438cdbadc2 100644
 --- a/client/src/game/frame/RenderSnapshots.cpp
 +++ b/client/src/game/frame/RenderSnapshots.cpp
 @@ -1,12 +1,12 @@
@@ -809,8 +809,15 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
  #include "scenes/ObjectRegistry.h"
  #include <cmath>
  #include <cstdint>
-@@ -48,11 +48,8 @@ struct Track {
-     bool published = false, continuous = false;
+@@ -44,15 +44,13 @@ struct Sample {
+     int teleport = 0;
+ };
+ struct Track {
+-    Sample previous, current;
+-    bool published = false, continuous = false;
++    Sample current;
++    RenderPose previous;
++    bool published = false, continuous = false, previousLive = false;
  };
  Track characters[401], parts[401][11], items[1000], points[100];
 -// Objetos de escena con sus pistas en listas paralelas.  Se vuelven a armar
@@ -823,7 +830,31 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
  std::vector<const void*> objectNodes;
  std::vector<std::uint64_t> objectGenerations;
  std::vector<Track> objectTracks;
-@@ -206,7 +203,7 @@ Sample PointSample(int slot) {
+@@ -108,16 +106,20 @@ bool Same(const Sample& a, const Sample& b) {
+ // nunca (Read y Same exigen live), así que no hace falta copiarla.  Son la
+ // mayoría de los ~6000 slots y se recorren dos veces por tick.
+ bool StillDead(const Track& track, const Sample& sample) {
+-    return !sample.live && track.published && !track.previous.live && !track.current.live;
++    return !sample.live && track.published && !track.previousLive && !track.current.live;
+ }
+ void Begin(Track& track, const Sample& sample, bool sameScene) {
+     if (StillDead(track, sample)) { track.continuous = false; return; }
+     track.continuous = sameScene && track.published && Same(track.current, sample);
+-    track.previous = sample;
++    track.previous = sample.pose;
++    track.previousLive = sample.live;
+ }
+ void End(Track& track, const Sample& sample, bool sameScene) {
+     if (StillDead(track, sample)) { track.continuous = false; return; }
+-    track.continuous = track.continuous && sameScene && Same(track.previous, sample);
++    // Begin only sets continuous when the published identity and stable
++    // teleport match the start. Each End preserves that invariant or
++    // clears the flag, so no second copy of the identity is needed.
++    track.continuous = track.continuous && sameScene && Same(track.current, sample);
+     track.current = sample;
+     track.published = true;
+ }
+@@ -206,7 +208,7 @@ Sample PointSample(int slot) {
  // corta); los nuevos arrancan vacíos y los liberados se descartan.  Al cambiar
  // de escena o de mapa todas arrancan vacías.
  void RebuildObjectCache(bool sameScene) {
@@ -832,7 +863,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
      std::vector<const void*> nodes;
      std::vector<std::uint64_t> generations;
      std::vector<Track> tracks;
-@@ -228,7 +225,7 @@ void RebuildObjectCache(bool sameScene) {
+@@ -228,7 +230,7 @@ void RebuildObjectCache(bool sameScene) {
      objectVersion = SceneObjects::Version();
  }
  void Capture(bool begin) {
@@ -841,7 +872,16 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
      CaptureCamera(begin,sameScene);
      if (!sameScene || objectVersion != SceneObjects::Version()) RebuildObjectCache(sameScene);
      if (!begin) movingObjects.clear();
-@@ -273,20 +270,35 @@ void Capture(bool begin) {
+@@ -239,7 +241,7 @@ void Capture(bool begin) {
+         Track& track=objectTracks[i];
+         if (begin) { Begin(track,sample,sameScene); continue; }
+         End(track,sample,sameScene);
+-        if (!track.continuous || !SamePose(track.previous.pose,track.current.pose)) movingObjects.push_back(node);
++        if (!track.continuous || !SamePose(track.previous,track.current.pose)) movingObjects.push_back(node);
+     }
+     // Un slot libre cuyas pistas ya quedaron muertas no cambia nada: Begin y End
+     // saldrían por StillDead.  Se salta sin armar las 12 muestras del personaje
+@@ -273,20 +275,35 @@ void Capture(bool begin) {
          if (begin) Begin(points[slot], sample, sameScene);
          else End(points[slot], sample, sameScene);
      }
@@ -856,7 +896,8 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
 -    if (!track.published || scene != SceneFlag || world != gMapManager.GetCurrentMap() ||
 +    if (!track.published || scene != SceneFlag || world != Tower::CurrentId() ||
          !SameIdentity(track.current, live)) return true;
-     out.previous = track.previous.pose;
+-    out.previous = track.previous.pose;
++    out.previous = track.previous;
      out.current = track.current.pose;
      out.continuous = track.continuous && TeleportStable(live.teleport);
      return true;
@@ -879,7 +920,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
  void LimitDisplacement(RenderPosePair& pair, float maximum) {
      float square = 0.0f;
      for (int axis = 0; axis < 3; ++axis) {
-@@ -309,17 +321,7 @@ RenderPose RenderSnapshots_Interpolate(const RenderPosePair& pair, float alpha)
+@@ -309,17 +326,7 @@ RenderPose RenderSnapshots_Interpolate(const RenderPosePair& pair, float alpha)
          pose.angle[axis] = BlendAngle(pair.previous.angle[axis], pair.current.angle[axis], alpha);
          pose.headAngle[axis] = BlendAngle(pair.previous.headAngle[axis], pair.current.headAngle[axis], alpha);
      }
@@ -898,7 +939,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
      pose.scale = Blend(pair.previous.scale, pose.scale, alpha);
      pose.alpha = Blend(pair.previous.alpha, pose.alpha, alpha);
      return pose;
-@@ -331,7 +333,6 @@ void RenderSnapshots_EndStep() { Capture(false); RenderFxSnapshots_EndStep(); }
+@@ -331,7 +338,6 @@ void RenderSnapshots_EndStep() { Capture(false); RenderFxSnapshots_EndStep(); }
  void RenderSnapshots_NewCharacter(const void* entity) {
      RenderDerivedState_Forget(entity);
      Equipment_Invalidate(entity);
@@ -906,7 +947,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
      const int slot = CharacterSlot(entity);
      if (slot >= 0) ++characterGeneration[slot];
  }
-@@ -346,6 +347,26 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
+@@ -346,6 +352,26 @@ bool RenderSnapshots_Character(int slot, float maximum, RenderPosePair& out) {
      LimitDisplacement(out, maximum);
      return true;
  }
@@ -933,7 +974,7 @@ index 6a7717fd85764f1256edded2e93db81f109bc601..4789c859577b76c7fd400515475114ac
  bool RenderSnapshots_Part(int slot, int part, float maximum, RenderPosePair& out) {
      if (slot < 0 || slot >= 401 || part < 0 || part >= 11 || !Read(parts[slot][part], PartSample(slot, part, CharacterSample(slot)), out))
          return false;
-@@ -370,7 +391,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
+@@ -370,7 +396,7 @@ bool RenderSnapshots_Camera(float maximum, RenderCameraPair& out) {
      if (!Simulation_ReadCameraPose(live)) return false;
      out.previous=out.current=live; out.continuous=false;
      if (!cameraPublished || !cameraLive || scene!=SceneFlag ||
