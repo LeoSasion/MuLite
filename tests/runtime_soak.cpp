@@ -164,14 +164,23 @@ int main(int argc,char** argv) {
     unsigned next=1;
     auto& walls=TowerGrid::floor.wall;
     std::puts("tick,attempt,routes,packets,wall_ns,cpu_ns,reference_ns,current_ns,packets_ns,cape_ns");
-    for (int i=1;i<argc;++i) {
-        const unsigned tick=std::stoul(argv[i]);
+    const bool stream=argc==2 && !std::strcmp(argv[1],"--stream");
+    for (int i=1;stream || i<argc;++i) {
+        unsigned tick=0, timed=1;
+        if (stream) {
+            const int fields=std::scanf("%u %u",&tick,&timed);
+            if (fields==EOF && std::feof(stdin)) break;
+            if (fields!=2 || timed>1) return 2;
+        } else tick=std::stoul(argv[i]);
         if (tick<next || tick>86400*25) return 2;
-        while (next<tick) {
+        // A quiet minute is advanced immediately so a live observer can
+        // follow the producer without replaying a backlog after a spike.
+        while (next<tick || (!timed && next==tick)) {
             r.tick(next-1);
             ++next;
             std::this_thread::sleep_for(std::chrono::milliseconds(SOAK_REVISIT_GAP_MS));
         }
+        if (!timed) continue;
         // A drained receive buffer may be empty but still own the storage
         // needed by the next split. Preserve that headroom across copies.
         const auto pendingCapacity=r.pending.capacity(), packetCapacity=r.packet.capacity();
