@@ -205,6 +205,9 @@ static void profileIsolated(BMD& model, int seed) {
 }
 #endif
 
+#ifdef POSE_GEAR
+#include "pose_gear.h"
+#endif
 #ifdef POSE_DISPATCH
 #include "pose_dispatch.h"
 #endif
@@ -245,10 +248,13 @@ int main(int argc, char** argv) {
 #ifdef POSE_DISPATCH
         else if (!std::strcmp(argv[5], "--dispatch")) profileDispatch(model,seed,POSE_DISPATCH);
 #endif
+#ifdef POSE_GEAR
+        else if (!std::strcmp(argv[5],"--gear")) profileGear(model,seed,POSE_GEAR);
+#endif
         else return 2;
     } else if (!seconds) {
         for (int k = 0; k < 32; ++k) frame(model, k, true);
-#if !defined(POSE_BATCH_PAIR) && !defined(POSE_BATCH_ISOLATED) && !defined(POSE_DISPATCH)
+#if !defined(POSE_BATCH_PAIR) && !defined(POSE_BATCH_ISOLATED) && !defined(POSE_DISPATCH) && !defined(POSE_GEAR)
         CheckPoseBatchGuards(actors.data(), model, checkWrap);
 #endif
     } else {
