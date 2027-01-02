@@ -29,6 +29,8 @@ def run(args):
         flags = ["fast"] if args.fast else []
         if args.profile_cpu:
             flags.append("cpu")
+        if args.timeline:
+            flags.extend(["timeline", args.timeline.resolve()])
         subprocess.run(["./soak", str(args.seconds), *flags], cwd=work, check=True)
 
 
@@ -38,17 +40,23 @@ if __name__ == "__main__":
     ap.add_argument("--seconds", type=int, help="simulated seconds, default 60")
     ap.add_argument("--fast", action="store_true", help="replay without real-time pacing")
     ap.add_argument("--profile-cpu", action="store_true", help="append process CPU and slow tick diagnostics")
+    ap.add_argument("--timeline", type=Path, metavar="CSV",
+                    help="also record each tick's CPU and wall time in a new CSV, enabling --profile-cpu")
     ap.add_argument("--revisit", nargs="+", metavar="TICK", type=int,
                     help="replay selected 1-based worst_wall_tick values with per-phase CPU clocks and 8 retries")
     ap.add_argument("--reference", type=Path, help="c3f370e path.patch for shallow clones")
     args = ap.parse_args()
     if args.revisit:
-        if args.profile_cpu or args.fast or args.seconds is not None:
+        if args.profile_cpu or args.timeline or args.fast or args.seconds is not None:
             ap.error("--revisit uses its own clocks and pacing")
         if min(args.revisit) < 1 or max(args.revisit) > 86400*25 or args.revisit != sorted(set(args.revisit)):
             ap.error("use strictly increasing 1-based ticks within 24 simulated hours")
     if args.seconds is None:
         args.seconds = 60
+    if args.timeline:
+        if args.timeline.exists():
+            ap.error("--timeline needs a new output file")
+        args.profile_cpu = True
     if not 1 <= args.seconds <= 86400:
         ap.error("seconds must be in [1, 86400]")
     run(args)

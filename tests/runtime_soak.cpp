@@ -197,10 +197,19 @@ int main(int argc,char**argv) {
     const unsigned seconds=std::atoi(argv[1]);
     if (!seconds || seconds>86400) return 2;
     bool fast=false, profile=false;
+    const char* output=nullptr;
     for (int i=2;i<argc;++i) {
         if (!std::strcmp(argv[i],"fast")) fast=true;
         else if (!std::strcmp(argv[i],"cpu")) profile=true;
+        else if (!std::strcmp(argv[i],"timeline") && !output && i+1<argc) output=argv[++i];
         else return 2;
+    }
+    std::FILE* timeline=nullptr;
+    if (output) {
+        if (!profile) return 2;
+        timeline=std::fopen(output,"wx");
+        if (!timeline) { std::perror(output); return 2; }
+        if (std::fputs("tick,wall_us,cpu_us\n",timeline)<0) return 2;
     }
     Replay r;
     const auto start=Clock::now();
@@ -228,6 +237,14 @@ int main(int argc,char**argv) {
         }
         if(!fast)std::this_thread::sleep_until(start+std::chrono::milliseconds(40*(t+1)));
         if((t+1)%1500==0||t+1==seconds*25){
+            // Keep paired samples before the two percentile sorts destroy
+            // their ordering. Flush once per window, outside tick timing.
+            if (timeline) {
+                const auto first=t+2-samples.size();
+                for (std::size_t i=0;i<samples.size();++i)
+                    if (std::fprintf(timeline,"%zu,%ld,%ld\n",first+i,samples[i],cpu[i])<0) return 2;
+                if (std::fflush(timeline)) return 2;
+            }
             std::sort(samples.begin(),samples.end());
             auto pct=[&](int n){return samples[((samples.size()-1)*n)/100];};
             long vm=0,rss=0;std::ifstream("/proc/self/statm")>>vm>>rss;
@@ -248,5 +265,6 @@ int main(int argc,char**argv) {
             fflush(stdout);samples.clear();
         }
     }
+    if (timeline && std::fclose(timeline)) return 2;
 }
 #endif
