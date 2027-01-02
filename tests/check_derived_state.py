@@ -16,19 +16,33 @@ UNITS = [
 ]
 
 
+def command(binary):
+    if binary.suffix == ".js":
+        # Compile Wasm before counting steps. No browser, renderer or GPU.
+        return [os.environ.get("NODE", "node"), "--no-liftoff", "--no-wasm-lazy-compilation",
+                "--single-threaded", binary]
+    return [binary]
+
+
 def build(tree, output, sanitize, burst, soak=False):
     src = tree.resolve() / "client/src"
     flags = (["-O1", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
              if sanitize else ["-O3"])
     if soak:
         flags += ["-DMU_DERIVED_SOAK"]
-    if burst or soak:
+    compiler = os.environ.get("CXX", "c++")
+    if output.suffix == ".js":
+        compiler = os.environ.get("EMXX", "em++")
+        flags += ["-ffp-contract=off", "-msimd128", "-msse2", "-UNDEBUG", "-DMU_NODE_CLOCK",
+                  "-sENVIRONMENT=node", "-sINITIAL_MEMORY=268435456", "-sSTACK_SIZE=2097152",
+                  "-sEXIT_RUNTIME=1"]
+    elif burst or soak:
         flags += ["-ffp-contract=off", "-no-pie"]
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", *flags,
+    subprocess.run([compiler, "-std=c++17", *flags,
                     "-fno-strict-aliasing", "-ffunction-sections", "-fdata-sections",
                     "-Wl,--gc-sections", "-I", src, HERE / "derived_state.cpp",
                     *(src / name for name in UNITS), "-o", output], check=True)
-    subprocess.run([output], check=True, stdout=subprocess.DEVNULL if burst or soak else None)
+    subprocess.run(command(output), check=True, stdout=subprocess.DEVNULL if burst or soak else None)
 
 
 def sample_bursts(before, current, pairs, interval, mode):
@@ -49,7 +63,7 @@ def sample_bursts(before, current, pairs, interval, mode):
             if not first:
                 time.sleep(interval / 1000)
             first = False
-            rows = subprocess.check_output([programs[name], mode, str(seed)], text=True).splitlines()
+            rows = subprocess.check_output([*command(programs[name]), mode, str(seed)], text=True).splitlines()
             if len(rows) != (14*6 if mode == "mix" else 3*6*4):
                 raise RuntimeError(f"Incomplete burst sample for {name}, seed {seed}")
             for row in rows:
@@ -61,6 +75,8 @@ def main():
     parser.add_argument("game", type=Path, help="prepared game tree")
     parser.add_argument("--before", type=Path, help="optional earlier prepared game tree")
     parser.add_argument("--sanitize", action="store_true")
+    parser.add_argument("--node", action="store_true",
+                        help="run correctness or paired process CPU samples in Node with Emscripten SIMD")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--bench", action="store_true", help="report median CPU us for capture, spawn and restore")
     mode.add_argument("--burst-pairs", type=int, default=0,
@@ -79,13 +95,15 @@ def main():
         parser.error("sample count and interval must be nonnegative")
     if args.soak and (args.before or args.soak > 2147483646 or args.interval_ms > 2147483647):
         parser.error("use one tree per replay and signed 32-bit step/interval values")
+    if args.node and (args.soak or args.bench or args.sanitize):
+        parser.error("--node supports correctness and paired samples only")
     if pairs and (not args.before or args.sanitize):
         parser.error("paired measurements require --before and an unsanitized build")
     with tempfile.TemporaryDirectory() as temp:
         binaries = []
         for name, tree in [("before", args.before), ("current", args.game)]:
             if tree:
-                binary = Path(temp) / name
+                binary = Path(temp) / (name + ".js" if args.node else name)
                 build(tree, binary, args.sanitize, pairs, args.soak)
                 binaries.append(binary)
         if args.soak:

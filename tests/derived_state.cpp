@@ -201,11 +201,23 @@ static void Measure(int live, int burst, Placement placement)
     std::printf("%d_%s_%d %.3f\n", live, names[static_cast<int>(placement)], burst, us);
 }
 
+#ifdef MU_NODE_CLOCK
+#include <emscripten.h>
+// Emscripten maps CLOCK_PROCESS_CPUTIME_ID to a monotonic wall clock.
+// Use the process CPU counter with microsecond granularity on Node.
+EM_JS(double, NodeCpuMicros, (), {
+    const cpu = process.cpuUsage();
+    return cpu.user + cpu.system;
+});
+static long long NowNs() { return static_cast<long long>(NodeCpuMicros())*1000; }
+#else
 static long long NowNs() {
     timespec t{};
     if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t)) std::abort();
     return t.tv_sec*1000000000LL+t.tv_nsec;
 }
+
+#endif
 
 // Fresh and replaced slots go through the actual particle allocator.
 // Time additional misses separately. They are not part of the spawn cost.
