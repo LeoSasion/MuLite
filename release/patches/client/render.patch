@@ -3162,7 +3162,7 @@ index 0000000000000000000000000000000000000000..7bab54d7973b0fdb389ce8bf5e772d57
 +    return Vec3_Length(local);
 +}
 diff --git a/client/src/render/effects/Effect_Combat.cpp b/client/src/render/effects/Effect_Combat.cpp
-index 959857259a8c7556e597129ef8efcb34b2ee19a1..bf6e0a97d43f2038f008ca44ac18c3386bae2a23 100644
+index 959857259a8c7556e597129ef8efcb34b2ee19a1..9657f39178912e6c6698697cfd4550a57bdbe390 100644
 --- a/client/src/render/effects/Effect_Combat.cpp
 +++ b/client/src/render/effects/Effect_Combat.cpp
 @@ -2,7 +2,7 @@
@@ -3173,6 +3173,18 @@ index 959857259a8c7556e597129ef8efcb34b2ee19a1..bf6e0a97d43f2038f008ca44ac18c338
 +#include "render/material/MaterialVisuals.h"
  #include "globals.h"
  #include "functions.h"
+ 
+@@ -157,7 +157,10 @@ void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param
+     for (int i = 0; i < 20; i++) {
+         rand();  // random variation X
+         rand();  // random variation Y
+-        Particle_Spawn(BITMAP_SPARK, param_3, angle, light, 0, 0.0f, 0);
++        // No slot can reopen before the next MoveParticles. Preserve
++        // both RNG calls above even after the allocator reaches the end.
++        if (g_ParticleFreeHint < kParticlePoolSize)
++            Particle_Spawn(BITMAP_SPARK, param_3, angle, light, 0, 0.0f, 0);
+     }
+ }
  
 diff --git a/client/src/render/effects/Effect_Create.cpp b/client/src/render/effects/Effect_Create.cpp
 index 82b30063febf3f58465fc050a360529e8bc3275d..eb7b307f7755571f83de096a3eeb99aec3a31d0b 100644
