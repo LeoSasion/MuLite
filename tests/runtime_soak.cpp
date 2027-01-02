@@ -143,6 +143,9 @@ static long long processNanos() {
 #ifdef SOAK_REVISIT
 // Advance the source stream exactly once. Repeated runs start from the
 // same RNG, grid and cloth state. Copies and sleeps stay outside the timer.
+#ifndef SOAK_REVISIT_GAP_MS
+#define SOAK_REVISIT_GAP_MS 40
+#endif
 static void measure(Replay& r, unsigned tick, int attempt) {
     const auto routes=r.routes, packets=r.frames;
     r.cpu={};
@@ -167,7 +170,7 @@ int main(int argc,char** argv) {
         while (next<tick) {
             r.tick(next-1);
             ++next;
-            std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            std::this_thread::sleep_for(std::chrono::milliseconds(SOAK_REVISIT_GAP_MS));
         }
         // A drained receive buffer may be empty but still own the storage
         // needed by the next split. Preserve that headroom across copies.
