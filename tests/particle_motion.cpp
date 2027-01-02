@@ -94,7 +94,25 @@ static int prepare(int mode, int tick, std::mt19937& random)
             Particles[slot].LifeTime=life;
             return slot;
         };
-        if (mode==11) {
+        if (mode>=22) {
+            // Reach the final slot through regular births, then let most
+            // expire at once. Vary hole size without changing scan order.
+            if (!(tick%53)) {
+                clear();
+                for (int i=0; i<kParticlePoolSize; ++i) {
+                    bool keep=i==kParticlePoolSize-1;
+                    switch (mode) {
+                        case 22: keep |= i==0; break;
+                        case 23: keep |= random()%100==0; break;
+                        case 24: keep |= random()%8==0; break;
+                        case 25: keep |= i%2==0; break;
+                        case 26: keep |= i%96<48; break;
+                        case 27: keep |= i>=kParticlePoolSize-128; break;
+                    }
+                    assert(smoke(keep ? 55:1)==i);
+                }
+            }
+        } else if (mode==11) {
             if (!(tick%58)) Effect_SkillImpactBurst(0,0,point,angle);
         } else if (mode==12) {
             if (!(tick%37)) {
@@ -163,7 +181,9 @@ int main(int argc, char** argv)
     const int count=5, first=17;
 #else
     const bool lifecycle=argc==5 && !std::strcmp(argv[4],"lifecycle");
-    const int count=lifecycle ? 6:11, first=lifecycle ? 11:0;
+    const bool holes=argc==5 && !std::strcmp(argv[4],"holes");
+    const int count=(holes || lifecycle) ? 6:11;
+    const int first=holes ? 22 : lifecycle ? 11:0;
 #endif
     const float radians=Math_DegreesToRadians;
 #ifndef MU_NODE_CLOCK
