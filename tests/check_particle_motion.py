@@ -65,7 +65,7 @@ def run(args, tmp):
             time.sleep(args.interval_ms/1000)
         output = subprocess.check_output([*command(program), str(args.seed+i), str(args.ticks),
                                           str(args.gap_ms), args.suite], text=True)
-        if len(output.splitlines()) != {"original": 11, "lifecycle": 6, "combat": 5, "holes": 6}[args.suite]*args.ticks:
+        if len(output.splitlines()) != {"original": 11, "lifecycle": 6, "combat": 5, "holes": 6, "reuse": 4}[args.suite]*args.ticks:
             raise ValueError("incomplete motion replay")
         print(output, end="", flush=True)
 
@@ -78,9 +78,9 @@ if __name__ == "__main__":
     group.add_argument("--node", action="store_true", help="Node SIMD, no per-tick sleep")
     group.add_argument("--sanitize", action="store_true")
     parser.add_argument("--reverse-link", action="store_true")
-    parser.add_argument("--suite", choices=("original", "lifecycle", "combat", "holes"), default="original",
+    parser.add_argument("--suite", choices=("original", "lifecycle", "combat", "holes", "reuse"), default="original",
                         help="lifecycle covers refills and clears, combat counts rotation builds, "
-                             "holes compares six patterns with live slots at the end of the pool")
+                             "holes leaves tail survivors, reuse changes types, speeds and math modes")
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--seeds", type=int, default=1)
     parser.add_argument("--ticks", type=int, default=52)

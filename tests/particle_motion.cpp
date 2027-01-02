@@ -84,7 +84,30 @@ static int prepare(int mode, int tick, std::mt19937& random)
 #ifdef MU_AUDIT_ROTATIONS
     prepareCombat(mode,tick,random,point,angle,light);
 #else
-    if (mode>=11) {
+    if (mode>=28) {
+        // Refill the same slots with controlled inputs. Mode 29 switches
+        // between two types while preserving the direction and velocity.
+        std::memset(Particles,0,sizeof(Particles));
+        for (int i=0; i<512; ++i) {
+            const bool smoke=mode==29 && ((i+tick/2)&1);
+            const int type=smoke ? BITMAP_SMOKE : BITMAP_SPARK;
+            assert(Particle_Spawn(type,point,angle,light,smoke ? 10:i%4,1.f,0)==i);
+            auto& particle=Particles[i];
+            particle.Angle[0]=float(i%27);
+            particle.Angle[1]=0.f;
+            particle.Angle[2]=float(i%360);
+            for (int axis=0;axis<3;++axis) {
+                float speed=float(i%13-axis)/8.f;
+                if (mode==28) speed=float(int(random()%513)-256)/8.f;
+                if (mode==30) speed=(tick+axis)%2 ? -0.f:0.f;
+                particle.Velocity[axis]=speed;
+            }
+            if (mode==30) {
+                particle.Position[0]=particle.Position[1]=particle.Position[2]=-0.f;
+                particle.Gravity=-0.f;
+            }
+        }
+    } else if (mode>=11) {
         // Route births through the game allocator, including the final slot.
         // Cycle 12 leaves just that survivor above a run of expired slots.
         const auto clear=[] { std::memset(Particles,0,sizeof(Particles)); };
@@ -182,8 +205,9 @@ int main(int argc, char** argv)
 #else
     const bool lifecycle=argc==5 && !std::strcmp(argv[4],"lifecycle");
     const bool holes=argc==5 && !std::strcmp(argv[4],"holes");
-    const int count=(holes || lifecycle) ? 6:11;
-    const int first=holes ? 22 : lifecycle ? 11:0;
+    const bool reuse=argc==5 && !std::strcmp(argv[4],"reuse");
+    const int count=reuse ? 4 : (holes || lifecycle) ? 6:11;
+    const int first=reuse ? 28 : holes ? 22 : lifecycle ? 11:0;
 #endif
     const float radians=Math_DegreesToRadians;
 #ifndef MU_NODE_CLOCK
@@ -199,7 +223,7 @@ int main(int argc, char** argv)
         before.restore();
         std::memset(g_ParticleOwner,0,sizeof(g_ParticleOwner));
         for (int tick=0; tick<ticks; ++tick) {
-            if (mode==10) {
+            if (mode==10 || mode==31) {
                 Math_DegreesToRadians = tick%4<2 ? radians : radians*1.5f;
 #ifndef MU_NODE_CLOCK
                 assert(!std::fesetround(tick%2 ? FE_DOWNWARD : FE_TONEAREST));
