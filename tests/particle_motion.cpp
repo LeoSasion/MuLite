@@ -84,7 +84,27 @@ static int prepare(int mode, int tick, std::mt19937& random)
 #ifdef MU_AUDIT_ROTATIONS
     prepareCombat(mode,tick,random,point,angle,light);
 #else
-    if (mode>=28) {
+    if (mode>=32) {
+        // Keep the chosen occupancy across natural expirations. Refill holes
+        // in allocator order with different types at moving world positions.
+        constexpr int counts[] = {32,256,1536,kParticlePoolSize,kParticlePoolSize};
+        constexpr int types[] = {BITMAP_SPARK,BITMAP_SMOKE,BITMAP_FIRE,BITMAP_SHINY,
+                                 BITMAP_BUBBLE,BITMAP_SPARK,BITMAP_SMOKE,BITMAP_SMOKE};
+        constexpr int subtypes[] = {0,3,0,0,0,2,1,10};
+        const int count=counts[mode-32];
+        for (int i=0; i<count; ++i) {
+            auto& p=Particles[i];
+            if (!p.Live) {
+                const int kind=random()%8;
+                point[0]=20100.f+float((tick*3+i)%101);
+                point[1]=7500.f-float((tick+i)%53);
+                angle[2]=float(random()%360);
+                assert(Particle_Spawn(types[kind],point,angle,light,subtypes[kind],1.f,0)==i);
+            }
+            // In the final case, turn one eighth of the live slots each tick.
+            if (mode==36 && i%8==tick%8) p.Angle[2]=float(random()%360);
+        }
+    } else if (mode>=28) {
         // Refill the same slots with controlled inputs. Mode 29 switches
         // between two types while preserving the direction and velocity.
         std::memset(Particles,0,sizeof(Particles));
@@ -206,8 +226,9 @@ int main(int argc, char** argv)
     const bool lifecycle=argc==5 && !std::strcmp(argv[4],"lifecycle");
     const bool holes=argc==5 && !std::strcmp(argv[4],"holes");
     const bool reuse=argc==5 && !std::strcmp(argv[4],"reuse");
-    const int count=reuse ? 4 : (holes || lifecycle) ? 6:11;
-    const int first=reuse ? 28 : holes ? 22 : lifecycle ? 11:0;
+    const bool mixed=argc==5 && !std::strcmp(argv[4],"mixed");
+    const int count=mixed ? 5 : reuse ? 4 : (holes || lifecycle) ? 6:11;
+    const int first=mixed ? 32 : reuse ? 28 : holes ? 22 : lifecycle ? 11:0;
 #endif
     const float radians=Math_DegreesToRadians;
 #ifndef MU_NODE_CLOCK
