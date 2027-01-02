@@ -72,7 +72,8 @@ template<class Fn> static auto CaptureCost(Fn capture) {
 
 int main(int argc,char** argv) {
     const bool firstHistory=argc==5 && std::strcmp(argv[4],"--first-history")==0;
-    if (argc!=4 && !firstHistory) return 2;
+    const bool resetCost=argc==5 && std::strcmp(argv[4],"--reset-cost")==0;
+    if (argc!=4 && !firstHistory && !resetCost) return 2;
     const int rounds=std::atoi(argv[1]),interval=std::atoi(argv[2]);
     const unsigned seed=std::strtoul(argv[3],nullptr,10);
     Tower::ready=true;
@@ -85,11 +86,15 @@ int main(int argc,char** argv) {
     }
     if (firstHistory)
         std::puts("round,live,history_bytes,begin_count,begin_bytes,begin_us,begin_minor_faults,rss_kib,peak_kib");
+    else if (resetCost)
+        std::puts("round,capture_count,capture_bytes,capture_us,retained_bytes,reset_us,rss_before_kib,rss_after_kib");
     else
         std::puts("round,stage,live,current_bytes,history_bytes,end_count,end_bytes,end_us,"
                   "end_minor_faults,begin_us,begin_count,begin_bytes,rss_kib,peak_kib");
     for (int r=0;r<rounds;++r) {
-        RenderFxSnapshots_Reset();
+        if (!resetCost) RenderFxSnapshots_Reset();
+        double captureUs=0;
+        std::size_t captureCount=0,captureBytes=0,retained=0;
         int current[domains]{},previous[domains]{},last[domains]{};
         for (int i=0;i<domains;++i)
             assert(!Pools()[i].current.capacity() && !Pools()[i].previous.capacity());
@@ -138,7 +143,12 @@ int main(int argc,char** argv) {
                     if (live) assert(view.current!=slot && !std::memcmp(view.current,slot,p.bytes));
                 }
             }
-            if (firstHistory) {
+            if (resetCost) {
+                captureUs+=begin.us+end.us;
+                captureCount+=begin.calls+end.calls;
+                captureBytes+=begin.bytes+end.bytes;
+                retained=payload+history;
+            } else if (firstHistory) {
                 if (j==1 && std::printf("%d,%d,%zu,%zu,%zu,%.1f,%ld,%ld,%ld\n",
                         r,published,history,begin.calls,begin.bytes,begin.us,
                         b1.ru_minflt-b0.ru_minflt,ResidentKiB(),after.ru_maxrss)<0) return 2;
@@ -149,6 +159,18 @@ int main(int argc,char** argv) {
                        ResidentKiB(),after.ru_maxrss)<0) return 2;
             if (std::fflush(stdout)) return 2;
             if (interval) std::this_thread::sleep_for(std::chrono::milliseconds(interval));
+        }
+        if (resetCost) {
+            // The last frame is empty but both layers still retain their peak.
+            // Account for the release separately from the next cold capture.
+            const long before=ResidentKiB();
+            const auto reset=CaptureCost(RenderFxSnapshots_Reset);
+            const long after=ResidentKiB();
+            assert(!reset.calls && !reset.bytes);
+            for (int i=0;i<domains;++i)
+                assert(!Pools()[i].current.capacity() && !Pools()[i].previous.capacity());
+            if (std::printf("%d,%zu,%zu,%.1f,%zu,%.1f,%ld,%ld\n",r,captureCount,captureBytes,
+                    captureUs,retained,reset.us,before,after)<0 || std::fflush(stdout)) return 2;
         }
     }
 }
