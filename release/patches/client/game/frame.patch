@@ -227,10 +227,10 @@ index 7878db8529d0d07b906c3de3fc5d6d46c89cb3c1..7e68cdc24b5c5a59dfc4aa1581d6e833
  // modifiquen. Sólo se copian los que se tocan, no los miles del mapa.
  void RenderDerivedState_SaveObject(void *node);
 diff --git a/client/src/game/frame/RenderFxSnapshots.cpp b/client/src/game/frame/RenderFxSnapshots.cpp
-index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805f0b171de 100644
+index 01a416b967413642bf3b28a2be212e531ffe57fb..ebd9ee8c8b6d02807a550b2bf3b0a49f38b84099 100644
 --- a/client/src/game/frame/RenderFxSnapshots.cpp
 +++ b/client/src/game/frame/RenderFxSnapshots.cpp
-@@ -1,76 +1,125 @@
+@@ -1,76 +1,136 @@
  #include "stdafx.h"
 -#include "game/core/RenderFxSnapshots.h"
 -#include "game/core/RenderDerivedState.h"
@@ -352,6 +352,17 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805
      if (pool.ownerOffset>=0) memcpy(&id.owner,source+pool.ownerOffset,4);
      return id;
  }
++// The published keys keep exactly the bytes captured by ReadIdentity.
++// Check an existing key in place. Never inspect a free slot's payload.
++bool Matches(const Pool& pool,const unsigned char* source,const Identity& last) {
++    if (!last.live || !source[0]) return false;
++    const auto* type=source+pool.typeOffset;
++    if (pool.typeBytes==2) {
++        if (std::memcmp(type,&last.type,2)) return false;
++    } else if (std::memcmp(type,&last.type,4)) return false;
++    return (pool.subtypeOffset<0 || !std::memcmp(source+pool.subtypeOffset,&last.subtype,4)) &&
++        (pool.ownerOffset<0 || !std::memcmp(source+pool.ownerOffset,&last.owner,4));
++}
  bool Same(const Identity& a, const Identity& b) {
 -    return a.live && b.live && a.generation==b.generation && a.epoch==b.epoch &&
 +    return a.live && b.live &&
@@ -370,7 +381,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805
 +    for (std::size_t i=0;i<=capacity/2;++i) {
 +        const int index=i<paired ? pool.paired[i] : pool.unpaired[i-paired];
 +        const auto& last=pool.after[index];
-+        if (!last.live || !Same(last,ReadIdentity(pool,index))) return;
++        if (!Matches(pool,pool.base+index*pool.bytes,last)) return;
 +    }
 +    const auto capped=std::min<std::size_t>(capacity,pool.count);
 +    pool.previous.reserve(capped*pool.bytes);
@@ -378,7 +389,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805
  }
  
  // DESVIACION: capturas externas en CADA paso; ninguna escribe estado del juego.
-@@ -78,27 +127,66 @@ void RenderFxSnapshots_BeginStep() {
+@@ -78,27 +138,66 @@ void RenderFxSnapshots_BeginStep() {
      const bool context=published && Context();
      for (int domain=0;domain<(int)RenderFxPool::Count;++domain) {
          Pool &pool=Pools()[domain];
@@ -397,7 +408,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805
 +        int used=0;
 +        auto capture = [&](int index) {
 +            const auto& last=pool.after[index];
-+            if (last.live && Same(last,ReadIdentity(pool,index)))
++            if (Matches(pool,pool.base+index*pool.bytes,last))
 +                pool.previousSample[index]=pool.Capture(pool.previous,index,used);
 +        };
 +        // A live slot without a predecessor can be paired on the
@@ -458,7 +469,7 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805
  }
  void RenderFxSnapshots_New(const void *slot) {
      const std::uintptr_t address=(std::uintptr_t)slot;
-@@ -107,39 +195,71 @@ void RenderFxSnapshots_New(const void *slot) {
+@@ -107,39 +206,70 @@ void RenderFxSnapshots_New(const void *slot) {
          const std::uintptr_t offset=address-(std::uintptr_t)pool.base;
          if (offset<pool.bytes*pool.count && offset%pool.bytes==0) {
              RenderDerivedState_Forget(slot);
@@ -506,18 +517,18 @@ index 01a416b967413642bf3b28a2be212e531ffe57fb..3b11134060e2dfc485d9f7cd69071805
 +        return false;
 +    }
      const Pool &pool=Pools()[(int)domain];
-+    if (index>=pool.count) { out={}; return false; }
-     const Identity live=ReadIdentity(pool,index);
+-    const Identity live=ReadIdentity(pool,index);
 -    if (!live.live) return false;
 -    out.bytes=pool.bytes;
 -    out.previous=out.current=pool.base+index*pool.bytes;
 -    if (!published || !Context() || !Same(pool.after[index],live)) return true;
 -    out.current=pool.current.data()+index*pool.bytes;
 -    out.continuous=pool.continuous[index];
-+    if (!live.live) { out={}; return false; }
++    if (index>=pool.count) { out={}; return false; }
 +    auto *slot=pool.base+index*pool.bytes;
++    if (!slot[0]) { out={}; return false; }
 +    const auto& last=pool.after[index];
-+    if (!published || !SameScene() || !Same(last,live)) {
++    if (!published || !SameScene() || !Matches(pool,slot,last)) {
 +        out={slot,slot,slot,pool.bytes,false};
 +        return true;
 +    }
