@@ -64,7 +64,7 @@ index 2895d631092d831aa43840769b6dacfc86877bb0..1e9ee2fd55f00e4a344551f5cc0032e2
 +    bool Insert(const void* key) { return table.Insert(key,key); }
 +};
 diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
-index d638e21a581c40b3010b5c80c36428be8b8b4af9..3143590fa1f35fbee2de257e7f26a07cb4269d71 100644
+index d638e21a581c40b3010b5c80c36428be8b8b4af9..8da127cad55d0738a4d28b89effcd5858831085e 100644
 --- a/client/src/game/frame/RenderDerivedState.cpp
 +++ b/client/src/game/frame/RenderDerivedState.cpp
 @@ -1,13 +1,13 @@
@@ -94,7 +94,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..3143590fa1f35fbee2de257e7f26a07c
  };
  std::vector<Block> blocks;
  // Todas las copias del cuadro van seguidas en un solo buffer. Con un vector
-@@ -25,8 +25,46 @@ std::vector<Block> blocks;
+@@ -25,28 +25,72 @@ std::vector<Block> blocks;
  // mientras se jugaba (más de 1 GB en pocos minutos).
  std::vector<unsigned char> arena;
  std::size_t arenaUsed=0;
@@ -142,7 +142,15 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..3143590fa1f35fbee2de257e7f26a07c
  bool active=false;
  int scene=-1, world=-1;
  intptr_t models=0;
-@@ -40,13 +78,13 @@ void Save(void *address, std::size_t size, const void *owner=nullptr,
+-void Save(void *address, std::size_t size, const void *owner=nullptr,
+-    bool registered=false, bool bones=false) {
+-    if (!address || !size) return;
+-    // Incluir capturas diferidas durante el dibujo, sin duplicar el ámbito inicial.
+-    RenderProfile::InterpolationScope measured(RenderProfile::InterpolationWork::Capture);
++void SaveBlock(void *address, std::size_t size, const void *owner,
++    bool registered, bool bones) {
+     if (used==blocks.size()) blocks.emplace_back();
+     Block &block=blocks[used++];
      block.address=address; block.owner=owner;
      block.registered=registered; block.bones=bones; block.valid=true;
      block.generation=registered ? SceneObjects::Generation(owner) : 0;
@@ -152,13 +160,22 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..3143590fa1f35fbee2de257e7f26a07c
      memcpy(arena.data()+arenaUsed,address,size);
      arenaUsed+=size;
  }
++void Save(void *address, std::size_t size, const void *owner=nullptr,
++    bool registered=false, bool bones=false) {
++    if (!address || !size) return;
++    // Simulation_BeginRender already measures initial capture. Only
++    // registered scene objects can be captured later, during drawing.
++    if (!registered) return SaveBlock(address,size,owner,false,bones);
++    RenderProfile::InterpolationScope measured(RenderProfile::InterpolationWork::Capture);
++    SaveBlock(address,size,owner,true,bones);
++}
  void SaveObject(void *address, std::size_t size, bool registered=false) {
 -    if (!address || !savedObjects.Insert(address)) return;
 +    if (!address || !size || !TrackOwner(address)) return;
      Save(address,size,address,registered);
      const auto found=SceneObjects::Bones().find(address);
      if (found!=SceneObjects::Bones().end() &&
-@@ -60,11 +98,10 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
+@@ -60,11 +104,10 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
  // suprimen llamadas a creadores. Los sprites conservan su Capture/ReplayStep.
  void RenderDerivedState_Begin() {
      active=false; used=0; arenaUsed=0; savedObjects.Reset();
@@ -173,7 +190,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..3143590fa1f35fbee2de257e7f26a07c
      // DESVIACION: los slots libres de personajes e items no se dibujan ni se
      // interpolan; copiar sólo los vivos.
      if (CharactersClient) for (int slot=0; slot<400; ++slot) {
-@@ -76,9 +113,6 @@ void RenderDerivedState_Begin() {
+@@ -76,9 +119,6 @@ void RenderDerivedState_Begin() {
          auto *item=(BYTE *)Items+slot*GROUND_ITEM_STRIDE+72;
          if (AsObject(item)->Live) SaveObject(item,sizeof(OBJECT));
      }
@@ -183,7 +200,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..3143590fa1f35fbee2de257e7f26a07c
      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
      RenderFxSnapshots_SaveRenderState();
-@@ -99,26 +133,44 @@ void RenderDerivedState_Begin() {
+@@ -99,26 +139,44 @@ void RenderDerivedState_Begin() {
  void RenderDerivedState_SaveObject(void *node) {
      if (active && node) SaveObject(node,sizeof(OBJECT),true);
  }
