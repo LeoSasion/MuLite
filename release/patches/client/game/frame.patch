@@ -64,7 +64,7 @@ index 2895d631092d831aa43840769b6dacfc86877bb0..1e9ee2fd55f00e4a344551f5cc0032e2
 +    bool Insert(const void* key) { return table.Insert(key,key); }
 +};
 diff --git a/client/src/game/frame/RenderDerivedState.cpp b/client/src/game/frame/RenderDerivedState.cpp
-index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab719472a496b1a 100644
+index d638e21a581c40b3010b5c80c36428be8b8b4af9..3143590fa1f35fbee2de257e7f26a07cb4269d71 100644
 --- a/client/src/game/frame/RenderDerivedState.cpp
 +++ b/client/src/game/frame/RenderDerivedState.cpp
 @@ -1,13 +1,13 @@
@@ -94,7 +94,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
  };
  std::vector<Block> blocks;
  // Todas las copias del cuadro van seguidas en un solo buffer. Con un vector
-@@ -25,8 +25,26 @@ std::vector<Block> blocks;
+@@ -25,8 +25,46 @@ std::vector<Block> blocks;
  // mientras se jugaba (más de 1 GB en pocos minutos).
  std::vector<unsigned char> arena;
  std::size_t arenaUsed=0;
@@ -107,7 +107,20 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
 +};
 +FrameKeyTable<OwnerIndex,BlockOwner> savedObjects;
  std::size_t used=0;
++// Exact particle addresses have a dense, stable slot number. Index only
++// the first 65535 saved blocks here. Larger frames and interior pointers
++// still use the general address table. A forgotten block stays indexed.
++std::uint16_t particleBlocks[kParticlePoolSize]{};
++std::uint16_t* ParticleBlock(const void* key) {
++    const auto offset=reinterpret_cast<std::uintptr_t>(key)-reinterpret_cast<std::uintptr_t>(Particles);
++    if (offset>=sizeof(Particles) || offset%sizeof(PARTICLE)) return nullptr;
++    return particleBlocks+offset/sizeof(PARTICLE);
++}
 +std::size_t FindOwner(const void* key) {
++    if (const auto* slot=ParticleBlock(key)) {
++        if (*slot) return *slot-1;
++        if (used<=UINT16_MAX) return used;
++    }
 +    if (const auto value=savedObjects.Lookup(key)) return value-1;
 +    // Avoid narrowing on a very large native frame. The unindexed tail
 +    // can only exist on hosts with more than 32 bits of address space.
@@ -116,13 +129,20 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
 +    return used;
 +}
 +bool TrackOwner(const void* key) {
++    if (auto* slot=ParticleBlock(key)) {
++        if (*slot) return false;
++        if (used<UINT16_MAX) {
++            *slot=static_cast<std::uint16_t>(used+1);
++            return true;
++        }
++    }
 +    if (used>=UINT32_MAX) return key && FindOwner(key)==used;
 +    return savedObjects.Insert(key,static_cast<OwnerIndex>(used+1));
 +}
  bool active=false;
  int scene=-1, world=-1;
  intptr_t models=0;
-@@ -40,13 +58,13 @@ void Save(void *address, std::size_t size, const void *owner=nullptr,
+@@ -40,13 +78,13 @@ void Save(void *address, std::size_t size, const void *owner=nullptr,
      block.address=address; block.owner=owner;
      block.registered=registered; block.bones=bones; block.valid=true;
      block.generation=registered ? SceneObjects::Generation(owner) : 0;
@@ -138,7 +158,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
      Save(address,size,address,registered);
      const auto found=SceneObjects::Bones().find(address);
      if (found!=SceneObjects::Bones().end() &&
-@@ -60,11 +78,9 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
+@@ -60,11 +98,10 @@ void SaveObject(void *address, std::size_t size, bool registered=false) {
  // suprimen llamadas a creadores. Los sprites conservan su Capture/ReplayStep.
  void RenderDerivedState_Begin() {
      active=false; used=0; arenaUsed=0; savedObjects.Reset();
@@ -148,11 +168,12 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
 +    const bool ready=SceneFlag==5 && EnableMainRender && LoadingWorld<=30;
      if (!ready) return;
 -    active=true; scene=SceneFlag; world=gMapManager.GetCurrentMap(); models=Models;
++    std::fill_n(particleBlocks,kParticlePoolSize,0);
 +    active=true; scene=SceneFlag; world=Tower::CurrentId(); models=Models;
      // DESVIACION: los slots libres de personajes e items no se dibujan ni se
      // interpolan; copiar sólo los vivos.
      if (CharactersClient) for (int slot=0; slot<400; ++slot) {
-@@ -76,9 +92,6 @@ void RenderDerivedState_Begin() {
+@@ -76,9 +113,6 @@ void RenderDerivedState_Begin() {
          auto *item=(BYTE *)Items+slot*GROUND_ITEM_STRIDE+72;
          if (AsObject(item)->Live) SaveObject(item,sizeof(OBJECT));
      }
@@ -162,7 +183,7 @@ index d638e21a581c40b3010b5c80c36428be8b8b4af9..9e6651915a19ff65a718bdd14ab71947
      // Los objetos del mapa se guardan al tocarlos (RenderDerivedState_SaveObject):
      // el dibujo sólo modifica los visibles y la interpolación los que se movieron.
      RenderFxSnapshots_SaveRenderState();
-@@ -99,26 +112,44 @@ void RenderDerivedState_Begin() {
+@@ -99,26 +133,44 @@ void RenderDerivedState_Begin() {
  void RenderDerivedState_SaveObject(void *node) {
      if (active && node) SaveObject(node,sizeof(OBJECT),true);
  }
