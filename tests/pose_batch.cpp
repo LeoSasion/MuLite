@@ -205,6 +205,10 @@ static void profileIsolated(BMD& model, int seed) {
 }
 #endif
 
+#ifdef POSE_DISPATCH
+#include "pose_dispatch.h"
+#endif
+
 int main(int argc, char** argv) {
     assert(argc == 4 || argc == 5 || argc == 6);
     const int seconds = std::atoi(argv[1]), hz = std::atoi(argv[2]);
@@ -238,10 +242,13 @@ int main(int argc, char** argv) {
 #ifdef POSE_BATCH_ISOLATED
         else if (!std::strcmp(argv[5], "--isolated")) profileIsolated(model, seed);
 #endif
+#ifdef POSE_DISPATCH
+        else if (!std::strcmp(argv[5], "--dispatch")) profileDispatch(model,seed,POSE_DISPATCH);
+#endif
         else return 2;
     } else if (!seconds) {
         for (int k = 0; k < 32; ++k) frame(model, k, true);
-#if !defined(POSE_BATCH_PAIR) && !defined(POSE_BATCH_ISOLATED)
+#if !defined(POSE_BATCH_PAIR) && !defined(POSE_BATCH_ISOLATED) && !defined(POSE_DISPATCH)
         CheckPoseBatchGuards(actors.data(), model, checkWrap);
 #endif
     } else {
