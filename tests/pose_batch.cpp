@@ -169,6 +169,42 @@ static long long processNs() {
 }
 #endif
 
+#ifdef POSE_BATCH_ISOLATED
+// Match the frame-pair inputs, but only one implementation is present.
+// Sleep and check a rotating sample against the serial path outside timing.
+static void profileIsolated(BMD& model, int seed) {
+    static std::array<std::array<float, 200 * 12>, 400> poses{};
+    model.BodyHeight = 0.f;
+    const auto saved = model;
+    for (int p = 0; p < 2; ++p) {
+        const int live = (seed + p) % 2 ? 400 : 100;
+        for (int k = -4; k < 16; ++k) {
+            model = saved;
+            update(model, 1000 + 53 * seed + k);
+            for (int i = live; i < 400; ++i) actors[i].Object.Live = 0;
+            model = saved;
+            const auto start = processNs();
+            ObjectPose_BeginBatch();
+            const auto ready = processNs();
+            for (int i = 0; i < live; ++i)
+                ObjectPose_PrepareBones(&actors[i].Object, &model, poses[i].data(), 1);
+            const auto done = processNs();
+            ObjectPose_EndBatch();
+            const auto total = processNs() - start;
+            const int index = (seed * 11 + k + 4) % live;
+            model = saved;
+            std::array<float, 200 * 12> serial{};
+            ObjectPose_PrepareBones(&actors[index].Object, &model, serial.data(), 1);
+            assert(!std::memcmp(poses[index].data(), serial.data(), model.NumBones * 48));
+            if (k >= 0)
+                std::printf("%d,%d,%lld,%lld,%lld\n", live, k, ready - start, done - ready, total);
+            std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        }
+    }
+    model = saved;
+}
+#endif
+
 int main(int argc, char** argv) {
     assert(argc == 4 || argc == 5 || argc == 6);
     const int seconds = std::atoi(argv[1]), hz = std::atoi(argv[2]);
@@ -199,10 +235,13 @@ int main(int argc, char** argv) {
 #ifdef POSE_BATCH_PAIR
         else if (!std::strcmp(argv[5],"--frame-pairs")) profileFramePairs(model,seed);
 #endif
+#ifdef POSE_BATCH_ISOLATED
+        else if (!std::strcmp(argv[5], "--isolated")) profileIsolated(model, seed);
+#endif
         else return 2;
     } else if (!seconds) {
         for (int k = 0; k < 32; ++k) frame(model, k, true);
-#ifndef POSE_BATCH_PAIR
+#if !defined(POSE_BATCH_PAIR) && !defined(POSE_BATCH_ISOLATED)
         CheckPoseBatchGuards(actors.data(), model, checkWrap);
 #endif
     } else {

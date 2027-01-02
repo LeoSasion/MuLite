@@ -42,6 +42,33 @@ def profile(assets, before, after, pairs, interval, consume):
                   sep=",", flush=True)
 
 
+def isolated_pairs(args, work, assets, command, driver, old, current, common):
+    for link in ("A", "B"):
+        for label, unit in (("before", old), ("current", current)):
+            objects = [unit, *common] if link == "A" else [*common, unit]
+            subprocess.run([*command, "-Wl,--gc-sections", driver, *objects,
+                            "-o", work/f"{label}-{link}"], check=True)
+    print("link,seed,position,build,live,tick,prep_ns,read_ns,total_ns")
+    labels = ["control", "before", "current"]
+    first = True
+    for seed in range(args.first_seed, args.first_seed + args.isolated_pairs):
+        link = "ABBA"[seed % 4]
+        offset = seed % 3
+        order = labels[offset:] + labels[:offset]
+        for pos, label in enumerate(order[::-1] if seed % 2 else order):
+            if not first:
+                time.sleep(args.interval_ms / 1000)
+            first = False
+            name = "before" if label == "control" else label
+            rows = subprocess.check_output([work/f"{name}-{link}", "0", "1", PLAYER, str(seed),
+                                            "--isolated"], cwd=assets, text=True).splitlines()
+            if len(rows) != 32:
+                raise ValueError("Incomplete isolated pose batch")
+            for row in rows:
+                print(link, seed, pos, label, row, sep=",")
+            sys.stdout.flush()
+
+
 def frame_pairs(args, work, assets, baseline):
     # Give the older ObjectPose.cpp distinct symbols. Link the exact same
     # objects in both orders so code layout can be checked separately.
@@ -52,22 +79,27 @@ def frame_pairs(args, work, assets, baseline):
     names = ("PrepareBones", "PrepareBounds", "PrepareSimulation", "BeginBatch",
              "EndBatch", "ReuseBones", "RestoreGeometry")
     old = work / "before.o"
-    subprocess.run([*command, "-DBMD_Animation=Before_Animation",
-                    *(f"-DObjectPose_{n}=Before_{n}" for n in names),
-                    "-I", prior, "-c", prior/"game/entity/ObjectPose.cpp", "-o", old], check=True)
+    rename = ["-DBMD_Animation=Before_Animation", *(f"-DObjectPose_{n}=Before_{n}" for n in names)]
+    mode = "-DPOSE_BATCH_PAIR"
+    if args.isolated_pairs:
+        mode, rename = "-DPOSE_BATCH_ISOLATED", []
+    subprocess.run([*command, *rename, "-I", prior,
+                    "-c", prior/"game/entity/ObjectPose.cpp", "-o", old], check=True)
     # Use standalone shipping translation units on both sides. Including
     # the private guard cases in just one can change compiler inlining.
     files = [Path(__file__).resolve().with_name("pose_batch.cpp"), *(source/name for name in UNITS)]
     objects = [work / f"unit{i}.o" for i in range(len(files))]
     for path, target in zip(files, objects):
-        subprocess.run([*command, "-DPOSE_BATCH_PAIR", "-I", source, "-c", path, "-o", target], check=True)
+        subprocess.run([*command, mode, "-I", source, "-c", path, "-o", target], check=True)
     driver, current, *common = objects
+    if args.isolated_pairs:
+        return isolated_pairs(args, work, assets, command, driver, old, current, common)
     for link, pair in (("A", (old, current)), ("B", (current, old))):
         subprocess.run([*command, "-Wl,--gc-sections", driver, *pair, *common, "-o", work/link], check=True)
     print("link,seed,live,tick,control,first,before_prep_ns,after_prep_ns,"
           "before_read_ns,after_read_ns,before_total_ns,after_total_ns")
-    for seed in range(args.frame_pairs):
-        if seed:
+    for seed in range(args.first_seed, args.first_seed + args.frame_pairs):
+        if seed != args.first_seed:
             time.sleep(args.interval_ms / 1000)
         link = "ABBA"[seed % 4]
         rows = subprocess.check_output([work/link, "0", "1", PLAYER, str(seed), "--frame-pairs"],
@@ -86,7 +118,7 @@ def run(args, work):
     original, current = work/"original", work/"current"
     guards = Path(__file__).resolve().with_name("pose_batch_guards.cpp")
     units = tuple(guards if name == "game/entity/ObjectPose.cpp" else name for name in UNITS)
-    if args.frame_pairs:
+    if args.frame_pairs or args.isolated_pairs:
         return frame_pairs(args, work, assets, baseline)
     for tree, binary in ((baseline, original), (args.game, current)):
         if args.wasm:
@@ -130,6 +162,10 @@ if __name__ == "__main__":
                       help="median main-thread CPU time to consume prepared poses over 13 batches")
     mode.add_argument("--frame-pairs", default=0, type=int,
                       help="compare 16 complete batches per size with a same-process control in each run")
+    mode.add_argument("--isolated-pairs", default=0, type=int,
+                      help="run 100 and 400 actors in separate old, new and control processes on Linux")
+    parser.add_argument("--first-seed", default=0, type=int,
+                        help="first input for --frame-pairs or --isolated-pairs, range 0 to 999")
     parser.add_argument("--interval-ms", type=int, default=1000, help="pause between timed processes")
     mode.add_argument("--seconds", default=0, type=int, help="optional paced soak after the trace comparison")
     parser.add_argument("--timeline", type=Path,
@@ -142,6 +178,11 @@ if __name__ == "__main__":
         parser.error("--timeline requires --seconds on Linux")
     if args.timeline and (args.timeline.exists() or not args.timeline.parent.is_dir()):
         parser.error("--timeline needs a new file in an existing directory")
+    count = args.frame_pairs or args.isolated_pairs
+    if args.isolated_pairs and sys.platform != "linux":
+        parser.error("--isolated-pairs requires Linux")
+    if count < 0 or args.first_seed < 0 or args.first_seed + count > 1000 or (args.first_seed and not count):
+        parser.error("Expected frame or isolated pair seeds in 0–999")
     if not 0 <= (args.prepare_pairs or args.consume_pairs or args.frame_pairs) <= 1000 or not 0 <= args.interval_ms <= 60000:
         parser.error("Expected 0–1000 pairs and 0–60000 ms intervals")
     with tempfile.TemporaryDirectory() as work:
