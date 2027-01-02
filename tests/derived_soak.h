@@ -30,9 +30,11 @@ static void ReplayDerived(int steps, int interval)
     node.BoneMatrices = bones;
     SceneObjects::Register(&node);
     SceneObjects::RegisterBones(&node,bones,sizeof(bones));
-    std::puts("step,profile,live,births,reused,reset,globals,generation,paired,capture_ns,restore_ns,step_cpu_ns,step_wall_ns,rss_kib,peak_kib");
+    std::puts("step,profile,live,births,reused,reset,globals,generation,paired,capture_ns,restore_ns,step_cpu_ns,step_wall_ns,rss_kib,peak_kib,minflt,majflt,nvcsw,nivcsw");
     for (int t=1; t<=steps; ++t) {
         if (t>1) std::this_thread::sleep_for(std::chrono::milliseconds(interval));
+        rusage prior{};
+        if (getrusage(RUSAGE_SELF,&prior)) std::abort();
         const auto start = Clock::now();
         const auto cpu = NowNs();
         const int profile = ((t-1)/3)%std::size(loads);
@@ -119,9 +121,11 @@ static void ReplayDerived(int steps, int interval)
         const auto wall = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
         rusage usage{};
         if (getrusage(RUSAGE_SELF,&usage)) std::abort();
-        std::printf("%d,%d,%d,%d,%d,%d,%d,%d,%d,%lld,%lld,%lld,%lld,%ld,%ld\n",
+        std::printf("%d,%d,%d,%d,%d,%d,%d,%d,%d,%lld,%lld,%lld,%lld,%ld,%ld,%ld,%ld,%ld,%ld\n",
             t,profile,live,births,reused,int(reset),int(globals),int(generation),paired,
-            captured-before,done-restore,spent,static_cast<long long>(wall),ResidentKiB(),usage.ru_maxrss);
+            captured-before,done-restore,spent,static_cast<long long>(wall),ResidentKiB(),usage.ru_maxrss,
+            usage.ru_minflt-prior.ru_minflt,usage.ru_majflt-prior.ru_majflt,
+            usage.ru_nvcsw-prior.ru_nvcsw,usage.ru_nivcsw-prior.ru_nivcsw);
         std::fflush(stdout);
     }
     SceneObjects::Unregister(&node);
