@@ -34,13 +34,17 @@ def run(args, tmp):
         link += ["-no-pie"]
     src = args.game.resolve()/"client/src"
     old = args.before.resolve()/"client/src"
-    ref = tmp/"reference.o"
     program = tmp/("motion.js" if args.node else "motion")
-    subprocess.run([compiler, *flags, "-DMoveParticles=ReferenceParticles", "-I", old,
-                    "-c", old/MOVE, "-o", ref], check=True)
+    # Reference and control must not warm each other's per-slot caches.
+    copies = []
+    for name in ("ReferenceParticles", "ControlParticles"):
+        obj = tmp/(name+".o")
+        subprocess.run([compiler, *flags, "-DMoveParticles="+name, "-I", old,
+                        "-c", old/MOVE, "-o", obj], check=True)
+        copies.append(obj)
     # Only MoveParticles differs. All linked creators, math, globals and
     # the synthetic height callback are shared by both implementations.
-    movers = [ref, src/MOVE] if args.reverse_link else [src/MOVE, ref]
+    movers = [copies[0], src/MOVE, copies[1]] if args.reverse_link else [src/MOVE, *copies]
     subprocess.run([compiler, *flags, *link, "-I", src, *movers, HERE/"particle_motion.cpp",
                     *(src/unit for unit in UNITS), "-o", program], check=True)
     print("seed,mode,tick,live,heights,order,reference_ns,candidate_ns,control_ns")
@@ -48,8 +52,8 @@ def run(args, tmp):
         if i:
             time.sleep(args.interval_ms/1000)
         output = subprocess.check_output([*command(program), str(args.seed+i), str(args.ticks),
-                                          str(args.gap_ms)], text=True)
-        if len(output.splitlines()) != 11*args.ticks:
+                                          str(args.gap_ms), args.suite], text=True)
+        if len(output.splitlines()) != (11 if args.suite == "original" else 6)*args.ticks:
             raise ValueError("incomplete motion replay")
         print(output, end="", flush=True)
 
@@ -62,6 +66,8 @@ if __name__ == "__main__":
     group.add_argument("--node", action="store_true", help="Node SIMD, no per-tick sleep")
     group.add_argument("--sanitize", action="store_true")
     parser.add_argument("--reverse-link", action="store_true")
+    parser.add_argument("--suite", choices=("original", "lifecycle"), default="original",
+                        help="use lifecycle for sparse impacts, last-slot survivors, bursts and clears")
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--seeds", type=int, default=1)
     parser.add_argument("--ticks", type=int, default=52)

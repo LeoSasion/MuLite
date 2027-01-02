@@ -24,6 +24,7 @@ EM_JS(double, NodeCpuMicros, (), {
 
 extern "C" { BYTE OffsetInventoryItems[64 * 0x44]{}; }
 void ReferenceParticles();
+void ControlParticles();
 Platform::ITimer& Platform::GetTimer() { std::abort(); }
 void RenderFxSnapshots_New(const void*) {}
 void ItemDrop_SetupRenderRef(BYTE*) { std::abort(); }
@@ -76,7 +77,46 @@ static int prepare(int mode, int tick, std::mt19937& random)
 {
     float point[3]={20100.f,7500.f,117.f+float(tick%37)};
     float angle[3]={1.f,0,35.f}, light[3]={1.f,.5f,.25f};
-    if (mode>=1 && mode<=4) {
+    if (mode>=11) {
+        // Route births through the game allocator, including the final slot.
+        // Cycle 12 leaves just that survivor above a run of expired slots.
+        const auto clear=[] { std::memset(Particles,0,sizeof(Particles)); };
+        const auto smoke=[&](int life) {
+            int slot=Particle_Spawn(BITMAP_SMOKE,point,angle,light,10,1.f,0);
+            assert(slot>=0 && slot<kParticlePoolSize && Particles[slot].Live);
+            Particles[slot].LifeTime=life;
+            return slot;
+        };
+        if (mode==11) {
+            if (!(tick%58)) Effect_SkillImpactBurst(0,0,point,angle);
+        } else if (mode==12) {
+            if (!(tick%37)) {
+                clear();
+                for (int i=0; i<kParticlePoolSize; ++i)
+                    assert(smoke(i==kParticlePoolSize-1 ? 30:1)==i);
+                assert(g_ParticleFreeHint==kParticlePoolSize);
+                assert(Particle_Spawn(BITMAP_SMOKE,point,angle,light,10,1.f,0)==0);
+            } else if (tick%37==7) {
+                assert(smoke(3)==0);
+            }
+        } else if (mode==13) {
+            if (!(tick%19)) clear();
+            if (tick%19<6) for (int i=0; i<32; ++i) Effect_SkillImpactBurst(0,0,point,angle);
+        } else if (mode==14) {
+            // Long-lived scattered slots, then refill low holes each tick.
+            int births=tick%47==0 ? 1400 : 27;
+            for (int i=0; i<births; ++i) smoke(1+int(random()%23));
+        } else if (mode==15) {
+            if (tick%31==0) smoke(1);
+        } else {
+            // Reload between two allocations without resetting the hint.
+            if (tick%11==0) {
+                for (int i=0; i<32; ++i) smoke(2);
+                clear();
+                assert(smoke(5)==32);
+            }
+        }
+    } else if (mode>=1 && mode<=4) {
         const int impacts[]={0,1,4,16,48};
         for (int i=0; i<impacts[mode]; ++i) {
             angle[2] = float(random()%360);
@@ -107,17 +147,18 @@ static int prepare(int mode, int tick, std::mt19937& random)
 
 int main(int argc, char** argv)
 {
-    assert(argc==4);
+    assert(argc==4 || argc==5);
     const int seed=std::atoi(argv[1]), ticks=std::atoi(argv[2]), gap=std::atoi(argv[3]);
     assert(seed>0 && ticks>0 && gap>=0);
     std::mt19937 random(seed);
-    constexpr int count=11;
+    const bool lifecycle=argc==5 && !std::strcmp(argv[4],"lifecycle");
+    const int count=lifecycle ? 6:11;
     const float radians=Math_DegreesToRadians;
 #ifndef MU_NODE_CLOCK
     const int rounding=std::fegetround();
 #endif
     for (int index=0; index<count; ++index) {
-        const int mode=(index+seed)%count;
+        const int mode=(lifecycle ? 11:0)+(index+seed)%count;
         Math_DegreesToRadians=radians;
 #ifndef MU_NODE_CLOCK
         assert(!std::fesetround(rounding));
@@ -149,7 +190,9 @@ int main(int argc, char** argv)
                 heights=0;
                 std::srand(rng+1);
                 const auto start=stamp();
-                if (which==1) MoveParticles(); else ReferenceParticles();
+                if (which==1) MoveParticles();
+                else if (which==2) ControlParticles();
+                else ReferenceParticles();
                 times[which]=stamp()-start;
                 if (!k) {
                     after.read();
