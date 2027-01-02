@@ -245,7 +245,7 @@ int main(int argc,char**argv) {
             ",reference_ns,current_ns,packets_ns,cape_ns"
 #endif
             "\n" :
-            "tick,wall_us,cpu_us\n",timeline)<0) return 2;
+            "tick,wall_us,cpu_us\n",timeline)<0 || std::fflush(timeline)) return 2;
     }
     std::vector<TickResources> counters;
     if (resources) counters.reserve(1500);

@@ -11,23 +11,29 @@ import time
 from check_pathfinding import DIGEST, ORIGINAL, PATCH, ROOT, extract
 
 
-def targets(source, follow):
+def targets(source, follow, deadline=None):
     """Yield (tick, measure). Advance at window boundaries even in quiet windows."""
-    expected = 1
+    expected = 0
     line = ""
-    deadline = time.monotonic() + 150
-    if source.readline().rstrip().split(",")[:3] != ["tick", "wall_us", "cpu_us"]:
-        raise ValueError("expected a runtime timeline")
+    if deadline is None:
+        deadline = time.monotonic() + 150
     while not follow or expected <= follow:
         line += source.readline()
         if not line.endswith("\n"):
             if not follow:
-                if line or expected == 1:
+                if line or expected <= 1:
                     raise ValueError("incomplete or empty runtime timeline")
                 return
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"no complete row for tick {expected}")
             time.sleep(1)
+            continue
+        if expected == 0:
+            if line.rstrip().split(",")[:3] != ["tick", "wall_us", "cpu_us"]:
+                raise ValueError("expected a runtime timeline")
+            expected = 1
+            line = ""
+            deadline = time.monotonic() + 150
             continue
         tick, wall, cpu = map(int, line.split(",")[:3])
         if tick != expected or tick > 86400*25 or min(wall, cpu) < 0:
@@ -41,9 +47,20 @@ def targets(source, follow):
 
 
 def replay_timeline(args, work):
-    with args.revisit_timeline.open() as source:
+    # A follower can finish compiling before its producer. Include file
+    # creation and a partially published header in the header timeout.
+    deadline = time.monotonic() + 150
+    while True:
+        try:
+            timeline = args.revisit_timeline.open()
+            break
+        except FileNotFoundError:
+            if not args.follow_ticks or time.monotonic() >= deadline:
+                raise
+            time.sleep(1)
+    with timeline as source:
         with subprocess.Popen(["./soak", "--stream"], cwd=work, stdin=subprocess.PIPE, text=True) as proc:
-            for tick, measure in targets(source, args.follow_ticks):
+            for tick, measure in targets(source, args.follow_ticks, deadline):
                 print(tick, measure, file=proc.stdin, flush=True)
     if proc.returncode:
         raise subprocess.CalledProcessError(proc.returncode, proc.args)
