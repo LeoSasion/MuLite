@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Run one packed FX snapshot implementation per Linux process and write CSV.
+
+Use the same seed in a fresh run for each prepared tree. The two retained
+capacities are checked directly. RSS and getrusage are process-level estimates.
+"""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("game", type=Path, help="prepared MuLite tree with packed layers")
+    ap.add_argument("--rounds", type=int, default=3, help="12 captures per round")
+    ap.add_argument("--seed", type=int, default=95400)
+    ap.add_argument("--interval-ms", type=int, default=650)
+    args = ap.parse_args()
+    if not (0 < args.rounds < 2**31 and 0 <= args.interval_ms < 2**31 and 0 <= args.seed < 2**32):
+        ap.error("expected positive rounds, a nonnegative interval and an unsigned 32-bit seed")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp)/"storage"
+        subprocess.run([os.environ.get("CXX", "c++"), "-O3", "-std=c++17", "-UNDEBUG",
+                        "-fno-strict-aliasing", "-ffp-contract=off", "-I", args.game/"client/src",
+                        Path(__file__).with_name("fx_storage.cpp"), "-o", exe], check=True)
+        subprocess.run([exe, str(args.rounds), str(args.interval_ms), str(args.seed)], check=True)
+
+
+if __name__ == "__main__":
+    main()

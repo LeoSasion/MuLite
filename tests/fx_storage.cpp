@@ -1,0 +1,135 @@
+// Linux/libstdc++ only. Run one implementation in a fresh process, without
+// the dual replay's live-slot copies. Inspect retained sizes after each
+// capture, including growth, retirements and Reset. No production hooks.
+#include "game/frame/RenderFxSnapshots.cpp"
+#include <sys/resource.h>
+#include <unistd.h>
+#include <cassert>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <new>
+#include <thread>
+
+int SceneFlag=5;
+DWORD EnableMainRender=1, LoadingWorld=0;
+std::uintptr_t Models=0;
+OBJECT Effects[kEffectPoolSize]{}, Boids[TowerBatCount]{}, Butterfles[10]{}, Planes[100]{};
+JOINT Joints[kJointPoolSize]{};
+PARTICLE Particles[kParticlePoolSize]{};
+char g_RenderPool_07c608a8[100 * 0x2f0]{};
+void RenderDerivedState_Cancel() {}
+void RenderDerivedState_Forget(const void*) {}
+void RenderDerivedState_SaveFx(void*,std::size_t,bool) {}
+
+static std::size_t allocations,requested;
+void* operator new(std::size_t size) {
+    ++allocations;
+    requested+=size;
+    if (auto p=std::malloc(size ? size : 1)) return p;
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p,std::size_t) noexcept { std::free(p); }
+
+static long ResidentKiB() {
+    auto* file=std::fopen("/proc/self/statm","r");
+    long pages=0;
+    if (!file || std::fscanf(file,"%*d %ld",&pages)!=1) std::abort();
+    std::fclose(file);
+    return pages*sysconf(_SC_PAGESIZE)/1024;
+}
+
+constexpr int domains=int(RenderFxPool::Count);
+constexpr int populations[][domains]={
+    {}, {10,20,60,1,1,1,1}, {61,108,547,5,0,2,0},
+    {200,712,2650,5,10,8,0}, {1000,2000,6000,5,10,100,100}
+};
+
+static std::size_t CheckTier(const Pool& p,const std::vector<unsigned char>& layer,
+                             int& peak,int live) {
+    // The old growth policy reached the next power of two, capped by the
+    // physical slot count. Emptying the scene retained both layers until Reset.
+    if (live>peak) {
+        int n=1;
+        while (n<live) n*=2;
+        peak=std::min(n,p.count);
+    }
+    const std::size_t bytes=peak*p.bytes;
+    assert(bytes==layer.size() && bytes==layer.capacity());
+    return bytes;
+}
+
+template<class Fn> static auto CaptureCost(Fn capture) {
+    struct Result { std::size_t calls,bytes; double us; };
+    allocations=requested=0;
+    const auto start=std::clock();
+    capture();
+    return Result{allocations,requested,(std::clock()-start)*1.e6/CLOCKS_PER_SEC};
+}
+
+int main(int argc,char** argv) {
+    if (argc!=4) return 2;
+    const int rounds=std::atoi(argv[1]),interval=std::atoi(argv[2]);
+    const unsigned seed=std::strtoul(argv[3],nullptr,10);
+    Tower::ready=true;
+    RenderFxSnapshots_Reset();
+    // Fault in the input arrays before timing any capture.
+    for (int i=0;i<domains;++i) {
+        auto& p=Pools()[i];
+        assert(p.count==populations[4][i]);
+        std::memset(p.base,0,p.count*p.bytes);
+    }
+    std::puts("round,stage,live,current_bytes,history_bytes,end_count,end_bytes,end_us,"
+              "end_minor_faults,begin_us,begin_count,begin_bytes,rss_kib,peak_kib");
+    for (int r=0;r<rounds;++r) {
+        RenderFxSnapshots_Reset();
+        int current[domains]{},previous[domains]{},last[domains]{};
+        for (int i=0;i<domains;++i)
+            assert(!Pools()[i].current.capacity() && !Pools()[i].previous.capacity());
+        constexpr int steps[]={0,1,2,3,4,4,1,0,4,4,1,0};
+        for (int j=0;j<int(std::size(steps));++j) {
+            // Alternate an immediate burst with two progressive reloads.
+            const int bucket=r%3==0 && j==0 ? 4 : steps[j];
+            const auto begin=CaptureCost(RenderFxSnapshots_BeginStep);
+            int active=0;
+            for (int k=0;k<domains;++k) {
+                auto& p=Pools()[k];
+                const int count=populations[bucket][k];
+                active+=count;
+                const int offset=(seed+r*1789u+k*53+j*13)%p.count;
+                for (int i=0;i<p.count;++i) {
+                    auto* s=p.base+i*p.bytes;
+                    const bool live=(i+offset)%p.count<count;
+                    if (live && !s[0]) RenderFxSnapshots_New(s);
+                    s[0]=live;
+                    if (live) s[p.bytes-1]=static_cast<unsigned char>(unsigned(r)+i+j);
+                }
+            }
+            rusage before{},after{};
+            if (getrusage(RUSAGE_SELF,&before)) return 2;
+            const auto end=CaptureCost(RenderFxSnapshots_EndStep);
+            if (getrusage(RUSAGE_SELF,&after)) return 2;
+            std::size_t payload=0,history=0;
+            for (int k=0;k<domains;++k) {
+                auto& p=Pools()[k];
+                payload+=CheckTier(p,p.current,current[k],populations[bucket][k]);
+                history+=CheckTier(p,p.previous,previous[k],last[k]);
+                last[k]=populations[bucket][k];
+                for (int i=0;i<p.count;++i) {
+                    auto* slot=p.base+i*p.bytes;
+                    RenderFxView view;
+                    const bool live=RenderFxSnapshots_Read(RenderFxPool(k),i,view);
+                    assert(live==bool(*slot));
+                    if (live) assert(view.current!=slot && !std::memcmp(view.current,slot,p.bytes));
+                }
+            }
+            if (std::printf("%d,%d,%d,%zu,%zu,%zu,%zu,%.1f,%ld,%.1f,%zu,%zu,%ld,%ld\n",
+                            r,j,active,payload,history,end.calls,end.bytes,end.us,
+                            after.ru_minflt-before.ru_minflt,begin.us,begin.calls,begin.bytes,
+                            ResidentKiB(),after.ru_maxrss)<0 || std::fflush(stdout)) return 2;
+            if (interval) std::this_thread::sleep_for(std::chrono::milliseconds(interval));
+        }
+    }
+}
