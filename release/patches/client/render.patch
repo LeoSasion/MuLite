@@ -3162,7 +3162,7 @@ index 0000000000000000000000000000000000000000..7bab54d7973b0fdb389ce8bf5e772d57
 +    return Vec3_Length(local);
 +}
 diff --git a/client/src/render/effects/Effect_Combat.cpp b/client/src/render/effects/Effect_Combat.cpp
-index 959857259a8c7556e597129ef8efcb34b2ee19a1..9657f39178912e6c6698697cfd4550a57bdbe390 100644
+index 959857259a8c7556e597129ef8efcb34b2ee19a1..5a8dc8658fa4b1d6ca5f1b4a54c0cc809ff0471d 100644
 --- a/client/src/render/effects/Effect_Combat.cpp
 +++ b/client/src/render/effects/Effect_Combat.cpp
 @@ -2,7 +2,7 @@
@@ -3174,13 +3174,48 @@ index 959857259a8c7556e597129ef8efcb34b2ee19a1..9657f39178912e6c6698697cfd4550a5
  #include "globals.h"
  #include "functions.h"
  
-@@ -157,7 +157,10 @@ void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param
+@@ -121,11 +121,8 @@ void __cdecl FUN_0046b980(intptr_t entity)
+ }
+ 
+ // Effect_SkillImpactBurst @ 0x0046C5A0 (~117 lines) — skill impact particle burst
+-// AngleMatrix from direction (param_4), VectorRotate to get offset.
+-// Spawn one main particle (0x498) at param_3 position,
+-// then 20 trail particles (0x497) at the rotated offset position.
+-// param_1 = unused (Ghidra phantom), param_2 = entity base (angles at +0x1C)
+-// param_3 = float[3] position, param_4 = float[3] direction angles
++// The main particle and all twenty sparks use param_3, the impact point.
++// Keep the original signature even though no particle consumes the offset.
+ // IDA: sub_46C5A0 (0x0046C5A0); Ghidra: FUN_0046c5a0
+ void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param_3, float* param_4) {
+     (void)param_1;
+@@ -136,28 +133,13 @@ void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param
+     // Spawn main impact particle (type 0x498) at param_3 position
+     Particle_Spawn(BITMAP_SPARK + 1, param_3, angle, light, 0, 0.0f, 0);
+ 
+-    // Build rotation matrix from direction angles
+-    float dirAngles[3] = { param_4[0], param_4[1], param_4[2] };
+-    // Ghidra: local_3c=0, local_38=50.0f (0x42480000), local_34=0  → offset vector (0, 50, 0)
+-    float localOffset[3] = { 0.0f, 50.0f, 0.0f };
+-    float matrix[3][4];
+-    AngleMatrix(dirAngles, matrix);
+-
+-    // Rotate offset vector by direction matrix
+-    float worldOffset[3];
+-    Vector_Rotate(localOffset, (float*)matrix, worldOffset);
+-
+-    // Final trail spawn position = rotated offset + source position
+-    float trailPos[3];
+-    trailPos[0] = worldOffset[0] + param_3[0];
+-    trailPos[1] = worldOffset[1] + param_3[1];
+-    trailPos[2] = worldOffset[2] + param_3[2];
+-
+-    // Spawn 20 trail particles (type 0x497) at the offset position
++    // A full pool still consumes both random draws for each spark.
++    (void)param_4;
      for (int i = 0; i < 20; i++) {
          rand();  // random variation X
          rand();  // random variation Y
 -        Particle_Spawn(BITMAP_SPARK, param_3, angle, light, 0, 0.0f, 0);
-+        // No slot can reopen before the next MoveParticles. Preserve
-+        // both RNG calls above even after the allocator reaches the end.
 +        if (g_ParticleFreeHint < kParticlePoolSize)
 +            Particle_Spawn(BITMAP_SPARK, param_3, angle, light, 0, 0.0f, 0);
      }
