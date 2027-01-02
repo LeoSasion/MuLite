@@ -4775,10 +4775,10 @@ index 0000000000000000000000000000000000000000..560cf199ee4998cb1da8dae58cafc5b2
 +}
 diff --git a/client/src/game/entity/PaladinDrape.h b/client/src/game/entity/PaladinDrape.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121f81f0bc7
+index 0000000000000000000000000000000000000000..19d3a0dd690462a4289cab15907cb657f6f043a1
 --- /dev/null
 +++ b/client/src/game/entity/PaladinDrape.h
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,193 @@
 +#pragma once
 +#include "game/entity/CharacterCloth.h"
 +#include "game/physics/ClothTypes.h"
@@ -4806,13 +4806,21 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +};
 +
 +struct Weave {
-+    struct Link { int a,b; float length, stiffness; };
++    // Each dynamic point sees exactly the original sequence of impulses.
++    // Links at one depth operate on disjoint points (the yoke is read-only).
++    struct Link { unsigned char a,b; unsigned short depth; float length, stiffness; };
 +    Vec seam[Count]{};
-+    Link links[Count*6];
++    Link links[(Count-Columns)*6];
 +    int size = 0;
 +    Weave() {
++        static_assert(Count<=256 && Count*6<=65535);
++        int depth[Count]{};
 +        auto edge = [&](int i,int j,float k) {
-+            links[size++] = {i,j,(seam[i]-seam[j]).length(),k};
++            if (i<Columns) return;
++            const int next=1+(std::max)(depth[i],depth[j]);
++            depth[i]=next;
++            if (j>=Columns) depth[j]=next;
++            links[size++] = {std::uint8_t(i),std::uint8_t(j),std::uint16_t(next),(seam[i]-seam[j]).length(),k};
 +        };
 +        for (int r=0; r<Rows; ++r) {
 +            float v=float(r)/(Rows-1);
@@ -4832,6 +4840,10 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +                if (c>1) edge(i,i-2,.16f-.08f*v);
 +            }
 +        }
++        // Reverse traversal also reverses each point's dependencies.
++        std::sort(links,links+size,[](const Link& a,const Link& b) {
++            return a.depth<b.depth || (a.depth==b.depth && a.a<b.a);
++        });
 +    }
 +};
 +
@@ -4922,7 +4934,6 @@ index 0000000000000000000000000000000000000000..b44e19c543aac0a77b991edcffd76121
 +        for (int pass=0; pass<3; ++pass) {
 +            for (int k=0; k<cut.size; ++k) {
 +                const auto& link=cut.links[pass==1 ? cut.size-k-1 : k];
-+                if (link.a<Columns) continue;
 +                Vec d=p[link.b]-p[link.a];
 +                float length=d.length();
 +                if (length<.0001f) continue;
