@@ -59,6 +59,8 @@ def run(args):
         extract(original, work/"before.cpp", True)
         extract((ROOT/PATCH).read_bytes(), work/"after.cpp", False)
         defines = ["-DSOAK_REVISIT"] if args.revisit or args.revisit_timeline else []
+        if args.phases:
+            defines.append("-DSOAK_PHASES")
         if args.revisit_gap_ms is not None:
             defines.append(f"-DSOAK_REVISIT_GAP_MS={args.revisit_gap_ms}")
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-DNDEBUG", *defines,
@@ -90,6 +92,8 @@ if __name__ == "__main__":
                     help="also record each tick's CPU and wall time in a new CSV, enabling --profile-cpu")
     ap.add_argument("--resources", action="store_true",
                     help="append start delay, page faults and context switches to a paced --timeline")
+    ap.add_argument("--phases", action="store_true",
+                    help="include per-tick CPU clocks for both paths, packets and cape in --resources")
     ap.add_argument("--revisit", nargs="+", metavar="TICK", type=int,
                     help="replay selected 1-based worst_wall_tick values with per-phase CPU clocks and 8 retries")
     ap.add_argument("--revisit-timeline", type=Path, metavar="CSV",
@@ -100,6 +104,8 @@ if __name__ == "__main__":
                     help="sleep after untimed steps leading to --revisit targets (default 40 ms)")
     ap.add_argument("--reference", type=Path, help="c3f370e path.patch for shallow clones")
     args = ap.parse_args()
+    if args.phases and not args.resources:
+        ap.error("--phases requires --resources")
     if args.resources and (not args.timeline or args.fast):
         ap.error("--resources requires --timeline and real-time pacing")
     if args.follow_ticks is not None and (not args.revisit_timeline or not 1 <= args.follow_ticks <= 86400*25):

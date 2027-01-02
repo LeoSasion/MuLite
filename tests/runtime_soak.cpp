@@ -32,6 +32,9 @@ static Frame pose(Vec pos, float yaw, float scale) {
             {joint(-20,10,12),joint(20,7,12)},pos.z+3*scale,scale};
 }
 #ifdef SOAK_REVISIT
+#define SOAK_PHASES
+#endif
+#ifdef SOAK_PHASES
 static long long processNanos();
 // Only the diagnostic build includes phase clocks. The regular long run
 // keeps its original timing boundaries and just records the slowest tick.
@@ -45,7 +48,7 @@ struct Replay {
     Bytes pending,packet;
     unsigned long long frames=0,routes=0,successful=0,resets=0;
     ClothNode cloth[Count]{};
-#ifdef SOAK_REVISIT
+#ifdef SOAK_PHASES
     Phases cpu;
 #endif
     unsigned pick(unsigned n) {return rng()%n;}
@@ -64,22 +67,22 @@ struct Replay {
             const int tx=x+int(pick(35))-17, ty=y+int(pick(35))-17;
             const float radius=pick(6);
             std::array<unsigned char,33> a,b; a.fill(tick&255);b=a;
-#ifdef SOAK_REVISIT
+#ifdef SOAK_PHASES
             const auto start=processNanos();
 #endif
             auto old=BeforeRoute(x,y,tx,ty,a.data(),radius);
-#ifdef SOAK_REVISIT
+#ifdef SOAK_PHASES
             const auto mid=processNanos();
 #endif
             auto cur=Path_FindRoute(x,y,tx,ty,b.data(),radius);
-#ifdef SOAK_REVISIT
+#ifdef SOAK_PHASES
             cpu.before+=mid-start;
             cpu.route+=processNanos()-mid;
 #endif
             if(old!=cur||a!=b) throw std::runtime_error("path mismatch");
             ++routes; successful+=cur;
         }
-#ifdef SOAK_REVISIT
+#ifdef SOAK_PHASES
         const auto inboxStart=processNanos();
 #endif
         std::vector<Bytes> wanted;
@@ -117,7 +120,7 @@ struct Replay {
             ++frames;
         }
         if(!pending.empty()||inbox.Pop(packet,serial))throw std::runtime_error("stale packet");
-#ifdef SOAK_REVISIT
+#ifdef SOAK_PHASES
         const auto capeStart=processNanos();
         cpu.inbox=capeStart-inboxStart;
 #endif
@@ -125,7 +128,7 @@ struct Replay {
         Vec pos{20100.f+900.f*std::sin(.012f*t),7500.f+500.f*std::cos(.013f*t),30.f};
         auto f=pose(pos,.017f*t,1);
         if(!step(cloth,f,tick)) ++resets;
-#ifdef SOAK_REVISIT
+#ifdef SOAK_PHASES
         cpu.cape=processNanos()-capeStart;
 #endif
         for(auto& node:cloth){
@@ -208,6 +211,9 @@ int main(int argc,char** argv) {
 struct TickResources {
     long long delay;
     long minor,major,voluntary,involuntary;
+#ifdef SOAK_PHASES
+    Phases phases;
+#endif
 };
 static rusage usage() {
     rusage value{};
@@ -234,7 +240,11 @@ int main(int argc,char**argv) {
         timeline=std::fopen(output,"wx");
         if (!timeline) { std::perror(output); return 2; }
         if (std::fputs(resources ?
-            "tick,wall_us,cpu_us,start_delay_us,minflt,majflt,nvcsw,nivcsw\n" :
+            "tick,wall_us,cpu_us,start_delay_us,minflt,majflt,nvcsw,nivcsw"
+#ifdef SOAK_PHASES
+            ",reference_ns,current_ns,packets_ns,cape_ns"
+#endif
+            "\n" :
             "tick,wall_us,cpu_us\n",timeline)<0) return 2;
     }
     std::vector<TickResources> counters;
@@ -254,6 +264,9 @@ int main(int argc,char**argv) {
     for(unsigned t=0;t<seconds*25;++t){
         // Bracket both clocks, excluding the pacing sleep and CSV writes.
         // A late start can carry over from earlier ticks or delayed wakeup.
+#ifdef SOAK_PHASES
+        r.cpu={};
+#endif
         const auto initial=resources ? usage() : rusage{};
         auto a=Clock::now();
         const auto before=profile ? processNanos() : 0;
@@ -266,6 +279,9 @@ int main(int argc,char**argv) {
             counters.push_back({std::chrono::duration_cast<std::chrono::microseconds>(a-target).count(),
                 end.ru_minflt-initial.ru_minflt,end.ru_majflt-initial.ru_majflt,
                 end.ru_nvcsw-initial.ru_nvcsw,end.ru_nivcsw-initial.ru_nivcsw});
+#ifdef SOAK_PHASES
+            counters.back().phases=r.cpu;
+#endif
         }
         samples.push_back(us);
         if (profile) {
@@ -285,6 +301,11 @@ int main(int argc,char**argv) {
                         const auto& x=counters[i];
                         if (std::fprintf(timeline,",%lld,%ld,%ld,%ld,%ld",
                             x.delay,x.minor,x.major,x.voluntary,x.involuntary)<0) return 2;
+#ifdef SOAK_PHASES
+                        const auto& p=x.phases;
+                        if (std::fprintf(timeline,",%lld,%lld,%lld,%lld",
+                            p.before,p.route,p.inbox,p.cape)<0) return 2;
+#endif
                     }
                     if (std::fputc('\n',timeline)==EOF) return 2;
                 }
