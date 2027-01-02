@@ -26,7 +26,11 @@ extern "C" { BYTE OffsetInventoryItems[64 * 0x44]{}; }
 void ReferenceParticles();
 void ControlParticles();
 Platform::ITimer& Platform::GetTimer() { std::abort(); }
+#ifdef MU_AUDIT_ROTATIONS
+#include "particle_audit.h"
+#else
 void RenderFxSnapshots_New(const void*) {}
+#endif
 void ItemDrop_SetupRenderRef(BYTE*) { std::abort(); }
 void AddTerrainLight(float,float,const float*,int) { std::abort(); }
 HRESULT PlayBuffer(int,const OBJECT*,BOOL) { std::abort(); }
@@ -77,6 +81,9 @@ static int prepare(int mode, int tick, std::mt19937& random)
 {
     float point[3]={20100.f,7500.f,117.f+float(tick%37)};
     float angle[3]={1.f,0,35.f}, light[3]={1.f,.5f,.25f};
+#ifdef MU_AUDIT_ROTATIONS
+    prepareCombat(mode,tick,random,point,angle,light);
+#else
     if (mode>=11) {
         // Route births through the game allocator, including the final slot.
         // Cycle 12 leaves just that survivor above a run of expired slots.
@@ -140,6 +147,7 @@ static int prepare(int mode, int tick, std::mt19937& random)
             }
         }
     }
+#endif
     int live=0;
     for (const auto& p : Particles) live += bool(p.Live);
     return live;
@@ -151,14 +159,18 @@ int main(int argc, char** argv)
     const int seed=std::atoi(argv[1]), ticks=std::atoi(argv[2]), gap=std::atoi(argv[3]);
     assert(seed>0 && ticks>0 && gap>=0);
     std::mt19937 random(seed);
+#ifdef MU_AUDIT_ROTATIONS
+    const int count=5, first=17;
+#else
     const bool lifecycle=argc==5 && !std::strcmp(argv[4],"lifecycle");
-    const int count=lifecycle ? 6:11;
+    const int count=lifecycle ? 6:11, first=lifecycle ? 11:0;
+#endif
     const float radians=Math_DegreesToRadians;
 #ifndef MU_NODE_CLOCK
     const int rounding=std::fegetround();
 #endif
     for (int index=0; index<count; ++index) {
-        const int mode=(lifecycle ? 11:0)+(index+seed)%count;
+        const int mode=first+(index+seed)%count;
         Math_DegreesToRadians=radians;
 #ifndef MU_NODE_CLOCK
         assert(!std::fesetround(rounding));
@@ -189,11 +201,15 @@ int main(int argc, char** argv)
                 before.restore();
                 heights=0;
                 std::srand(rng+1);
+#ifndef MU_AUDIT_ROTATIONS
                 const auto start=stamp();
+#endif
                 if (which==1) MoveParticles();
                 else if (which==2) ControlParticles();
                 else ReferenceParticles();
+#ifndef MU_AUDIT_ROTATIONS
                 times[which]=stamp()-start;
+#endif
                 if (!k) {
                     after.read();
                     draws=heights; next=std::rand();
@@ -202,8 +218,12 @@ int main(int argc, char** argv)
                     assert(draws==heights && next==std::rand());
                 }
             }
+#ifdef MU_AUDIT_ROTATIONS
+            reportCombat(seed,mode,tick,live,before.slots);
+#else
             std::printf("%d,%d,%d,%d,%d,%d,%lld,%lld,%lld\n",seed,mode,tick,live,draws,
                         100*order[0]+10*order[1]+order[2],times[0],times[1],times[2]);
+#endif
 #ifndef MU_NODE_CLOCK
             if (gap) std::this_thread::sleep_for(std::chrono::milliseconds(gap));
 #endif

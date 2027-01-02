@@ -44,16 +44,28 @@ def run(args, tmp):
         copies.append(obj)
     # Only MoveParticles differs. All linked creators, math, globals and
     # the synthetic height callback are shared by both implementations.
-    movers = [copies[0], src/MOVE, copies[1]] if args.reverse_link else [src/MOVE, *copies]
+    mover = src/MOVE
+    if args.suite == "combat":
+        # Count matrix builds only in the candidate movement unit. Spawn
+        # and reference calls are outside the probe. Do not time this mode.
+        mover = tmp/"probe.o"
+        flags += ["-DMU_AUDIT_ROTATIONS"]
+        subprocess.run([compiler, *flags, "-DMatrix_BuildFromEuler=AuditRotation", "-I", src,
+                        "-c", src/MOVE, "-o", mover], check=True)
+    movers = [copies[0], mover, copies[1]] if args.reverse_link else [mover, *copies]
     subprocess.run([compiler, *flags, *link, "-I", src, *movers, HERE/"particle_motion.cpp",
                     *(src/unit for unit in UNITS), "-o", program], check=True)
-    print("seed,mode,tick,live,heights,order,reference_ns,candidate_ns,control_ns")
+    if args.suite == "combat":
+        print("seed,mode,tick,live,high,created,sparks,primary,blood,smoke,"
+              "spark_builds,primary_builds,blood_builds,smoke_builds")
+    else:
+        print("seed,mode,tick,live,heights,order,reference_ns,candidate_ns,control_ns")
     for i in range(args.seeds):
         if i:
             time.sleep(args.interval_ms/1000)
         output = subprocess.check_output([*command(program), str(args.seed+i), str(args.ticks),
                                           str(args.gap_ms), args.suite], text=True)
-        if len(output.splitlines()) != (11 if args.suite == "original" else 6)*args.ticks:
+        if len(output.splitlines()) != {"original": 11, "lifecycle": 6, "combat": 5}[args.suite]*args.ticks:
             raise ValueError("incomplete motion replay")
         print(output, end="", flush=True)
 
@@ -66,8 +78,8 @@ if __name__ == "__main__":
     group.add_argument("--node", action="store_true", help="Node SIMD, no per-tick sleep")
     group.add_argument("--sanitize", action="store_true")
     parser.add_argument("--reverse-link", action="store_true")
-    parser.add_argument("--suite", choices=("original", "lifecycle"), default="original",
-                        help="use lifecycle for sparse impacts, last-slot survivors, bursts and clears")
+    parser.add_argument("--suite", choices=("original", "lifecycle", "combat"), default="original",
+                        help="lifecycle covers refills and clears, combat counts rotation builds by particle type")
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--seeds", type=int, default=1)
     parser.add_argument("--ticks", type=int, default=52)
