@@ -185,7 +185,9 @@ int main(int argc, char** argv) {
         else return 2;
     } else if (!seconds) {
         for (int k = 0; k < 32; ++k) frame(model, k, true);
+#ifndef POSE_BATCH_PAIR
         CheckPoseBatchGuards(actors.data(), model, checkWrap);
+#endif
     } else {
         using namespace std::chrono;
         std::vector<double> times;

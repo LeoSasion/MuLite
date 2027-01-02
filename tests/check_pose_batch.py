@@ -42,7 +42,7 @@ def profile(assets, before, after, pairs, interval, consume):
                   sep=",", flush=True)
 
 
-def frame_pairs(args, work, assets, baseline, units):
+def frame_pairs(args, work, assets, baseline):
     # Give the older ObjectPose.cpp distinct symbols. Link the exact same
     # objects in both orders so code layout can be checked separately.
     command = [os.environ.get("CXX", "c++"), "-std=c++17", "-O3", "-ffp-contract=off",
@@ -55,7 +55,9 @@ def frame_pairs(args, work, assets, baseline, units):
     subprocess.run([*command, "-DBMD_Animation=Before_Animation",
                     *(f"-DObjectPose_{n}=Before_{n}" for n in names),
                     "-I", prior, "-c", prior/"game/entity/ObjectPose.cpp", "-o", old], check=True)
-    files = [Path(__file__).resolve().with_name("pose_batch.cpp"), *(source/name for name in units)]
+    # Use standalone shipping translation units on both sides. Including
+    # the private guard cases in just one can change compiler inlining.
+    files = [Path(__file__).resolve().with_name("pose_batch.cpp"), *(source/name for name in UNITS)]
     objects = [work / f"unit{i}.o" for i in range(len(files))]
     for path, target in zip(files, objects):
         subprocess.run([*command, "-DPOSE_BATCH_PAIR", "-I", source, "-c", path, "-o", target], check=True)
@@ -85,7 +87,7 @@ def run(args, work):
     guards = Path(__file__).resolve().with_name("pose_batch_guards.cpp")
     units = tuple(guards if name == "game/entity/ObjectPose.cpp" else name for name in UNITS)
     if args.frame_pairs:
-        return frame_pairs(args, work, assets, baseline, units)
+        return frame_pairs(args, work, assets, baseline)
     for tree, binary in ((baseline, original), (args.game, current)):
         if args.wasm:
             js = binary.with_suffix(".js")
