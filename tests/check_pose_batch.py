@@ -109,7 +109,10 @@ def run(args, work):
         profile(assets, original, current, args.prepare_pairs or args.consume_pairs,
                 args.interval_ms, bool(args.consume_pairs))
     if args.seconds:
-        subprocess.run([current, str(args.seconds), str(args.hz), PLAYER], cwd=assets, check=True)
+        command = [current, str(args.seconds), str(args.hz), PLAYER]
+        if args.timeline:
+            command.extend(["--timeline", args.timeline.absolute()])
+        subprocess.run(command, cwd=assets, check=True)
 
 
 if __name__ == "__main__":
@@ -129,10 +132,16 @@ if __name__ == "__main__":
                       help="compare 16 complete batches per size with a same-process control in each run")
     parser.add_argument("--interval-ms", type=int, default=1000, help="pause between timed processes")
     mode.add_argument("--seconds", default=0, type=int, help="optional paced soak after the trace comparison")
+    parser.add_argument("--timeline", type=Path,
+                        help="new Linux CSV for each batch's CPU, elapsed time, delay and rusage during --seconds")
     parser.add_argument("--hz", default=10, type=int, help="pose batches per second, default 10")
     args = parser.parse_args()
     if not 0 <= args.seconds <= 7200 or not 1 <= args.hz <= 60:
         parser.error("Expected 0–7200 seconds and 1–60 Hz")
+    if args.timeline and (not args.seconds or sys.platform != "linux"):
+        parser.error("--timeline requires --seconds on Linux")
+    if args.timeline and (args.timeline.exists() or not args.timeline.parent.is_dir()):
+        parser.error("--timeline needs a new file in an existing directory")
     if not 0 <= (args.prepare_pairs or args.consume_pairs or args.frame_pairs) <= 1000 or not 0 <= args.interval_ms <= 60000:
         parser.error("Expected 0–1000 pairs and 0–60000 ms intervals")
     with tempfile.TemporaryDirectory() as work:

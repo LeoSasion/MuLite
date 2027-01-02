@@ -13,12 +13,16 @@
 #include <array>
 #include <cassert>
 #include <chrono>
+#include <cstdio>
 #include <ctime>
 #include <cstring>
 #include <fstream>
 #include <thread>
 #include <unistd.h>
 #include <vector>
+#ifdef __linux__
+#include <sys/resource.h>
+#endif
 
 void CheckPoseBatchGuards(CHARACTER* actors, BMD& model, bool checkWrap);
 
@@ -157,6 +161,14 @@ static void profileConsumption(BMD& model, int seed) {
 #include "pose_batch_pair.h"
 #endif
 
+#ifdef __linux__
+static long long processNs() {
+    timespec ts{};
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts)) std::abort();
+    return static_cast<long long>(ts.tv_sec) * 1000000000 + ts.tv_nsec;
+}
+#endif
+
 int main(int argc, char** argv) {
     assert(argc == 4 || argc == 5 || argc == 6);
     const int seconds = std::atoi(argv[1]), hz = std::atoi(argv[2]);
@@ -172,7 +184,12 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "%u workers, %d bones, %d actions, %d Hz\n", team.Workers(), model.NumBones, model.NumActions, hz);
     if (!team.Workers()) return 2;
     const bool checkWrap = argc == 5 && !std::strcmp(argv[4], "--check-wrap");
-    if (argc >= 5 && !checkWrap) {
+    const bool record = argc == 6 && !std::strcmp(argv[4], "--timeline");
+    if (record && !seconds) return 2;
+#ifndef __linux__
+    if (record) return 2;
+#endif
+    if (argc >= 5 && !checkWrap && !record) {
         const int seed = std::atoi(argv[4]);
         assert(!seconds && seed >= 0 && seed < 1000);
         if (argc==5) profilePreparation(model, seed);
@@ -190,19 +207,51 @@ int main(int argc, char** argv) {
 #endif
     } else {
         using namespace std::chrono;
+#ifdef __linux__
+        std::FILE* timeline = nullptr;
+        if (record) {
+            timeline = std::fopen(argv[5], "wx");
+            if (!timeline) { std::perror(argv[5]); return 2; }
+            if (std::fputs("tick,wall_ns,cpu_ns,start_delay_ns,minflt,majflt,nvcsw,nivcsw\n", timeline) < 0)
+                return 2;
+        }
+#endif
         std::vector<double> times;
         times.reserve(60 * hz);
         int slow = 0;
         std::puts("tick,elapsed_s,poses,serial_checks,rss_kib,p50_us,p95_us,p99_us,max_us,over_50ms");
         const auto start = steady_clock::now();
         for (int k = 1; k <= seconds * hz; ++k) {
+#ifdef __linux__
+            rusage prior{};
+            if (record && getrusage(RUSAGE_SELF, &prior)) return 2;
+            const auto cpuStart = record ? processNs() : 0;
+#endif
             const auto t = steady_clock::now();
             frame(model, k-1, false);
-            const auto us = duration<double, std::micro>(steady_clock::now()-t).count();
+            const auto elapsed = steady_clock::now() - t;
+            const auto us = duration<double, std::micro>(elapsed).count();
+#ifdef __linux__
+            if (record) {
+                const auto cpu = processNs() - cpuStart;
+                rusage after{};
+                if (getrusage(RUSAGE_SELF, &after)) return 2;
+                const auto due = start + microseconds(1000000LL * (k-1) / hz);
+                const long long delay = duration_cast<nanoseconds>(t - due).count();
+                const long long wall = duration_cast<nanoseconds>(elapsed).count();
+                if (std::fprintf(timeline, "%d,%lld,%lld,%lld,%ld,%ld,%ld,%ld\n", k, wall, cpu, delay,
+                                 after.ru_minflt - prior.ru_minflt, after.ru_majflt - prior.ru_majflt,
+                                 after.ru_nvcsw - prior.ru_nvcsw, after.ru_nivcsw - prior.ru_nivcsw) < 0)
+                    return 2;
+            }
+#endif
             times.push_back(us);
             slow += us > 50000;
             std::this_thread::sleep_until(start + microseconds(1000000LL * k / hz));
             if (k % (60 * hz) == 0 || k == seconds * hz) {
+#ifdef __linux__
+                if (record && std::fflush(timeline)) return 2;
+#endif
                 std::sort(times.begin(), times.end());
                 auto q = [&](int pct) { return times[((times.size()*pct + 99)/100)-1]; };
                 std::printf("%d,%.3f,%lld,%d,%ld,%.1f,%.1f,%.1f,%.1f,%d\n", k,
@@ -213,6 +262,9 @@ int main(int argc, char** argv) {
                 slow = 0;
             }
         }
+#ifdef __linux__
+        if (record && std::fclose(timeline)) return 2;
+#endif
     }
     BMD__Release(&model);
 }
