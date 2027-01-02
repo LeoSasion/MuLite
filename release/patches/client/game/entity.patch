@@ -4775,10 +4775,10 @@ index 0000000000000000000000000000000000000000..560cf199ee4998cb1da8dae58cafc5b2
 +}
 diff --git a/client/src/game/entity/PaladinDrape.h b/client/src/game/entity/PaladinDrape.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..19d3a0dd690462a4289cab15907cb657f6f043a1
+index 0000000000000000000000000000000000000000..f367e0b2ec5e935ce0520575bf1326fcb4e2a302
 --- /dev/null
 +++ b/client/src/game/entity/PaladinDrape.h
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,198 @@
 +#pragma once
 +#include "game/entity/CharacterCloth.h"
 +#include "game/physics/ClothTypes.h"
@@ -4910,6 +4910,13 @@ index 0000000000000000000000000000000000000000..19d3a0dd690462a4289cab15907cb657
 +    }
 +    // 25 Hz game tick, two 20 ms substeps. No dependence on draw rate or RNG.
 +    const float time=float(tick%2500)*.04f;
++    // Hip projection and clearance are constant for both substeps
++    // and all three passes. Points in the same row share the limit.
++    float clearance[Rows];
++    for (int r=1; r<Rows; ++r) {
++        const float v=float(r)/(Rows-1);
++        clearance[r]=(std::min)(v*3,1.f)*(hip.dot(f.back)+19.f)-7.f;
++    }
 +    for (int sub=0; sub<2; ++sub) {
 +        for (int i=0; i<Columns; ++i)
 +            p[i]=p[i]+(rest[i]-p[i])*(sub ? 1.f : .5f);
@@ -4953,9 +4960,7 @@ index 0000000000000000000000000000000000000000..19d3a0dd690462a4289cab15907cb657
 +                if (warp.dot(warp)>limit*limit) q=p[i-Columns]+warp*(limit/warp.length());
 +                separate(q,hip,27.f);
 +                for (const auto& leg:legs) leg.resolve(q,f.back);
-+                float v=float(i/Columns)/(Rows-1);
-+                float clearance=(std::min)(v*3,1.f)*(hip.dot(f.back)+19.f)-7.f;
-+                if (float d=clearance-q.dot(f.back); d>0) q=q+f.back*d;
++                if (float d=clearance[i/Columns]-q.dot(f.back); d>0) q=q+f.back*d;
 +                if (q.z<floor) q.z=floor;
 +            }
 +        }
