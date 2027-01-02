@@ -49,6 +49,8 @@ def main():
     ap.add_argument("--interval-ms", type=int, default=1000)
     ap.add_argument("--capture", action="store_true",
                     help="also time BeginStep + EndStep, excluding changes to the live input")
+    ap.add_argument("--median", action="store_true",
+                    help="use the median thread CPU time of 17 steps instead of mean process CPU time")
     args = ap.parse_args()
     if args.pairs < 1 or args.seed < 0 or args.seed+args.pairs > 10000 or args.interval_ms < 0:
         ap.error("use a positive pair count, seeds in 0..9999 and a nonnegative interval")
@@ -57,6 +59,8 @@ def main():
              "-ffunction-sections", "-fdata-sections", "-DACTOR_COMPARE_APPLY"]
     if args.capture:
         flags.append("-DACTOR_COMPARE_CAPTURE")
+    if args.median:
+        flags.append("-DACTOR_COMPARE_MEDIAN")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
         old = build(args.before, work, flags, True)

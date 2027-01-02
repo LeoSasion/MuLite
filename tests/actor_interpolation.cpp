@@ -11,6 +11,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#ifdef ACTOR_COMPARE_MEDIAN
+#include <algorithm>
+#include <time.h>
+#endif
 #ifdef ACTOR_SOAK
 #include <chrono>
 #include <thread>
@@ -344,17 +348,54 @@ void BeforeSnapshots_BeginStep();
 void BeforeSnapshots_EndStep();
 void BeforeInterpolation_Begin(int);
 void BeforeInterpolation_End();
+
+namespace {
+// Keep the process-CPU mean for compatibility. On a shared machine we
+// can also measure individual steps at thread-clock resolution and take
+// a median. The capture sample sums both phases of that same step.
+#ifdef ACTOR_COMPARE_MEDIAN
+constexpr int sampleCount=17;
+using Stamp=long long;
+Stamp Now() {
+    timespec t;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID,&t)) std::abort();
+    return static_cast<Stamp>(t.tv_sec)*1000000000LL+t.tv_nsec;
+}
+struct Samples {
+    Stamp ticks[2][sampleCount]{};
+    void Record(bool fresh,int step,Stamp cost) { ticks[fresh][step]+=cost; }
+    double Micros(bool fresh,int) {
+        auto& row=ticks[fresh];
+        std::sort(row,row+sampleCount);
+        return row[sampleCount/2]*1.e-3;
+    }
+};
+#else
+using Stamp=std::clock_t;
+Stamp Now() { return std::clock(); }
+struct Samples {
+    Stamp ticks[2]{};
+    void Record(bool fresh,int,Stamp cost) { ticks[fresh]+=cost; }
+    double Micros(bool fresh,int count) const { return ticks[fresh]*(1.e6/CLOCKS_PER_SEC/count); }
+};
+#endif
+}
+
 // Both implementations publish against the same input and draw over the
 // same live slots. The common guard restores them after each measurement.
 static void CompareApply(int seed) {
     Tower::ready=true;
     for(int t=0;t<6;++t) {
         const int id=(seed+t)%6;
+#ifdef ACTOR_COMPARE_MEDIAN
+        const int count=sampleCount;
+#else
         const int count=id==5 ? 6 : id==4 ? 12 : 24;
+#endif
         const Profile p=profiles[id];
-        std::clock_t draw[2]{};
+        Samples draw;
 #ifdef ACTOR_COMPARE_CAPTURE
-        std::clock_t capture[2]{};
+        Samples capture;
 #endif
         for (int k=-3;k<count;++k) {
             int tick=seed+3+k;
@@ -363,7 +404,7 @@ static void CompareApply(int seed) {
                 for (int j:{0,1}) {
                     const bool fresh=(seed+k+t+j)&1;
 #ifdef ACTOR_COMPARE_CAPTURE
-                    const auto start=std::clock();
+                    const auto start=Now();
 #endif
                     if (phase) {
                         if (fresh) RenderSnapshots_EndStep(); else BeforeSnapshots_EndStep();
@@ -371,7 +412,7 @@ static void CompareApply(int seed) {
                         if (fresh) RenderSnapshots_BeginStep(); else BeforeSnapshots_BeginStep();
                     }
 #ifdef ACTOR_COMPARE_CAPTURE
-                    if (k>=0) capture[fresh]+=std::clock()-start;
+                    if (k>=0) capture.Record(fresh,k,Now()-start);
 #endif
                 }
             }
@@ -379,18 +420,17 @@ static void CompareApply(int seed) {
             for (int j:{0,1}) {
                 const bool fresh=(seed+k+t+j)&1;
                 RenderDerivedState_Begin();
-                const auto start=std::clock();
+                const auto start=Now();
                 if(fresh) RenderInterpolation_Begin(rem); else BeforeInterpolation_Begin(rem);
-                const auto cost=std::clock()-start;
+                const auto cost=Now()-start;
                 if(fresh) RenderInterpolation_End(); else BeforeInterpolation_End();
                 RenderDerivedState_End();
-                if (k>=0) draw[fresh]+=cost;
+                if (k>=0) draw.Record(fresh,k,cost);
             }
         }
-        auto us=1.e6/CLOCKS_PER_SEC/count;
-        std::printf("%d,%.4f,%.4f",id,draw[0]*us,draw[1]*us);
+        std::printf("%d,%.4f,%.4f",id,draw.Micros(false,count),draw.Micros(true,count));
 #ifdef ACTOR_COMPARE_CAPTURE
-        std::printf(",%.4f,%.4f",capture[0]*us,capture[1]*us);
+        std::printf(",%.4f,%.4f",capture.Micros(false,count),capture.Micros(true,count));
 #endif
         std::putchar('\n');
     }
