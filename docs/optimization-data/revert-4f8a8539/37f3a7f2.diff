@@ -1,0 +1,59 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 934e58dc0b0035e5a62a4dc2c9e8e439f5acab8c..1b0630648c3770c98d90f9104dce7122b958d458 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -2460,8 +2460,8 @@
+     },
+     "client/src/render/effects/Effect_Combat.cpp": {
+       "after": [
+-        8191,
+-        "5a8dc8658fa4b1d6ca5f1b4a54c0cc809ff0471d"
++        8135,
++        "5c5da56f24f7696f79cf817101a861723bbaddf0"
+       ],
+       "before": [
+         8989,
+@@ -7671,7 +7671,7 @@
+     "patches/client/guard.patch": "a13a62da7acf230807836e81887aa810b31b85d21499ab47a7fcc4e614d0e756",
+     "patches/client/net.patch": "7f79ba8f1e4c05cca0dd3c9b5ab8f3dc51ef60a61183c2eeb9d90ee9361582bb",
+     "patches/client/platform.patch": "213b003df4feb343be4296a5a1dc55daef3996cfb7df2ddc1c672865c9a2ce05",
+-    "patches/client/render.patch": "47faf3bbd65a7a2071655ba3175ca09b8e34c7399c8981c48c3d6efc922a00d9",
++    "patches/client/render.patch": "254392c9d57ca5499b5f7e4ca6bf6862f0b060987b6d62c45dce4d516f74a4a7",
+     "patches/client/rhi.patch": "6b2fa39f078563208f14ab5067b2d3855e1801c837109293d361e8a92b8bae95",
+     "patches/client/scenes.patch": "c7cdddca26d7fac7127fb1fd51cc25ff73c0502929888e5e1f50d29d71cf613e",
+     "patches/client/ui.patch": "f9e96a5b188615a8462fa10273e223e9c2b551b9e0d9c243de95fcae7514a9fa",
+diff --git a/release/patches/client/render.patch b/release/patches/client/render.patch
+index 8fffdf56079bf8e6c87ff3bce61f57e5e4e0b98a..4722faace42a3d94f475ce21efa881c9b69ab923 100644
+--- a/release/patches/client/render.patch
++++ b/release/patches/client/render.patch
+@@ -3162,7 +3162,7 @@ index 0000000000000000000000000000000000000000..7bab54d7973b0fdb389ce8bf5e772d57
+ +    return Vec3_Length(local);
+ +}
+ diff --git a/client/src/render/effects/Effect_Combat.cpp b/client/src/render/effects/Effect_Combat.cpp
+-index 959857259a8c7556e597129ef8efcb34b2ee19a1..5a8dc8658fa4b1d6ca5f1b4a54c0cc809ff0471d 100644
++index 959857259a8c7556e597129ef8efcb34b2ee19a1..5c5da56f24f7696f79cf817101a861723bbaddf0 100644
+ --- a/client/src/render/effects/Effect_Combat.cpp
+ +++ b/client/src/render/effects/Effect_Combat.cpp
+ @@ -2,7 +2,7 @@
+@@ -3188,7 +3188,7 @@ index 959857259a8c7556e597129ef8efcb34b2ee19a1..5a8dc8658fa4b1d6ca5f1b4a54c0cc80
+  // IDA: sub_46C5A0 (0x0046C5A0); Ghidra: FUN_0046c5a0
+  void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param_3, float* param_4) {
+      (void)param_1;
+-@@ -136,28 +133,13 @@ void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param
++@@ -136,24 +133,8 @@ void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param
+      // Spawn main impact particle (type 0x498) at param_3 position
+      Particle_Spawn(BITMAP_SPARK + 1, param_3, angle, light, 0, 0.0f, 0);
+  
+@@ -3215,12 +3215,6 @@ index 959857259a8c7556e597129ef8efcb34b2ee19a1..5a8dc8658fa4b1d6ca5f1b4a54c0cc80
+      for (int i = 0; i < 20; i++) {
+          rand();  // random variation X
+          rand();  // random variation Y
+--        Particle_Spawn(BITMAP_SPARK, param_3, angle, light, 0, 0.0f, 0);
+-+        if (g_ParticleFreeHint < kParticlePoolSize)
+-+            Particle_Spawn(BITMAP_SPARK, param_3, angle, light, 0, 0.0f, 0);
+-     }
+- }
+- 
+ diff --git a/client/src/render/effects/Effect_Create.cpp b/client/src/render/effects/Effect_Create.cpp
+ index 82b30063febf3f58465fc050a360529e8bc3275d..eb7b307f7755571f83de096a3eeb99aec3a31d0b 100644
+ --- a/client/src/render/effects/Effect_Create.cpp

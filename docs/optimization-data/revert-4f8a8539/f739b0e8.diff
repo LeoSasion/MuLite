@@ -1,0 +1,85 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 934e58dc0b0035e5a62a4dc2c9e8e439f5acab8c..ffff08aee143d7f10ece402702dbd83ff04a8ce2 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1015,8 +1015,8 @@
+     },
+     "client/src/game/entity/PaladinDrape.h": {
+       "after": [
+-        8875,
+-        "f367e0b2ec5e935ce0520575bf1326fcb4e2a302"
++        8213,
++        "2e050a4d023f8fd7ab6b8a3cb782d75b6b284751"
+       ],
+       "before": null,
+       "mode": "100644"
+@@ -7659,7 +7659,7 @@
+     "patches/client/core.patch": "8f7bc9d8fa2fbc0c925d2dcd089732bac6dcd3614c8ca9e70c6d82ed86c76221",
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+-    "patches/client/game/entity.patch": "71690df0fe73e384008b1933d78b8ba5f1f5addc6abf32cf1601136507f6e4c6",
++    "patches/client/game/entity.patch": "727ce5e25bd9fdfa237616da76ad9deac9539cef8826170b5aa80d5626cf6bd3",
+     "patches/client/game/frame.patch": "30fb9cae71c0f2034717a3982f4bc1c81f10397cd7dcae3450df9fb3ff6d56f5",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+diff --git a/release/patches/client/game/entity.patch b/release/patches/client/game/entity.patch
+index 3059ea5dc2c299ff47e40381a108a284befa1b62..510d4ad4aeafac16ddeed13ea3511761918e313e 100644
+--- a/release/patches/client/game/entity.patch
++++ b/release/patches/client/game/entity.patch
+@@ -4775,10 +4775,10 @@ index 0000000000000000000000000000000000000000..560cf199ee4998cb1da8dae58cafc5b2
+ +}
+ diff --git a/client/src/game/entity/PaladinDrape.h b/client/src/game/entity/PaladinDrape.h
+ new file mode 100644
+-index 0000000000000000000000000000000000000000..f367e0b2ec5e935ce0520575bf1326fcb4e2a302
++index 0000000000000000000000000000000000000000..2e050a4d023f8fd7ab6b8a3cb782d75b6b284751
+ --- /dev/null
+ +++ b/client/src/game/entity/PaladinDrape.h
+-@@ -0,0 +1,198 @@
++@@ -0,0 +1,187 @@
+ +#pragma once
+ +#include "game/entity/CharacterCloth.h"
+ +#include "game/physics/ClothTypes.h"
+@@ -4806,21 +4806,13 @@ index 0000000000000000000000000000000000000000..f367e0b2ec5e935ce0520575bf1326fc
+ +};
+ +
+ +struct Weave {
+-+    // Each dynamic point sees exactly the original sequence of impulses.
+-+    // Links at one depth operate on disjoint points (the yoke is read-only).
+-+    struct Link { unsigned char a,b; unsigned short depth; float length, stiffness; };
+++    struct Link { int a,b; float length, stiffness; };
+ +    Vec seam[Count]{};
+-+    Link links[(Count-Columns)*6];
+++    Link links[Count*6];
+ +    int size = 0;
+ +    Weave() {
+-+        static_assert(Count<=256 && Count*6<=65535);
+-+        int depth[Count]{};
+ +        auto edge = [&](int i,int j,float k) {
+-+            if (i<Columns) return;
+-+            const int next=1+(std::max)(depth[i],depth[j]);
+-+            depth[i]=next;
+-+            if (j>=Columns) depth[j]=next;
+-+            links[size++] = {std::uint8_t(i),std::uint8_t(j),std::uint16_t(next),(seam[i]-seam[j]).length(),k};
+++            links[size++] = {i,j,(seam[i]-seam[j]).length(),k};
+ +        };
+ +        for (int r=0; r<Rows; ++r) {
+ +            float v=float(r)/(Rows-1);
+@@ -4840,10 +4832,6 @@ index 0000000000000000000000000000000000000000..f367e0b2ec5e935ce0520575bf1326fc
+ +                if (c>1) edge(i,i-2,.16f-.08f*v);
+ +            }
+ +        }
+-+        // Reverse traversal also reverses each point's dependencies.
+-+        std::sort(links,links+size,[](const Link& a,const Link& b) {
+-+            return a.depth<b.depth || (a.depth==b.depth && a.a<b.a);
+-+        });
+ +    }
+ +};
+ +
+@@ -4941,6 +4929,7 @@ index 0000000000000000000000000000000000000000..f367e0b2ec5e935ce0520575bf1326fc
+ +        for (int pass=0; pass<3; ++pass) {
+ +            for (int k=0; k<cut.size; ++k) {
+ +                const auto& link=cut.links[pass==1 ? cut.size-k-1 : k];
+++                if (link.a<Columns) continue;
+ +                Vec d=p[link.b]-p[link.a];
+ +                float length=d.length();
+ +                if (length<.0001f) continue;

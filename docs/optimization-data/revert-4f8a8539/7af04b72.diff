@@ -1,0 +1,66 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 934e58dc0b0035e5a62a4dc2c9e8e439f5acab8c..26f0e0df536e481f5f1370febcad414f0f141335 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -1015,8 +1015,8 @@
+     },
+     "client/src/game/entity/PaladinDrape.h": {
+       "after": [
+-        8875,
+-        "f367e0b2ec5e935ce0520575bf1326fcb4e2a302"
++        8683,
++        "19d3a0dd690462a4289cab15907cb657f6f043a1"
+       ],
+       "before": null,
+       "mode": "100644"
+@@ -7659,7 +7659,7 @@
+     "patches/client/core.patch": "8f7bc9d8fa2fbc0c925d2dcd089732bac6dcd3614c8ca9e70c6d82ed86c76221",
+     "patches/client/game/combat.patch": "3d5d1dc1a1beb7a05efd080b8f7389f186dd49fb647486d02ac1227c16c8b321",
+     "patches/client/game/core.patch": "b536d2597ed7a5112849e4d0b1e06f37fcaf3a6dfbc5256dd4c17ad408846c35",
+-    "patches/client/game/entity.patch": "71690df0fe73e384008b1933d78b8ba5f1f5addc6abf32cf1601136507f6e4c6",
++    "patches/client/game/entity.patch": "12ba804d95f92e8207c63e507cac0b1bfb9765cd80975ac9d7f885717b7ba39a",
+     "patches/client/game/frame.patch": "30fb9cae71c0f2034717a3982f4bc1c81f10397cd7dcae3450df9fb3ff6d56f5",
+     "patches/client/game/item.patch": "c0248ec09bd3cd2a36e3731fbc25a306b0cbd556a6adc7f6c2eca249174684f7",
+     "patches/client/game/math.patch": "4beb211fd087d5056a777c916006c29cd842f8e6e1724eca4cfe58584e628eb4",
+diff --git a/release/patches/client/game/entity.patch b/release/patches/client/game/entity.patch
+index 3059ea5dc2c299ff47e40381a108a284befa1b62..79b871c92f6ab8e86e4b333ec08391a8e10173ea 100644
+--- a/release/patches/client/game/entity.patch
++++ b/release/patches/client/game/entity.patch
+@@ -4775,10 +4775,10 @@ index 0000000000000000000000000000000000000000..560cf199ee4998cb1da8dae58cafc5b2
+ +}
+ diff --git a/client/src/game/entity/PaladinDrape.h b/client/src/game/entity/PaladinDrape.h
+ new file mode 100644
+-index 0000000000000000000000000000000000000000..f367e0b2ec5e935ce0520575bf1326fcb4e2a302
++index 0000000000000000000000000000000000000000..19d3a0dd690462a4289cab15907cb657f6f043a1
+ --- /dev/null
+ +++ b/client/src/game/entity/PaladinDrape.h
+-@@ -0,0 +1,198 @@
++@@ -0,0 +1,193 @@
+ +#pragma once
+ +#include "game/entity/CharacterCloth.h"
+ +#include "game/physics/ClothTypes.h"
+@@ -4910,13 +4910,6 @@ index 0000000000000000000000000000000000000000..f367e0b2ec5e935ce0520575bf1326fc
+ +    }
+ +    // 25 Hz game tick, two 20 ms substeps. No dependence on draw rate or RNG.
+ +    const float time=float(tick%2500)*.04f;
+-+    // Hip projection and clearance are constant for both substeps
+-+    // and all three passes. Points in the same row share the limit.
+-+    float clearance[Rows];
+-+    for (int r=1; r<Rows; ++r) {
+-+        const float v=float(r)/(Rows-1);
+-+        clearance[r]=(std::min)(v*3,1.f)*(hip.dot(f.back)+19.f)-7.f;
+-+    }
+ +    for (int sub=0; sub<2; ++sub) {
+ +        for (int i=0; i<Columns; ++i)
+ +            p[i]=p[i]+(rest[i]-p[i])*(sub ? 1.f : .5f);
+@@ -4960,7 +4953,9 @@ index 0000000000000000000000000000000000000000..f367e0b2ec5e935ce0520575bf1326fc
+ +                if (warp.dot(warp)>limit*limit) q=p[i-Columns]+warp*(limit/warp.length());
+ +                separate(q,hip,27.f);
+ +                for (const auto& leg:legs) leg.resolve(q,f.back);
+-+                if (float d=clearance[i/Columns]-q.dot(f.back); d>0) q=q+f.back*d;
+++                float v=float(i/Columns)/(Rows-1);
+++                float clearance=(std::min)(v*3,1.f)*(hip.dot(f.back)+19.f)-7.f;
+++                if (float d=clearance-q.dot(f.back); d>0) q=q+f.back*d;
+ +                if (q.z<floor) q.z=floor;
+ +            }
+ +        }

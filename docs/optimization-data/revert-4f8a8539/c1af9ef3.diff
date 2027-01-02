@@ -1,0 +1,89 @@
+diff --git a/release/manifest.json b/release/manifest.json
+index 934e58dc0b0035e5a62a4dc2c9e8e439f5acab8c..83fa78cd700895816c4dd705684c22c7fb8fd64b 100644
+--- a/release/manifest.json
++++ b/release/manifest.json
+@@ -2460,8 +2460,8 @@
+     },
+     "client/src/render/effects/Effect_Combat.cpp": {
+       "after": [
+-        8191,
+-        "5a8dc8658fa4b1d6ca5f1b4a54c0cc809ff0471d"
++        9198,
++        "9657f39178912e6c6698697cfd4550a57bdbe390"
+       ],
+       "before": [
+         8989,
+@@ -7671,7 +7671,7 @@
+     "patches/client/guard.patch": "a13a62da7acf230807836e81887aa810b31b85d21499ab47a7fcc4e614d0e756",
+     "patches/client/net.patch": "7f79ba8f1e4c05cca0dd3c9b5ab8f3dc51ef60a61183c2eeb9d90ee9361582bb",
+     "patches/client/platform.patch": "213b003df4feb343be4296a5a1dc55daef3996cfb7df2ddc1c672865c9a2ce05",
+-    "patches/client/render.patch": "47faf3bbd65a7a2071655ba3175ca09b8e34c7399c8981c48c3d6efc922a00d9",
++    "patches/client/render.patch": "9e0284dfd16f91463b307266245de02e09519ae8436d9c1e265f9f61b3f998f1",
+     "patches/client/rhi.patch": "6b2fa39f078563208f14ab5067b2d3855e1801c837109293d361e8a92b8bae95",
+     "patches/client/scenes.patch": "c7cdddca26d7fac7127fb1fd51cc25ff73c0502929888e5e1f50d29d71cf613e",
+     "patches/client/ui.patch": "f9e96a5b188615a8462fa10273e223e9c2b551b9e0d9c243de95fcae7514a9fa",
+diff --git a/release/patches/client/render.patch b/release/patches/client/render.patch
+index 8fffdf56079bf8e6c87ff3bce61f57e5e4e0b98a..145babbb7747bd37fd4fc3b49147b01c9b32a57f 100644
+--- a/release/patches/client/render.patch
++++ b/release/patches/client/render.patch
+@@ -3162,7 +3162,7 @@ index 0000000000000000000000000000000000000000..7bab54d7973b0fdb389ce8bf5e772d57
+ +    return Vec3_Length(local);
+ +}
+ diff --git a/client/src/render/effects/Effect_Combat.cpp b/client/src/render/effects/Effect_Combat.cpp
+-index 959857259a8c7556e597129ef8efcb34b2ee19a1..5a8dc8658fa4b1d6ca5f1b4a54c0cc809ff0471d 100644
++index 959857259a8c7556e597129ef8efcb34b2ee19a1..9657f39178912e6c6698697cfd4550a57bdbe390 100644
+ --- a/client/src/render/effects/Effect_Combat.cpp
+ +++ b/client/src/render/effects/Effect_Combat.cpp
+ @@ -2,7 +2,7 @@
+@@ -3174,48 +3174,13 @@ index 959857259a8c7556e597129ef8efcb34b2ee19a1..5a8dc8658fa4b1d6ca5f1b4a54c0cc80
+  #include "globals.h"
+  #include "functions.h"
+  
+-@@ -121,11 +121,8 @@ void __cdecl FUN_0046b980(intptr_t entity)
+- }
+- 
+- // Effect_SkillImpactBurst @ 0x0046C5A0 (~117 lines) — skill impact particle burst
+--// AngleMatrix from direction (param_4), VectorRotate to get offset.
+--// Spawn one main particle (0x498) at param_3 position,
+--// then 20 trail particles (0x497) at the rotated offset position.
+--// param_1 = unused (Ghidra phantom), param_2 = entity base (angles at +0x1C)
+--// param_3 = float[3] position, param_4 = float[3] direction angles
+-+// The main particle and all twenty sparks use param_3, the impact point.
+-+// Keep the original signature even though no particle consumes the offset.
+- // IDA: sub_46C5A0 (0x0046C5A0); Ghidra: FUN_0046c5a0
+- void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param_3, float* param_4) {
+-     (void)param_1;
+-@@ -136,28 +133,13 @@ void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param
+-     // Spawn main impact particle (type 0x498) at param_3 position
+-     Particle_Spawn(BITMAP_SPARK + 1, param_3, angle, light, 0, 0.0f, 0);
+- 
+--    // Build rotation matrix from direction angles
+--    float dirAngles[3] = { param_4[0], param_4[1], param_4[2] };
+--    // Ghidra: local_3c=0, local_38=50.0f (0x42480000), local_34=0  → offset vector (0, 50, 0)
+--    float localOffset[3] = { 0.0f, 50.0f, 0.0f };
+--    float matrix[3][4];
+--    AngleMatrix(dirAngles, matrix);
+--
+--    // Rotate offset vector by direction matrix
+--    float worldOffset[3];
+--    Vector_Rotate(localOffset, (float*)matrix, worldOffset);
+--
+--    // Final trail spawn position = rotated offset + source position
+--    float trailPos[3];
+--    trailPos[0] = worldOffset[0] + param_3[0];
+--    trailPos[1] = worldOffset[1] + param_3[1];
+--    trailPos[2] = worldOffset[2] + param_3[2];
+--
+--    // Spawn 20 trail particles (type 0x497) at the offset position
+-+    // A full pool still consumes both random draws for each spark.
+-+    (void)param_4;
++@@ -157,7 +157,10 @@ void __cdecl Effect_SkillImpactBurst(int param_1, intptr_t param_2, float* param
+      for (int i = 0; i < 20; i++) {
+          rand();  // random variation X
+          rand();  // random variation Y
+ -        Particle_Spawn(BITMAP_SPARK, param_3, angle, light, 0, 0.0f, 0);
+++        // No slot can reopen before the next MoveParticles. Preserve
+++        // both RNG calls above even after the allocator reaches the end.
+ +        if (g_ParticleFreeHint < kParticlePoolSize)
+ +            Particle_Spawn(BITMAP_SPARK, param_3, angle, light, 0, 0.0f, 0);
+      }
