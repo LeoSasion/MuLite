@@ -1,0 +1,174 @@
+// Real impact and smoke creators and particle simulation on a synthetic
+// height field. Compare every slot, drift and next RNG value on each tick.
+#include "stdafx.h"
+#include "game/frame/RenderFxSnapshots.h"
+#include <algorithm>
+#include "platform/ITimer.h"
+#include <cfenv>
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <random>
+#include <chrono>
+#ifdef MU_NODE_CLOCK
+#include <emscripten.h>
+EM_JS(double, NodeCpuMicros, (), {
+    const cpu = process.cpuUsage();
+    return cpu.user + cpu.system;
+});
+#else
+#include <thread>
+#endif
+
+extern "C" { BYTE OffsetInventoryItems[64 * 0x44]{}; }
+void ReferenceParticles();
+Platform::ITimer& Platform::GetTimer() { std::abort(); }
+void RenderFxSnapshots_New(const void*) {}
+void ItemDrop_SetupRenderRef(BYTE*) { std::abort(); }
+void AddTerrainLight(float,float,const float*,int) { std::abort(); }
+HRESULT PlayBuffer(int,const OBJECT*,BOOL) { std::abort(); }
+static int heights;
+float RequestTerrainHeight(float x,float y) { ++heights; return (x-y)*.003f; }
+
+static long long stamp()
+{
+#ifdef MU_NODE_CLOCK
+    return static_cast<long long>(NodeCpuMicros())*1000;
+#else
+    timespec t{};
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID,&t)) std::abort();
+    return t.tv_sec*1000000000LL+t.tv_nsec;
+#endif
+}
+
+struct State {
+    PARTICLE slots[kParticlePoolSize];
+    float pos[3], vel[2];
+    int hint;
+    void read() {
+        std::memcpy(slots,Particles,sizeof(slots));
+        std::memcpy(pos,g_ParticleDriftPosition,sizeof(pos));
+        std::memcpy(vel,g_ParticleDriftVelocity,sizeof(vel));
+        hint = g_ParticleFreeHint;
+    }
+    void restore() const {
+        std::memcpy(Particles,slots,sizeof(slots));
+        std::memcpy(g_ParticleDriftPosition,pos,sizeof(pos));
+        std::memcpy(g_ParticleDriftVelocity,vel,sizeof(vel));
+        g_ParticleFreeHint = hint;
+    }
+};
+static State before, after;
+static void check(const State& expected)
+{
+    assert(!std::memcmp(expected.slots,Particles,sizeof(Particles)));
+    assert(!std::memcmp(expected.pos,g_ParticleDriftPosition,sizeof(expected.pos)));
+    assert(!std::memcmp(expected.vel,g_ParticleDriftVelocity,sizeof(expected.vel)));
+    assert(expected.hint==g_ParticleFreeHint);
+}
+
+// 0 is empty. 1..4 emit 21 particles per impact, 5 uses randomized
+// smoke, 6..9 exercise equal, changing, partly shared and signed-zero
+// inputs. 10 keeps directions stable across changes of math context.
+static int prepare(int mode, int tick, std::mt19937& random)
+{
+    float point[3]={20100.f,7500.f,117.f+float(tick%37)};
+    float angle[3]={1.f,0,35.f}, light[3]={1.f,.5f,.25f};
+    if (mode>=1 && mode<=4) {
+        const int impacts[]={0,1,4,16,48};
+        for (int i=0; i<impacts[mode]; ++i) {
+            angle[2] = float(random()%360);
+            Effect_SkillImpactBurst(0,0,point,angle);
+        }
+    } else if (mode>=5) {
+        for (int i=0; i<kParticlePoolSize; ++i) {
+            auto& p = Particles[i];
+            if (!p.Live) {
+                assert(Particle_Spawn(BITMAP_SMOKE,point,angle,light,mode==5 ? 3:10,1.f,0)==i);
+                if (mode!=5) for (float& v:p.Velocity) v = (int(random()%601)-300)/16.f;
+            }
+            if (mode==7 || (mode==8 && i%8==tick%8)) {
+                for (float& v:p.Angle) v = (int(random()%720000)-360000)/1000.f;
+            } else if (mode==9) {
+                p.Angle[0] = ((i+tick)&1) ? -0.f : 0.f;
+                p.Angle[1] = (i%4) ? 0.f : -0.f;
+                p.Angle[2] = float(i%360);
+                p.Velocity[0] = p.Position[2] = -0.f;
+                p.Velocity[1] = p.Velocity[2] = 0.f;
+            }
+        }
+    }
+    int live=0;
+    for (const auto& p : Particles) live += bool(p.Live);
+    return live;
+}
+
+int main(int argc, char** argv)
+{
+    assert(argc==4);
+    const int seed=std::atoi(argv[1]), ticks=std::atoi(argv[2]), gap=std::atoi(argv[3]);
+    assert(seed>0 && ticks>0 && gap>=0);
+    std::mt19937 random(seed);
+    constexpr int count=11;
+    const float radians=Math_DegreesToRadians;
+#ifndef MU_NODE_CLOCK
+    const int rounding=std::fegetround();
+#endif
+    for (int index=0; index<count; ++index) {
+        const int mode=(index+seed)%count;
+        Math_DegreesToRadians=radians;
+#ifndef MU_NODE_CLOCK
+        assert(!std::fesetround(rounding));
+#endif
+        before={};
+        before.restore();
+        std::memset(g_ParticleOwner,0,sizeof(g_ParticleOwner));
+        for (int tick=0; tick<ticks; ++tick) {
+            if (mode==10) {
+                Math_DegreesToRadians = tick%4<2 ? radians : radians*1.5f;
+#ifndef MU_NODE_CLOCK
+                assert(!std::fesetround(tick%2 ? FE_DOWNWARD : FE_TONEAREST));
+#endif
+            }
+            const auto rng = random();
+            std::srand(rng);
+            WorldTime = tick*40.f;
+            const int live=prepare(mode,tick,random);
+            before.read();
+            // Repeat with identical simulation input. Alternate the first
+            // implementation and rotate an independent reference control.
+            int draws=0,next=0;
+            long long times[3]{};
+            int order[] = {0,1,2};
+            std::shuffle(std::begin(order),std::end(order),random);
+            for (int k=0; k<3; ++k) {
+                const int which=order[k];
+                before.restore();
+                heights=0;
+                std::srand(rng+1);
+                const auto start=stamp();
+                if (which==1) MoveParticles(); else ReferenceParticles();
+                times[which]=stamp()-start;
+                if (!k) {
+                    after.read();
+                    draws=heights; next=std::rand();
+                } else {
+                    check(after);
+                    assert(draws==heights && next==std::rand());
+                }
+            }
+            std::printf("%d,%d,%d,%d,%d,%d,%lld,%lld,%lld\n",seed,mode,tick,live,draws,
+                        100*order[0]+10*order[1]+order[2],times[0],times[1],times[2]);
+#ifndef MU_NODE_CLOCK
+            if (gap) std::this_thread::sleep_for(std::chrono::milliseconds(gap));
+#endif
+        }
+        std::fflush(stdout);
+    }
+    Math_DegreesToRadians=radians;
+#ifndef MU_NODE_CLOCK
+    assert(!std::fesetround(rounding));
+#endif
+}
