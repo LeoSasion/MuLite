@@ -11,6 +11,10 @@
 #include <cstdlib>
 #include <ctime>
 #include <cstring>
+#include <algorithm>
+#include <array>
+#include <numeric>
+#include <random>
 
 int SceneFlag = 5;
 namespace RenderProfile {
@@ -227,13 +231,55 @@ static void SampleBurst(int live, int count, bool reuse, int round)
                     born-before,after-born,restore-after,done-restore);
 }
 
+// Isolate retirement order from the particle allocator, which normally
+// visits free slots in increasing order. Preserve the rest of each frame.
+static void SampleOrder(unsigned seed)
+{
+    std::mt19937 rng(seed);
+    for (const int live:{128,1024,4096}) {
+        std::array<int,kParticlePoolSize> slots{};
+        std::iota(slots.begin(),slots.end(),0);
+        for (int i=0;i<kParticlePoolSize;++i) Particles[i].Live=i<live;
+        for (int round=-2;round<6;++round) {
+            std::shuffle(slots.begin(),slots.begin()+live,rng);
+            for (unsigned k=0;k<4;++k) {
+                const unsigned order=(seed+k+round+2)%4;
+                std::array<bool,kParticlePoolSize> retired{};
+                int selected[64];
+                for (int j=0;j<64;++j) {
+                    const int index=order==0 ? live-64+j : order==1 ? live-1-j :
+                                    order==2 ? slots[j] : slots[j%8];
+                    selected[j]=index;
+                    retired[index]=true;
+                }
+                for (int i=0;i<live;++i) Particles[i].Scale=1;
+                const auto start=NowNs();
+                RenderDerivedState_Begin();
+                const auto captured=NowNs();
+                for (int index:selected) RenderDerivedState_Forget(&Particles[index]);
+                const auto forgotten=NowNs();
+                for (int i=0;i<live;++i) Particles[i].Scale=2;
+                const auto restore=NowNs();
+                RenderDerivedState_End();
+                const auto end=NowNs();
+                for (int i=0;i<live;++i) assert(Particles[i].Scale==(retired[i]?2.f:1.f));
+                if (round>=0)
+                    std::printf("%d,%u,%d,%lld,%lld,%lld\n",live,order,round,
+                                captured-start,forgotten-captured,end-restore);
+            }
+        }
+    }
+}
+
 int main(int argc, char** argv)
 {
     Tower::ready = true;
     EnableMainRender = 1;
     CharactersClient = reinterpret_cast<std::uintptr_t>(characters);
     Models = reinterpret_cast<std::uintptr_t>(ResourceTables::ModelBase());
-    if (argc == 3 && !std::strcmp(argv[1],"burst")) {
+    if (argc == 3 && !std::strcmp(argv[1],"order")) {
+        SampleOrder(std::strtoul(argv[2],nullptr,10));
+    } else if (argc == 3 && !std::strcmp(argv[1],"burst")) {
         const int offset=std::atoi(argv[2]);
         for (int live:{128,1024,4096}) {
             for(int r=-2;r<6;++r) for(int k=0;k<4;++k){

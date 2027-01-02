@@ -29,9 +29,12 @@ def build(tree, output, sanitize, burst):
     subprocess.run([output], check=True, stdout=subprocess.DEVNULL if burst else None)
 
 
-def sample_bursts(before, current, pairs, interval):
+def sample_bursts(before, current, pairs, interval, mode):
     """Rotate all six orders. Run the reference twice to expose timing noise."""
-    print("seed,build,live,burst,reused,round,capture_ns,spawn_ns,probe_ns,restore_ns")
+    if mode == "order":
+        print("seed,build,live,order,round,capture_ns,forget_ns,restore_ns")
+    else:
+        print("seed,build,live,burst,reused,round,capture_ns,spawn_ns,probe_ns,restore_ns")
     programs = {"before": before, "current": current, "control": before}
     labels = ["control", "current", "before"]
     first = True
@@ -42,7 +45,7 @@ def sample_bursts(before, current, pairs, interval):
             if not first:
                 time.sleep(interval / 1000)
             first = False
-            rows = subprocess.check_output([programs[name], "burst", str(seed)], text=True).splitlines()
+            rows = subprocess.check_output([programs[name], mode, str(seed)], text=True).splitlines()
             if len(rows) != 3 * 6 * 4:
                 raise RuntimeError(f"Incomplete burst sample for {name}, seed {seed}")
             for row in rows:
@@ -58,21 +61,24 @@ def main():
     mode.add_argument("--bench", action="store_true", help="report median CPU us for capture, spawn and restore")
     mode.add_argument("--burst-pairs", type=int, default=0,
                       help="paired CPU samples of fresh and reused slots, with a self-control")
+    mode.add_argument("--order-pairs", type=int, default=0,
+                      help="64 direct retirements in forward, reverse, shuffled and repeated order")
     parser.add_argument("--interval-ms", type=int, default=1000, help="pause between burst processes")
     args = parser.parse_args()
-    if args.burst_pairs < 0 or args.interval_ms < 0:
+    pairs = args.burst_pairs or args.order_pairs
+    if pairs < 0 or args.interval_ms < 0:
         parser.error("sample count and interval must be nonnegative")
-    if args.burst_pairs and (not args.before or args.sanitize):
-        parser.error("--burst-pairs requires --before and an unsanitized build")
+    if pairs and (not args.before or args.sanitize):
+        parser.error("paired measurements require --before and an unsanitized build")
     with tempfile.TemporaryDirectory() as temp:
         binaries = []
         for name, tree in [("before", args.before), ("current", args.game)]:
             if tree:
                 binary = Path(temp) / name
-                build(tree, binary, args.sanitize, args.burst_pairs)
+                build(tree, binary, args.sanitize, pairs)
                 binaries.append(binary)
-        if args.burst_pairs:
-            sample_bursts(*binaries, args.burst_pairs, args.interval_ms)
+        if pairs:
+            sample_bursts(*binaries, pairs, args.interval_ms, "order" if args.order_pairs else "burst")
         if not args.bench:
             return
         samples = {}
