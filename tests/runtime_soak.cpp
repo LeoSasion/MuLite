@@ -13,6 +13,7 @@
 #include <random>
 #include <fstream>
 #include <unistd.h>
+#include <sys/resource.h>
 #include <stdexcept>
 #include <string>
 using Clock=std::chrono::steady_clock;
@@ -192,25 +193,40 @@ int main(int argc,char** argv) {
     }
 }
 #else
+struct TickResources {
+    long long delay;
+    long minor,major,voluntary,involuntary;
+};
+static rusage usage() {
+    rusage value{};
+    if (getrusage(RUSAGE_SELF,&value)) throw std::runtime_error("getrusage");
+    return value;
+}
 int main(int argc,char**argv) {
     if (argc<2) return 2;
     const unsigned seconds=std::atoi(argv[1]);
     if (!seconds || seconds>86400) return 2;
-    bool fast=false, profile=false;
+    bool fast=false, profile=false, resources=false;
     const char* output=nullptr;
     for (int i=2;i<argc;++i) {
         if (!std::strcmp(argv[i],"fast")) fast=true;
         else if (!std::strcmp(argv[i],"cpu")) profile=true;
+        else if (!std::strcmp(argv[i],"resources")) resources=true;
         else if (!std::strcmp(argv[i],"timeline") && !output && i+1<argc) output=argv[++i];
         else return 2;
     }
     std::FILE* timeline=nullptr;
+    if (resources && (fast || !output)) return 2;
     if (output) {
         if (!profile) return 2;
         timeline=std::fopen(output,"wx");
         if (!timeline) { std::perror(output); return 2; }
-        if (std::fputs("tick,wall_us,cpu_us\n",timeline)<0) return 2;
+        if (std::fputs(resources ?
+            "tick,wall_us,cpu_us,start_delay_us,minflt,majflt,nvcsw,nivcsw\n" :
+            "tick,wall_us,cpu_us\n",timeline)<0) return 2;
     }
+    std::vector<TickResources> counters;
+    if (resources) counters.reserve(1500);
     Replay r;
     const auto start=Clock::now();
     std::vector<long> samples;
@@ -224,11 +240,21 @@ int main(int argc,char**argv) {
     if (profile) printf(",cpu_p99_us,cpu_max_us,cpu_over_50ms,both_over_50ms,worst_wall_tick,cpu_at_worst_wall_us");
     std::putchar('\n');
     for(unsigned t=0;t<seconds*25;++t){
+        // Bracket both clocks, excluding the pacing sleep and CSV writes.
+        // A late start can carry over from earlier ticks or delayed wakeup.
+        const auto initial=resources ? usage() : rusage{};
         auto a=Clock::now();
         const auto before=profile ? processNanos() : 0;
         r.tick(t);
         const long used=profile ? (processNanos()-before)/1000 : 0;
         auto us=std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-a).count();
+        if (resources) {
+            const auto end=usage();
+            const auto target=start+std::chrono::milliseconds(40*t);
+            counters.push_back({std::chrono::duration_cast<std::chrono::microseconds>(a-target).count(),
+                end.ru_minflt-initial.ru_minflt,end.ru_majflt-initial.ru_majflt,
+                end.ru_nvcsw-initial.ru_nvcsw,end.ru_nivcsw-initial.ru_nivcsw});
+        }
         samples.push_back(us);
         if (profile) {
             cpu.push_back(used);
@@ -241,8 +267,16 @@ int main(int argc,char**argv) {
             // their ordering. Flush once per window, outside tick timing.
             if (timeline) {
                 const auto first=t+2-samples.size();
-                for (std::size_t i=0;i<samples.size();++i)
-                    if (std::fprintf(timeline,"%zu,%ld,%ld\n",first+i,samples[i],cpu[i])<0) return 2;
+                for (std::size_t i=0;i<samples.size();++i) {
+                    if (std::fprintf(timeline,"%zu,%ld,%ld",first+i,samples[i],cpu[i])<0) return 2;
+                    if (resources) {
+                        const auto& x=counters[i];
+                        if (std::fprintf(timeline,",%lld,%ld,%ld,%ld,%ld",
+                            x.delay,x.minor,x.major,x.voluntary,x.involuntary)<0) return 2;
+                    }
+                    if (std::fputc('\n',timeline)==EOF) return 2;
+                }
+                counters.clear();
                 if (std::fflush(timeline)) return 2;
             }
             std::sort(samples.begin(),samples.end());

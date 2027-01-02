@@ -31,6 +31,8 @@ def run(args):
             flags.append("cpu")
         if args.timeline:
             flags.extend(["timeline", args.timeline.resolve()])
+        if args.resources:
+            flags.append("resources")
         subprocess.run(["./soak", str(args.seconds), *flags], cwd=work, check=True)
 
 
@@ -42,10 +44,14 @@ if __name__ == "__main__":
     ap.add_argument("--profile-cpu", action="store_true", help="append process CPU and slow tick diagnostics")
     ap.add_argument("--timeline", type=Path, metavar="CSV",
                     help="also record each tick's CPU and wall time in a new CSV, enabling --profile-cpu")
+    ap.add_argument("--resources", action="store_true",
+                    help="append start delay, page faults and context switches to a paced --timeline")
     ap.add_argument("--revisit", nargs="+", metavar="TICK", type=int,
                     help="replay selected 1-based worst_wall_tick values with per-phase CPU clocks and 8 retries")
     ap.add_argument("--reference", type=Path, help="c3f370e path.patch for shallow clones")
     args = ap.parse_args()
+    if args.resources and (not args.timeline or args.fast):
+        ap.error("--resources requires --timeline and real-time pacing")
     if args.revisit:
         if args.profile_cpu or args.timeline or args.fast or args.seconds is not None:
             ap.error("--revisit uses its own clocks and pacing")
